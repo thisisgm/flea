@@ -67,7 +67,10 @@ fn key(
             if shell.held_cover(side, cx).is_none()
                 && let Some(host) = &shell.panes[side]
             {
-                cx.write_to_clipboard(ClipboardItem::new_string(folder_text(host.pane.path())));
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(folder_text(host.pane.path())),
+                );
             }
         }
         // Pane.qml openCopyAs: the cursor row's menu opens on its Copy as flyout.
@@ -108,7 +111,10 @@ impl Shell {
             return;
         };
         let path = host.pane.path().to_owned();
-        cx.write_to_clipboard(ClipboardItem::new_string(folder_text(&path)));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(folder_text(&path)),
+        );
         let sentence = self.locale.catalog.tr_args(
             "jobs.done.clip_copied",
             &[flea::bytename::display(&path).as_ref()],

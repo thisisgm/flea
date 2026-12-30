@@ -24,7 +24,7 @@ fn draw(cx: &mut gpui::VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -74,17 +74,17 @@ fn open_places_tag_row(
 #[gpui::test]
 fn settings_search_accepts_input_after_closing_and_reopening(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     for term in ["view", "size"] {
-        shell.update_in(cx, |shell, window, cx| shell.open_settings(window, cx));
+        shell.update_in(&mut cx, |shell, window, cx| shell.open_settings(window, cx));
         cx.simulate_keystrokes("/");
         cx.simulate_input(term);
-        shell.read_with(cx, |shell, cx| {
+        shell.read_with(&cx, |shell, cx| {
             let view = shell.settings.panel.as_ref().unwrap().read(cx);
             assert_eq!(view.panel.query.as_deref(), Some(term));
         });
         cx.simulate_keystrokes("escape escape");
-        assert!(!shell.read_with(cx, |shell, _| shell.settings.opened));
+        assert!(!shell.read_with(&cx, |shell, _| shell.settings.opened));
     }
 }
 
@@ -93,14 +93,14 @@ fn closing_settings_mid_tag_draft_settles_so_reopen_never_overwrites_sidebar_ren
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
 
     // 1. Close via header X button while editing Red.
-    let red_at = open_places_tag_row(&shell, cx, "tagNames.red");
-    click(cx, red_at);
+    let red_at = open_places_tag_row(&shell, &mut cx, "tagNames.red");
+    click(&mut cx, red_at);
     cx.simulate_input("Old");
-    draw(cx);
-    let close_at = shell.read_with(cx, |shell, cx| {
+    draw(&mut cx);
+    let close_at = shell.read_with(&cx, |shell, cx| {
         shell
             .settings
             .panel
@@ -112,8 +112,8 @@ fn closing_settings_mid_tag_draft_settles_so_reopen_never_overwrites_sidebar_ren
             .expect("close button painted")
             .center()
     });
-    click(cx, close_at);
-    shell.read_with(cx, |shell, cx| {
+    click(&mut cx, close_at);
+    shell.read_with(&cx, |shell, cx| {
         assert!(!shell.settings.opened);
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert!(!view.panel.editing_tag(), "close must settle tag_edit");
@@ -123,17 +123,20 @@ fn closing_settings_mid_tag_draft_settles_so_reopen_never_overwrites_sidebar_ren
             "close must commit active tag draft immediately"
         );
     });
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.rename_tag(0, "Red", "Newer", window, cx);
     });
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| saved_tag(&shell.launch.settings.data, "red")),
+        shell.read_with(&cx, |shell, _| saved_tag(
+            &shell.launch.settings.data,
+            "red"
+        )),
         Some("Newer".into())
     );
-    shell.update_in(cx, |shell, window, cx| shell.open_settings(window, cx));
-    draw(cx);
-    shell.read_with(cx, |shell, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| shell.open_settings(window, cx));
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         assert_eq!(
             saved_tag(&shell.launch.settings.data, "red").as_deref(),
             Some("Newer"),
@@ -147,12 +150,12 @@ fn closing_settings_mid_tag_draft_settles_so_reopen_never_overwrites_sidebar_ren
     });
 
     // 2. Close via ground click outside the card while editing Orange.
-    let orange_at = open_places_tag_row(&shell, cx, "tagNames.orange");
-    click(cx, orange_at);
+    let orange_at = open_places_tag_row(&shell, &mut cx, "tagNames.orange");
+    click(&mut cx, orange_at);
     cx.simulate_input("GroundOld");
-    draw(cx);
-    click(cx, gpui::point(gpui::px(2.), gpui::px(2.)));
-    shell.read_with(cx, |shell, cx| {
+    draw(&mut cx);
+    click(&mut cx, gpui::point(gpui::px(2.), gpui::px(2.)));
+    shell.read_with(&cx, |shell, cx| {
         assert!(!shell.settings.opened);
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert!(!view.panel.editing_tag());
@@ -161,13 +164,13 @@ fn closing_settings_mid_tag_draft_settles_so_reopen_never_overwrites_sidebar_ren
             Some("GroundOld")
         );
     });
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.rename_tag(0, "Orange", "GroundNewer", window, cx);
     });
-    shell.update_in(cx, |shell, window, cx| shell.open_settings(window, cx));
-    draw(cx);
+    shell.update_in(&mut cx, |shell, window, cx| shell.open_settings(window, cx));
+    draw(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| saved_tag(
+        shell.read_with(&cx, |shell, _| saved_tag(
             &shell.launch.settings.data,
             "orange"
         )),
@@ -175,13 +178,13 @@ fn closing_settings_mid_tag_draft_settles_so_reopen_never_overwrites_sidebar_ren
     );
 
     // 3. Close via host open_sheet while editing Yellow.
-    let yellow_at = open_places_tag_row(&shell, cx, "tagNames.yellow");
-    click(cx, yellow_at);
+    let yellow_at = open_places_tag_row(&shell, &mut cx, "tagNames.yellow");
+    click(&mut cx, yellow_at);
     cx.simulate_input("SheetOld");
-    draw(cx);
-    shell.update_in(cx, |shell, window, cx| shell.open_sheet(window, cx));
-    draw(cx);
-    shell.read_with(cx, |shell, cx| {
+    draw(&mut cx);
+    shell.update_in(&mut cx, |shell, window, cx| shell.open_sheet(window, cx));
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         assert!(!shell.settings.opened);
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert!(!view.panel.editing_tag());
@@ -190,13 +193,13 @@ fn closing_settings_mid_tag_draft_settles_so_reopen_never_overwrites_sidebar_ren
             Some("SheetOld")
         );
     });
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.rename_tag(0, "Yellow", "SheetNewer", window, cx);
     });
-    shell.update_in(cx, |shell, window, cx| shell.open_settings(window, cx));
-    draw(cx);
+    shell.update_in(&mut cx, |shell, window, cx| shell.open_settings(window, cx));
+    draw(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| saved_tag(
+        shell.read_with(&cx, |shell, _| saved_tag(
             &shell.launch.settings.data,
             "yellow"
         )),

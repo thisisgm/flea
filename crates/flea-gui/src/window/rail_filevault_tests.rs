@@ -62,8 +62,8 @@ fn backup_at(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> gpui::Point<g
 
 #[gpui::test]
 fn filevault_row_draws_locked_with_the_lock_mark(cx: &mut TestAppContext) {
-    let (shell, _service, cx) = root_with(cx, PLACES, FILEVAULT);
-    let entries = ipc(&shell, "railEntries", &[], cx).stdout;
+    let (shell, _service, mut cx) = root_with(cx, PLACES, FILEVAULT);
+    let entries = ipc(&shell, "railEntries", &[], &mut cx).stdout;
     let entries = jsondoc::parse(entries.trim()).unwrap();
     let backup = entries
         .as_array()
@@ -74,77 +74,77 @@ fn filevault_row_draws_locked_with_the_lock_mark(cx: &mut TestAppContext) {
         .clone();
     assert_eq!(backup.get("locked").and_then(|v| v.as_bool()), Some(true));
     assert_eq!(backup.get("glyph").and_then(|v| v.as_str()), Some("lock"));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn filevault_click_says_flea_cannot_unlock_it(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_with(cx, PLACES, FILEVAULT);
-    let at = backup_at(&shell, cx);
-    let before = cursor(&shell, cx);
+    let (shell, service, mut cx) = root_with(cx, PLACES, FILEVAULT);
+    let at = backup_at(&shell, &mut cx);
+    let before = cursor(&shell, &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    native_frames(cx);
-    said(&shell, &service, cx);
+    native_frames(&mut cx);
+    said(&shell, &service, &mut cx);
     assert_eq!(
-        cursor(&shell, cx),
+        cursor(&shell, &mut cx),
         before,
         "a click leaves the cursor where it was"
     );
     cx.simulate_keystrokes("escape");
-    native_frames(cx);
+    native_frames(&mut cx);
     assert_eq!(
-        ipc(&shell, "lastMessage", &[], cx).stdout.trim(),
+        ipc(&shell, "lastMessage", &[], &mut cx).stdout.trim(),
         "",
         "esc dismisses it"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn filevault_return_says_it_and_keeps_the_rail_cursor(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_with(cx, PLACES, FILEVAULT);
-    let row = walk_to(&shell, "Backup", cx);
+    let (shell, service, mut cx) = root_with(cx, PLACES, FILEVAULT);
+    let row = walk_to(&shell, "Backup", &mut cx);
     cx.simulate_keystrokes("enter");
-    native_frames(cx);
-    said(&shell, &service, cx);
+    native_frames(&mut cx);
+    said(&shell, &service, &mut cx);
     assert_eq!(
-        producer(&shell, cx).read_with(cx, |p, _| p.cursor()),
+        producer(&shell, &mut cx).read_with(&cx, |p, _| p.cursor()),
         Some(row.index),
         "enter keeps the cursor on the row"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn filevault_right_click_opens_no_menu_and_does_what_a_click_does(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_with(cx, PLACES, FILEVAULT);
-    let at = backup_at(&shell, cx);
-    let before = cursor(&shell, cx);
+    let (shell, service, mut cx) = root_with(cx, PLACES, FILEVAULT);
+    let at = backup_at(&shell, &mut cx);
+    let before = cursor(&shell, &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
-    native_frames(cx);
-    assert!(!shell.read_with(cx, |shell, _| shell.menu_opened()));
-    said(&shell, &service, cx);
+    native_frames(&mut cx);
+    assert!(!shell.read_with(&cx, |shell, _| shell.menu_opened()));
+    said(&shell, &service, &mut cx);
     assert_eq!(
-        cursor(&shell, cx),
+        cursor(&shell, &mut cx),
         before,
         "a right click leaves the cursor where it was"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn filevault_menu_key_opens_no_menu_and_says_it(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_with(cx, PLACES, FILEVAULT);
-    walk_to(&shell, "Backup", cx);
+    let (shell, service, mut cx) = root_with(cx, PLACES, FILEVAULT);
+    walk_to(&shell, "Backup", &mut cx);
     cx.simulate_keystrokes("m");
-    native_frames(cx);
-    assert!(!shell.read_with(cx, |shell, _| shell.menu_opened()));
-    said(&shell, &service, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    native_frames(&mut cx);
+    assert!(!shell.read_with(&cx, |shell, _| shell.menu_opened()));
+    said(&shell, &service, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // B166: the FileVault row beside a LUKS row, so the sentence can stand when the passphrase card opens.
@@ -185,36 +185,36 @@ const BLANK: (&str, &str, &str) = ("", "false", "");
 
 #[gpui::test]
 fn the_unlock_card_takes_the_filevault_sentence_and_its_esc_hint_for_good(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_with(cx, PLACES, FILEVAULT_LUKS);
-    let at = backup_at(&shell, cx);
+    let (shell, service, mut cx) = root_with(cx, PLACES, FILEVAULT_LUKS);
+    let at = backup_at(&shell, &mut cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    native_frames(cx);
-    said(&shell, &service, cx);
-    open_archive_card(&shell, cx);
-    let (message, error, lane) = strip(&shell, cx);
+    native_frames(&mut cx);
+    said(&shell, &service, &mut cx);
+    open_archive_card(&shell, &mut cx);
+    let (message, error, lane) = strip(&shell, &mut cx);
     assert_eq!(
         (message.as_str(), error.as_str(), lane.as_str()),
         BLANK,
         "under the card esc closes the card, so no sentence offers esc dismisses"
     );
     cx.simulate_keystrokes("escape");
-    native_frames(cx);
-    assert!(!card_opened(&shell, cx), "esc closes the card");
-    let (message, error, lane) = strip(&shell, cx);
+    native_frames(&mut cx);
+    assert!(!card_opened(&shell, &mut cx), "esc closes the card");
+    let (message, error, lane) = strip(&shell, &mut cx);
     assert_eq!(
         (message.as_str(), error.as_str(), lane.as_str()),
         BLANK,
         "the sentence does not come back when the card closes"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn the_unlock_card_takes_a_standing_mount_error_for_good(cx: &mut TestAppContext) {
-    let (shell, _service, cx) = root_with(cx, PLACES, FILEVAULT_LUKS);
-    shell.update(cx, |shell, cx| {
+    let (shell, _service, mut cx) = root_with(cx, PLACES, FILEVAULT_LUKS);
+    shell.update(&mut cx, |shell, cx| {
         shell.status_messages(cx, |messages, now| {
             messages.say(
                 "Backup could not be mounted.",
@@ -225,23 +225,23 @@ fn the_unlock_card_takes_a_standing_mount_error_for_good(cx: &mut TestAppContext
             )
         })
     });
-    native_frames(cx);
-    assert!(strip(&shell, cx).2.contains("esc dismisses"));
-    open_archive_card(&shell, cx);
-    let (message, error, lane) = strip(&shell, cx);
+    native_frames(&mut cx);
+    assert!(strip(&shell, &mut cx).2.contains("esc dismisses"));
+    open_archive_card(&shell, &mut cx);
+    let (message, error, lane) = strip(&shell, &mut cx);
     assert_eq!((message.as_str(), error.as_str(), lane.as_str()), BLANK);
     cx.simulate_keystrokes("escape");
-    native_frames(cx);
-    assert!(!card_opened(&shell, cx));
-    let (message, error, lane) = strip(&shell, cx);
+    native_frames(&mut cx);
+    assert!(!card_opened(&shell, &mut cx));
+    let (message, error, lane) = strip(&shell, &mut cx);
     assert_eq!((message.as_str(), error.as_str(), lane.as_str()), BLANK);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn the_key_sheet_takes_a_standing_error_for_good(cx: &mut TestAppContext) {
-    let (shell, _service, cx) = root_with(cx, PLACES, FILEVAULT_LUKS);
-    shell.update(cx, |shell, cx| {
+    let (shell, _service, mut cx) = root_with(cx, PLACES, FILEVAULT_LUKS);
+    shell.update(&mut cx, |shell, cx| {
         shell.status_messages(cx, |messages, now| {
             messages.say(
                 "Backup could not be mounted.",
@@ -252,19 +252,19 @@ fn the_key_sheet_takes_a_standing_error_for_good(cx: &mut TestAppContext) {
             )
         })
     });
-    native_frames(cx);
+    native_frames(&mut cx);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.open_sheet(window, cx)));
-    native_frames(cx);
-    assert!(shell.read_with(cx, |shell, _| shell.settings.sheet.is_some()));
-    let (message, error, lane) = strip(&shell, cx);
+    native_frames(&mut cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.settings.sheet.is_some()));
+    let (message, error, lane) = strip(&shell, &mut cx);
     assert_eq!((message.as_str(), error.as_str(), lane.as_str()), BLANK);
     cx.simulate_keystrokes("escape");
-    native_frames(cx);
+    native_frames(&mut cx);
     assert!(
-        shell.read_with(cx, |shell, _| shell.settings.sheet.is_none()),
+        shell.read_with(&cx, |shell, _| shell.settings.sheet.is_none()),
         "esc closes the sheet"
     );
-    let (message, error, lane) = strip(&shell, cx);
+    let (message, error, lane) = strip(&shell, &mut cx);
     assert_eq!((message.as_str(), error.as_str(), lane.as_str()), BLANK);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

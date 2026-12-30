@@ -50,8 +50,7 @@ fn pvset_repro_sheet_reveal_routes_the_live_search_result(cx: &mut TestAppContex
         );
     });
     for _ in 0..4 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+        cx.advance_clock(std::time::Duration::from_millis(400));
         frame(cx, handle);
     }
     edit(cx, handle, |shell, _, _| {

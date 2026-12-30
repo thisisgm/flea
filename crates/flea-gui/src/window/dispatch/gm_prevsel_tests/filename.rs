@@ -4,9 +4,9 @@ use crate::g2::doc_preview::selection::selectable_text::PaintedText;
 #[gpui::test]
 fn issue_719_selection_preview_copies_the_original_rtl_mark(cx: &mut TestAppContext) {
     let name = "\u{5d0}\u{5d1}\u{200f}.txt";
-    let (shell, cx) = filename_preview(cx, name);
-    assert_select_all_copies_filename(cx, name);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = filename_preview(cx, name);
+    assert_select_all_copies_filename(&mut cx, name);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -15,10 +15,10 @@ fn issue_719_selection_preview_draws_sanitized_name_and_copies_original_rlo(
 ) {
     let name = "notes\u{202e}txt.sh";
     cx.update(|cx| cx.set_global(PaintedText("preview-selectable-name".into(), None)));
-    let (shell, cx) = filename_preview(cx, name);
+    let (shell, mut cx) = filename_preview(cx, name);
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         cx.global::<PaintedText>()
             .1
             .as_ref()
@@ -26,37 +26,34 @@ fn issue_719_selection_preview_draws_sanitized_name_and_copies_original_rlo(
             .read(cx)
             .assert_ltr_filename_glyphs_and_source_bytes(name);
     });
-    assert_select_all_copies_filename(cx, name);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_select_all_copies_filename(&mut cx, name);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn issue_719_selection_preview_drag_copies_a_leading_rlo(cx: &mut TestAppContext) {
     let name = "\u{202e}fdp.exe";
-    let (shell, cx) = filename_preview(cx, name);
-    let bounds = filename_bounds(cx);
+    let (shell, mut cx) = filename_preview(cx, name);
+    let bounds = filename_bounds(&mut cx);
     let start = point(bounds.left() + px(1.), bounds.center().y);
     let end = point(bounds.right() - px(1.), bounds.center().y);
-    drag(cx, start, end);
-    assert_copy(cx, "ctrl-c", name);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    drag(&mut cx, start, end);
+    assert_copy(&mut cx, "ctrl-c", name);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
-fn filename_preview<'a>(
-    cx: &'a mut TestAppContext,
-    name: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let (shell, cx) = open(cx, "/files");
+fn filename_preview(cx: &mut TestAppContext, name: &str) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open(cx, "/files");
     crate::window::dispatch::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file(name, "text-x-generic", "Text", 0o100644)],
         1,
     );
-    let asks = local(&shell, cx, "/files");
-    meta(&shell, cx, &asks, r#","lines":1"#);
-    pump(cx);
+    let asks = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &asks, r#","lines":1"#);
+    pump(&mut cx);
     (shell, cx)
 }
 
@@ -73,10 +70,17 @@ fn assert_select_all_copies_filename(cx: &mut VisualTestContext, name: &str) {
 }
 
 fn assert_copy(cx: &mut VisualTestContext, keys: &str, name: &str) {
-    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into())));
+    cx.update(|_, cx| {
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string("sentinel".into()),
+        )
+    });
     cx.simulate_keystrokes(keys);
     assert_eq!(
-        cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+        cx.update(|_, cx| cx
+            .read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text()))
             .as_deref(),
         Some(name),
     );

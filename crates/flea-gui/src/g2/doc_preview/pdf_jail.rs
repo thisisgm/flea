@@ -189,11 +189,11 @@ fn read_page(memfd: &OwnedFd, size: (u32, u32)) -> Option<Raster> {
     let (Some(frame), None) = (frames.next(), frames.next()) else {
         return None;
     };
-    let pixels = frame.into_buffer();
-    (pixels.dimensions() == size).then(|| Raster {
+    let dimensions = frame.size();
+    ((dimensions.width.0 as u32, dimensions.height.0 as u32) == size).then(|| Raster {
         width: size.0,
         height: size.1,
-        bgra: pixels.into_raw(),
+        bgra: frame.image.into_bytes(),
     })
 }
 

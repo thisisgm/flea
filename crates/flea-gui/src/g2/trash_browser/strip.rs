@@ -314,7 +314,8 @@ impl Render for TrashPane {
             )
             .on_scroll(cx.listener(|pane, event: &ScrollEvent, _, cx| {
                 let row = px(pane.board().row_h);
-                pane.wheel(-f32::from(event.delta.pixel_delta(row).y), cx);
+                let viewport = gpui::size(px(0.), px(pane.host.view.height));
+                pane.wheel(-f32::from(event.delta.pixel_delta(row, viewport).y), cx);
                 cx.stop_propagation();
             }))
             .when(!self.presentation_loading, |list| {

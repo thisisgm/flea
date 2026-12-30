@@ -10,21 +10,21 @@ const PNG: [u8; 73] = [
 #[gpui::test]
 fn pb_rest_prepare_refuses_a_file_that_grew_past_64_kib_after_listing(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
-    let (shell, cx) = open(&fixture, cx, "network");
+    let (shell, mut cx) = open(&fixture, cx, "network");
     std::fs::write(fixture.0.join("readme.md"), vec![b'x'; 65_537]).unwrap();
     line(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"fsinfo","path":"{}","fs":"ext4","free":1000,"class":"local"}}"#,
             fixture.0.display()
         ),
     );
-    cx.executor().advance_clock(Duration::from_millis(120));
-    super::super::menus_tests::settle(cx);
+    cx.advance_clock(Duration::from_millis(120));
+    super::super::menus_tests::settle(&mut cx);
     let until = Instant::now() + Duration::from_secs(10);
     loop {
-        let refused = shell.read_with(cx, |shell, cx| {
+        let refused = shell.read_with(&cx, |shell, cx| {
             let warm = &shell.panes[0].as_ref().unwrap().look_warm;
             warm.prepared.as_ref().is_some_and(|doc| {
                 let View::Markdown(view) = &doc.view else {
@@ -43,10 +43,10 @@ fn pb_rest_prepare_refuses_a_file_that_grew_past_64_kib_after_listing(cx: &mut T
             Instant::now() < until,
             "the preparation did not enforce its byte limit"
         );
-        super::super::preview_tests::draw(cx);
+        super::super::preview_tests::draw(&mut cx);
         std::thread::sleep(Duration::from_millis(5));
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -62,11 +62,11 @@ fn pb_rest_prepare_caps_pictures_and_space_loads_the_remaining_pictures(cx: &mut
         .map(|index| format!("![picture](image{index}.png)\n\n"))
         .collect::<String>();
     std::fs::write(fixture.0.join("readme.md"), markdown).unwrap();
-    let (shell, cx) = open(&fixture, cx, "local");
-    ready(&shell, cx);
+    let (shell, mut cx) = open(&fixture, cx, "local");
+    ready(&shell, &mut cx);
     let until = Instant::now() + Duration::from_secs(10);
     loop {
-        let capped = shell.read_with(cx, |shell, cx| {
+        let capped = shell.read_with(&cx, |shell, cx| {
             let doc = shell.panes[0]
                 .as_ref()
                 .unwrap()
@@ -87,13 +87,13 @@ fn pb_rest_prepare_caps_pictures_and_space_loads_the_remaining_pictures(cx: &mut
             Instant::now() < until,
             "the preparation did not cap pictures at eight and 256 KiB"
         );
-        super::super::preview_tests::draw(cx);
+        super::super::preview_tests::draw(&mut cx);
         std::thread::sleep(Duration::from_millis(5));
     }
     cx.simulate_keystrokes("space");
     let until = Instant::now() + Duration::from_secs(10);
     loop {
-        let loaded = shell.read_with(cx, |shell, cx| {
+        let loaded = shell.read_with(&cx, |shell, cx| {
             let host = shell.quick_look.as_ref().unwrap();
             let Body::Doc(doc) = &host.view.read(cx).subject().unwrap().body else {
                 return false;
@@ -110,8 +110,8 @@ fn pb_rest_prepare_caps_pictures_and_space_loads_the_remaining_pictures(cx: &mut
             Instant::now() < until,
             "Space left preparation limits on the normal document"
         );
-        super::super::preview_tests::draw(cx);
+        super::super::preview_tests::draw(&mut cx);
         std::thread::sleep(Duration::from_millis(5));
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

@@ -83,8 +83,7 @@ fn kernel_watch_without_inotify_parks_devices_but_keeps_listing_fallback_poll(
     let lsblk_armed = runner.lsblk();
     let gio_armed = runner.gio();
 
-    cx.executor()
-        .advance_clock(Duration::from_millis(devices::POLL_MS * 3));
+    cx.advance_clock(Duration::from_millis(devices::POLL_MS * 3));
     cx.run_until_parked();
     assert_eq!(
         runner.lsblk(),
@@ -92,8 +91,7 @@ fn kernel_watch_without_inotify_parks_devices_but_keeps_listing_fallback_poll(
         "devices stay parked with working kernel watches"
     );
 
-    cx.executor()
-        .advance_clock(Duration::from_millis(POLL_MS + 100));
+    cx.advance_clock(Duration::from_millis(POLL_MS + 100));
     cx.run_until_parked();
     assert!(
         runner.gio() > gio_armed,
@@ -114,8 +112,7 @@ fn losing_directory_watch_mid_run_resumes_listing_fallback_poll(cx: &mut TestApp
     cx.run_until_parked();
     let gio_armed = runner.gio();
 
-    cx.executor()
-        .advance_clock(Duration::from_millis(POLL_MS * 2));
+    cx.advance_clock(Duration::from_millis(POLL_MS * 2));
     cx.run_until_parked();
     assert_eq!(
         runner.gio(),
@@ -126,8 +123,7 @@ fn losing_directory_watch_mid_run_resumes_listing_fallback_poll(cx: &mut TestApp
     send.try_send(WatchEvent::KernelOnly).unwrap();
     cx.run_until_parked();
     let gio_after_kernel_only = runner.gio();
-    cx.executor()
-        .advance_clock(Duration::from_millis(POLL_MS + 100));
+    cx.advance_clock(Duration::from_millis(POLL_MS + 100));
     cx.run_until_parked();
     assert!(
         runner.gio() > gio_after_kernel_only,

@@ -19,7 +19,7 @@ const HISTORY: &str = concat!(
 pub(super) fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -95,82 +95,86 @@ fn step(shell: &Entity<Shell>, cx: &mut VisualTestContext, step: Step) {
 
 #[gpui::test]
 fn railrecent_click_opens_history_and_live_readers(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("A", true)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("A", true)], 1);
     rows(
         &shell,
-        cx,
+        &mut cx,
         vec![flea::ui_logic_rail_places::order::recent_entry()],
     );
     sent();
-    click(&shell, cx, MouseButton::Left);
-    assert_eq!(read(&shell, cx, "recentMode"), "results");
-    assert_eq!(read(&shell, cx, "recentFrom"), "/files");
-    assert_eq!(bar(&shell, cx), "Recent", "the path bar names the history");
+    click(&shell, &mut cx, MouseButton::Left);
+    assert_eq!(read(&shell, &mut cx, "recentMode"), "results");
+    assert_eq!(read(&shell, &mut cx, "recentFrom"), "/files");
+    assert_eq!(
+        bar(&shell, &mut cx),
+        "Recent",
+        "the path bar names the history"
+    );
     assert!(sent()
         .iter()
         .any(|line| line.contains("\"c\":\"listpaths\"")));
-    land(&shell, cx, "/", vec![row("tmp/alpha.txt", false)], 2);
-    assert_eq!(read(&shell, cx, "path"), "/");
-    assert_eq!(read(&shell, cx, "total"), "1");
+    land(&shell, &mut cx, "/", vec![row("tmp/alpha.txt", false)], 2);
+    assert_eq!(read(&shell, &mut cx, "path"), "/");
+    assert_eq!(read(&shell, &mut cx, "total"), "1");
     assert_eq!(
-        bar(&shell, cx),
+        bar(&shell, &mut cx),
         "Recent",
         "the landed history keeps its name"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_return_opens_history_and_back_restores_the_folder_and_its_sort(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("A", true)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("A", true)], 1);
     rows(
         &shell,
-        cx,
+        &mut cx,
         vec![flea::ui_logic_rail_places::order::recent_entry()],
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().nav.order = Order {
             key: "size",
             desc: false,
         };
     });
     cx.simulate_keystrokes("tab enter");
-    frame(cx);
-    assert_eq!(read(&shell, cx, "recentMode"), "results");
-    land(&shell, cx, "/", vec![], 2);
+    frame(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "recentMode"), "results");
+    land(&shell, &mut cx, "/", vec![], 2);
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        asked(&shell, cx),
+        asked(&shell, &mut cx),
         "/files",
         "Back returns to the folder Recent was opened from"
     );
-    assert_eq!(read(&shell, cx, "recentMode"), "");
-    assert_eq!(read(&shell, cx, "recentFrom"), "");
-    land(&shell, cx, "/files", vec![row("A", true)], 3);
+    assert_eq!(read(&shell, &mut cx, "recentMode"), "");
+    assert_eq!(read(&shell, &mut cx, "recentFrom"), "");
+    land(&shell, &mut cx, "/files", vec![row("A", true)], 3);
     assert_eq!(
-        bar(&shell, cx),
+        bar(&shell, &mut cx),
         "/files",
         "the folder's own name returns once it lands"
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().nav.order.key, "size");
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_listpaths_carries_the_history_newest_first_without_its_refused_links(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("A", true)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("A", true)], 1);
     sent();
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell
             .rail
             .as_ref()
@@ -180,10 +184,10 @@ fn railrecent_listpaths_carries_the_history_newest_first_without_its_refused_lin
                 producer.read_recent(HISTORY.into(), cx);
             });
     });
-    frame(cx);
+    frame(&mut cx);
     cx.run_until_parked();
-    frame(cx);
-    assert_eq!(read(&shell, cx, "recentMode"), "results");
+    frame(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "recentMode"), "results");
     let listed = sent();
     assert!(
         listed
@@ -192,50 +196,58 @@ fn railrecent_listpaths_carries_the_history_newest_first_without_its_refused_lin
                 && line.contains("\"paths\":[\"/newer.txt\",\"/older.txt\"]")),
         "the history's file paths, newest first: {listed:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_paste_verbs_are_refused_with_the_v0312_sentence(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("A", true)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("A", true)], 1);
     rows(
         &shell,
-        cx,
+        &mut cx,
         vec![flea::ui_logic_rail_places::order::recent_entry()],
     );
     cx.simulate_keystrokes("tab enter");
-    frame(cx);
-    land(&shell, cx, "/", vec![row("tmp/alpha.txt", false)], 2);
+    frame(&mut cx);
+    land(&shell, &mut cx, "/", vec![row("tmp/alpha.txt", false)], 2);
     cx.simulate_keystrokes("ctrl-v");
-    frame(cx);
-    assert_eq!(read(&shell, cx, "lastMessage"), RECENT_REFUSAL, "ctrl-v");
-    cx.simulate_keystrokes("shift-p");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        read(&shell, cx, "contextMenuVisible"),
+        read(&shell, &mut cx, "lastMessage"),
+        RECENT_REFUSAL,
+        "ctrl-v"
+    );
+    cx.simulate_keystrokes("shift-p");
+    frame(&mut cx);
+    assert_eq!(
+        read(&shell, &mut cx, "contextMenuVisible"),
         "false",
         "P opens no paste menu"
     );
-    assert_eq!(read(&shell, cx, "lastMessage"), RECENT_REFUSAL, "shift-p");
     assert_eq!(
-        read(&shell, cx, "recentMode"),
+        read(&shell, &mut cx, "lastMessage"),
+        RECENT_REFUSAL,
+        "shift-p"
+    );
+    assert_eq!(
+        read(&shell, &mut cx, "recentMode"),
         "results",
         "a refused paste leaves Recent standing"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_a_late_reply_after_navigating_away_is_dropped(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("A", true)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("A", true)], 1);
     rows(
         &shell,
-        cx,
+        &mut cx,
         vec![flea::ui_logic_rail_places::order::recent_entry()],
     );
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell
             .rail
             .as_ref()
@@ -243,54 +255,54 @@ fn railrecent_a_late_reply_after_navigating_away_is_dropped(cx: &mut TestAppCont
             .places
             .update(cx, |producer, cx| producer.activate(0, cx));
     });
-    step(&shell, cx, Step::Open("/work".into()));
+    step(&shell, &mut cx, Step::Open("/work".into()));
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        read(&shell, cx, "recentMode"),
+        read(&shell, &mut cx, "recentMode"),
         "",
         "the history never replaces /work"
     );
-    assert_eq!(asked(&shell, cx), "/work");
-    land(&shell, cx, "/work", vec![], 2);
-    assert_eq!(bar(&shell, cx), "/work");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(asked(&shell, &mut cx), "/work");
+    land(&shell, &mut cx, "/work", vec![], 2);
+    assert_eq!(bar(&shell, &mut cx), "/work");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_enter_on_a_folder_row_leaves_recent_for_it(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("A", true)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("A", true)], 1);
     rows(
         &shell,
-        cx,
+        &mut cx,
         vec![flea::ui_logic_rail_places::order::recent_entry()],
     );
     cx.simulate_keystrokes("tab enter");
-    frame(cx);
-    land(&shell, cx, "/", vec![row("tmp", true)], 2);
+    frame(&mut cx);
+    land(&shell, &mut cx, "/", vec![row("tmp", true)], 2);
     cx.simulate_keystrokes("enter");
-    frame(cx);
-    assert_eq!(asked(&shell, cx), "/tmp");
-    assert_eq!(read(&shell, cx, "recentMode"), "");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    frame(&mut cx);
+    assert_eq!(asked(&shell, &mut cx), "/tmp");
+    assert_eq!(read(&shell, &mut cx, "recentMode"), "");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn railrecent_reveal_opens_the_rows_folder_with_it_selected(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("A", true)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("A", true)], 1);
     rows(
         &shell,
-        cx,
+        &mut cx,
         vec![flea::ui_logic_rail_places::order::recent_entry()],
     );
     cx.simulate_keystrokes("tab enter");
-    frame(cx);
-    land(&shell, cx, "/", vec![row("tmp/alpha.txt", false)], 2);
+    frame(&mut cx);
+    land(&shell, &mut cx, "/", vec![row("tmp/alpha.txt", false)], 2);
     cx.simulate_keystrokes("o");
-    frame(cx);
-    assert_eq!(asked(&shell, cx), "/tmp");
-    assert_eq!(read(&shell, cx, "recentMode"), "");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    frame(&mut cx);
+    assert_eq!(asked(&shell, &mut cx), "/tmp");
+    assert_eq!(read(&shell, &mut cx, "recentMode"), "");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

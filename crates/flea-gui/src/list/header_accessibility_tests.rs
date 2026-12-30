@@ -10,10 +10,10 @@ use gpui::TestAppContext;
 fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![RowFacts {
             name: "one".into(),
@@ -21,7 +21,7 @@ fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
         }],
         1,
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let element = HeaderElement::new(host.list.clone());
         assert!(element.id().is_some());
@@ -94,12 +94,12 @@ fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
 
 #[gpui::test]
 fn header_accessibility_names_the_columns_in_the_order_they_are_drawn(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let file = RowFacts {
         name: "one".into(),
         ..Default::default()
     };
-    land(&shell, cx, "/files", vec![file], 1);
+    land(&shell, &mut cx, "/files", vec![file], 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let patch = r#"{"columnOrder":["date","size"]}"#;
@@ -108,9 +108,9 @@ fn header_accessibility_names_the_columns_in_the_order_they_are_drawn(cx: &mut T
             shell.apply_settings(data, window, cx);
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let state = shell.panes[0].as_ref().unwrap().list.borrow();
         let frame = HeaderFrame {
             palette: Palette::inherited(&gpui::TextStyle::default(), Theme::default()),

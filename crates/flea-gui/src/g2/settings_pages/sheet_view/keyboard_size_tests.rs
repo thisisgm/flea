@@ -7,7 +7,7 @@ use crate::list::Typeface;
 use crate::window::user_keys::test_fixture::samples;
 use flea::keys::{CONTROL, SHIFT};
 use flea::ui_logic_settings_pages::sheet_keyboard::{Bound, SheetKeyboard};
-use gpui::{font, AppContext, Bounds, Pixels, TestAppContext, TestDispatcher};
+use gpui::{font, AppContext, Bounds, Pixels, TestAppContext};
 use std::borrow::Cow;
 
 // Layout places edges on fractional pixels, so a drawn edge may sit up to half a pixel past its parent's.
@@ -60,7 +60,10 @@ fn keyboard(app: &mut TestAppContext, settings: &[(&str, bool)]) -> SheetKeyboar
 
 fn drawn(base: u32, width: f32, height: f32, query: &str, settings: &[(&str, bool)]) -> Drawn {
     let platform = gpui_platform::current_platform(true).text_system();
-    let mut app = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, platform);
+    let mut app = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform)
+        .build();
     app.update(|cx| {
         cx.text_system()
             .add_fonts(vec![Cow::Borrowed(
@@ -69,7 +72,7 @@ fn drawn(base: u32, width: f32, height: f32, query: &str, settings: &[(&str, boo
             .unwrap();
     });
     let keyboard = keyboard(&mut app, settings);
-    let (view, cx) = app.add_window_view(|_, cx| {
+    let (view, mut cx) = app.add_window_view(|_, cx| {
         let mut view = SheetView::new(Sheet::new("default", english(), Sources::default()), cx);
         view.typeface = Typeface {
             font: font("JetBrains Mono"),
@@ -83,7 +86,7 @@ fn drawn(base: u32, width: f32, height: f32, query: &str, settings: &[(&str, boo
         view
     });
     cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let (unit, too_small, keys) = cx.update(|window, cx| {
         view.read_with(cx, |view, _| {
             let at = view
@@ -100,7 +103,7 @@ fn drawn(base: u32, width: f32, height: f32, query: &str, settings: &[(&str, boo
     });
     let settings = keys.filter(|_| !too_small).map(|keys| {
         let span = view
-            .read_with(cx, |view, _| view.probe.bounds(&format!("keys:{keys}")))
+            .read_with(&cx, |view, _| view.probe.bounds(&format!("keys:{keys}")))
             .unwrap_or_else(|| panic!("at {base} the {keys} chord is drawn"));
         let selector: &'static str = Box::leak(format!("sheet-keys-{keys}").into_boxed_str());
         let cell = cx

@@ -71,7 +71,7 @@ fn archive_hidden_heading_and_entries_use_the_archive_ground(cx: &mut TestAppCon
         let inks = cx
             .update_window(window.into(), |_, window, cx| {
                 window.refresh();
-                capture_inks(|| window.draw(cx).clear(cx))
+                capture_inks(|| window.draw(cx))
             })
             .unwrap();
         assert_eq!(

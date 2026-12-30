@@ -41,14 +41,14 @@ pub(super) fn open(
 pub(super) fn frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
 
 pub(super) fn presented_frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     cx.update_window(handle.into(), |_, window, cx| {
-        window.simulate_next_frame(cx);
+        window.run_next_frame_callbacks(cx);
     })
     .unwrap();
     frame(cx, handle);

@@ -51,7 +51,7 @@ fn s6_update_menu_paints_the_accent_square_before_the_version(cx: &mut TestAppCo
     };
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let scale = window.scale_factor();
         let squares: Vec<_> = window
             .painted_quads()

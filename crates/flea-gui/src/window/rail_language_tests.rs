@@ -75,8 +75,8 @@ fn runtime_language_switch_relabels_fixed_places(cx: &mut TestAppContext) {
     })
     .unwrap();
     assert_eq!(snapshot(&updates).catalog.language(), "en");
-    let (shell, cx) = open(false, "list", cx);
-    shell.update(cx, |shell, cx| {
+    let (shell, mut cx) = open(false, "list", cx);
+    shell.update(&mut cx, |shell, cx| {
         let mut state = shell.launch.settings.data.clone();
         crate::g2::settings_pages::seams::merge(
             &mut state,
@@ -131,8 +131,8 @@ fn runtime_language_switch_relabels_fixed_places(cx: &mut TestAppContext) {
             );
         });
     });
-    frame(cx);
-    let producer = shell.read_with(cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
+    frame(&mut cx);
+    let producer = shell.read_with(&cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
     for (revision, language, expected) in [
         (
             2,
@@ -174,12 +174,12 @@ fn runtime_language_switch_relabels_fixed_places(cx: &mut TestAppContext) {
         let translated = snapshot(&updates);
         let catalog = translated.catalog.clone();
         assert_eq!(catalog.language(), language);
-        shell.update(cx, |shell, cx| {
+        shell.update(&mut cx, |shell, cx| {
             assert_eq!(translated.revision, revision);
             shell.apply_locale(translated, cx);
         });
-        frame(cx);
-        producer.read_with(cx, |producer, _| {
+        frame(&mut cx);
+        producer.read_with(&cx, |producer, _| {
             let labels = producer.shown_entries();
             assert_eq!(labels[0].as_ref(), catalog.tr("places.row.home"));
             assert_eq!(labels[1].as_ref(), catalog.tr("places.row.recent"));
@@ -234,9 +234,9 @@ fn runtime_language_switch_relabels_fixed_places(cx: &mut TestAppContext) {
                 assert_eq!(row.label, labels[row.index].as_ref());
             }
         });
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             assert_eq!(shell.rail.as_ref().unwrap().places, producer)
         });
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

@@ -5,13 +5,13 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn s1b_11_a_dot_name_says_it_is_hidden_while_hidden_files_are_off(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
-    let hidden = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    let hidden = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().nav.folders.borrow().hidden
     });
     assert!(!hidden, "hidden files start off");
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input(".notes.txt");
     cx.simulate_keystrokes("enter");
@@ -23,21 +23,21 @@ fn s1b_11_a_dot_name_says_it_is_hidden_while_hidden_files_are_off(cx: &mut TestA
     );
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Producer(r#"{"t":"renamed","ok":true,"path":"/files/.notes.txt"}"#.into()),
     );
     assert_eq!(
-        notice(&shell, cx),
+        notice(&shell, &mut cx),
         ".notes.txt is hidden by the file filter or the hidden files setting."
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn s1b_11_a_visible_name_says_nothing_new(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, mut cx, mut lines) = ready(cx, "default");
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("draft");
     cx.simulate_keystrokes("enter");
     assert_eq!(
@@ -48,17 +48,17 @@ fn s1b_11_a_visible_name_says_nothing_new(cx: &mut TestAppContext) {
     );
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Producer(r#"{"t":"renamed","ok":true,"path":"/files/draft.txt"}"#.into()),
     );
-    assert_eq!(notice(&shell, cx), "");
-    close(&shell, cx);
+    assert_eq!(notice(&shell, &mut cx), "");
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn s1b_11_a_dot_name_says_nothing_while_hidden_files_show(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, mut lines) = ready(cx, "default");
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -68,7 +68,7 @@ fn s1b_11_a_dot_name_says_nothing_while_hidden_files_show(cx: &mut TestAppContex
             .hidden = true;
     });
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input(".notes.txt");
     cx.simulate_keystrokes("enter");
@@ -80,13 +80,13 @@ fn s1b_11_a_dot_name_says_nothing_while_hidden_files_show(cx: &mut TestAppContex
     );
     receive(
         &shell,
-        cx,
+        &mut cx,
         BackendEvent::Producer(r#"{"t":"renamed","ok":true,"path":"/files/.notes.txt"}"#.into()),
     );
     assert_eq!(
-        notice(&shell, cx),
+        notice(&shell, &mut cx),
         "",
         "the row stays in sight, so nothing is said"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

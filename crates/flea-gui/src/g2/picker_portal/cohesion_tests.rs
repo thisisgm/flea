@@ -4,7 +4,7 @@ use gpui::{px, size, Modifiers, TestAppContext};
 
 #[gpui::test]
 fn picker_toolbar_gives_the_crumb_path_its_full_height(cx: &mut TestAppContext) {
-    let f = fixture(cx, r#"{"folder":"/fx/v/work"}"#, None);
+    let mut f = fixture(cx, r#"{"folder":"/fx/v/work"}"#, None);
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.set_rem_size(px(14.));
@@ -14,7 +14,7 @@ fn picker_toolbar_gives_the_crumb_path_its_full_height(cx: &mut TestAppContext) 
     f.listing.say(Line::Reply(
         r#"{"t":"listed","n":0,"path":"/fx/v/work"}"#.into(),
     ));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     f.cx.update(|_, cx| {
         let path = picker.read(cx).browse.path_view(cx);
         let path = path.read(cx);
@@ -25,7 +25,7 @@ fn picker_toolbar_gives_the_crumb_path_its_full_height(cx: &mut TestAppContext) 
         assert_eq!(path.inputs.paths[0], "/fx/v/work");
     });
     f.cx.simulate_keystrokes("ctrl-l");
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     f.cx.update(|window, cx| {
         let path = picker.read(cx).browse.path_view(cx);
         let path = path.read(cx);
@@ -39,7 +39,7 @@ fn picker_toolbar_gives_the_crumb_path_its_full_height(cx: &mut TestAppContext) 
 #[gpui::test]
 fn picker_footer_draws_only_the_right_hint_when_quiet(cx: &mut TestAppContext) {
     let mut f = fixture(cx, "{}", None);
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert!(
         f.cx.debug_bounds("picker-selection-status").is_none(),
         "picker-open leaves the footer's left side empty"
@@ -49,8 +49,8 @@ fn picker_footer_draws_only_the_right_hint_when_quiet(cx: &mut TestAppContext) {
         "enter open · esc cancel"
     );
     drop(f);
-    let f = fixture(cx, r#"{"multiple":true}"#, None);
-    f.cx.run_until_parked();
+    let mut f = fixture(cx, r#"{"multiple":true}"#, None);
+    f.cx.run_until_parked_with_frame();
     assert!(
         f.cx.debug_bounds("picker-selection-status").is_some(),
         "a chooser that marks says what is checked, as v0.3.12 does"
@@ -59,13 +59,13 @@ fn picker_footer_draws_only_the_right_hint_when_quiet(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn picker_caller_filter_has_dropdown_width_and_chevron(cx: &mut TestAppContext) {
-    let f = fixture(
+    let mut f = fixture(
         cx,
         r#"{"folder":"/fx/v/work","filters":[{"label":"Images","globs":["*.png"]}]}"#,
         None,
     );
     f.cx.simulate_resize(size(px(1100.), px(700.)));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let trigger =
         f.cx.debug_bounds("picker-file-type")
             .expect("caller filter trigger");
@@ -99,7 +99,7 @@ fn picker_caller_filter_has_dropdown_width_and_chevron(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn picker_caller_filter_fill_follows_the_hyprland_corner(cx: &mut TestAppContext) {
-    let f = fixture(
+    let mut f = fixture(
         cx,
         r#"{"folder":"/fx/v/work","filters":[{"label":"Images","globs":["*.png"]}]}"#,
         None,
@@ -110,12 +110,12 @@ fn picker_caller_filter_fill_follows_the_hyprland_corner(cx: &mut TestAppContext
             cx.set_global(crate::compositor::Corner(radius));
             window.refresh();
         });
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         let trigger =
             f.cx.debug_bounds("picker-file-type")
                 .expect("caller filter trigger");
         f.cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let scale = window.scale_factor();
             let quads = window.painted_quads();
             let frame = quads
@@ -146,7 +146,7 @@ fn picker_dropdown_opens_flush_above_its_trigger_on_the_active_filter(cx: &mut T
         None,
     );
     f.cx.simulate_resize(size(px(1100.), px(700.)));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let trigger = f.cx.debug_bounds("picker-file-type").unwrap();
     f.cx.simulate_click(trigger.center(), Modifiers::none());
     f.cx.run_until_parked();

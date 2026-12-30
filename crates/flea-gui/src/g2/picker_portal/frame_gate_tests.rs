@@ -21,11 +21,11 @@ fn check(cx: &mut TestAppContext, saving: bool) {
             cx.set_global(theme);
             cx.set_global(crate::compositor::Corner(radius));
         });
-        frame_gate::capture(fixture.cx);
+        frame_gate::capture(&mut fixture.cx);
         let focus = fixture.read(|picker| picker.focus.clone());
         fixture.cx.update(|window, cx| window.focus(&focus, cx));
-        frame_gate::capture(fixture.cx);
-        let (scale, quads) = frame_gate::capture(fixture.cx);
+        frame_gate::capture(&mut fixture.cx);
+        let (scale, quads) = frame_gate::capture(&mut fixture.cx);
         let names = if saving {
             &[
                 "picker-new-folder",
@@ -72,7 +72,7 @@ fn palette(f: &mut super::tests::fixture::Fixture) -> crate::list::Palette {
 fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f64 {
     use crate::palette::color;
     let ground = color(palette(f).background);
-    let (scale, quads) = frame_gate::capture(f.cx);
+    let (scale, quads) = frame_gate::capture(&mut f.cx);
     let bounds = f.cx.debug_bounds(id).unwrap().scale(scale);
     let own = || quads.iter().filter(|quad| quad.bounds == bounds);
     let controls = palette(f).controls;
@@ -202,7 +202,7 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
     let before_chip = f.read(|picker| picker.listing.chip);
     f.update(|picker, cx| picker.backend_failed(cx));
     assert!(f.read(|picker| { picker.chrome.menu_view.is_none() && picker.chrome.menu.is_none() }));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert!(f.cx.debug_bounds("pk2-chip-menu").is_none());
     let cancel_focused = |f: &mut super::tests::fixture::Fixture| {
         let cancel = f.read(|picker| picker.chrome.cancel.clone());
@@ -221,7 +221,7 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
 
     let stops = f
         .picker
-        .read_with(f.cx, |picker, cx| picker.focus_stops(cx));
+        .read_with(&f.cx, |picker, cx| picker.focus_stops(cx));
     let filter_focus = f.read(|picker| picker.chrome.filter.clone());
     let folder_focus = f.read(|picker| picker.chrome.new_folder.clone());
     assert!(!stops.contains(&filter_focus));
@@ -242,9 +242,9 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
 
 #[gpui::test]
 fn tab_ring_omits_navigation_buttons_while_the_toolbar_is_disabled(cx: &mut gpui::TestAppContext) {
-    let f = super::tests::fixture::fixture(cx, "{}", None);
+    let mut f = super::tests::fixture::fixture(cx, "{}", None);
     let picker = f.picker.clone();
-    picker.update(f.cx, |picker, cx| {
+    picker.update(&mut f.cx, |picker, cx| {
         picker.chrome.history.push("/work".to_owned());
         picker.listing.location = "/work/folder".to_owned();
         let contains_navigation = |picker: &super::Picker, cx: &gpui::App| {
@@ -300,7 +300,7 @@ fn disabled_navigation_buttons_hand_off_focus_and_ignore_enter(cx: &mut gpui::Te
         });
     });
     assert_eq!(f.read(|picker| picker.chrome.history.len()), history_before);
-    f.cx.update(|window, cx| window.draw(cx).clear(cx));
+    f.cx.update(|window, cx| window.draw(cx));
     assert!(f.cx.update(|window, _| list.is_focused(window)));
 
     // Backend failure disables Up and moves focus to Cancel rather than the broken listing.
@@ -317,6 +317,6 @@ fn disabled_navigation_buttons_hand_off_focus_and_ignore_enter(cx: &mut gpui::Te
         f.read(|picker| picker.listing.location.clone()),
         location_before
     );
-    f.cx.update(|window, cx| window.draw(cx).clear(cx));
+    f.cx.update(|window, cx| window.draw(cx));
     assert!(f.cx.update(|window, _| cancel.is_focused(window)));
 }

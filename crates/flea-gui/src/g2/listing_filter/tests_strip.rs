@@ -23,7 +23,7 @@ fn open(
 fn frame(cx: &mut TestAppContext, handle: WindowHandle<StripView>) {
     cx.update_window(handle.into(), |_, window, _| window.refresh())
         .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 fn typing(query: &str, caret: bool) -> StripText {

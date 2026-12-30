@@ -43,7 +43,7 @@ fn drawn(cx: &mut VisualTestContext) {
     for _ in 0..2 {
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -51,16 +51,16 @@ fn drawn(cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn fixchrome_ey402_toolbar_view_marks_rest_with_list_current(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
+    let (shell, mut cx) = open(cx);
     for (name, theme) in [
         ("current", Theme::default()),
         ("catppuccin-latte", Theme::from_text(LATTE)),
         ("sunset", Theme::from_text(SUNSET)),
     ] {
         cx.update(|_, cx| cx.set_global(theme));
-        drawn(cx);
-        let chrome = shell.read_with(cx, |shell, _| shell.chrome.view.clone().unwrap());
-        let inks = chrome.read_with(cx, |view, _| {
+        drawn(&mut cx);
+        let chrome = shell.read_with(&cx, |shell, _| shell.chrome.view.clone().unwrap());
+        let inks = chrome.read_with(&cx, |view, _| {
             assert_eq!(view.inputs.view, super::startup::View::List, "{name}");
             let frame = view.frame.borrow();
             ["list", "columns", "grid", "dual"].map(|glyph| {
@@ -96,24 +96,24 @@ fn back_centre(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) 
 
 /// One frame as the screen draws it: only views a notify dirtied render again.
 fn framed(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.run_until_parked();
 }
 
 /// The drawn Back mark's width at rest, held 0.4 s and 0.4 s after release, and whether Back read as pressed while held.
 fn held_back(cx: &mut TestAppContext, reduced: bool) -> (f32, f32, f32, bool) {
-    let (shell, cx) = open(cx);
+    let (shell, mut cx) = open(cx);
     cx.update(|_, cx| cx.set_reduce_motion(reduced));
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let history = &mut shell.panes[0].as_mut().unwrap().nav.history;
         history
             .back
             .push(crate::navigation::history::Entry::new("/older", "", 0));
         cx.notify();
     });
-    drawn(cx);
-    let at = back_centre(&shell, cx);
-    let chrome = shell.read_with(cx, |shell, _| shell.chrome.view.clone().unwrap());
+    drawn(&mut cx);
+    let at = back_centre(&shell, &mut cx);
+    let chrome = shell.read_with(&cx, |shell, _| shell.chrome.view.clone().unwrap());
     // The release activates Back, so only the rest and held frames are asked to show it live.
     let width = |cx: &mut VisualTestContext, live: bool| {
         chrome.read_with(cx, |view, _| {
@@ -122,19 +122,19 @@ fn held_back(cx: &mut TestAppContext, reduced: bool) -> (f32, f32, f32, bool) {
             f32::from(back.mark_bounds.expect("Back painted").size.width)
         })
     };
-    let rest = width(cx, true);
+    let rest = width(&mut cx, true);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-    cx.executor().advance_clock(Duration::from_millis(400));
-    drawn(cx);
-    let held = width(cx, true);
-    let pressed = chrome.read_with(cx, |view, _| {
+    cx.advance_clock(Duration::from_millis(400));
+    drawn(&mut cx);
+    let held = width(&mut cx, true);
+    let pressed = chrome.read_with(&cx, |view, _| {
         view.frame.borrow().controls[control("arrow-left")].pressed
     });
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    cx.executor().advance_clock(Duration::from_millis(400));
-    drawn(cx);
-    (rest, held, width(cx, false), pressed)
+    cx.advance_clock(Duration::from_millis(400));
+    drawn(&mut cx);
+    (rest, held, width(&mut cx, false), pressed)
 }
 
 #[gpui::test]
@@ -161,10 +161,10 @@ fn fixchrome_ey486_reduced_motion_keeps_the_back_mark_size(cx: &mut TestAppConte
 /// EY-486: with unforced frames, the sprite paint_svg draws keeps its size during a press.
 #[gpui::test]
 fn fixchrome_ey486_a_held_back_sprite_keeps_its_device_pixel_bounds(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    drawn(cx);
-    let at = back_centre(&shell, cx);
-    let chrome = shell.read_with(cx, |shell, _| shell.chrome.view.clone().unwrap());
+    let (shell, mut cx) = open(cx);
+    drawn(&mut cx);
+    let at = back_centre(&shell, &mut cx);
+    let chrome = shell.read_with(&cx, |shell, _| shell.chrome.view.clone().unwrap());
     let back = |cx: &mut VisualTestContext| {
         chrome.read_with(cx, |view, _| {
             let back = view.frame.borrow().controls[control("arrow-left")];
@@ -174,38 +174,38 @@ fn fixchrome_ey486_a_held_back_sprite_keeps_its_device_pixel_bounds(cx: &mut Tes
             )
         })
     };
-    let (_, rest) = back(cx);
-    let rest_drawn = chrome.read_with(cx, |view, _| {
+    let (_, rest) = back(&mut cx);
+    let rest_drawn = chrome.read_with(&cx, |view, _| {
         view.frame.borrow().controls[control("arrow-left")]
             .mark_drawn
             .expect("Back painted")
     });
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let history = &mut shell.panes[0].as_mut().unwrap().nav.history;
         history
             .back
             .push(crate::navigation::history::Entry::new("/older", "", 0));
         cx.notify();
     });
-    framed(cx);
-    let (live, _) = back(cx);
+    framed(&mut cx);
+    let (live, _) = back(&mut cx);
     assert!(
         live,
         "Back is live in the first frame after it gains history"
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    framed(cx);
+    framed(&mut cx);
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(100));
-        framed(cx);
+        cx.advance_clock(Duration::from_millis(100));
+        framed(&mut cx);
     }
-    let (_, held) = back(cx);
+    let (_, held) = back(&mut cx);
     assert!(
         (held - rest).abs() < 0.01,
         "held Back draws {held} against rest {rest}"
     );
-    let drawn = chrome.read_with(cx, |view, _| {
+    let drawn = chrome.read_with(&cx, |view, _| {
         view.frame.borrow().controls[control("arrow-left")]
             .mark_drawn
             .expect("Back painted")

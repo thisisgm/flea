@@ -80,11 +80,11 @@ fn named<'a>(rows: &'a [LaidRow], label: &str) -> &'a LaidRow {
 #[gpui::test]
 fn drive_usage_off_by_default_runs_zero_probes_and_keeps_compact_rows(cx: &mut TestAppContext) {
     let places = r#"{"rail":"shown","sidebarWidth":192,"showUnmounted":true,"driveSize":false}"#;
-    let (shell, _service, cx) = root_with(cx, places, DRIVES);
-    let (calls, _) = install_usage_reader(&shell, cx);
-    frame(cx);
+    let (shell, _service, mut cx) = root_with(cx, places, DRIVES);
+    let (calls, _) = install_usage_reader(&shell, &mut cx);
+    frame(&mut cx);
     cx.run_until_parked();
-    let (rows, _, _) = device_rows(&shell, cx);
+    let (rows, _, _) = device_rows(&shell, &mut cx);
     assert_eq!(
         calls.load(Ordering::SeqCst),
         0,
@@ -95,15 +95,15 @@ fn drive_usage_off_by_default_runs_zero_probes_and_keeps_compact_rows(cx: &mut T
         assert!(row.usage.is_none(), "{} draws no usage bar", row.label);
         assert!(row.detail.is_empty(), "{} draws no percentage", row.label);
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn drive_usage_enables_bars_on_mounted_drives_only_with_zero_idle_wakeups(cx: &mut TestAppContext) {
     let places = r#"{"rail":"shown","sidebarWidth":192,"showUnmounted":true,"driveSize":false,"driveUsage":false}"#;
-    let (shell, _service, cx) = root_with(cx, places, DRIVES);
-    let (calls, batches) = install_usage_reader(&shell, cx);
-    frame(cx);
+    let (shell, _service, mut cx) = root_with(cx, places, DRIVES);
+    let (calls, batches) = install_usage_reader(&shell, &mut cx);
+    frame(&mut cx);
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 
     // Enabling Settings > Places > Show drive usage triggers exactly one off-thread batch.
@@ -111,9 +111,9 @@ fn drive_usage_enables_bars_on_mounted_drives_only_with_zero_idle_wakeups(cx: &m
         r#"{"places":{"rail":"shown","sidebarWidth":192,"showUnmounted":true,"driveSize":false,"driveUsage":true}}"#,
     )
     .unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&enabled, cx));
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&enabled, cx));
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
 
     assert_eq!(
         calls.load(Ordering::SeqCst),
@@ -128,8 +128,8 @@ fn drive_usage_enables_bars_on_mounted_drives_only_with_zero_idle_wakeups(cx: &m
     );
 
     // 0 Hz idle wakeup guarantee: advancing the clock without device events runs zero extra probes.
-    cx.executor().advance_clock(Duration::from_secs(60));
-    frame(cx);
+    cx.advance_clock(Duration::from_secs(60));
+    frame(&mut cx);
     assert_eq!(
         calls.load(Ordering::SeqCst),
         1,
@@ -138,10 +138,10 @@ fn drive_usage_enables_bars_on_mounted_drives_only_with_zero_idle_wakeups(cx: &m
 
     let (quads, scale) = cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (window.painted_quads(), window.scale_factor())
     });
-    let (rows, gap, palette) = device_rows(&shell, cx);
+    let (rows, gap, palette) = device_rows(&shell, &mut cx);
     let palette = palette.expect("painted rail records theme palette");
     let root_row = named(&rows, "minipc");
     let stick_row = named(&rows, STICK);
@@ -215,33 +215,33 @@ fn drive_usage_enables_bars_on_mounted_drives_only_with_zero_idle_wakeups(cx: &m
         r#"{"places":{"rail":"shown","sidebarWidth":192,"showUnmounted":true,"driveSize":false,"driveUsage":false}}"#,
     )
     .unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&disabled, cx));
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&disabled, cx));
     cx.run_until_parked();
-    frame(cx);
-    let (rows_off, _, _) = device_rows(&shell, cx);
+    frame(&mut cx);
+    let (rows_off, _, _) = device_rows(&shell, &mut cx);
     assert_eq!(calls.load(Ordering::SeqCst), 1, "disabling does not probe");
     for row in &rows_off {
         assert_eq!(row.rect.height, 29.);
         assert!(row.usage.is_none());
         assert!(row.detail.is_empty());
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn drive_usage_and_drive_size_both_on_keep_size_and_percentage_aligned(cx: &mut TestAppContext) {
     let places = r#"{"rail":"shown","sidebarWidth":192,"showUnmounted":true,"driveSize":true,"driveUsage":false}"#;
-    let (shell, _service, cx) = root_with(cx, places, DRIVES);
-    let _ = install_usage_reader(&shell, cx);
+    let (shell, _service, mut cx) = root_with(cx, places, DRIVES);
+    let _ = install_usage_reader(&shell, &mut cx);
     let enabled = flea::jsondoc::parse(
         r#"{"places":{"rail":"shown","sidebarWidth":192,"showUnmounted":true,"driveSize":true,"driveUsage":true}}"#,
     )
     .unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&enabled, cx));
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&enabled, cx));
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
 
-    let (rows, gap, _) = device_rows(&shell, cx);
+    let (rows, gap, _) = device_rows(&shell, &mut cx);
     let root_row = named(&rows, "minipc");
     let stick_row = named(&rows, STICK);
     let locked_row = named(&rows, LOCKED);
@@ -273,17 +273,17 @@ fn drive_usage_and_drive_size_both_on_keep_size_and_percentage_aligned(cx: &mut 
             row.label
         );
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn timed_out_refresh_preserves_cached_usage_for_still_mounted_drive(cx: &mut TestAppContext) {
     let places = r#"{"rail":"shown","sidebarWidth":192,"showUnmounted":true,"driveSize":false,"driveUsage":false}"#;
-    let (shell, service, cx) = root_with(cx, places, DRIVES);
-    let devices = shell.read_with(cx, |shell, _| shell.rail.as_ref().unwrap().devices.clone());
+    let (shell, service, mut cx) = root_with(cx, places, DRIVES);
+    let devices = shell.read_with(&cx, |shell, _| shell.rail.as_ref().unwrap().devices.clone());
     let mode = Arc::new(AtomicUsize::new(0));
     let mode_ref = Arc::clone(&mode);
-    devices.update(cx, |source, _| {
+    devices.update(&mut cx, |source, _| {
         source.set_usage_reader(Arc::new(move |paths: &[String]| {
             let phase = mode_ref.load(Ordering::SeqCst);
             paths
@@ -309,21 +309,21 @@ fn timed_out_refresh_preserves_cached_usage_for_still_mounted_drive(cx: &mut Tes
         r#"{"places":{"rail":"shown","sidebarWidth":192,"showUnmounted":true,"driveSize":false,"driveUsage":true}}"#,
     )
     .unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&enabled, cx));
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&enabled, cx));
     cx.run_until_parked();
-    frame(cx);
-    let (rows, _, _) = device_rows(&shell, cx);
+    frame(&mut cx);
+    let (rows, _, _) = device_rows(&shell, &mut cx);
     let stick = named(&rows, STICK);
     assert_eq!(stick.detail, "50%");
     assert_eq!(stick.rect.height, 35.);
 
     // A timed-out or in-flight refresh keeps the cached 50% bar instead of blanking to 29 px.
     mode.store(1, Ordering::SeqCst);
-    devices.update(cx, |source, cx| source.poll_now(cx));
+    devices.update(&mut cx, |source, cx| source.poll_now(cx));
     service.answer("lsblk", 1, DRIVES);
     cx.run_until_parked();
-    frame(cx);
-    let (rows_pending, _, _) = device_rows(&shell, cx);
+    frame(&mut cx);
+    let (rows_pending, _, _) = device_rows(&shell, &mut cx);
     let stick_pending = named(&rows_pending, STICK);
     assert_eq!(stick_pending.detail, "50%");
     assert_eq!(stick_pending.rect.height, 35.);
@@ -331,27 +331,27 @@ fn timed_out_refresh_preserves_cached_usage_for_still_mounted_drive(cx: &mut Tes
 
     // An explicit Unavailable answer clears the cached bar cleanly.
     mode.store(2, Ordering::SeqCst);
-    devices.update(cx, |source, cx| source.poll_now(cx));
+    devices.update(&mut cx, |source, cx| source.poll_now(cx));
     service.answer("lsblk", 2, DRIVES);
     cx.run_until_parked();
-    frame(cx);
-    let (rows_gone, _, _) = device_rows(&shell, cx);
+    frame(&mut cx);
+    let (rows_gone, _, _) = device_rows(&shell, &mut cx);
     let stick_gone = named(&rows_gone, STICK);
     assert_eq!(stick_gone.rect.height, 29.);
     assert!(stick_gone.usage.is_none());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn narrow_rail_with_drive_size_keeps_positive_bar_or_stays_compact(cx: &mut TestAppContext) {
     let places = r#"{"rail":"shown","sidebarWidth":160,"showUnmounted":true,"driveSize":true,"driveUsage":false}"#;
-    let (shell, _service, cx) = root_with(cx, places, DRIVES);
-    let _ = install_usage_reader(&shell, cx);
+    let (shell, _service, mut cx) = root_with(cx, places, DRIVES);
+    let _ = install_usage_reader(&shell, &mut cx);
     let enabled = flea::jsondoc::parse(
         r#"{"places":{"rail":"shown","sidebarWidth":160,"showUnmounted":true,"driveSize":true,"driveUsage":true}}"#,
     )
     .unwrap();
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.launch.settings.data = flea::jsondoc::parse(
             r#"{"display":{"textSize":{"mode":20}},"places":{"rail":"shown","sidebarWidth":160,"showUnmounted":true,"driveSize":true,"driveUsage":true}}"#,
         )
@@ -359,9 +359,9 @@ fn narrow_rail_with_drive_size_keeps_positive_bar_or_stays_compact(cx: &mut Test
         shell.rail_state(&enabled, cx);
     });
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
 
-    let (rows20, _, _) = device_rows(&shell, cx);
+    let (rows20, _, _) = device_rows(&shell, &mut cx);
     let locked20 = named(&rows20, LOCKED);
     for label in ["minipc", STICK] {
         let row = named(&rows20, label);
@@ -378,5 +378,5 @@ fn narrow_rail_with_drive_size_keeps_positive_bar_or_stays_compact(cx: &mut Test
         }
     }
 
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

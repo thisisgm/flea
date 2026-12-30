@@ -14,7 +14,7 @@ fn filter_reserves_one_header_height_and_keeps_its_rule_above_the_rows(cx: &mut 
             ));
             cx.set_global(crate::list::Typeface::omarchy_default().at_base(base));
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let header = f.cx.debug_bounds("pk2-header").unwrap();
         let rows = f.cx.debug_bounds("pk2-listing").unwrap();
@@ -42,7 +42,7 @@ fn short_queries_show_every_glyph_inside_one_focused_strip(cx: &mut TestAppConte
         assert_eq!(strip(&mut f), Some((query.into(), true, "2".into())));
         let picker = f.picker.clone();
         f.cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let drawn = picker.read(cx).find.drawn.borrow();
             let slot = drawn.bounds.unwrap();
             let scale = window.scale_factor();
@@ -101,11 +101,10 @@ fn short_queries_show_every_glyph_inside_one_focused_strip(cx: &mut TestAppConte
 }
 
 pub(super) fn text_context() -> TestAppContext {
-    TestAppContext::build_with_text_system(
-        gpui::TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    )
+    TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build()
 }
 
 pub(super) fn assert_query_paint(f: &mut Fixture, mirrored: bool, composing: bool) {
@@ -115,7 +114,7 @@ pub(super) fn assert_query_paint(f: &mut Fixture, mirrored: bool, composing: boo
     f.cx.run_until_parked();
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         assert_eq!(window.layout_mirrored(), mirrored);
         let picker = picker.read(cx);
         let find = &picker.find;

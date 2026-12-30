@@ -189,17 +189,17 @@ fn listed(shell: &Entity<Shell>, cx: &mut VisualTestContext, list: &str) {
 
 #[gpui::test]
 fn trash_opened_during_a_refused_sidebar_delete_counts_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = opened_menu(cx);
-    open_during_delete(&shell, cx);
-    refused(&shell, cx, "delete");
-    uncounted(&shell, cx, "over the refused delete");
-    refresh(&shell, cx);
-    refused(&shell, cx, "list");
-    uncounted(&shell, cx, "over the first list, refused too");
-    refresh(&shell, cx);
-    listed(&shell, cx, ONE);
-    counted(&shell, cx, "1 item", "1 of 1 selected");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = opened_menu(cx);
+    open_during_delete(&shell, &mut cx);
+    refused(&shell, &mut cx, "delete");
+    uncounted(&shell, &mut cx, "over the refused delete");
+    refresh(&shell, &mut cx);
+    refused(&shell, &mut cx, "list");
+    uncounted(&shell, &mut cx, "over the first list, refused too");
+    refresh(&shell, &mut cx);
+    listed(&shell, &mut cx, ONE);
+    counted(&shell, &mut cx, "1 item", "1 of 1 selected");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -209,20 +209,20 @@ fn trash_opened_during_a_sidebar_delete_counts_only_a_settled_list(cx: &mut Test
         (ONE, "1 item", "1 of 1 selected"),
     ] {
         for refuse in [false, true] {
-            let (shell, cx) = opened_menu(cx);
-            open_during_delete(&shell, cx);
-            reply(&shell, cx, "delete", DELETED);
+            let (shell, mut cx) = opened_menu(cx);
+            open_during_delete(&shell, &mut cx);
+            reply(&shell, &mut cx, "delete", DELETED);
             if refuse {
-                refused(&shell, cx, "list");
-                uncounted(&shell, cx, "over the refused first list");
-                refresh(&shell, cx);
+                refused(&shell, &mut cx, "list");
+                uncounted(&shell, &mut cx, "over the refused first list");
+                refresh(&shell, &mut cx);
             }
-            listed(&shell, cx, list);
-            counted(&shell, cx, words, bar);
-            refresh(&shell, cx);
-            refused(&shell, cx, "list");
-            counted(&shell, cx, words, bar);
-            shell.update(cx, |shell, _| shell.stop_for_app_quit());
+            listed(&shell, &mut cx, list);
+            counted(&shell, &mut cx, words, bar);
+            refresh(&shell, &mut cx);
+            refused(&shell, &mut cx, "list");
+            counted(&shell, &mut cx, words, bar);
+            shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
         }
     }
 }
@@ -230,36 +230,36 @@ fn trash_opened_during_a_sidebar_delete_counts_only_a_settled_list(cx: &mut Test
 /// The first list selects its first item only when the delete left no failed item marked.
 #[gpui::test]
 fn a_sidebar_delete_keeps_its_failed_item_marked_in_the_first_list(cx: &mut TestAppContext) {
-    let (shell, cx) = opened_menu(cx);
-    open_during_delete(&shell, cx);
+    let (shell, mut cx) = opened_menu(cx);
+    open_during_delete(&shell, &mut cx);
     let failed = r#""done":1,"failed":1,"failures":[{"uri":"trash:///b","name":"b.txt","identity":"b","error":"busy"}]"#;
-    reply(&shell, cx, "delete", failed);
-    listed(&shell, cx, TWO);
-    counted(&shell, cx, "2 items", "1 of 2 selected");
-    pane(&shell, cx).read_with(cx, |pane, _| {
+    reply(&shell, &mut cx, "delete", failed);
+    listed(&shell, &mut cx, TWO);
+    counted(&shell, &mut cx, "2 items", "1 of 2 selected");
+    pane(&shell, &mut cx).read_with(&cx, |pane, _| {
         let marked = ["trash:///a", "trash:///b"].map(|uri| pane.view().is_selected(uri));
         assert_eq!(marked, [false, true], "the failed item stays marked");
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// What an earlier opening listed is no count for this one, whether it was empty or not.
 #[gpui::test]
 fn a_sidebar_delete_forgets_what_an_earlier_opening_counted(cx: &mut TestAppContext) {
     for list in [EMPTY, ONE] {
-        let (shell, cx) = opened_menu(cx);
-        open_settled(&shell, cx, Some(list));
+        let (shell, mut cx) = opened_menu(cx);
+        open_settled(&shell, &mut cx, Some(list));
         if list == EMPTY {
-            counted(&shell, cx, "0 items", "0 items");
+            counted(&shell, &mut cx, "0 items", "0 items");
         } else {
-            counted(&shell, cx, "1 item", "1 of 1 selected");
+            counted(&shell, &mut cx, "1 item", "1 of 1 selected");
         }
         cx.simulate_keystrokes("escape");
-        reopen_during_delete(&shell, cx);
-        reply(&shell, cx, "delete", DELETED);
-        listed(&shell, cx, EMPTY);
-        counted(&shell, cx, "0 items", "0 items");
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        reopen_during_delete(&shell, &mut cx);
+        reply(&shell, &mut cx, "delete", DELETED);
+        listed(&shell, &mut cx, EMPTY);
+        counted(&shell, &mut cx, "0 items", "0 items");
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
@@ -267,36 +267,36 @@ fn a_sidebar_delete_forgets_what_an_earlier_opening_counted(cx: &mut TestAppCont
 /// Errors already stand under the folder and under Trash, so the new one resizes nothing and cannot reset the scroll.
 #[gpui::test]
 fn a_sidebar_delete_draws_its_failed_item_after_a_scrolled_opening(cx: &mut TestAppContext) {
-    let (shell, cx) = opened_menu(cx);
-    stand_errors(&shell, cx);
-    open_settled(&shell, cx, None);
-    let trash = pane(&shell, cx);
-    let height = trash.read_with(cx, |pane, _| pane.view().height);
-    trash.update(cx, |pane, cx| pane.wheel(10. * pane.board().row_h, cx));
-    settle(cx);
-    trash.read_with(cx, |pane, _| {
+    let (shell, mut cx) = opened_menu(cx);
+    stand_errors(&shell, &mut cx);
+    open_settled(&shell, &mut cx, None);
+    let trash = pane(&shell, &mut cx);
+    let height = trash.read_with(&cx, |pane, _| pane.view().height);
+    trash.update(&mut cx, |pane, cx| pane.wheel(10. * pane.board().row_h, cx));
+    settle(&mut cx);
+    trash.read_with(&cx, |pane, _| {
         assert_eq!(pane.view().scroll_y, 10. * pane.board().row_h);
         assert!(!pane.view().busy(), "the scroll has settled");
         assert!(!pane.paint.borrow().painted.contains(&0));
     });
-    click_card(&shell, cx, "back");
-    menu_after_close(&shell, cx);
-    confirm_delete(&shell, cx);
-    stand_errors(&shell, cx);
-    settle(cx);
-    open_over_delete(&shell, cx);
+    click_card(&shell, &mut cx, "back");
+    menu_after_close(&shell, &mut cx);
+    confirm_delete(&shell, &mut cx);
+    stand_errors(&shell, &mut cx);
+    settle(&mut cx);
+    open_over_delete(&shell, &mut cx);
     let failed = r#""done":199,"failed":1,"failures":[{"uri":"trash:///a","name":"a.txt","identity":"a","error":"busy"}]"#;
-    reply(&shell, cx, "delete", failed);
-    listed(&shell, cx, ONE);
-    counted(&shell, cx, "1 item", "1 of 1 selected");
-    trash.read_with(cx, |pane, _| {
+    reply(&shell, &mut cx, "delete", failed);
+    listed(&shell, &mut cx, ONE);
+    counted(&shell, &mut cx, "1 item", "1 of 1 selected");
+    trash.read_with(&cx, |pane, _| {
         assert_eq!(pane.view().height, height, "the list kept its height");
         let paint = pane.paint.borrow();
         assert_eq!(paint.painted, [0], "the failed item is drawn");
         assert_eq!(paint.scroll_y, 0., "from the top");
         assert!(pane.view().is_selected("trash:///a"), "and marked");
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// Home pressed in an earlier opening still waited for its rows: it chooses nothing in this one.
@@ -304,47 +304,47 @@ fn a_sidebar_delete_draws_its_failed_item_after_a_scrolled_opening(cx: &mut Test
 fn a_sidebar_delete_keeps_its_failed_items_marked_after_an_unanswered_home(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = opened_menu(cx);
-    open_settled(&shell, cx, None);
-    let trash = pane(&shell, cx);
+    let (shell, mut cx) = opened_menu(cx);
+    open_settled(&shell, &mut cx, None);
+    let trash = pane(&shell, &mut cx);
     cx.simulate_keystrokes("end");
-    settle(cx);
-    serve(&shell, cx, "window");
-    trash.read_with(cx, |pane, _| {
+    settle(&mut cx);
+    serve(&shell, &mut cx, "window");
+    trash.read_with(&cx, |pane, _| {
         assert!(!pane.view().busy(), "End has settled");
         assert!(pane.view().row_at(0).is_none(), "row 0 is not held");
     });
     cx.simulate_keystrokes("home");
-    settle(cx);
-    trash.read_with(cx, |pane, _| assert_eq!(pane.view().pending_op, "window"));
+    settle(&mut cx);
+    trash.read_with(&cx, |pane, _| assert_eq!(pane.view().pending_op, "window"));
     cx.simulate_keystrokes("escape");
-    reopen_during_delete(&shell, cx);
+    reopen_during_delete(&shell, &mut cx);
     let failed = r#""done":198,"failed":2,"failures":[{"uri":"trash:///a","name":"a.txt","identity":"a","error":"busy"},{"uri":"trash:///b","name":"b.txt","identity":"b","error":"busy"}]"#;
-    reply(&shell, cx, "delete", failed);
+    reply(&shell, &mut cx, "delete", failed);
     let both = r#""present":["trash:///a","trash:///b"]"#;
     listed(
         &shell,
-        cx,
+        &mut cx,
         &TWO.replace(r#""present":["trash:///b"]"#, both),
     );
-    trash.read_with(cx, |pane, _| {
+    trash.read_with(&cx, |pane, _| {
         let marked = ["trash:///a", "trash:///b"].map(|uri| pane.view().is_selected(uri));
         assert_eq!(marked, [true, true], "both failed items stay marked");
     });
-    counted(&shell, cx, "2 items", "2 of 2 selected");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    counted(&shell, &mut cx, "2 items", "2 of 2 selected");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// A delete refused because the Trash changed brings its review back over a Trash that has listed nothing yet.
 #[gpui::test]
 fn trash_under_a_returned_sidebar_review_is_not_called_empty(cx: &mut TestAppContext) {
-    let (shell, cx) = opened_menu(cx);
-    open_during_delete(&shell, cx);
-    refuse(&shell, cx, "delete", true);
+    let (shell, mut cx) = opened_menu(cx);
+    open_during_delete(&shell, &mut cx);
+    refuse(&shell, &mut cx, "delete", true);
     let review = r#""all":true,"token":6,"count":2,"bytes":26"#;
-    reply(&shell, cx, "prepare", review);
-    assert!(!read(&shell, cx, "trashControlCentre", &["danger"]).is_empty());
-    let trash = pane(&shell, cx);
+    reply(&shell, &mut cx, "prepare", review);
+    assert!(!read(&shell, &mut cx, "trashControlCentre", &["danger"]).is_empty());
+    let trash = pane(&shell, &mut cx);
     let line = |cx: &mut VisualTestContext, key: &str, when: &str| {
         trash.read_with(cx, |pane, _| {
             assert!(!pane.presentation_loading, "{when}");
@@ -352,13 +352,15 @@ fn trash_under_a_returned_sidebar_review_is_not_called_empty(cx: &mut TestAppCon
             assert_eq!(pane.empty_line(), said, "{when}");
         });
     };
-    trash.read_with(cx, |pane, _| assert!(!pane.view().busy(), "the card waits"));
-    line(cx, "trash.reading", "behind the card");
-    assert_eq!(drawn_counts(&shell, cx), UNCOUNTED, "behind the card");
-    click_card(&shell, cx, "cancel");
-    reply(&shell, cx, "cancel", r#""cancelled":true"#);
-    listed(&shell, cx, EMPTY);
-    line(cx, "trash.is_empty", "once a list has settled");
-    counted(&shell, cx, "0 items", "0 items");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    trash.read_with(&cx, |pane, _| {
+        assert!(!pane.view().busy(), "the card waits")
+    });
+    line(&mut cx, "trash.reading", "behind the card");
+    assert_eq!(drawn_counts(&shell, &mut cx), UNCOUNTED, "behind the card");
+    click_card(&shell, &mut cx, "cancel");
+    reply(&shell, &mut cx, "cancel", r#""cancelled":true"#);
+    listed(&shell, &mut cx, EMPTY);
+    line(&mut cx, "trash.is_empty", "once a list has settled");
+    counted(&shell, &mut cx, "0 items", "0 items");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

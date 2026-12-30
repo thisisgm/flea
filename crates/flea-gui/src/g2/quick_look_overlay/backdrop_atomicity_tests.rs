@@ -17,7 +17,7 @@ fn quick_look_backdrop_probes_streamed_frames_before_caching_and_keeps_them_on_z
             gif.encode_frame(image::Frame::new(frame)).unwrap();
         }
     }
-    let (view, cx) = start(cx, 320., 240.);
+    let (view, mut cx) = start(cx, 320., 240.);
     let theme = dark_theme();
     let matte = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| view.resolved_backdrop_for_test(&theme))
@@ -33,8 +33,8 @@ fn quick_look_backdrop_probes_streamed_frames_before_caching_and_keeps_them_on_z
             }
         })
     });
-    open(cx, &view, &path, (640., 480.), false);
-    let (lead, lead_matte) = await_value(cx, |_| first_paint.borrow_mut().take());
+    open(&mut cx, &view, &path, (640., 480.), false);
+    let (lead, lead_matte) = await_value(&mut cx, |_| first_paint.borrow_mut().take());
     assert_eq!(lead.frame_count(), 1);
     assert_eq!(lead_matte, ResolvedBackdrop::Checker);
     let await_full = |cx: &mut VisualTestContext, previous| {
@@ -45,15 +45,15 @@ fn quick_look_backdrop_probes_streamed_frames_before_caching_and_keeps_them_on_z
             })
         })
     };
-    let full = await_full(cx, lead.id);
-    assert_eq!(matte(cx), ResolvedBackdrop::Light);
+    let full = await_full(&mut cx, lead.id);
+    assert_eq!(matte(&mut cx), ResolvedBackdrop::Light);
 
-    view.update(cx, |look, cx| {
+    view.update(&mut cx, |look, cx| {
         look.action("zoomIn", cx);
     });
-    let zoomed = await_full(cx, full.id);
-    assert_eq!(matte(cx), ResolvedBackdrop::Light);
-    assert!(view.read_with(cx, |look, _| look.raster_cache.contains(&zoomed)));
+    let zoomed = await_full(&mut cx, full.id);
+    assert_eq!(matte(&mut cx), ResolvedBackdrop::Light);
+    assert!(view.read_with(&cx, |look, _| look.raster_cache.contains(&zoomed)));
     cx.update(|window, _| window.remove_window());
 }
 
@@ -64,9 +64,9 @@ fn quick_look_backdrop_reuses_the_profile_when_zoom_redecodes(cx: &mut TestAppCo
     let root = Root::new();
     let path = root.0.join("ink.svg");
     std::fs::write(&path, r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).unwrap();
-    let (view, cx) = start(cx, 900., 700.);
+    let (view, mut cx) = start(cx, 900., 700.);
     let calls = AtomicUsize::new(0);
-    view.update(cx, |look, _| {
+    view.update(&mut cx, |look, _| {
         look.set_svg_raster(Arc::new(move |_, (w, h)| {
             let ink = if calls.fetch_add(1, Ordering::Relaxed) == 0 {
                 0
@@ -81,17 +81,17 @@ fn quick_look_backdrop_reuses_the_profile_when_zoom_redecodes(cx: &mut TestAppCo
             Ok(Arc::new(RenderImage::from_bgra(w, h, pixels).unwrap()))
         }));
     });
-    open(cx, &view, &path, (400., 300.), false);
-    let first = await_raster(cx, &view);
+    open(&mut cx, &view, &path, (400., 300.), false);
+    let first = await_raster(&mut cx, &view);
     let look = dark_theme();
     assert_eq!(
-        view.read_with(cx, |view, _| view.resolved_backdrop_for_test(&look)),
+        view.read_with(&cx, |view, _| view.resolved_backdrop_for_test(&look)),
         ResolvedBackdrop::Light,
     );
-    view.update(cx, |look, cx| {
+    view.update(&mut cx, |look, cx| {
         look.action("zoomIn", cx);
     });
-    let next = await_value(cx, |cx| {
+    let next = await_value(&mut cx, |cx| {
         view.read_with(cx, |look, _| look.svg_raster())
             .filter(|image| image.id != first.id)
     });
@@ -102,7 +102,7 @@ fn quick_look_backdrop_reuses_the_profile_when_zoom_redecodes(cx: &mut TestAppCo
         .0
         .contains(&[255; 4]));
     assert_eq!(
-        view.read_with(cx, |view, _| view.resolved_backdrop_for_test(&look)),
+        view.read_with(&cx, |view, _| view.resolved_backdrop_for_test(&look)),
         ResolvedBackdrop::Light,
     );
 }

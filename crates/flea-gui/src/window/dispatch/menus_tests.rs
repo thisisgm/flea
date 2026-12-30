@@ -57,10 +57,10 @@ pub(super) fn deliver(shell: &Entity<Shell>, cx: &mut VisualTestContext, line: &
 
 pub(super) fn settle(cx: &mut VisualTestContext) {
     for _ in 0..3 {
-        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.advance_clock(Duration::from_millis(200));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -224,50 +224,50 @@ const UNAVAILABLE: &str = "That action is no longer available; reopen the menu."
 fn a_walked_folder_row_adds_its_favourite_and_never_answers_unavailable(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
     cx.simulate_keystrokes("m");
-    answer(&shell, cx, &[DIR]);
-    choose(&shell, cx, "addFavourite");
-    validated(&shell, cx, "addFavourite", &["/files/alpha"]);
+    answer(&shell, &mut cx, &[DIR]);
+    choose(&shell, &mut cx, "addFavourite");
+    validated(&shell, &mut cx, "addFavourite", &["/files/alpha"]);
     assert_eq!(
-        favourites(&shell, cx),
+        favourites(&shell, &mut cx),
         ["/files/alpha"],
         "the walked row ran"
     );
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
-    assert!(!shell.read_with(cx, |shell, _| shell.menu_opened()));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
+    assert!(!shell.read_with(&cx, |shell, _| shell.menu_opened()));
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn background_rows_select_invert_toggle_code_icons_add_the_folder_and_open_settings(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
     // Below the four rows the right click lands on the background.
     let below = (600., 500.);
-    right_click(cx, below.0, below.1);
+    right_click(&mut cx, below.0, below.1);
     assert!(
-        !actions(&shell, cx).contains(&"invertSelection".to_owned()),
+        !actions(&shell, &mut cx).contains(&"invertSelection".to_owned()),
         "Invert Selection ships hidden"
     );
-    choose(&shell, cx, "selectAll");
+    choose(&shell, &mut cx, "selectAll");
     assert_eq!(
-        selected(&shell, cx),
+        selected(&shell, &mut cx),
         [0, 1, 2, 3],
         "Select All marks every drawn row"
     );
-    right_click(cx, below.0, below.1);
-    let shown = actions(&shell, cx);
+    right_click(&mut cx, below.0, below.1);
+    let shown = actions(&shell, &mut cx);
     assert!(
         shown.iter().any(|row| row == "toggleLangMarks"),
         "the background menu draws Hide Code Icons"
     );
-    choose(&shell, cx, "toggleLangMarks");
+    choose(&shell, &mut cx, "toggleLangMarks");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell
+        shell.read_with(&cx, |shell, _| shell
             .launch
             .settings
             .data
@@ -277,43 +277,43 @@ fn background_rows_select_invert_toggle_code_icons_add_the_folder_and_open_setti
         "Hide Code Icons writes langMarks off"
     );
     // The settings change reads the folder again, as every ui.json write that a view draws from does.
-    land(&shell, cx, "/files", home(), 2);
-    right_click(cx, below.0, below.1);
-    choose(&shell, cx, "addFavourite");
+    land(&shell, &mut cx, "/files", home(), 2);
+    right_click(&mut cx, below.0, below.1);
+    choose(&shell, &mut cx, "addFavourite");
     assert_eq!(
-        favourites(&shell, cx),
+        favourites(&shell, &mut cx),
         ["/files"],
         "the background adds its own folder"
     );
-    right_click(cx, below.0, below.1);
-    choose(&shell, cx, "settings");
+    right_click(&mut cx, below.0, below.1);
+    choose(&shell, &mut cx, "settings");
     assert!(
-        shell.read_with(cx, |shell, _| shell.settings.opened),
+        shell.read_with(&cx, |shell, _| shell.settings.opened),
         "Settings opens Settings"
     );
-    assert_ne!(status(&shell, cx), UNAVAILABLE);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn invert_selection_flips_the_marks_when_settings_shows_it(cx: &mut gpui::TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
             shell.launch.settings.data =
                 jsondoc::parse(r#"{"keys":"default","view":"list","menu":{"hidden":[]}}"#).unwrap();
         })
     });
-    land(&shell, cx, "/files", home(), 1);
+    land(&shell, &mut cx, "/files", home(), 1);
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
             *shell.panes[0].as_mut().unwrap().selected = vec![1]
         })
     });
-    right_click(cx, 600., 500.);
-    choose(&shell, cx, "invertSelection");
-    assert_eq!(selected(&shell, cx), [0, 2, 3]);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    right_click(&mut cx, 600., 500.);
+    choose(&shell, &mut cx, "invertSelection");
+    assert_eq!(selected(&shell, &mut cx), [0, 2, 3]);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[path = "menus_formats_tests.rs"]
@@ -324,23 +324,23 @@ mod refuse;
 
 #[gpui::test]
 fn pending_menu_replays_navigation_without_activating(cx: &mut gpui::TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
     let cursor = |cx: &mut VisualTestContext| read(&shell, cx, "contextMenuCursor", &[]);
 
     cx.simulate_keystrokes("m down down up enter");
-    assert!(shell.read_with(cx, |shell, _| shell.menu.presentation.at.is_some()));
-    answer(&shell, cx, &[DIR]);
-    let queued = cursor(cx);
-    assert!(shell.read_with(cx, |shell, _| shell.menu_opened()
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.presentation.at.is_some()));
+    answer(&shell, &mut cx, &[DIR]);
+    let queued = cursor(&mut cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.menu_opened()
         && shell.menu.pending.is_none()));
 
     cx.simulate_keystrokes("escape m down up down escape m");
-    answer(&shell, cx, &[DIR]);
-    let initial = cursor(cx);
+    answer(&shell, &mut cx, &[DIR]);
+    let initial = cursor(&mut cx);
     cx.simulate_keystrokes("down");
-    assert_eq!(queued, cursor(cx));
+    assert_eq!(queued, cursor(&mut cx));
     assert_ne!(queued, initial);
     cx.simulate_keystrokes("up");
-    assert_eq!(initial, cursor(cx));
+    assert_eq!(initial, cursor(&mut cx));
 }

@@ -48,11 +48,11 @@ fn uish_misc_native12_transfer_receipt_has_a_real_transient_undo_target(cx: &mut
         ),
     ] {
         let can_undo = receipt.is_some();
-        let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+        let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
         cx.replace_root_view(|_, _| crate::window::root::Root {
             shell: shell.clone(),
         });
-        frame(cx);
+        frame(&mut cx);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 assert!(shell.operation_overlay(0, window, cx).is_some());
@@ -60,26 +60,26 @@ fn uish_misc_native12_transfer_receipt_has_a_real_transient_undo_target(cx: &mut
         });
         receive(
             &shell,
-            cx,
+            &mut cx,
             &format!(r#"{{"t":"transferstarted","id":40,"n":{n},"moving":true}}"#),
         );
         if failed_item {
             receive(
                 &shell,
-                cx,
+                &mut cx,
                 r#"{"t":"transferitem","id":40,"index":0,"name":"blocked.txt","ok":false,"err":"permission denied"}"#,
             );
         }
-        receive(&shell, cx, done);
+        receive(&shell, &mut cx, done);
         if failed_item {
             assert_eq!(
-                activity(&shell, cx).get("undoAvailable"),
+                activity(&shell, &mut cx).get("undoAvailable"),
                 Some(&Json::Bool(false))
             );
             cx.simulate_keystrokes("escape");
-            frame(cx);
+            frame(&mut cx);
         }
-        let state = activity(&shell, cx);
+        let state = activity(&shell, &mut cx);
         assert_eq!(state.get("errors"), Some(&Json::Num("0".into())));
         assert_eq!(
             state.get("undoAvailable"),
@@ -93,25 +93,27 @@ fn uish_misc_native12_transfer_receipt_has_a_real_transient_undo_target(cx: &mut
                 state.get("notice").and_then(Json::as_str),
                 Some(notice.as_str())
             );
-            assert!(!feedback_read(&shell, cx, "statusPrimary").contains("z undoes"));
+            assert!(!feedback_read(&shell, &mut cx, "statusPrimary").contains("z undoes"));
             assert_eq!(
-                feedback_read(&shell, cx, "lastMessage")
+                feedback_read(&shell, &mut cx, "lastMessage")
                     .matches("z undoes")
                     .count(),
                 1
             );
         }
-        cx.executor().advance_clock(Duration::from_millis(
+        cx.advance_clock(Duration::from_millis(
             flea::ui_logic_status_feedback::messages::MESSAGE_MS + 1,
         ));
         cx.run_until_parked();
-        frame(cx);
+        frame(&mut cx);
         assert_eq!(
-            activity(&shell, cx).get("undoAvailable"),
+            activity(&shell, &mut cx).get("undoAvailable"),
             Some(&Json::Bool(false))
         );
         assert_eq!(
-            activity(&shell, cx).get("notice").and_then(Json::as_str),
+            activity(&shell, &mut cx)
+                .get("notice")
+                .and_then(Json::as_str),
             Some("")
         );
     }
@@ -121,18 +123,18 @@ fn uish_misc_native12_transfer_receipt_has_a_real_transient_undo_target(cx: &mut
 fn uish_misc_native12_old_error_is_acknowledged_before_hidden_browser_selection_escape(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _lines) = shares_on_other_pane(cx, 1);
+    let (shell, mut cx, _lines) = shares_on_other_pane(cx, 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(crate::window::startup::View::List, window, cx);
             shell.network_say(0, "Earlier mount failed".into(), true, cx);
         })
     });
-    frame(cx);
+    frame(&mut cx);
     cx.simulate_keystrokes("v");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .selected
@@ -140,17 +142,17 @@ fn uish_misc_native12_old_error_is_acknowledged_before_hidden_browser_selection_
         [0]
     );
     assert_eq!(
-        activity(&shell, cx).get("errors"),
+        activity(&shell, &mut cx).get("errors"),
         Some(&Json::Num("1".into()))
     );
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        activity(&shell, cx).get("errors"),
+        activity(&shell, &mut cx).get("errors"),
         Some(&Json::Num("0".into()))
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .selected
@@ -158,20 +160,20 @@ fn uish_misc_native12_old_error_is_acknowledged_before_hidden_browser_selection_
         [0]
     );
     cx.simulate_keystrokes("escape");
-    frame(cx);
-    assert!(shell.read_with(cx, |shell, _| shell.panes[0]
+    frame(&mut cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.panes[0]
         .as_ref()
         .unwrap()
         .selected
         .is_empty()));
-    let browser = super::native11_tests::share_state(&shell, cx);
+    let browser = super::native11_tests::share_state(&shell, &mut cx);
     assert_eq!(browser.get("active"), Some(&Json::Bool(true)));
     assert_eq!(browser.get("owner"), Some(&Json::Num("1".into())));
 }
 
 #[gpui::test]
 fn uish_misc_native12_card_closed_refocuses_past_other_pane_shares(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = shares_on_other_pane(cx, 1);
+    let (shell, mut cx, _lines) = shares_on_other_pane(cx, 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert_eq!(shell.focus_side, 0);
@@ -185,20 +187,20 @@ fn uish_misc_native12_card_closed_refocuses_past_other_pane_shares(cx: &mut Test
             );
         })
     });
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         assert!(
             shell.read(cx).focus.is_focused(window),
             "a closed card returns the keyboard to the focused list past the other pane's shares"
         );
     });
-    let browser = super::native11_tests::share_state(&shell, cx);
+    let browser = super::native11_tests::share_state(&shell, &mut cx);
     assert_eq!(browser.get("active"), Some(&Json::Bool(true)));
 }
 
 #[gpui::test]
 fn uish_misc_native12_card_closed_leaves_same_pane_shares_the_keyboard(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = shares_on_other_pane(cx, 1);
+    let (shell, mut cx, _lines) = shares_on_other_pane(cx, 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.focus_pane(1, cx);
@@ -211,7 +213,7 @@ fn uish_misc_native12_card_closed_leaves_same_pane_shares_the_keyboard(cx: &mut 
             );
         })
     });
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         assert!(
             !shell.read(cx).focus.is_focused(window),

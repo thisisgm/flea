@@ -149,16 +149,16 @@ pub(super) fn land_markdown(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 fn sol_live_md_chrome_markdown_relabels_without_reloading_or_scrolling(cx: &mut TestAppContext) {
     let catalogs = Catalogs::new();
     let mut catalog = catalogs.load();
-    let (shell, cx, _requests, _script) = mounted(cx);
-    open_kind(&shell, cx, "readme.md");
-    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+    let (shell, mut cx, _requests, _script) = mounted(cx);
+    open_kind(&shell, &mut cx, "readme.md");
+    let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
         panic!("mounted document")
     };
     let crate::g2::quick_look_overlay::doc::View::Markdown(markdown) = &doc.view else {
         panic!("Markdown view")
     };
     let text: Arc<str> = "A document line\n".repeat(481).into();
-    markdown.update(cx, |view, _| {
+    markdown.update(&mut cx, |view, _| {
         view.doc.status = Status::Ready;
         view.doc.complete = true;
         view.doc.shown = true;
@@ -172,19 +172,19 @@ fn sol_live_md_chrome_markdown_relabels_without_reloading_or_scrolling(cx: &mut 
         view.wrap = true;
         view.close_focused = true;
     });
-    let seq = markdown.read_with(cx, |view, _| view.doc.seq);
+    let seq = markdown.read_with(&cx, |view, _| view.doc.seq);
     for shown in [View::Rendered, View::Source] {
-        markdown.update(cx, |view, _| view.view = shown);
-        super::preview_tests::draw(cx);
-        markdown.update(cx, |view, _| {
+        markdown.update(&mut cx, |view, _| view.view = shown);
+        super::preview_tests::draw(&mut cx);
+        markdown.update(&mut cx, |view, _| {
             view.scroll = 270.;
             view.source.top = 13;
             view.source.offset = 7.5;
         });
         for code in ["ja", "de", "fr", "ar", "en"] {
             catalogs.switch(&mut catalog, code);
-            apply(&shell, cx, &catalog);
-            let bar = chrome(&shell, cx);
+            apply(&shell, &mut cx, &catalog);
+            let bar = chrome(&shell, &mut cx);
             assert_eq!(
                 bar.words,
                 vec![
@@ -201,7 +201,7 @@ fn sol_live_md_chrome_markdown_relabels_without_reloading_or_scrolling(cx: &mut 
             );
             assert_eq!(bar.tail, Some(catalog.trn("document.markdown_lines", 481)));
             assert!(bar.close_focused);
-            markdown.read_with(cx, |view, _| {
+            markdown.read_with(&cx, |view, _| {
                 assert_eq!(view.scroll, 270.);
                 assert_eq!((view.source.top, view.source.offset), (13, 7.5));
                 assert_eq!(view.view, shown);
@@ -213,13 +213,13 @@ fn sol_live_md_chrome_markdown_relabels_without_reloading_or_scrolling(cx: &mut 
                     catalog.tr("document.markdown_unreadable")
                 );
             });
-            let Some(Body::Doc(current)) = body(&shell, cx) else {
+            let Some(Body::Doc(current)) = body(&shell, &mut cx) else {
                 panic!("document retained")
             };
             assert_eq!(current.id(), doc.id());
         }
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -227,18 +227,18 @@ fn sol_live_md_chrome_code_and_html_bars_follow_the_host_catalog(cx: &mut TestAp
     use flea::ui_logic_doc_preview::{code_view::Answer, html::View as Html};
 
     let catalogs = Catalogs::new();
-    let (shell, cx, _requests, _script) = mounted(cx);
+    let (shell, mut cx, _requests, _script) = mounted(cx);
     for name in ["notes.txt", "main.rs", "page.html"] {
-        open_kind(&shell, cx, name);
-        let Some(Body::Doc(doc)) = body(&shell, cx) else {
+        open_kind(&shell, &mut cx, name);
+        let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
             panic!("mounted document")
         };
         match &doc.view {
-            Mounted::Code(view) => view.update(cx, |view, _| {
+            Mounted::Code(view) => view.update(&mut cx, |view, _| {
                 view.lines.answer = Answer::Plain;
                 view.lines.total = 481;
             }),
-            Mounted::Html(view) => view.update(cx, |view, _| {
+            Mounted::Html(view) => view.update(&mut cx, |view, _| {
                 view.doc.view = Html::Source;
                 let image = gpui::RenderImage::from_bgra(2, 8, vec![255; 64]).unwrap();
                 view.image = Some((1, Arc::new(image), (2, 8)));
@@ -249,8 +249,8 @@ fn sol_live_md_chrome_code_and_html_bars_follow_the_host_catalog(cx: &mut TestAp
         let mut catalog = catalogs.load();
         for code in ["de", "ar", "en"] {
             catalogs.switch(&mut catalog, code);
-            apply(&shell, cx, &catalog);
-            let bar = chrome(&shell, cx);
+            apply(&shell, &mut cx, &catalog);
+            let bar = chrome(&shell, &mut cx);
             match &doc.view {
                 Mounted::Code(_) => {
                     assert_eq!(bar.tail, Some(catalog.trn("document.line_count", 481)))
@@ -263,19 +263,19 @@ fn sol_live_md_chrome_code_and_html_bars_follow_the_host_catalog(cx: &mut TestAp
                             (catalog.tr("document.view_source"), true),
                         ]
                     );
-                    assert_eq!(view.read_with(cx, |view, _| view.scroll_y), 270.);
+                    assert_eq!(view.read_with(&cx, |view, _| view.scroll_y), 270.);
                 }
                 _ => unreachable!(),
             }
-            let Some(Body::Doc(current)) = body(&shell, cx) else {
+            let Some(Body::Doc(current)) = body(&shell, &mut cx) else {
                 panic!("document retained")
             };
             assert_eq!(current.id(), doc.id());
         }
         cx.simulate_keystrokes("escape");
-        super::preview_tests::draw(cx);
+        super::preview_tests::draw(&mut cx);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -287,15 +287,15 @@ fn sol_live_md_chrome_shown_and_pending_columns_refresh_cached_words(cx: &mut Te
 
     let catalogs = Catalogs::new();
     let mut catalog = catalogs.load();
-    let (shell, cx, _requests, _script) = mounted(cx);
-    open_kind(&shell, cx, "readme.md");
-    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+    let (shell, mut cx, _requests, _script) = mounted(cx);
+    open_kind(&shell, &mut cx, "readme.md");
+    let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
         panic!("mounted document")
     };
     let crate::g2::quick_look_overlay::doc::View::Markdown(markdown) = doc.view else {
         panic!("Markdown view")
     };
-    markdown.update(cx, |view, _| view.scroll = 270.);
+    markdown.update(&mut cx, |view, _| view.scroll = 270.);
     let preview = cx.new(|cx| {
         SelectionPreview::new(
             Port::default(),
@@ -304,7 +304,7 @@ fn sol_live_md_chrome_shown_and_pending_columns_refresh_cached_words(cx: &mut Te
             cx,
         )
     });
-    preview.update(cx, |preview, _| {
+    preview.update(&mut cx, |preview, _| {
         preview.pending = Some(Frame {
             subject: Subject {
                 directory: "/files".into(),
@@ -331,21 +331,21 @@ fn sol_live_md_chrome_shown_and_pending_columns_refresh_cached_words(cx: &mut Te
             _watch: None,
         });
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.quick_look = None;
         shell.panes[0].as_mut().unwrap().preview = Some(preview.clone());
     });
     for code in ["ja", "de"] {
         catalogs.switch(&mut catalog, code);
-        apply(&shell, cx, &catalog);
-        markdown.read_with(cx, |view, _| {
+        apply(&shell, &mut cx, &catalog);
+        markdown.read_with(&cx, |view, _| {
             assert_eq!(
                 view.words.unreadable,
                 catalog.tr("document.markdown_unreadable")
             );
             assert_eq!(view.scroll, 270.);
         });
-        preview.update(cx, |preview, cx| {
+        preview.update(&mut cx, |preview, cx| {
             assert!(Arc::ptr_eq(
                 &preview.catalog,
                 &shell.read(cx).locale.catalog
@@ -355,5 +355,5 @@ fn sol_live_md_chrome_shown_and_pending_columns_refresh_cached_words(cx: &mut Te
             }
         });
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

@@ -52,10 +52,10 @@ impl Playback for Playing {
 /// Draw frames and advance the test clock for the cover's background decode.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..40 {
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -71,9 +71,9 @@ fn an_mp3_cover_stays_in_the_frame_through_play_pause_and_seek(cx: &mut TestAppC
     let dir = root.0.to_string_lossy().into_owned();
     let cover = root.0.join("cover.png");
     std::fs::write(&cover, COVER).unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![file("song.mp3", "audio-mpeg", "MP3 audio", 0o100644)];
-    super::test_shell::land(&shell, cx, &dir, rows, 1);
+    super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
     let sound = Sound::default();
     let backend: Rc<dyn engine::Backend> = Rc::new(sound.clone());
     cx.update(|_, cx| {
@@ -83,29 +83,29 @@ fn an_mp3_cover_stays_in_the_frame_through_play_pause_and_seek(cx: &mut TestAppC
             .expect("the column is mounted");
         preview.update(cx, |view, _| view.set_media_backend(backend));
     });
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","ms":4000"#);
-    thumbed(&shell, cx, &lines, 0, &cover.to_string_lossy());
-    settle(cx);
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "audio");
-    assert!(cover_drawn(cx), "the cover draws before play");
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","ms":4000"#);
+    thumbed(&shell, &mut cx, &lines, 0, &cover.to_string_lossy());
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "audio");
+    assert!(cover_drawn(&mut cx), "the cover draws before play");
     cx.simulate_keystrokes("ctrl-tab");
     cx.simulate_keystrokes("p");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "columnMediaPlaying", &[]), "true");
-    assert!(cover_drawn(cx), "the cover stays while it plays");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "columnMediaPlaying", &[]), "true");
+    assert!(cover_drawn(&mut cx), "the cover stays while it plays");
     cx.simulate_keystrokes("p");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "columnMediaPlaying", &[]), "false");
-    assert!(cover_drawn(cx), "the cover stays while paused");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "columnMediaPlaying", &[]), "false");
+    assert!(cover_drawn(&mut cx), "the cover stays while paused");
     cx.simulate_keystrokes("right");
-    settle(cx);
+    settle(&mut cx);
     let sent = sound.1.borrow().clone();
     assert!(
         sent.iter().any(|c| matches!(c, Command::Seek(_))),
         "right seeks: {sent:?}"
     );
-    assert!(cover_drawn(cx), "the cover stays after a seek");
+    assert!(cover_drawn(&mut cx), "the cover stays after a seek");
 }
 
 // EY-23: with no cover, the column's audio frame is one centred note, before play and while playing, as v0.3.12 draws it.
@@ -113,14 +113,14 @@ fn an_mp3_cover_stays_in_the_frame_through_play_pause_and_seek(cx: &mut TestAppC
 fn an_audio_file_without_a_cover_draws_one_centred_mark(cx: &mut TestAppContext) {
     let root = Root::new("audiomark");
     let dir = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![file(
         "tone.ogg",
         "audio-x-vorbis+ogg",
         "Ogg audio",
         0o100644,
     )];
-    super::test_shell::land(&shell, cx, &dir, rows, 1);
+    super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
     let sound = Sound::default();
     let backend: Rc<dyn engine::Backend> = Rc::new(sound.clone());
     cx.update(|_, cx| {
@@ -130,21 +130,21 @@ fn an_audio_file_without_a_cover_draws_one_centred_mark(cx: &mut TestAppContext)
             .expect("the column is mounted");
         preview.update(cx, |view, _| view.set_media_backend(backend));
     });
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","ms":3000"#);
-    thumbed(&shell, cx, &lines, 0, "");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "audio");
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","ms":3000"#);
+    thumbed(&shell, &mut cx, &lines, 0, "");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "audio");
     let mark = |cx: &mut VisualTestContext| cx.debug_bounds("column-audio-mark");
     assert!(
-        mark(cx).is_some(),
+        mark(&mut cx).is_some(),
         "the note stands in the frame before play"
     );
     cx.simulate_keystrokes("ctrl-tab");
     cx.simulate_keystrokes("p");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "columnMediaPlaying", &[]), "true");
-    assert!(mark(cx).is_some(), "the note stays while it plays");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "columnMediaPlaying", &[]), "true");
+    assert!(mark(&mut cx).is_some(), "the note stays while it plays");
 }
 
 /// A decoder that cannot start, so the column's player fails at the first press of play.
@@ -160,14 +160,14 @@ impl engine::Backend for Broken {
 fn a_failed_audio_player_draws_its_failure_not_the_note(cx: &mut TestAppContext) {
     let root = Root::new("audiofail");
     let dir = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![file(
         "tone.ogg",
         "audio-x-vorbis+ogg",
         "Ogg audio",
         0o100644,
     )];
-    super::test_shell::land(&shell, cx, &dir, rows, 1);
+    super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
     let backend: Rc<dyn engine::Backend> = Rc::new(Broken);
     cx.update(|_, cx| {
         let preview = shell
@@ -176,14 +176,14 @@ fn a_failed_audio_player_draws_its_failure_not_the_note(cx: &mut TestAppContext)
             .expect("the column is mounted");
         preview.update(cx, |view, _| view.set_media_backend(backend));
     });
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","ms":3000"#);
-    thumbed(&shell, cx, &lines, 0, "");
-    settle(cx);
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","ms":3000"#);
+    thumbed(&shell, &mut cx, &lines, 0, "");
+    settle(&mut cx);
     assert!(cx.debug_bounds("column-audio-mark").is_some());
     cx.simulate_keystrokes("ctrl-tab");
     cx.simulate_keystrokes("p");
-    settle(cx);
+    settle(&mut cx);
     assert!(
         cx.debug_bounds("column-audio-mark").is_none(),
         "the failure replaces the note"

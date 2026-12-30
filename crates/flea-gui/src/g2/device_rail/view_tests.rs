@@ -54,7 +54,7 @@ fn listed(body: &str) -> Outcome {
     }
 }
 
-fn view(cx: &mut TestAppContext) -> (Rc<Recorder>, Entity<UnlockView>, &mut VisualTestContext) {
+fn view(cx: &mut TestAppContext) -> (Rc<Recorder>, Entity<UnlockView>, VisualTestContext) {
     let recorder = Rc::new(Recorder::default());
     let runner: Rc<dyn Runner> = recorder.clone();
     let catalog = Arc::new(I18n::load(Paths {
@@ -62,14 +62,14 @@ fn view(cx: &mut TestAppContext) -> (Rc<Recorder>, Entity<UnlockView>, &mut Visu
         language_file: PathBuf::from("/nonexistent/language"),
         catalogs: Vec::new(),
     }));
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let view = cx.update(|_, cx| cx.new(|cx| UnlockView::new(catalog, runner, cx)));
     (recorder, view, cx)
 }
 
 #[gpui::test]
 fn a_killed_name_listings_late_exit_never_answers_the_reopened_card(cx: &mut TestAppContext) {
-    let (recorder, view, cx) = view(cx);
+    let (recorder, view, mut cx) = view(cx);
     cx.update(|window, cx| view.update(cx, |v, cx| v.open_for_device("/dev/loop9", window, cx)));
     assert_eq!(recorder.lists(), 1, "flea --unlock with no rail lists once");
     cx.update(|_, cx| view.update(cx, |v, cx| v.close(cx)));
@@ -101,7 +101,7 @@ fn a_killed_name_listings_late_exit_never_answers_the_reopened_card(cx: &mut Tes
 
 #[gpui::test]
 fn a_timed_out_name_listing_lists_again_once_its_killed_lsblk_exits(cx: &mut TestAppContext) {
-    let (recorder, view, cx) = view(cx);
+    let (recorder, view, mut cx) = view(cx);
     cx.update(|window, cx| view.update(cx, |v, cx| v.open_for_device("/dev/loop9", window, cx)));
     assert_eq!(recorder.lists(), 1);
     assert!(

@@ -12,7 +12,10 @@ impl RailElement {
     ) -> Self {
         let detail_face = Typeface {
             font: gpui::Font {
-                features: gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])),
+                features: gpui::FontFeatures::new([(
+                    gpui::FontFeatureTag::expect_valid(*b"tnum"),
+                    1,
+                )]),
                 ..typeface.font.clone()
             },
             ..typeface.clone()

@@ -3,7 +3,7 @@ use super::tests::fixture::fixture;
 use crate::controls::{button_height, BUTTON_PAD};
 use crate::window::locale::Snapshot;
 use flea::i18n::{I18n, Paths};
-use gpui::{px, size, Bounds, Pixels, TestAppContext, TestDispatcher};
+use gpui::{px, size, Bounds, Pixels, TestAppContext};
 use std::{borrow::Cow, path::Path, sync::Arc};
 
 fn japanese() -> Snapshot {
@@ -26,7 +26,10 @@ fn japanese() -> Snapshot {
 #[test]
 fn i50_fit_cjk_picker() {
     let text = gpui_platform::current_platform(true).text_system();
-    let mut app = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, text);
+    let mut app = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(text)
+        .build();
     app.update(|cx| {
         cx.text_system()
             .add_fonts(vec![Cow::Borrowed(
@@ -44,7 +47,7 @@ fn i50_fit_cjk_picker() {
     f.cx.run_until_parked();
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let mut toolbar_end =
         f.cx.debug_bounds("picker-path-slot")

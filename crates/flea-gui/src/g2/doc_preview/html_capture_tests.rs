@@ -1,23 +1,22 @@
 //! The HTML capture reports an image only for the document whose page was painted.
 use super::{code, html, Palette};
-use gpui::{font, px, size, AppContext, RenderImage, TestAppContext, TestDispatcher, WindowHandle};
+use gpui::{font, px, size, AppContext, RenderImage, TestAppContext, WindowHandle};
 use std::sync::Arc;
 
 fn frame(cx: &mut TestAppContext, handle: WindowHandle<html::HtmlView>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
 
 #[test]
 fn html_capture_drawn_resets_when_a_new_document_loads() {
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     let handle = cx.open_window(size(px(600.), px(400.)), |_, cx| {
         let ink = crate::palette::Theme::default().foreground;
         let parts = html::SourceParts {
@@ -56,9 +55,7 @@ fn html_capture_drawn_resets_when_a_new_document_loads() {
             ("file".into(), b"<svg/>"),
             cx,
         );
-        let image = Arc::new(RenderImage::new(vec![image::Frame::new(
-            image::RgbaImage::new(12, 32),
-        )]));
+        let image = Arc::new(crate::image_frame::still(image::RgbaImage::new(12, 32)));
         view.image = Some((1, image, (1200, 3200)));
         view
     });
@@ -128,6 +125,9 @@ fn html_and_markdown_release_drop_atlas_images() {
                             );
                         },
                     )
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
                     .w(px(16.))
                     .h(px(16.)),
                 );
@@ -136,17 +136,12 @@ fn html_and_markdown_release_drop_atlas_images() {
         }
     }
 
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
-    let html_image = Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(12, 32),
-    )]));
-    let md_image = Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(16, 16),
-    )]));
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
+    let html_image = Arc::new(crate::image_frame::still(image::RgbaImage::new(12, 32)));
+    let md_image = Arc::new(crate::image_frame::still(image::RgbaImage::new(16, 16)));
     let html_id = html_image.id;
     let md_id = md_image.id;
 
@@ -239,7 +234,7 @@ fn html_and_markdown_release_drop_atlas_images() {
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         assert!(window.has_image_frame_atlas_entry(html_id, 0));
         assert!(window.has_image_frame_atlas_entry(md_id, 0));
     })

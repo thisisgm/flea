@@ -30,7 +30,7 @@ fn edit<R>(
 fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -54,7 +54,7 @@ fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + us
 }
 
 fn input(cx: &mut TestAppContext, handle: Handle) -> PlatformInputHandler {
-    let mut native = cx.test_window(handle.into());
+    let mut native = cx.platform().window(handle.into()).unwrap();
     let mut input = native
         .take_input_handler()
         .expect("query must register platform input");
@@ -367,9 +367,10 @@ fn i50_query_utf16_supplementary_commit(cx: &mut TestAppContext) {
 fn find_query_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
     let (handle, _read) = open(cx);
     edit(cx, handle, |_, _, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-            "re\u{1}po\u{85}rt\nignored".into(),
-        ));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem::new_string("re\u{1}po\u{85}rt\nignored".into()),
+        );
     });
     for (chord, expected) in [
         ("shift-insert", "report"),

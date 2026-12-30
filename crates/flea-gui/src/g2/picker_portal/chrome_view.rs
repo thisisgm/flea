@@ -230,7 +230,7 @@ impl Picker {
 fn picker_toolbar_accepts_direct_activation_and_rechecks_modal_state(
     cx: &mut gpui::TestAppContext,
 ) {
-    let fixture = super::tests::fixture::fixture(cx, "{}", None);
+    let mut fixture = super::tests::fixture::fixture(cx, "{}", None);
     let picker = fixture.picker.clone();
     fixture.cx.update(|window, cx| {
         picker.update(cx, |picker, cx| {

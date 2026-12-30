@@ -287,12 +287,12 @@ fn i50_fit_caseless_no_tracking(cx: &mut gpui::TestAppContext) {
         );
         let (view, cx) =
             cx.add_window_view(|_, cx| super::view::SettingsView::new(settings_in(language), cx));
-        let spacing = view.read_with(cx, |view, _| view.heading_spacing());
+        let spacing = view.read_with(&cx, |view, _| view.heading_spacing());
         assert_eq!(spacing, 0., "{language} headings take no tracking");
     }
     let (view, cx) =
         cx.add_window_view(|_, cx| super::view::SettingsView::new(settings_in("de"), cx));
-    assert!(view.read_with(cx, |view, _| view.heading_spacing()) > 0.);
+    assert!(view.read_with(&cx, |view, _| view.heading_spacing()) > 0.);
     assert_eq!(heading_text("Ansicht", None, "de").0, "ANSICHT");
 }
 

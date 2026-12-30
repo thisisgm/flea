@@ -6,13 +6,13 @@ use super::{
 use crate::state::Shell;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
-fn open_script(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 1);
+fn open_script(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     answering(Some(4), SCRIPT_ASK);
     cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    shell.update(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    shell.update(&mut cx, |shell, _| {
         shell
             .run_card
             .as_mut()
@@ -31,18 +31,18 @@ fn launch_label(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 
 #[gpui::test]
 fn releasing_shift_without_a_key_relabels_before_a_click(cx: &mut TestAppContext) {
-    let (shell, cx) = open_script(cx);
+    let (shell, mut cx) = open_script(cx);
     cx.simulate_modifiers_change(Modifiers::shift());
     cx.simulate_keystrokes("shift-tab");
-    cx.run_until_parked();
-    assert_eq!(launch_label(&shell, cx), "Run");
+    cx.run_until_parked_with_frame();
+    assert_eq!(launch_label(&shell, &mut cx), "Run");
     let held = cx.debug_bounds("op3-button-2").expect("Run is drawn");
 
     // The finding's exact release has no key-down between Shift+Tab and the pointer press.
     cx.simulate_modifiers_change(Modifiers::none());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(
-        launch_label(&shell, cx),
+        launch_label(&shell, &mut cx),
         "Run in Terminal",
         "Shift release relabels before the click"
     );
@@ -59,21 +59,21 @@ fn releasing_shift_without_a_key_relabels_before_a_click(cx: &mut TestAppContext
     assert_eq!(ran.len(), 1);
     assert_eq!(ran[0][1], "--run-terminal");
     assert_eq!(ran[0][2], "/files/hello.sh");
-    assert_eq!(card_title(&shell, cx), None);
-    quit(&shell, cx);
+    assert_eq!(card_title(&shell, &mut cx), None);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn shift_alone_relabels_on_press_and_release_and_the_click_follows_it(cx: &mut TestAppContext) {
-    let (shell, cx) = open_script(cx);
-    assert_eq!(launch_label(&shell, cx), "Run in Terminal");
+    let (shell, mut cx) = open_script(cx);
+    assert_eq!(launch_label(&shell, &mut cx), "Run in Terminal");
     let unshifted = cx
         .debug_bounds("op3-button-2")
         .expect("Run in Terminal is drawn");
     cx.simulate_modifiers_change(Modifiers::shift());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(
-        launch_label(&shell, cx),
+        launch_label(&shell, &mut cx),
         "Run",
         "Shift alone relabels without another key"
     );
@@ -83,11 +83,11 @@ fn shift_alone_relabels_on_press_and_release_and_the_click_follows_it(cx: &mut T
         "the drawn button repaints with its shorter label"
     );
     cx.simulate_modifiers_change(Modifiers::none());
-    cx.run_until_parked();
-    assert_eq!(launch_label(&shell, cx), "Run in Terminal");
+    cx.run_until_parked_with_frame();
+    assert_eq!(launch_label(&shell, &mut cx), "Run in Terminal");
     cx.simulate_modifiers_change(Modifiers::shift());
-    cx.run_until_parked();
-    assert_eq!(launch_label(&shell, cx), "Run");
+    cx.run_until_parked_with_frame();
+    assert_eq!(launch_label(&shell, &mut cx), "Run");
     let button = cx.debug_bounds("op3-button-2").expect("Run is drawn");
     cx.simulate_click(button.center(), Modifiers::shift());
     cx.run_until_parked();
@@ -95,14 +95,14 @@ fn shift_alone_relabels_on_press_and_release_and_the_click_follows_it(cx: &mut T
     assert_eq!(ran.len(), 1);
     assert_eq!(ran[0][1], "--run");
     assert_eq!(ran[0][2], "/files/hello.sh");
-    assert_eq!(card_title(&shell, cx), None);
-    quit(&shell, cx);
+    assert_eq!(card_title(&shell, &mut cx), None);
+    quit(&shell, &mut cx);
 }
 
 // The opener reads the window's Shift when its ask returns, so a Shift held before the card opens labels Run.
 #[gpui::test]
 fn shift_held_before_the_card_opens_labels_run_and_the_click_runs(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
+    let (shell, mut cx) = shell(cx);
     cx.simulate_modifiers_change(Modifiers::shift());
     cx.run_until_parked();
     cx.update(|window, cx| {
@@ -111,8 +111,8 @@ fn shift_held_before_the_card_opens_labels_run_and_the_click_runs(cx: &mut TestA
             shell.open_run_card(0, "/files/hello.sh".into(), SCRIPT_ASK.into(), shift, cx)
         })
     });
-    cx.run_until_parked();
-    shell.update(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    shell.update(&mut cx, |shell, _| {
         shell
             .run_card
             .as_mut()
@@ -120,13 +120,13 @@ fn shift_held_before_the_card_opens_labels_run_and_the_click_runs(cx: &mut TestA
             .launch = record_run;
     });
     assert_eq!(
-        launch_label(&shell, cx),
+        launch_label(&shell, &mut cx),
         "Run",
         "a Shift held before the card opened labels its button"
     );
     let button = cx.debug_bounds("op3-button-2").expect("Run is drawn");
     cx.simulate_click(button.center(), Modifiers::shift());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let ran = run_launched();
     assert_eq!(ran.len(), 1);
     assert_eq!(
@@ -134,5 +134,5 @@ fn shift_held_before_the_card_opens_labels_run_and_the_click_runs(cx: &mut TestA
         "the click runs what the drawn button says"
     );
     assert_eq!(ran[0][2], "/files/hello.sh");
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }

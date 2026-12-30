@@ -5,6 +5,7 @@ use crate::{
     state::{tests::shell_with, Shell},
     window::root::Root,
 };
+use gpui::Platform as _;
 use gpui::{
     point, AppContext, ClipboardItem, Context, Modifiers, MouseButton, Pixels, PlatformWindow as _,
     Point, TestAppContext, VisualTestContext, Window, WindowHandle,
@@ -35,7 +36,7 @@ fn edit<R>(
 fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -64,11 +65,16 @@ fn typing(
     });
     frame(cx, handle);
     let mut input = cx
-        .test_window(handle.into())
+        .platform()
+        .window(handle.into())
+        .unwrap()
         .take_input_handler()
         .expect("the typing line registers platform input");
     input.replace_text_in_range(None, text);
-    cx.test_window(handle.into()).set_input_handler(input);
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .set_input_handler(input);
     frame(cx, handle);
     (handle, lines)
 }
@@ -152,7 +158,10 @@ fn a_right_press_on_the_filter_opens_the_text_menu(cx: &mut TestAppContext) {
 
 fn opens_on(cx: &mut TestAppContext, line: Line) {
     let (handle, _lines) = typing(cx, line, "abc");
-    cx.write_to_clipboard(ClipboardItem::new_string("XY".into()));
+    cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        ClipboardItem::new_string("XY".into()),
+    );
     let at = inside(cx, handle, line);
     click(cx, handle, at, MouseButton::Right);
     let (face, ids) = edit(cx, handle, |shell, _, _| {

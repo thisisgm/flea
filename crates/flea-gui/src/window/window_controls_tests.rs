@@ -230,20 +230,20 @@ fn the_stored_word_names_the_mode_and_always_and_never_read_no_session() {
 }
 
 /// A mounted window with `mode` stored, on a floating desktop unless a test says otherwise.
-pub(crate) fn mounted<'a>(
-    cx: &'a mut TestAppContext,
+pub(crate) fn mounted(
+    cx: &mut TestAppContext,
     display: &str,
     view: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     let settings = format!(r#""keys":"default","view":"{view}","display":{{{display}}}"#);
-    let (shell, cx) = open_root_with(cx, &settings, None);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = open_root_with(cx, &settings, None);
+    shell.update(&mut cx, |shell, _| {
         shell.chrome.window_controls.desktop = Some(Desktop::Floating);
     });
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    requested(cx);
-    draw(cx);
+    requested(&mut cx);
+    draw(&mut cx);
     (shell, cx)
 }
 
@@ -251,7 +251,7 @@ pub(crate) fn draw(cx: &mut VisualTestContext) {
     for _ in 0..2 {
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -259,7 +259,10 @@ pub(crate) fn draw(cx: &mut VisualTestContext) {
 
 pub(crate) fn decorate(cx: &mut VisualTestContext, decorations: Decorations) {
     let handle = cx.update(|window, _| window.window_handle());
-    cx.simulate_window_decorations_change(handle, decorations);
+    cx.platform()
+        .window(handle)
+        .unwrap()
+        .simulate_decorations_change(decorations);
     cx.run_until_parked();
     draw(cx);
 }
@@ -292,14 +295,17 @@ pub(crate) fn buttons(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<
 
 #[gpui::test]
 fn the_header_follows_the_live_decorations_and_gives_the_space_back(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx, r#""windowControls":"auto""#, "list");
-    let before = controls(&shell, cx);
+    let (shell, mut cx) = mounted(cx, r#""windowControls":"auto""#, "list");
+    let before = controls(&shell, &mut cx);
     assert!(before.iter().all(|(index, _)| *index < MINIMIZE));
-    decorate(cx, CLIENT);
-    assert_eq!(buttons(&shell, cx), [MINIMIZE, MAXIMIZE, FULLSCREEN, CLOSE]);
-    decorate(cx, Decorations::Server);
+    decorate(&mut cx, CLIENT);
     assert_eq!(
-        controls(&shell, cx),
+        buttons(&shell, &mut cx),
+        [MINIMIZE, MAXIMIZE, FULLSCREEN, CLOSE]
+    );
+    decorate(&mut cx, Decorations::Server);
+    assert_eq!(
+        controls(&shell, &mut cx),
         before,
         "a desktop titlebar leaves the toolbar as it was"
     );
@@ -307,19 +313,19 @@ fn the_header_follows_the_live_decorations_and_gives_the_space_back(cx: &mut Tes
 
 #[gpui::test]
 fn never_and_a_tiling_session_leave_every_toolbar_pixel_in_place(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx, r#""windowControls":"never""#, "grid");
-    let before = controls(&shell, cx);
-    decorate(cx, CLIENT);
-    assert_eq!(controls(&shell, cx), before);
+    let (shell, mut cx) = mounted(cx, r#""windowControls":"never""#, "grid");
+    let before = controls(&shell, &mut cx);
+    decorate(&mut cx, CLIENT);
+    assert_eq!(controls(&shell, &mut cx), before);
     for desktop in [Desktop::Tiling, Desktop::Omarchy] {
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.launch.settings.data = flea::uistate::from_file("{}");
             shell.view = crate::window::startup::View::Grid;
             shell.chrome.window_controls.desktop = Some(desktop);
         });
-        draw(cx);
-        assert_eq!(controls(&shell, cx), before, "{desktop:?}");
-        assert!(inputs(&shell, cx).window.is_none());
+        draw(&mut cx);
+        assert_eq!(controls(&shell, &mut cx), before, "{desktop:?}");
+        assert!(inputs(&shell, &mut cx).window.is_none());
     }
 }
 
@@ -348,39 +354,38 @@ fn always_never_asks_for_the_frame_and_follows_only_the_desktop(cx: &mut TestApp
         }
     }
     for stored in ["", r#""windowControls":"always""#] {
-        let (shell, cx) = mounted(cx, stored, "list");
+        let (shell, mut cx) = mounted(cx, stored, "list");
         for mode in ["always", "auto", "always"] {
-            choose(&shell, cx, mode);
-            draw(cx);
-            cx.executor()
-                .advance_clock(std::time::Duration::from_secs(1));
-            draw(cx);
+            choose(&shell, &mut cx, mode);
+            draw(&mut cx);
+            cx.advance_clock(std::time::Duration::from_secs(1));
+            draw(&mut cx);
             assert!(
-                buttons(&shell, cx).is_empty(),
+                buttons(&shell, &mut cx).is_empty(),
                 "{stored} {mode}: a titlebar stands"
             );
         }
         // The desktop takes its titlebar away and brings it back; the buttons change in the same frame.
-        decorate(cx, CLIENT);
-        assert_eq!(buttons(&shell, cx).len(), 4, "{stored}");
-        decorate(cx, Decorations::Server);
-        assert!(buttons(&shell, cx).is_empty(), "{stored}");
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        decorate(&mut cx, CLIENT);
+        assert_eq!(buttons(&shell, &mut cx).len(), 4, "{stored}");
+        decorate(&mut cx, Decorations::Server);
+        assert!(buttons(&shell, &mut cx).is_empty(), "{stored}");
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn choosing_always_where_the_window_already_frames_itself_shows_no_gap(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx, "", "list");
-    decorate(cx, CLIENT);
+    let (shell, mut cx) = mounted(cx, "", "list");
+    decorate(&mut cx, CLIENT);
     for mode in ["always", "auto"] {
-        choose(&shell, cx, mode);
-        draw(cx);
-        assert_eq!(buttons(&shell, cx).len(), 4, "{mode}");
+        choose(&shell, &mut cx, mode);
+        draw(&mut cx);
+        assert_eq!(buttons(&shell, &mut cx).len(), 4, "{mode}");
     }
-    choose(&shell, cx, "never");
-    draw(cx);
-    assert!(buttons(&shell, cx).is_empty());
+    choose(&shell, &mut cx, "never");
+    draw(&mut cx);
+    assert!(buttons(&shell, &mut cx).is_empty());
 }
 
 #[path = "window_controls_drive_tests.rs"]

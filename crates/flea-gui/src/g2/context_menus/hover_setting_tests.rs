@@ -7,7 +7,7 @@ use std::{cell::Cell, rc::Rc};
 fn draw(cx: &mut TestAppContext, fixture: &Fixture) {
     cx.update_window(fixture.handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }

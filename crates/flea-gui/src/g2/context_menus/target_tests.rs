@@ -140,7 +140,9 @@ fn ey379_copy_as_and_trash_use_the_neighbour_not_active_row_zero(cx: &mut TestAp
         choose(cx, &fixture, id, action, leaf);
         if action == "copyAs" {
             assert_eq!(
-                cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text()))
+                cx.update(|cx| cx
+                    .read_clipboard(gpui::ClipboardKind::Standard)
+                    .and_then(|item| item.text()))
                     .as_deref(),
                 Some("other.txt")
             );

@@ -1,12 +1,11 @@
 //! Final child events must finish inside the real host fixture's executor lifetime.
 use super::super::*;
-use gpui::{TestAppContext, TestDispatcher};
+use gpui::{TestAppContext, TestRuntime, TestSchedulerConfig};
 
 #[test]
 fn fx456_fixture_teardown_does_not_wake_a_retired_scheduler() {
-    let dispatcher = TestDispatcher::new(0);
-    let scheduler = dispatcher.scheduler().clone();
-    let mut cx = TestAppContext::build(dispatcher, Some("fx456 real plugin host fixture"));
+    let runtime = TestRuntime::new(TestSchedulerConfig::with_seed(0));
+    let mut cx = TestAppContext::for_test(runtime.scheduler(), "fx456 real plugin host fixture");
     let mut command = Command::new("/bin/sh");
     command.args([
         "-c",
@@ -32,7 +31,7 @@ printf '%s\n' '{"t":"plugins","id":0,"plugins":[]}'
         "fixture receiver task outlived teardown"
     );
     drop(cx);
-    scheduler.end_test();
+    runtime.finish();
 }
 
 #[test]

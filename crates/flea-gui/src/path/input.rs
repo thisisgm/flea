@@ -114,7 +114,7 @@ mod i50_tests {
     use super::*;
     #[gpui::test]
     fn i50_dialog_go_to_composition_and_closed_owner(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = cx.add_window_view(|_, cx| {
+        let (view, mut cx) = cx.add_window_view(|_, cx| {
             PathView::new(
                 std::sync::Arc::new(crate::test_catalogs::english()),
                 Box::new(crate::path::suggestions::Unranked),
@@ -122,21 +122,21 @@ mod i50_tests {
             )
         });
         cx.simulate_resize(gpui::size(gpui::px(600.), gpui::px(27.)));
-        view.update_in(cx, |v, w, cx| v.open(w, cx));
+        view.update_in(&mut cx, |v, w, cx| v.open(w, cx));
         cx.run_until_parked();
         cx.update(|w, cx| {
             w.refresh();
-            w.draw(cx).clear(cx);
+            w.draw(cx);
         });
-        view.update_in(cx, |v, w, cx| {
+        view.update_in(&mut cx, |v, w, cx| {
             v.replace_and_mark_text_in_range(None, "/猫", Some(2..2), w, cx);
             assert_eq!(v.marked_text_range(w, cx), Some(0..2));
         });
         cx.simulate_keystrokes("enter");
-        assert!(view.read_with(cx, |v, _| v.entry.editing));
+        assert!(view.read_with(&cx, |v, _| v.entry.editing));
         cx.simulate_keystrokes("escape");
-        assert!(view.read_with(cx, |v, _| v.entry.editing && v.entry.marked.is_none()));
-        view.update_in(cx, |v, w, cx| {
+        assert!(view.read_with(&cx, |v, _| v.entry.editing && v.entry.marked.is_none()));
+        view.update_in(&mut cx, |v, w, cx| {
             v.close(cx);
             v.replace_text_in_range(None, "late", w, cx);
             assert!(v.selected_text_range(false, w, cx).is_none());

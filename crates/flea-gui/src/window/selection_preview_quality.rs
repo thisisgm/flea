@@ -220,14 +220,13 @@ fn preview_geometry_change_waits_for_resize_settle_without_drag(cx: &mut gpui::T
         })
         .unwrap();
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(Duration::from_millis(RESIZE_QUIET_MS - 1));
+    cx.advance_clock(Duration::from_millis(RESIZE_QUIET_MS - 1));
     window
         .update(cx, |preview, window, cx| {
             assert!(!preview.picture_resize_settled(window, cx));
         })
         .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     window
         .update(cx, |preview, window, cx| {

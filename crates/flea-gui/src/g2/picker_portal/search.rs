@@ -141,7 +141,10 @@ impl Picker {
         for effect in pending.effects {
             match effect {
                 Effect::Send(line) => self.search_send(line, cx),
-                Effect::Clipboard(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                Effect::Clipboard(text) => cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(text),
+                ),
                 Effect::Relist(path, select, restore) => navigate = Some((path, select, restore)),
                 Effect::Reset | Effect::Settle => {}
             }
@@ -315,7 +318,10 @@ impl Picker {
             return true;
         }
         let clip = matches!(key, StripKey::Paste)
-            .then(|| cx.read_from_clipboard().and_then(|item| item.text()))
+            .then(|| {
+                cx.read_clipboard(gpui::ClipboardKind::Standard)
+                    .and_then(|item| item.text())
+            })
             .flatten();
         self.search_update(clip, |search, host| search.key_event(event, host), cx);
         if enter && held == 0 && !marked && self.search.owner.session.mode == Mode::Results {

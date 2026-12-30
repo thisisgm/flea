@@ -205,8 +205,7 @@ fn changed_coalesces_a_burst_and_return_waits_for_the_focused_file(cx: &mut Test
     );
     located(&mut f, "file-40.txt", 41);
 
-    f.cx.executor()
-        .advance_clock(std::time::Duration::from_millis(100));
+    f.cx.advance_clock(std::time::Duration::from_millis(100));
     f.cx.run_until_parked();
     assert_eq!(
         f.listing.sent()[before..]

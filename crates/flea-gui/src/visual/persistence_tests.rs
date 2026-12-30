@@ -10,7 +10,7 @@ use gpui::TestAppContext;
 #[gpui::test]
 fn visual_reapplying_the_mounted_view_never_rewrites_the_dual_session(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, window) = cx.add_window_view(|_, cx| {
+    let (entity, mut window) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         let mut right = PaneHost::new("/files".into(), None, 620., &shell.locale);
         right

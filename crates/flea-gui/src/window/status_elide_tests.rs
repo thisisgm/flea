@@ -13,7 +13,10 @@ fn drawn_counts(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> String 
 #[gpui::test]
 fn ey425_a_narrow_footer_elides_the_selection_size(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     handle
         .update(cx, |shell, _, cx| {
@@ -29,7 +32,10 @@ fn ey425_a_narrow_footer_elides_the_selection_size(cx: &mut TestAppContext) {
         full, "1 of 1,000 selected · 0 B",
         "a wide bar draws the whole head"
     );
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(300.), gpui::px(240.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(300.), gpui::px(240.)));
     frame(cx, handle);
     frame(cx, handle);
     let cut = drawn_counts(cx, handle);
@@ -52,10 +58,10 @@ fn fix_views_2_ey425_the_ellipsis_follows_the_longest_head_that_fits(cx: &mut Te
         .unwrap();
     let mut cuts = 0;
     for width in (280..520).step_by(2) {
-        cx.simulate_window_resize(
-            handle.into(),
-            gpui::size(gpui::px(width as f32), gpui::px(240.)),
-        );
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(gpui::size(gpui::px(width as f32), gpui::px(240.)));
         frame(cx, handle);
         frame(cx, handle);
         let typeface = cx

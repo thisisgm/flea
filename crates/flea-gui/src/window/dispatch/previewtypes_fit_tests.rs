@@ -55,35 +55,35 @@ fn assert_fits(shell: &gpui::Entity<crate::state::Shell>, cx: &mut VisualTestCon
 fn a_code_preview_keeps_its_name_and_facts_inside_the_column_at_every_height(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let (shell, mut cx) = open_at(cx, "/files", Some(14.));
     let rows = vec![file(
         "code-rs.rs",
         "text-x-rust",
         "Rust source code",
         0o100644,
     )];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","lines":3"#);
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","lines":3"#);
     let code = ask(&lines, "code").to_owned();
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column","state":"styled","first":1,"total":3,"lines":[[5,"fn",0," a()"],[0,"}}"],[]]}}"#,
             field(&code, "token")
         ),
     );
-    pump(cx);
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "code");
+    pump(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "code");
     // Compact facts first, then the full table that i turns on.
     for facts in ["compact", "full"] {
         for (w, h) in [(1500., 1013.), (2400., 1300.), (1100., 480.), (900., 360.)] {
             cx.simulate_resize(size(px(w), px(h)));
-            pump(cx);
-            assert_fits(&shell, cx, &format!("{facts} {w}x{h}"));
+            pump(&mut cx);
+            assert_fits(&shell, &mut cx, &format!("{facts} {w}x{h}"));
             if facts == "compact" && w > 900. {
-                let line = bounds(cx, "column-preview-facts").size.height;
+                let line = bounds(&mut cx, "column-preview-facts").size.height;
                 assert_eq!(
                     f32::from(line),
                     18.,
@@ -92,28 +92,28 @@ fn a_code_preview_keeps_its_name_and_facts_inside_the_column_at_every_height(
             }
         }
         cx.simulate_keystrokes("i->i");
-        pump(cx);
+        pump(&mut cx);
     }
 }
 
 /// A wide, short window gives the 16:10 frame only the height the name and facts leave it.
 #[gpui::test]
 fn a_video_preview_keeps_its_name_and_facts_inside_a_short_wide_column(cx: &mut TestAppContext) {
-    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let (shell, mut cx) = open_at(cx, "/files", Some(14.));
     let rows = vec![file("clip.webm", "video-webm", "WebM video", 0o100644)];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","w":640,"h":360,"ms":4000"#);
-    thumbed(&shell, cx, &lines, 0, "");
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","w":640,"h":360,"ms":4000"#);
+    thumbed(&shell, &mut cx, &lines, 0, "");
     for (w, h, capped) in [
         (2560., 600., true),
         (1500., 420., true),
         (1280., 1013., false),
     ] {
         cx.simulate_resize(size(px(w), px(h)));
-        pump(cx);
-        assert_fits(&shell, cx, &format!("{w}x{h}"));
-        let frame: Vec<f32> = read(&shell, cx, "columnFrameRect", &[])
+        pump(&mut cx);
+        assert_fits(&shell, &mut cx, &format!("{w}x{h}"));
+        let frame: Vec<f32> = read(&shell, &mut cx, "columnFrameRect", &[])
             .split(' ')
             .map(|side| side.parse().unwrap())
             .collect();
@@ -133,16 +133,18 @@ fn a_video_preview_keeps_its_name_and_facts_inside_a_short_wide_column(cx: &mut 
 #[gpui::test]
 fn video_facts_take_the_board_pitch_and_the_frame_draws_no_play_mark(cx: &mut TestAppContext) {
     use crate::g2::media_preview::view::Picture;
-    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let (shell, mut cx) = open_at(cx, "/files", Some(14.));
     let rows = vec![file("clip.webm", "video-webm", "WebM video", 0o100644)];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","w":640,"h":360,"ms":4000"#);
-    thumbed(&shell, cx, &lines, 0, "");
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","w":640,"h":360,"ms":4000"#);
+    thumbed(&shell, &mut cx, &lines, 0, "");
     cx.simulate_resize(size(px(1500.), px(1013.)));
-    pump(cx);
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "video");
-    let count = read(&shell, cx, "previewFacts", &[]).split('|').count();
+    pump(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "video");
+    let count = read(&shell, &mut cx, "previewFacts", &[])
+        .split('|')
+        .count();
     assert!(count >= 5, "Kind, Size, Modified, Duration and Pixels");
     const ROWS: [&str; 5] = [
         "column-preview-fact-0",
@@ -153,11 +155,11 @@ fn video_facts_take_the_board_pitch_and_the_frame_draws_no_play_mark(cx: &mut Te
     ];
     let tops: Vec<f32> = ROWS
         .iter()
-        .map(|row| f32::from(bounds(cx, row).top()))
+        .map(|row| f32::from(bounds(&mut cx, row).top()))
         .collect();
     for (row, pair) in ROWS.iter().zip(tops.windows(2)) {
         assert_eq!(
-            f32::from(bounds(cx, row).size.height),
+            f32::from(bounds(&mut cx, row).size.height),
             18.,
             "{row} is 18 px tall"
         );
@@ -167,10 +169,10 @@ fn video_facts_take_the_board_pitch_and_the_frame_draws_no_play_mark(cx: &mut Te
             "fact rows are 21 px apart: {tops:?}"
         );
     }
-    let label = f32::from(bounds(cx, "column-preview-value-0").left())
-        - f32::from(bounds(cx, ROWS[0]).left());
+    let label = f32::from(bounds(&mut cx, "column-preview-value-0").left())
+        - f32::from(bounds(&mut cx, ROWS[0]).left());
     assert_eq!(label, 71., "values start at the board's 71 px label column");
-    let name = bounds(cx, "column-preview-name");
+    let name = bounds(&mut cx, "column-preview-name");
     assert_eq!(
         f32::from(name.size.height),
         20.,
@@ -193,7 +195,7 @@ fn video_facts_take_the_board_pitch_and_the_frame_draws_no_play_mark(cx: &mut Te
 /// Tamil's Modified is wider than the board's label column: the column widens to hold the widest label whole, and every value starts at one x.
 #[gpui::test]
 fn a_label_wider_than_the_board_column_widens_it_to_hold_that_label(cx: &mut TestAppContext) {
-    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let (shell, mut cx) = open_at(cx, "/files", Some(14.));
     let base =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/window/dispatch/fixtures/tamil");
     let tamil = flea::i18n::I18n::load(flea::i18n::Paths {
@@ -201,7 +203,7 @@ fn a_label_wider_than_the_board_column_widens_it_to_hold_that_label(cx: &mut Tes
         language_file: base.join("language"),
         catalogs: vec![base],
     });
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let catalog = std::sync::Arc::new(tamil);
         shell.apply_locale(
             crate::window::locale::Snapshot {
@@ -212,18 +214,18 @@ fn a_label_wider_than_the_board_column_widens_it_to_hold_that_label(cx: &mut Tes
         )
     });
     let rows = vec![file("clip.webm", "video-webm", "WebM video", 0o100644)];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","w":640,"h":360,"ms":4000"#);
-    thumbed(&shell, cx, &lines, 0, "");
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","w":640,"h":360,"ms":4000"#);
+    thumbed(&shell, &mut cx, &lines, 0, "");
     cx.simulate_resize(size(px(1500.), px(1013.)));
-    pump(cx);
-    let facts = read(&shell, cx, "previewFacts", &[]);
+    pump(&mut cx);
+    let facts = read(&shell, &mut cx, "previewFacts", &[]);
     let labels: Vec<String> = facts
         .split('|')
         .filter_map(|fact| fact.split_once('=').map(|(label, _)| label.to_owned()))
         .collect();
-    let (face, board) = shell.read_with(cx, |shell, cx| {
+    let (face, board) = shell.read_with(&cx, |shell, cx| {
         let preview = shell
             .selection_preview(0)
             .expect("the column is mounted")
@@ -259,13 +261,13 @@ fn a_label_wider_than_the_board_column_widens_it_to_hold_that_label(cx: &mut Tes
         ("column-preview-fact-3", "column-preview-value-3"),
         ("column-preview-fact-4", "column-preview-value-4"),
     ];
-    let start = f32::from(bounds(cx, ROWS[0].1).left() - bounds(cx, ROWS[0].0).left());
+    let start = f32::from(bounds(&mut cx, ROWS[0].1).left() - bounds(&mut cx, ROWS[0].0).left());
     assert!(
         start >= widest,
         "the label column {start} holds the widest label {widest}"
     );
     for (row, value) in ROWS {
-        let (row, value) = (bounds(cx, row), bounds(cx, value));
+        let (row, value) = (bounds(&mut cx, row), bounds(&mut cx, value));
         assert_eq!(
             f32::from(value.left() - row.left()),
             start,
@@ -280,17 +282,22 @@ fn mounted_preview_facts_keep_clear_gap_for_points_at_scaled_and_narrow_tables(
     cx: &mut TestAppContext,
 ) {
     // 1. Symlink "Points at" -> "File" at default text 14 keeps >= 12 px clearance and whole label.
-    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let (shell, mut cx) = open_at(cx, "/files", Some(14.));
     let mut link = file("photo-link", "text-x-generic", "Symbolic link", 0o120777);
     link.link = Some("/elsewhere/photo.png".into());
-    super::test_shell::land(&shell, cx, "/files", vec![link], 1);
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","target":"/elsewhere/photo.png""#);
-    thumbed(&shell, cx, &lines, 0, "");
+    super::test_shell::land(&shell, &mut cx, "/files", vec![link], 1);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(
+        &shell,
+        &mut cx,
+        &lines,
+        r#","target":"/elsewhere/photo.png""#,
+    );
+    thumbed(&shell, &mut cx, &lines, 0, "");
     cx.simulate_resize(size(px(1500.), px(900.)));
-    pump(cx);
-    assert!(read(&shell, cx, "previewFacts", &[]).contains("Points at=File|"));
-    let face = shell.read_with(cx, |shell, cx| {
+    pump(&mut cx);
+    assert!(read(&shell, &mut cx, "previewFacts", &[]).contains("Points at=File|"));
+    let face = shell.read_with(&cx, |shell, cx| {
         shell.selection_preview(0).unwrap().read(cx).face.clone()
     });
     let points_px = cx.update(|window, _| {
@@ -309,7 +316,7 @@ fn mounted_preview_facts_keep_clear_gap_for_points_at_scaled_and_narrow_tables(
         ("column-preview-label-3", "column-preview-value-3"),
     ];
     for (label_sel, value_sel) in LINK_ROWS {
-        let (label, value) = (bounds(cx, label_sel), bounds(cx, value_sel));
+        let (label, value) = (bounds(&mut cx, label_sel), bounds(&mut cx, value_sel));
         let gap = f32::from(value.left() - label.right());
         assert!(gap >= 12., "{label_sel}: gap {gap} < 12");
         let w = f32::from(label.size.width);
@@ -331,7 +338,7 @@ fn mounted_preview_facts_keep_clear_gap_for_points_at_scaled_and_narrow_tables(
     cx.update(|window, _| window.remove_window());
 
     // 3. Scaled text (20 px) with Tamil long labels keeps scaled positive clearance on mounted preview.
-    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let (shell, mut cx) = open_at(&mut cx, "/files", Some(14.));
     let base =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/window/dispatch/fixtures/tamil");
     let tamil = flea::i18n::I18n::load(flea::i18n::Paths {
@@ -351,16 +358,16 @@ fn mounted_preview_facts_keep_clear_gap_for_points_at_scaled_and_narrow_tables(
         });
     });
     let rows = vec![file("clip.webm", "video-webm", "WebM video", 0o100644)];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","w":640,"h":360,"ms":4000"#);
-    thumbed(&shell, cx, &lines, 0, "");
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","w":640,"h":360,"ms":4000"#);
+    thumbed(&shell, &mut cx, &lines, 0, "");
     cx.simulate_resize(size(px(1500.), px(1013.)));
-    pump(cx);
-    let row0 = bounds(cx, "column-preview-fact-0");
+    pump(&mut cx);
+    let row0 = bounds(&mut cx, "column-preview-fact-0");
     let (label0, value0) = (
-        bounds(cx, "column-preview-label-0"),
-        bounds(cx, "column-preview-value-0"),
+        bounds(&mut cx, "column-preview-label-0"),
+        bounds(&mut cx, "column-preview-value-0"),
     );
     let gap = f32::from(value0.left() - label0.right());
     assert!(gap > 12., "scaled text widens the gap: {gap}");
@@ -370,27 +377,5 @@ fn mounted_preview_facts_keep_clear_gap_for_points_at_scaled_and_narrow_tables(
     );
 }
 
-#[test]
-fn column_document_and_picture_insets_use_the_named_frame_border() {
-    // The document inset is in selection_preview_render.rs, the still fit in selection_preview_fitted.rs and the moving fit in selection_preview_picture.rs; each is pinned in its own file.
-    let sources = [
-        ("document", include_str!("../selection_preview_render.rs")),
-        ("still", include_str!("../selection_preview_fitted.rs")),
-        ("moving", include_str!("../selection_preview_picture.rs")),
-    ];
-    for (inset, source) in sources {
-        for dimension in ["width", "height"] {
-            assert!(
-                !source.contains(&format!("({dimension} - 2.)")),
-                "the {inset} {dimension} must inset by the named frame border on both sides"
-            );
-            assert_eq!(
-                source
-                    .matches(&format!("({dimension} - 2. * FRAME_BORDER)"))
-                    .count(),
-                1,
-                "the {inset} must inset its {dimension} by the frame border"
-            );
-        }
-    }
-}
+#[path = "previewtypes_fit_tests_frame_insets.rs"]
+mod frame_insets;

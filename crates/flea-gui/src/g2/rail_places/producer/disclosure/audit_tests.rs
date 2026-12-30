@@ -57,8 +57,8 @@ pub(crate) fn open(
     height: f32,
     base: u32,
     cx: &mut TestAppContext,
-) -> (Entity<Producer>, &mut VisualTestContext) {
-    let (rail, cx) = cx.add_window_view(|_, cx| {
+) -> (Entity<Producer>, VisualTestContext) {
+    let (rail, mut cx) = cx.add_window_view(|_, cx| {
         let producer = cx.new(|cx| {
             let catalog = Arc::new(crate::test_catalogs::english());
             let mut producer = Producer::from_sections(catalog, sections, "/bin/false".into(), cx);
@@ -67,17 +67,17 @@ pub(crate) fn open(
         });
         Rail(producer, height)
     });
-    let producer = rail.read_with(cx, |rail, _| rail.0.clone());
+    let producer = rail.read_with(&cx, |rail, _| rail.0.clone());
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    draw(cx, 0);
+    draw(&mut cx, 0);
     (producer, cx)
 }
 
 pub(crate) fn draw(cx: &mut VisualTestContext, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -94,8 +94,8 @@ fn headings(producer: &Entity<Producer>, cx: &mut VisualTestContext) -> Vec<f32>
 }
 
 fn last_share_leaves(folded: bool, cx: &mut TestAppContext) {
-    let (producer, cx) = open(four([3, 2, 1, 0]), 700., 14, cx);
-    producer.update(cx, |p, cx| {
+    let (producer, mut cx) = open(four([3, 2, 1, 0]), 700., 14, cx);
+    producer.update(&mut cx, |p, cx| {
         p.set_cursor(5, cx);
         assert!(p.heading_key("left", cx));
         assert_eq!(held(p), Some(NETWORK));
@@ -110,15 +110,15 @@ fn last_share_leaves(folded: bool, cx: &mut TestAppContext) {
             "no focus on a heading that cannot show it"
         );
     });
-    draw(cx, 200);
-    let plus = producer.read_with(cx, |p, _| {
+    draw(&mut cx, 200);
+    let plus = producer.read_with(&cx, |p, _| {
         let laid = p.laid.borrow();
         let add = laid.headers[NETWORK].add.unwrap();
         point(px(add.x + add.width / 2.), px(add.y + add.height / 2.))
     });
     cx.simulate_mouse_down(plus, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(plus, MouseButton::Left, Modifiers::none());
-    producer.update(cx, |p, cx| {
+    producer.update(&mut cx, |p, cx| {
         assert_eq!(p.model.borrow().add_presses, 1);
         p.replace_sections(four([3, 2, 2, 0]), cx);
         assert!(p.expandable(NETWORK));
@@ -139,25 +139,25 @@ fn the_last_share_leaves_a_folded_network_heading(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_folded_section_that_empties_draws_its_heading_again(cx: &mut TestAppContext) {
-    let (producer, cx) = open(four([3, 2, 1, 0]), 700., 14, cx);
-    producer.update(cx, |p, cx| p.toggle_heading(NETWORK, cx));
+    let (producer, mut cx) = open(four([3, 2, 1, 0]), 700., 14, cx);
+    producer.update(&mut cx, |p, cx| p.toggle_heading(NETWORK, cx));
     let drawn = Rc::new(Cell::new(0));
     let seen = drawn.clone();
     cx.update(|_, cx| {
         cx.observe(&producer, move |_, _| seen.set(seen.get() + 1))
             .detach()
     });
-    producer.update(cx, |p, cx| p.replace_sections(four([3, 2, 1, 0]), cx));
+    producer.update(&mut cx, |p, cx| p.replace_sections(four([3, 2, 1, 0]), cx));
     assert_eq!(drawn.get(), 0, "an equal refresh draws nothing");
-    producer.update(cx, |p, cx| p.replace_sections(four([3, 2, 0, 0]), cx));
+    producer.update(&mut cx, |p, cx| p.replace_sections(four([3, 2, 0, 0]), cx));
     assert_eq!(drawn.get(), 1, "the disclosure mark has to leave");
 }
 
 #[gpui::test]
 fn the_keyboard_survives_the_last_drive_with_every_section_folded(cx: &mut TestAppContext) {
-    let (producer, cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
+    let (producer, mut cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
     let three = || four([3, 2, 1, 0])[..3].to_vec();
-    producer.update(cx, |p, cx| {
+    producer.update(&mut cx, |p, cx| {
         for index in 0..4 {
             p.toggle_heading(index, cx);
         }
@@ -189,8 +189,8 @@ fn left_from_a_lone_recent_row_reaches_the_folded_heading_below(cx: &mut TestApp
     let mut sections = four([0, 3, 0, 0]);
     sections.truncate(2);
     sections[0] = section(Heading::None, Group::Home, 1);
-    let (producer, cx) = open(sections, 700., 14, cx);
-    producer.update(cx, |p, cx| {
+    let (producer, mut cx) = open(sections, 700., 14, cx);
+    producer.update(&mut cx, |p, cx| {
         p.toggle_heading(FAVORITES, cx);
         p.set_cursor(0, cx);
         assert!(p.heading_key("left", cx), "Left has a heading to reach");
@@ -202,8 +202,8 @@ fn left_from_a_lone_recent_row_reaches_the_folded_heading_below(cx: &mut TestApp
 
 #[gpui::test]
 fn a_refresh_moves_the_heading_cursor_with_its_heading(cx: &mut TestAppContext) {
-    let (producer, cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
-    producer.update(cx, |p, cx| {
+    let (producer, mut cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
+    producer.update(&mut cx, |p, cx| {
         p.set_cursor(6, cx);
         assert!(p.heading_key("left", cx));
         assert_eq!(held(p), Some(DEVICES));
@@ -218,8 +218,8 @@ fn a_refresh_moves_the_heading_cursor_with_its_heading(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn an_unrelated_refresh_keeps_the_hovered_row(cx: &mut TestAppContext) {
-    let (producer, cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
-    producer.update(cx, |p, cx| {
+    let (producer, mut cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
+    producer.update(&mut cx, |p, cx| {
         p.model.borrow_mut().hovered = Some(1);
         let mut resized = four([3, 2, 1, 2]);
         resized[DEVICES].rows[0].size = Some(12_000_000_000);
@@ -241,8 +241,8 @@ fn remembered(producer: &Producer) -> usize {
 
 #[gpui::test]
 fn folded_titles_of_departed_plugins_stay_bounded(cx: &mut TestAppContext) {
-    let (producer, cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
-    producer.update(cx, |p, cx| {
+    let (producer, mut cx) = open(four([3, 2, 1, 2]), 700., 14, cx);
+    producer.update(&mut cx, |p, cx| {
         p.toggle_heading(DEVICES, cx);
         for title in 0..200 {
             let mut sections = four([3, 2, 1, 2]);
@@ -270,29 +270,29 @@ fn a_fold_at_large_text_moves_no_heading_on_its_first_frame(cx: &mut TestAppCont
                 .collect();
             for index in 0..sections.len() {
                 let name = format!("{rows:?} at {height}, section {index}");
-                let (producer, cx) = open(sections.clone(), height, 20, cx);
+                let (producer, mut cx) = open(sections.clone(), height, 20, cx);
                 let toggle = |cx: &mut VisualTestContext| {
                     producer.update(cx, |p, cx| p.toggle_heading(index, cx));
                     draw(cx, 0);
                     headings(&producer, cx)
                 };
-                let opened = headings(&producer, cx);
-                assert_eq!(toggle(cx), opened, "{name}: closing");
-                draw(cx, 60);
-                let middle = headings(&producer, cx);
-                assert_eq!(toggle(cx), middle, "{name}: reversed to open");
-                draw(cx, 40);
-                let middle = headings(&producer, cx);
-                assert_eq!(toggle(cx), middle, "{name}: reversed to close");
-                draw(cx, 180);
-                let closed = headings(&producer, cx);
-                draw(cx, 500);
-                assert_eq!(headings(&producer, cx), closed, "{name}: at rest");
-                assert_eq!(toggle(cx), closed, "{name}: opening");
-                assert_eq!(toggle(cx), closed, "{name}: undone in one instant");
-                toggle(cx);
-                draw(cx, 180);
-                assert_eq!(headings(&producer, cx), opened, "{name}: settled");
+                let opened = headings(&producer, &mut cx);
+                assert_eq!(toggle(&mut cx), opened, "{name}: closing");
+                draw(&mut cx, 60);
+                let middle = headings(&producer, &mut cx);
+                assert_eq!(toggle(&mut cx), middle, "{name}: reversed to open");
+                draw(&mut cx, 40);
+                let middle = headings(&producer, &mut cx);
+                assert_eq!(toggle(&mut cx), middle, "{name}: reversed to close");
+                draw(&mut cx, 180);
+                let closed = headings(&producer, &mut cx);
+                draw(&mut cx, 500);
+                assert_eq!(headings(&producer, &mut cx), closed, "{name}: at rest");
+                assert_eq!(toggle(&mut cx), closed, "{name}: opening");
+                assert_eq!(toggle(&mut cx), closed, "{name}: undone in one instant");
+                toggle(&mut cx);
+                draw(&mut cx, 180);
+                assert_eq!(headings(&producer, &mut cx), opened, "{name}: settled");
             }
         }
     }
@@ -300,15 +300,15 @@ fn a_fold_at_large_text_moves_no_heading_on_its_first_frame(cx: &mut TestAppCont
 
 fn paint_looks(count: usize, cx: &mut TestAppContext) -> usize {
     let plugin = |at| section(Heading::Plugin(format!("Plugin {at}")), Group::Plugin, 1);
-    let (producer, cx) = open((0..count).map(plugin).collect(), 500., 14, cx);
-    producer.update(cx, |p, cx| {
+    let (producer, mut cx) = open((0..count).map(plugin).collect(), 500., 14, cx);
+    producer.update(&mut cx, |p, cx| {
         for index in 0..count {
             p.toggle_heading(index, cx);
         }
     });
-    draw(cx, 200);
+    draw(&mut cx, 200);
     LOOKS.with(|looks| looks.set(0));
-    draw(cx, 0);
+    draw(&mut cx, 0);
     LOOKS.with(Cell::get)
 }
 

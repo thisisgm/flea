@@ -15,8 +15,10 @@ fn mounted(
     let fixture = crate::presentation::fixture::Fixture::open(root.into()).unwrap();
     fixture.mkdir(&fixture.path().join(".local/state/omarchy"));
     let recorder = receipt::Recorder::new();
-    let mut cx =
-        TestAppContext::build_with_text_system(TestDispatcher::new(0), None, recorder.clone());
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(recorder.clone())
+        .build();
     let (service, initial) = crate::presentation::fixture::service_after(before_watch);
     cx.update(|cx| initial.install(cx));
     let handle = open(&mut cx);
@@ -35,7 +37,7 @@ fn wait(cx: &mut TestAppContext, handle: Handle, family: &str) {
         shell.active_typeface().font.family != family
     }) {
         assert!(Instant::now() < until, "service never published {family}");
-        cx.executor().advance_clock(Duration::from_millis(20));
+        cx.advance_clock(Duration::from_millis(20));
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -130,7 +132,7 @@ fn font_gate_failed_probe_draws_named_fallback() {
     // A launch probe that timed out is retried after the worker's 500 ms tick, so the fallback must outlast that retry.
     let until = Instant::now() + RETRY_WINDOW;
     while Instant::now() < until {
-        cx.executor().advance_clock(Duration::from_millis(20));
+        cx.advance_clock(Duration::from_millis(20));
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(10));
     }

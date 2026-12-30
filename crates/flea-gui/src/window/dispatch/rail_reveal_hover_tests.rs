@@ -12,7 +12,7 @@ fn cover(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<gpui::Boun
 }
 
 fn hover_through(cx: &mut TestAppContext, view: View) {
-    let (shell, cx) = open(cx, false);
+    let (shell, mut cx) = open(cx, false);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let mut state = shell.launch.settings.data.clone();
@@ -25,13 +25,13 @@ fn hover_through(cx: &mut TestAppContext, view: View) {
         })
     });
     if view == View::Dual {
-        let path = shell.read_with(cx, |shell, _| shell.pane(1).unwrap().place().to_owned());
-        super::super::test_shell::land_on(&shell, cx, 1, &path, Vec::new(), 0, 2);
+        let path = shell.read_with(&cx, |shell, _| shell.pane(1).unwrap().place().to_owned());
+        super::super::test_shell::land_on(&shell, &mut cx, 1, &path, Vec::new(), 0, 2);
     }
-    settle(cx);
-    assert_eq!(shell.read_with(cx, |shell, _| shell.view), view);
+    settle(&mut cx);
+    assert_eq!(shell.read_with(&cx, |shell, _| shell.view), view);
     // rowCentre answers "x y" in window pixels, for example "412.5 118"; the second field is y.
-    let centre = read(&shell, cx, "rowCentre", &["1"]);
+    let centre = read(&shell, &mut cx, "rowCentre", &["1"]);
     let y: f32 = centre
         .split_whitespace()
         .nth(1)
@@ -39,12 +39,12 @@ fn hover_through(cx: &mut TestAppContext, view: View) {
         .unwrap_or_else(|| panic!("row 1 is drawn, centre {centre:?}"));
     // The pointer on the window's left edge reveals the rail over the left pane.
     cx.simulate_mouse_move(point(px(1.), px(y)), None, Modifiers::none());
-    settle(cx);
+    settle(&mut cx);
     // The reveal slides in; read the cover once two settled frames agree.
-    let mut drawn = cover(&shell, cx);
+    let mut drawn = cover(&shell, &mut cx);
     for _ in 0..10 {
-        settle(cx);
-        let now = cover(&shell, cx);
+        settle(&mut cx);
+        let now = cover(&shell, &mut cx);
         if now.is_some() && now == drawn {
             break;
         }
@@ -57,16 +57,16 @@ fn hover_through(cx: &mut TestAppContext, view: View) {
     );
     // The pointer that revealed the rail rests on its edge over row 1 and moves no more, as in the S10V-5 capture.
     assert_eq!(
-        hovered(&shell, cx),
+        hovered(&shell, &mut cx),
         None,
         "{view:?}: the row under the pointer that revealed the rail lit its hover wash"
     );
     let inside = point(cover.right() - px(12.), px(y));
     cx.simulate_mouse_move(inside, None, Modifiers::none());
-    settle(cx);
+    settle(&mut cx);
     assert!(inside.x > cover.left() && inside.x < cover.right());
     assert_eq!(
-        hovered(&shell, cx),
+        hovered(&shell, &mut cx),
         None,
         "{view:?}: the row under the revealed rail lit its hover wash"
     );
@@ -78,11 +78,11 @@ fn hover_through(cx: &mut TestAppContext, view: View) {
     );
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
     assert_eq!(
-        hovered(&shell, cx),
+        hovered(&shell, &mut cx),
         Some(1),
         "{view:?}: a row beside the rail"
     );

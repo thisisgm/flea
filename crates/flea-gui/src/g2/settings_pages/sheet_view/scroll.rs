@@ -198,7 +198,11 @@ impl SheetView {
             self.most()
         };
         self.sheet.hover = None;
-        let travel = travel(event.delta);
+        let viewport = self
+            .probe
+            .bounds("body")
+            .map_or(0., |bounds| bounds.size.height.into());
+        let travel = travel(event.delta, viewport);
         let scroll = (self.sheet.scroll + travel).clamp(0., most);
         if palette && travel != 0. && scroll != self.sheet.scroll {
             self.sheet.palette_scroll = PaletteScroll::Wheel;

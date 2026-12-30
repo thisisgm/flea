@@ -29,11 +29,10 @@ fn call(shell: &Entity<Shell>, cx: &mut VisualTestContext, name: &str, args: &[&
 
 fn draw(cx: &mut VisualTestContext) {
     for _ in 0..4 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+        cx.advance_clock(std::time::Duration::from_millis(400));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -41,15 +40,15 @@ fn draw(cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn trash_parity_ipc_controls_match_closed_and_open_view_contract(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     for (name, args, expected) in [
         ("trashControlCentre", vec!["empty"], ""),
         ("trashEmptyState", vec![], ""),
         ("trashFocusEmpty", vec![], "false"),
         ("trashFocusListing", vec![], "false"),
     ] {
-        assert_eq!(call(&shell, cx, name, &args), expected, "{name}");
+        assert_eq!(call(&shell, &mut cx, name, &args), expected, "{name}");
     }
     cx.update(|window, cx| shell.update(cx, |shell, cx| {
         shell.mount_trash(window, cx);
@@ -60,28 +59,31 @@ fn trash_parity_ipc_controls_match_closed_and_open_view_contract(cx: &mut TestAp
         let summary = shell.trash.as_ref().unwrap().pane.read(cx).view().request_id;
         shell.receive(0, BackendEvent::TrashLine(format!(r#"{{"t":"trashbrowse","id":{summary},"op":"summary","ok":true,"bytes":13,"partial":false}}"#)), window, cx);
     }));
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        call(&shell, cx, "trashEmptyState", &[]),
+        call(&shell, &mut cx, "trashEmptyState", &[]),
         "false|false|false|true"
     );
-    assert_eq!(call(&shell, cx, "trashFocusEmpty", &[]), "true");
+    assert_eq!(call(&shell, &mut cx, "trashFocusEmpty", &[]), "true");
     assert_eq!(
-        call(&shell, cx, "trashEmptyState", &[]),
+        call(&shell, &mut cx, "trashEmptyState", &[]),
         "false|true|false|true"
     );
-    assert_eq!(call(&shell, cx, "trashFocusListing", &[]), "true");
+    assert_eq!(call(&shell, &mut cx, "trashFocusListing", &[]), "true");
     assert_eq!(
-        call(&shell, cx, "trashEmptyState", &[]),
+        call(&shell, &mut cx, "trashEmptyState", &[]),
         "false|false|false|true"
     );
     for control in ["back", "up", "empty"] {
-        let centre = call(&shell, cx, "trashControlCentre", &[control]);
+        let centre = call(&shell, &mut cx, "trashControlCentre", &[control]);
         assert_eq!(centre.split_whitespace().count(), 2, "{control}: {centre}");
     }
-    assert_eq!(call(&shell, cx, "trashControlCentre", &["unknown"]), "");
-    assert_eq!(call(&shell, cx, "trashControlCentre", &["danger"]), "");
-    let centre = call(&shell, cx, "trashControlCentre", &["empty"]);
+    assert_eq!(
+        call(&shell, &mut cx, "trashControlCentre", &["unknown"]),
+        ""
+    );
+    assert_eq!(call(&shell, &mut cx, "trashControlCentre", &["danger"]), "");
+    let centre = call(&shell, &mut cx, "trashControlCentre", &["empty"]);
     let mut values = centre
         .split_whitespace()
         .map(|value| value.parse::<f32>().unwrap());
@@ -93,36 +95,36 @@ fn trash_parity_ipc_controls_match_closed_and_open_view_contract(cx: &mut TestAp
         None,
         gpui::Modifiers::none(),
     );
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        call(&shell, cx, "trashEmptyState", &[]),
+        call(&shell, &mut cx, "trashEmptyState", &[]),
         "true|false|false|true"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 #[ignore = "known red until the rail Trash row menu lands"]
 fn trash_parity_rail_menu_opens_and_returns_to_the_trash_host(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     cx.simulate_keystrokes("tab down shift-f10");
-    draw(cx);
-    let entries = call(&shell, cx, "contextMenuEntries", &[]);
+    draw(&mut cx);
+    let entries = call(&shell, &mut cx, "contextMenuEntries", &[]);
     assert!(
         entries.contains("Restore All"),
         "the Trash rail menu is drawn: {entries}"
     );
     assert!(entries.contains("Empty Trash"), "{entries}");
     cx.simulate_keystrokes("enter");
-    assert!(shell.read_with(cx, |shell, cx| shell.trash_opened(cx)));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert!(shell.read_with(&cx, |shell, cx| shell.trash_opened(cx)));
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn trash_parity_confirmation_buttons_come_from_the_drawn_delete_card(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.mount_trash(window, cx);
@@ -134,7 +136,7 @@ fn trash_parity_confirmation_buttons_come_from_the_drawn_delete_card(cx: &mut Te
             shell.receive(0, BackendEvent::TrashLine(format!(r#"{{"t":"trashbrowse","id":{summary},"op":"summary","ok":true,"bytes":13,"partial":false}}"#)), window, cx);
         })
     });
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let pane = shell.trash.as_ref().unwrap().pane.clone();
@@ -143,10 +145,10 @@ fn trash_parity_confirmation_buttons_come_from_the_drawn_delete_card(cx: &mut Te
             shell.receive(0, BackendEvent::TrashLine(format!(r#"{{"t":"trashbrowse","id":{prepare},"op":"prepare","ok":true,"token":5,"count":1}}"#)), window, cx);
         })
     });
-    draw(cx);
+    draw(&mut cx);
     for button in ["cancel", "danger"] {
-        let centre = call(&shell, cx, "trashControlCentre", &[button]);
+        let centre = call(&shell, &mut cx, "trashControlCentre", &[button]);
         assert_eq!(centre.split_whitespace().count(), 2, "{button}: {centre:?}");
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

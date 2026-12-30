@@ -74,14 +74,16 @@ pub(super) fn load<V: Holds>(cx: &mut TestAppContext, handle: WindowHandle<V>) -
 }
 
 fn load_side<V: Holds>(cx: &mut TestAppContext, handle: WindowHandle<V>, side: usize) -> Rc<Crawl> {
-    shell(cx, handle, |shell, window, cx| {
+    let mark = shell(cx, handle, |shell, window, cx| {
         assert!(shell.navigate(side, "/slow".into(), None, Options::default(), window, cx));
         let host = shell.panes[side].as_mut().unwrap();
         assert!(host.pane.fall_back_revealed(host.pane.now()));
         host.changed(&shell.locale);
         cx.notify();
         Rc::clone(&host.pane.swap.mark)
-    })
+    });
+    cx.run_until_parked_with_frame();
+    mark
 }
 
 /// The listing lands past the mark's minimum within one platform frame, whose due callbacks run before it draws.
@@ -106,18 +108,22 @@ pub(super) fn land<V: Holds>(cx: &mut TestAppContext, handle: WindowHandle<V>) {
                 assert!(!host.pane.busy());
                 cx.notify();
             });
-            window.simulate_next_frame(cx);
+            window.run_next_frame_callbacks(cx);
         })
         .unwrap();
+    cx.run_until_parked_with_frame();
 }
 
 /// One platform frame 16 ms on: due next-frame callbacks run, and the window draws only if that dirtied it.
 pub(super) fn frame<V: 'static>(cx: &mut TestAppContext, handle: WindowHandle<V>) -> usize {
-    cx.executor().advance_clock(FRAME);
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.simulate_next_frame(cx)
-    })
-    .unwrap()
+    cx.advance_clock(FRAME);
+    let callbacks = cx
+        .update_window(handle.into(), |_, window, cx| {
+            window.run_next_frame_callbacks(cx)
+        })
+        .unwrap();
+    cx.run_until_parked_with_frame();
+    callbacks
 }
 
 /// Window frames drawn while side 0 showed its loading state, counted by the root's probe.
@@ -297,7 +303,10 @@ fn a_narrow_dual_pane_clips_its_mark_at_the_pane_edge(cx: &mut TestAppContext) {
     for side in 0..2 {
         let (handle, _keep) = open(cx, true);
         // The rail collapses, leaving two 20 px panes and a divider for the 44 px mark.
-        cx.simulate_window_resize(handle.into(), size(px(41.), px(400.)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(size(px(41.), px(400.)));
         let mark = load_side(cx, handle, side);
         let mut past = false;
         for frames in 0..25 {

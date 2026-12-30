@@ -47,7 +47,7 @@ fn edit<R>(
 fn frame(cx: &mut TestAppContext, handle: impl Into<gpui::AnyWindowHandle>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();

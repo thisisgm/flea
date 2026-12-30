@@ -6,8 +6,8 @@ use gpui::TestAppContext;
 #[gpui::test]
 fn settings_reopened_on_plugins_refreshes_airdrops_page(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.open_settings(window, cx);
         let panel = shell.settings.panel.clone().expect("Settings is built");
         panel.update(cx, |view, _| view.panel.show_section("plugins"));

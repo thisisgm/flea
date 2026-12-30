@@ -26,31 +26,33 @@ fn reply(
 #[gpui::test]
 fn vf3_typed_host_service_paints_browser_and_activates_the_picked_share(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.network_address(0, "smb://nas/", window, cx);
         })
     });
     cx.run_until_parked();
-    reply(&recorder, "mount", "smb://nas/", 0, "", cx);
-    reply(&recorder, "info", "smb://nas/", 1, "", cx);
+    reply(&recorder, "mount", "smb://nas/", 0, "", &mut cx);
+    reply(&recorder, "info", "smb://nas/", 1, "", &mut cx);
     // A pane state surface is withheld while the browser covers its pane, as v0.3.12 hides it.
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.slots.states[0] = Some(
             cx.new(|_| crate::g2::status_feedback::state::StateMessage::new())
                 .into(),
         );
         assert!(shell.pane_state_view(0).is_some());
     });
-    reply(&recorder, "list", "smb://nas/", 0, "Docs\nMedia\n", cx);
-    frame(cx);
-    shell.update(cx, |shell, _| assert!(shell.pane_state_view(0).is_none()));
+    reply(&recorder, "list", "smb://nas/", 0, "Docs\nMedia\n", &mut cx);
+    frame(&mut cx);
+    shell.update(&mut cx, |shell, _| {
+        assert!(shell.pane_state_view(0).is_none())
+    });
     assert!(
         cx.debug_bounds("share-motion").is_some(),
         "typed host's production overlay must paint"
     );
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let browser = shell
             .rail
             .as_ref()
@@ -64,8 +66,8 @@ fn vf3_typed_host_service_paints_browser_and_activates_the_picked_share(cx: &mut
         assert_eq!(browser.model.names, ["Docs", "Media"]);
     });
     cx.simulate_keystrokes("down");
-    frame(cx);
-    shell.read_with(cx, |shell, cx| {
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         assert_eq!(
             shell
                 .rail
@@ -98,5 +100,5 @@ fn vf3_typed_host_service_paints_browser_and_activates_the_picked_share(cx: &mut
             .map(|job| &job.argv)
             .collect::<Vec<_>>()
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

@@ -10,17 +10,17 @@ const THREE: &str = r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"alpha.txt
 pub(super) fn draw(f: &mut Fixture) {
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     f.cx.run_until_parked();
 }
 
 // Open File on /d holding three files, drawn in List view.
-pub(super) fn three(cx: &mut TestAppContext) -> Fixture<'_> {
+pub(super) fn three(cx: &mut TestAppContext) -> Fixture {
     three_for(cx, r#"{"folder":"/d"}"#)
 }
 
-fn three_for<'a>(cx: &'a mut TestAppContext, request: &str) -> Fixture<'a> {
+fn three_for(cx: &mut TestAppContext, request: &str) -> Fixture {
     let mut f = fixture(cx, request, None);
     f.listing.say(Line::Reply(
         r#"{"t":"listed","path":"/d","n":3,"v":1,"w":true}"#.into(),
@@ -221,7 +221,7 @@ fn ey313_the_hero_stands_over_an_empty_folder_and_leaves_with_it(cx: &mut TestAp
     f.listing.say(Line::Reply(
         r#"{"t":"listed","path":"/d","n":0,"v":1,"w":true}"#.into(),
     ));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     draw(&mut f);
     assert_eq!(f.read(|picker| picker.listing.state), "empty");
     assert!(
@@ -235,8 +235,7 @@ fn ey313_the_hero_stands_over_an_empty_folder_and_leaves_with_it(cx: &mut TestAp
         "the hero's caption {caption:?} draws inside the {viewport:?} window, over the listing and not below it"
     );
     // The entrance rises from clear, so the mark is read once it has risen in.
-    f.cx.executor()
-        .advance_clock(std::time::Duration::from_millis(180));
+    f.cx.advance_clock(std::time::Duration::from_millis(180));
     draw(&mut f);
     let mark = f.cx.debug_bounds("fb1-hero-mark").unwrap();
     assert!(
@@ -254,7 +253,7 @@ fn ey313_the_hero_stands_over_an_empty_folder_and_leaves_with_it(cx: &mut TestAp
     f.listing.say(Line::Reply(
         THREE.replace(r#""listing":1"#, r#""listing":2"#),
     ));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     draw(&mut f);
     assert_eq!(f.read(|picker| picker.listing.total), 3);
     assert!(
@@ -280,10 +279,11 @@ fn ey313_picker_omi_pauses_when_unfocused_and_stops_after_welcome(cx: &mut TestA
     let step = |f: &mut Fixture, ms: u64| -> usize {
         (0..ms / 16)
             .map(|_| {
-                f.cx.executor().advance_clock(Duration::from_millis(16));
+                f.cx.advance_clock(Duration::from_millis(16));
                 f.cx.run_until_parked();
-                let asked = f.cx.update(|window, cx| window.simulate_next_frame(cx));
-                f.cx.run_until_parked();
+                let asked =
+                    f.cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+                f.cx.run_until_parked_with_frame();
                 asked
             })
             .sum()
@@ -328,7 +328,7 @@ const FOLDER_ROWS: usize = 200;
 const MIN_PAGE: usize = 2;
 
 // Open File on /d holding `n` files named r000.txt up, drawn in List view.
-fn many(cx: &mut TestAppContext, n: usize) -> Fixture<'_> {
+fn many(cx: &mut TestAppContext, n: usize) -> Fixture {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.listing.say(Line::Reply(format!(
         r#"{{"t":"listed","path":"/d","n":{n},"v":1,"w":true}}"#

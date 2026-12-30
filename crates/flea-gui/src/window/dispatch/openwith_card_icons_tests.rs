@@ -27,7 +27,7 @@ fn openwith_card_rasters_and_paints_only_visible_application_marks(cx: &mut Test
         .collect::<Vec<_>>()
         .join(",");
     app_icons::PAINTED.with(|painted| *painted.borrow_mut() = Some(Vec::new()));
-    let (shell, cx, _sent) = prepared(cx, &apps);
+    let (shell, mut cx, _sent) = prepared(cx, &apps);
     let requested: BTreeSet<_> = cx.update(|window, cx| {
         paths
             .iter()
@@ -46,14 +46,14 @@ fn openwith_card_rasters_and_paints_only_visible_application_marks(cx: &mut Test
         painted, expected,
         "the real row painter uses each requested image"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn openwith_fidelity_fallbacks_paint_with_the_muted_frame_role(cx: &mut TestAppContext) {
     let apps = r#"{"id":"a.desktop","label":"A","icon":"","default":true},{"id":"b.desktop","label":"B","icon":"unresolved-icon","default":false}"#;
     app_icons::FALLBACKS.with(|painted| *painted.borrow_mut() = Some(Vec::new()));
-    let (shell, cx, _sent) = prepared(cx, apps);
+    let (shell, mut cx, _sent) = prepared(cx, apps);
     let expected = cx.update(|_, cx| {
         cx.try_global::<crate::palette::Theme>()
             .copied()
@@ -67,7 +67,7 @@ fn openwith_fidelity_fallbacks_paint_with_the_muted_frame_role(cx: &mut TestAppC
         painted.iter().all(|(_, ink)| *ink == expected),
         "empty and unresolved application icons use the shipped muted-frame window mark: {painted:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // v0.3.12 MenuRow.qml takes a file:// Icon= as it comes and sends a bare name to the themed lookup; both reach the same resolver as a path.
@@ -82,7 +82,7 @@ fn openwith_card_paints_a_file_url_icon_through_the_themed_resolver(cx: &mut Tes
         flea::json::escape(&url)
     );
     app_icons::PAINTED.with(|painted| *painted.borrow_mut() = Some(Vec::new()));
-    let (shell, cx, _sent) = prepared(cx, &apps);
+    let (shell, mut cx, _sent) = prepared(cx, &apps);
     let painted: BTreeSet<_> = app_icons::PAINTED
         .with(|painted| painted.borrow_mut().take().unwrap().into_iter().collect());
     assert_eq!(
@@ -90,5 +90,5 @@ fn openwith_card_paints_a_file_url_icon_through_the_themed_resolver(cx: &mut Tes
         BTreeSet::from([url]),
         "the file URL icon is resolved and painted"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

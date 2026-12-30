@@ -135,7 +135,7 @@ fn quick_look_controls_and_content_meet_at_the_bar_divider(cx: &mut gpui::TestAp
     use std::sync::Arc;
 
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (view, cx) =
+    let (view, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     let text = Body::Text {
         lines: vec!["first".into()],
@@ -160,7 +160,7 @@ fn quick_look_controls_and_content_meet_at_the_bar_divider(cx: &mut gpui::TestAp
             shape: Shape::unknown(State::Text),
             body,
         };
-        view.update(cx, |view, cx| view.open(subject, true, cx));
+        view.update(&mut cx, |view, cx| view.open(subject, true, cx));
         for (base, height, slot, icon, line) in [
             (10, 25., 24., 11., 14.),
             (14, 30., 24., 16., 20.),
@@ -169,19 +169,19 @@ fn quick_look_controls_and_content_meet_at_the_bar_divider(cx: &mut gpui::TestAp
             cx.update(|window, cx| {
                 cx.set_global(crate::list::Typeface::omarchy_default().at_base(base));
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
             let bar = cx.debug_bounds("pv1-bar").unwrap();
             let close = cx.debug_bounds("pv1-close").unwrap();
             assert_eq!(bar.size.height, px(height));
             assert_eq!(close.size.width, px(slot));
-            let mark = view.read_with(cx, |view, _| {
+            let mark = view.read_with(&cx, |view, _| {
                 view.observations.borrow().bar_mark.as_ref().unwrap().2
             });
             assert_eq!(mark.size, gpui::size(px(icon), px(icon)));
             assert_eq!(close.top(), bar.top());
             assert_eq!(close.bottom(), bar.bottom() - px(1.));
-            let viewport = view.read_with(cx, |view, _| view.scroll.view);
+            let viewport = view.read_with(&cx, |view, _| view.scroll.view);
             match viewport {
                 Some(v) if v.sideways => assert_eq!(v.bounds.top(), bar.bottom()),
                 Some(v) => {

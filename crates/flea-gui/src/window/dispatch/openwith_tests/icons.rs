@@ -23,10 +23,10 @@ fn the_open_with_card_draws_each_applications_own_icon(cx: &mut TestAppContext) 
             path.to_str().unwrap().to_owned()
         })
         .collect();
-    let (shell, cx, id) = opened(cx);
+    let (shell, mut cx, id) = opened(cx);
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"path":"/files/mystery.xyz","kind":"Data","mime":"application/x-mystery","applications":[],"installed":[{{"id":"a.desktop","label":"Aether","icon":"{}","default":false}},{{"id":"b.desktop","label":"btop++","icon":"{}","default":false}}]}}"#,
             icons[0], icons[1]
@@ -39,7 +39,7 @@ fn the_open_with_card_draws_each_applications_own_icon(cx: &mut TestAppContext) 
             .with(|held| *held.borrow_mut() = Some(Vec::new()));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         painted = crate::g2::context_menus::app_icons::PAINTED
             .with(|held| held.borrow_mut().take().unwrap_or_default());
@@ -53,5 +53,5 @@ fn the_open_with_card_draws_each_applications_own_icon(cx: &mut TestAppContext) 
             "the card paints each application's icon, not an empty slot: {painted:?}"
         );
     }
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }

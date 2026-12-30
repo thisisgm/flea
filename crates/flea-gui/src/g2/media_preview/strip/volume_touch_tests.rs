@@ -34,7 +34,7 @@ fn strip(sent: &Rc<RefCell<Vec<StripInput>>>, steps: &Rc<RefCell<Vec<i32>>>) -> 
 
 #[gpui::test]
 fn every_media_accessibility_action_touches_the_strip_before_it_acts(cx: &mut TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| Empty);
     let sent = Rc::new(RefCell::new(Vec::new()));
     let steps = Rc::new(RefCell::new(Vec::new()));
     let strip = strip(&sent, &steps);

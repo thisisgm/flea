@@ -11,14 +11,13 @@ use flea::{
     ipc::wire::{Reply, Request},
     protocol::{Reply as BackendReply, RowFacts},
 };
-use gpui::{px, size, AppContext, TestAppContext, TestDispatcher, WindowHandle};
+use gpui::{px, size, AppContext, TestAppContext, WindowHandle};
 
 fn context() -> TestAppContext {
-    TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    )
+    TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build()
 }
 
 fn open(
@@ -44,7 +43,7 @@ fn open(
 fn draw(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }

@@ -24,7 +24,7 @@ fn status_lines(vcx: &mut VisualTestContext, handle: gpui::WindowHandle<Shell>) 
 fn has_badge_quad(vcx: &mut VisualTestContext, expected: BadgeColors) -> bool {
     let (quads, scale, at) = vcx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (
             window.painted_quads(),
             window.scale_factor(),
@@ -248,7 +248,9 @@ fn badge_paints_during_native_platform_drag_and_uses_localized_labels() {
     frame(&mut cx, handle);
     let file = centre(&mut cx, handle, 1);
     let folder = centre(&mut cx, handle, 0);
-    cx.test_window(handle.into())
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
         .set_start_external_drag_result(true);
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     let theme = vcx.update(|_, cx| cx.try_global::<Theme>().copied().unwrap_or_default());

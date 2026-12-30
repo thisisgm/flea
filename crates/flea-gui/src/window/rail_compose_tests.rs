@@ -7,11 +7,7 @@ use crate::window::{
 use flea::ui_logic_rail_places::rail::Kind;
 use gpui::{TestAppContext, VisualTestContext};
 
-fn open<'a>(
-    hidden: bool,
-    view: &str,
-    cx: &'a mut TestAppContext,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+fn open(hidden: bool, view: &str, cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     let document = flea::jsondoc::parse(&format!(
         r#"{{"view":"{view}","density":"compact","columnsLimit":3,"places":{{"rail":"{}","showHome":true,"showTrash":true}}}}"#,
         if hidden { "hidden" } else { "shown" },
@@ -36,7 +32,7 @@ fn open<'a>(
     });
     let result = cx.add_window_view(|window, cx| Shell::new(launch, locale, events, window, cx));
     result.1.run_until_parked();
-    result.0.read_with(result.1, |shell, cx| {
+    result.0.read_with(&result.1, |shell, cx| {
         assert!(shell
             .panes
             .iter()
@@ -54,7 +50,7 @@ fn open<'a>(
 fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -63,7 +59,7 @@ fn frame(cx: &mut VisualTestContext) {
 fn returning_to_window_refreshes_mounts_with_a_two_second_limit(cx: &mut TestAppContext) {
     use std::time::Duration;
 
-    let (shell, cx) = open(false, "columns", cx);
+    let (shell, mut cx) = open(false, "columns", cx);
     let generation = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, cx| {
             shell
@@ -79,27 +75,27 @@ fn returning_to_window_refreshes_mounts_with_a_two_second_limit(cx: &mut TestApp
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     cx.deactivate_window();
-    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.advance_clock(Duration::from_secs(3));
     cx.run_until_parked();
-    let before = generation(cx);
+    let before = generation(&mut cx);
 
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    assert_eq!(generation(cx), before + 1);
+    assert_eq!(generation(&mut cx), before + 1);
 
     for _ in 0..3 {
         cx.deactivate_window();
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
-        assert_eq!(generation(cx), before + 1);
+        assert_eq!(generation(&mut cx), before + 1);
     }
-    cx.executor().advance_clock(Duration::from_millis(1_999));
+    cx.advance_clock(Duration::from_millis(1_999));
     cx.run_until_parked();
-    assert_eq!(generation(cx), before + 1);
-    cx.executor().advance_clock(Duration::from_millis(1));
+    assert_eq!(generation(&mut cx), before + 1);
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
-    assert_eq!(generation(cx), before + 2);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(generation(&mut cx), before + 2);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -109,11 +105,11 @@ fn production_constructor_mounts_real_saved_places_in_all_three_views(cx: &mut T
         ("columns", View::Columns),
         ("grid", View::Grid),
     ] {
-        let (shell, cx) = open(false, name, cx);
+        let (shell, mut cx) = open(false, name, cx);
         for _ in 0..3 {
-            frame(cx);
+            frame(&mut cx);
         }
-        shell.read_with(cx, |shell, cx| {
+        shell.read_with(&cx, |shell, cx| {
             assert_eq!(shell.view, expected);
             let join = shell
                 .rail
@@ -145,17 +141,17 @@ fn production_constructor_mounts_real_saved_places_in_all_three_views(cx: &mut T
                 .iter()
                 .all(|row| row.rect.width > 0. && row.rect.height > 0.));
         });
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn production_hidden_rail_constructs_no_rows_and_starts_no_directory_read(cx: &mut TestAppContext) {
-    let (shell, cx) = open(true, "columns", cx);
+    let (shell, mut cx) = open(true, "columns", cx);
     for _ in 0..3 {
-        frame(cx);
+        frame(&mut cx);
     }
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let join = shell
             .rail
             .as_ref()
@@ -167,14 +163,14 @@ fn production_hidden_rail_constructs_no_rows_and_starts_no_directory_read(cx: &m
         assert!(!producer.laid.borrow().painted);
         assert!(!producer.model.borrow().focused);
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn accepted_settings_and_typeface_reach_the_mounted_producer(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, "list", cx);
+    let (shell, mut cx) = open(false, "list", cx);
     for _ in 0..3 {
-        frame(cx);
+        frame(&mut cx);
     }
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -192,8 +188,8 @@ fn accepted_settings_and_typeface_reach_the_mounted_producer(cx: &mut TestAppCon
             shell.apply_settings(data, window, cx);
         })
     });
-    frame(cx);
-    shell.read_with(cx, |shell, cx| {
+    frame(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let producer = shell.rail.as_ref().unwrap().places.read(cx);
         assert!(!producer
             .entries()
@@ -208,7 +204,7 @@ fn accepted_settings_and_typeface_reach_the_mounted_producer(cx: &mut TestAppCon
         // The approved rail anchors interpolate body14's 29 px to body20's 41 px.
         assert_eq!(producer.laid.borrow().rows[0].rect.height, 37.);
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[path = "rail_shortcut_tests.rs"]
@@ -226,15 +222,15 @@ mod rail_language_every;
 #[gpui::test]
 fn a_constrained_rail_temporarily_overlays_without_changing_preferences(cx: &mut TestAppContext) {
     for view in ["list", "dual"] {
-        let (shell, cx) = open(false, view, cx);
-        let saved = shell.read_with(cx, |shell, _| shell.launch.settings.data.clone());
+        let (shell, mut cx) = open(false, view, cx);
+        let saved = shell.read_with(&cx, |shell, _| shell.launch.settings.data.clone());
         for (width, mode) in [
             (1100., Mode::Docked),
             (350., Mode::Overlay),
             (1100., Mode::Docked),
         ] {
             cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(700.)));
-            frame(cx);
+            frame(&mut cx);
             cx.update(|window, cx| {
                 let shell = shell.read(cx);
                 let layout = shell.geometry(window);

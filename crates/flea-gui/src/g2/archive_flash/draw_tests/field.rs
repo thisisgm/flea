@@ -4,7 +4,7 @@ use flea::theme::ratio;
 
 #[gpui::test]
 fn password_error_tints_the_resting_and_focused_field(cx: &mut TestAppContext) {
-    let (probe, cx) = cx.add_window_view(|_, _| CardProbe {
+    let (probe, mut cx) = cx.add_window_view(|_, _| CardProbe {
         card: extract_card(&english()).1,
         typeface: typeface(),
         radius: 8.,
@@ -40,7 +40,7 @@ fn password_error_tints_the_resting_and_focused_field(cx: &mut TestAppContext) {
                     base
                 }
             });
-            assert_field_fill(cx, "op2-field-0", expected);
+            assert_field_fill(&mut cx, "op2-field-0", expected);
         }
     }
 }

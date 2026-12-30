@@ -179,7 +179,7 @@ impl Selection {
 
 #[gpui::test]
 fn r2_elided_span_maps_its_line_end_to_full_source(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, _| {
         let run = gpui::TextRun {
             len: 4,
@@ -238,7 +238,7 @@ fn line_uses_unicode_boundaries_and_excludes_lf_and_crlf() {
 
 #[gpui::test]
 fn triple_click_drag_extends_by_lines_in_both_directions(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, cx| {
         let mut selection = Selection::default();
         selection.chunk_text(0, "first\nsecond\nthird".into());

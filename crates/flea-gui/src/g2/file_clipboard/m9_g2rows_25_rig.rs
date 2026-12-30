@@ -73,14 +73,14 @@ pub(super) fn edit<R>(
 pub(super) fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
 
 // The frame a window draws on its own: no forced refresh, so a cached Shell repaints only when something notified it.
 pub(super) fn pending_frame(cx: &mut TestAppContext, handle: Handle) {
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
 }
 

@@ -3,7 +3,7 @@ use super::*;
 
 #[gpui::test]
 fn idle_palette_asks_a_slow_target_plugin_once(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, runtime) = plugin("send-target", &root);
     runtime.shutdown();

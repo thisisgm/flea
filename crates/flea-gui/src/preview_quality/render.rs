@@ -67,7 +67,7 @@ where
         let raster = doc.render(0, (points.0 * ratio).ceil() as u32).ok_or(())?;
         let pixels =
             image::RgbaImage::from_raw(raster.width, raster.height, raster.bgra).ok_or(())?;
-        return Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])));
+        return Ok(Arc::new(crate::image_frame::still(pixels)));
     }
     if can_jail_decode(&request.path, name)
         && let Ok(image) = jail_decode(
@@ -122,7 +122,7 @@ fn decoded_thumbnail(
     if let Some(seed) = seed {
         super::frame_edges::preserve(&mut pixels, &seed);
     }
-    Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
+    Ok(Arc::new(crate::image_frame::still(pixels)))
 }
 
 #[cfg(test)]

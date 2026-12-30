@@ -18,9 +18,12 @@ fn empty_middle_page_copies_other_pages_without_notice(app: &mut TestAppContext)
 }
 
 fn copy_three_pages(app: &mut TestAppContext, middle: ExtractedText, limit: Option<CopyLimit>) {
-    let (shell, cx) = open_root(app, "omarchy");
+    let (shell, mut cx) = open_root(app, "omarchy");
     let pdf = cx.update(|window, cx| {
-        cx.write_to_clipboard(ClipboardItem::new_string("untouched".into()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string("untouched".into()),
+        );
         cx.new(|cx| {
             let mut pdf = mounted_pdf(3, cx);
             pdf.selection_footer.mount(window, cx);
@@ -34,7 +37,7 @@ fn copy_three_pages(app: &mut TestAppContext, middle: ExtractedText, limit: Opti
         (1, middle),
         (2, ExtractedText::Text(page_text("Page three".into(), 0))),
     ] {
-        pdf.update(cx, |pdf, cx| {
+        pdf.update(&mut cx, |pdf, cx| {
             assert_eq!(
                 pdf.text.requested.contains(&page),
                 page != 2 || limit.is_none()
@@ -56,21 +59,24 @@ fn copy_three_pages(app: &mut TestAppContext, middle: ExtractedText, limit: Opti
         })
     };
     if let Some(limit) = limit {
-        pdf.read_with(cx, |pdf, _| assert_eq!(pdf.text.copy_limited, Some(limit)));
-        let message = shell.read_with(cx, |shell, _| limit.message(&shell.locale.catalog));
-        assert_eq!(clipboard(cx).as_deref(), Some("untouched"));
-        assert_eq!(footer(cx), message);
-        shell.update(cx, |shell, cx| shell.status_note("New notice", cx));
+        pdf.read_with(&cx, |pdf, _| assert_eq!(pdf.text.copy_limited, Some(limit)));
+        let message = shell.read_with(&cx, |shell, _| limit.message(&shell.locale.catalog));
+        assert_eq!(clipboard(&mut cx).as_deref(), Some("untouched"));
+        assert_eq!(footer(&mut cx), message);
+        shell.update(&mut cx, |shell, cx| shell.status_note("New notice", cx));
         cx.simulate_keystrokes("ctrl-c");
         cx.run_until_parked();
-        assert_eq!(clipboard(cx).as_deref(), Some("untouched"));
-        assert_eq!(footer(cx), message);
+        assert_eq!(clipboard(&mut cx).as_deref(), Some("untouched"));
+        assert_eq!(footer(&mut cx), message);
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
-        assert!(footer(cx).is_empty());
+        assert!(footer(&mut cx).is_empty());
     } else {
-        assert_eq!(clipboard(cx).as_deref(), Some("Page one\nPage three\n"));
-        assert!(footer(cx).is_empty());
+        assert_eq!(
+            clipboard(&mut cx).as_deref(),
+            Some("Page one\nPage three\n")
+        );
+        assert!(footer(&mut cx).is_empty());
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

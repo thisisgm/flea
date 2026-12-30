@@ -62,7 +62,7 @@ fn r25_refused(cx: &mut TestAppContext, case: Case, check: Check) {
 }
 
 // The scrolled and filtered view the case starts from, after its folder changed.
-pub(super) fn r25_changed<'a>(cx: &'a mut TestAppContext, case: &Case) -> Fixture<'a> {
+pub(super) fn r25_changed(cx: &mut TestAppContext, case: &Case) -> Fixture {
     let Case { from, cursor, .. } = *case;
     let close: Vec<_> = case.close.iter().cloned().flatten().collect();
     let names = r24_names();

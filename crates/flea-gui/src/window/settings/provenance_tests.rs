@@ -95,7 +95,7 @@ fn probed_with_update(
     cx: &mut gpui::TestAppContext,
 ) -> (Drawn, Drawn) {
     let (backend, _requests) = crate::backend::Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.launch.settings.data = if automatic {
             flea::uischema::defaults()
@@ -111,7 +111,7 @@ fn probed_with_update(
             .update(cx, |view, _| view.panel.show_section("about"));
         shell
     });
-    entity.update(cx, |shell, cx| {
+    entity.update(&mut cx, |shell, cx| {
         shell.settings.update = status;
         shell.sync_settings_update(cx);
         let panel = shell.settings.panel.clone().unwrap();

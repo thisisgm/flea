@@ -109,7 +109,9 @@ fn sol_xwin_drag_first_native_move_lands_in_a_fresh_empty_list_window() {
     }
     let file = centre(&mut cx, a, 1);
     let mut avcx = VisualTestContext::from_window(a.into(), &cx);
-    cx.test_window(a.into())
+    cx.platform()
+        .window(a.into())
+        .unwrap()
         .set_start_external_drag_result(true);
     avcx.simulate_mouse_move(file, None, Modifiers::default());
     avcx.simulate_mouse_down(file, MouseButton::Left, Modifiers::default());
@@ -124,7 +126,11 @@ fn sol_xwin_drag_first_native_move_lands_in_a_fresh_empty_list_window() {
         Modifiers::default(),
     );
     avcx.run_until_parked();
-    let payloads = cx.test_window(a.into()).external_drag_payloads();
+    let payloads = cx
+        .platform()
+        .window(a.into())
+        .unwrap()
+        .external_drag_payloads();
     assert_eq!(payloads.len(), 1, "one real native promotion");
     let ExternalDragPayload::Mime(payload) = &payloads[0] else {
         panic!("file marker and paths must reach the platform");

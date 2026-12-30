@@ -12,9 +12,7 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 }
 
 fn picture() -> Arc<RenderImage> {
-    Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(2, 2),
-    )]))
+    Arc::new(crate::image_frame::still(image::RgbaImage::new(2, 2)))
 }
 
 fn key(n: u64) -> Answered {

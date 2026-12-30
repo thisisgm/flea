@@ -137,8 +137,7 @@ fn a_missing_lsblk_stops_its_retries_until_a_window_returns(cx: &mut TestAppCont
         );
         cx.run_until_parked();
         for _ in 0..5 {
-            cx.executor()
-                .advance_clock(std::time::Duration::from_millis(RETRY_WAIT_MS));
+            cx.advance_clock(std::time::Duration::from_millis(RETRY_WAIT_MS));
             cx.run_until_parked();
         }
         assert_eq!(
@@ -184,14 +183,12 @@ fn a_failing_lsblk_parks_after_its_retries_until_an_event_or_a_window_return(
                     calls.answer(running, failed);
                 }
                 cx.run_until_parked();
-                cx.executor()
-                    .advance_clock(std::time::Duration::from_millis(POLL_MS));
+                cx.advance_clock(std::time::Duration::from_millis(POLL_MS));
                 cx.run_until_parked();
             }
             let parked = calls.starts();
             assert_eq!(parked - first, MAX_RETRIES as usize, "armed {armed}");
-            cx.executor()
-                .advance_clock(std::time::Duration::from_millis(RETRY_WAIT_MS));
+            cx.advance_clock(std::time::Duration::from_millis(RETRY_WAIT_MS));
             cx.run_until_parked();
             assert_eq!(calls.starts(), parked, "armed {armed}: parked");
             source.update(cx, |source, _| {

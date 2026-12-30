@@ -20,7 +20,7 @@ pub(super) const TOUCH_GAIN: f32 = 2.5;
 // One frame as the platform asks for it: no refresh, so cached views are reused unless something notified them.
 pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.run_until_parked();
 }
 
@@ -63,7 +63,7 @@ pub(super) fn send(
         touch_phase: phase,
         source: gpui::ScrollSource::Pointer,
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 pub(super) fn notch(cx: &mut VisualTestContext, at: Point<Pixels>, notches: f32) {
@@ -170,19 +170,19 @@ impl Render for Host {
     }
 }
 
-type Hosted<'a> = (
+type Hosted = (
     gpui::Entity<SettingsView>,
     Rc<RefCell<usize>>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
 );
 
 // The Settings card alone over a listing in an 1100 by 700 window, opened on one section and drawn.
-fn hosted<'a>(cx: &'a mut TestAppContext, section: &'static str) -> Hosted<'a> {
+fn hosted(cx: &mut TestAppContext, section: &'static str) -> Hosted {
     let wheels: Rc<RefCell<usize>> = Rc::default();
     let seen = Rc::clone(&wheels);
     let built: Rc<RefCell<Option<gpui::Entity<SettingsView>>>> = Rc::default();
     let keep = Rc::clone(&built);
-    let (_, cx) = cx.add_window_view(move |_, cx| {
+    let (_, mut cx) = cx.add_window_view(move |_, cx| {
         let overlay = cx.new(|cx| {
             let mut view = SettingsView::new(panel("{}"), cx);
             view.panel.show_section(section);
@@ -195,65 +195,73 @@ fn hosted<'a>(cx: &'a mut TestAppContext, section: &'static str) -> Hosted<'a> {
         }
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    draw(cx);
+    draw(&mut cx);
     let view = built.borrow_mut().take().expect("settings built");
     (view, wheels, cx)
 }
 
 #[gpui::test]
 fn a_wheel_notch_over_the_pane_moves_it_as_far_as_v0312_does(cx: &mut TestAppContext) {
-    let (view, wheels, cx) = hosted(cx, "view");
-    let at = inside(&view, cx);
+    let (view, wheels, mut cx) = hosted(cx, "view");
+    let at = inside(&view, &mut cx);
     assert!(
-        most(&view, cx) > NOTCH_PX,
+        most(&view, &mut cx) > NOTCH_PX,
         "View scrolls further than one notch"
     );
-    notch(cx, at, 1.);
-    assert_eq!(scroll(&view, cx), NOTCH_PX, "one notch down");
+    notch(&mut cx, at, 1.);
+    assert_eq!(scroll(&view, &mut cx), NOTCH_PX, "one notch down");
     // A high-resolution wheel sends notches in parts, and the parts add up to the notch.
-    notch(cx, at, -0.5);
-    notch(cx, at, -0.5);
-    assert_eq!(scroll(&view, cx), 0., "one notch back up in two halves");
+    notch(&mut cx, at, -0.5);
+    notch(&mut cx, at, -0.5);
+    assert_eq!(
+        scroll(&view, &mut cx),
+        0.,
+        "one notch back up in two halves"
+    );
     assert_eq!(*wheels.borrow(), 0, "the window beneath sees no wheel");
 }
 
 #[gpui::test]
 fn a_touchpad_stroke_moves_the_pane_as_far_as_v0312_does(cx: &mut TestAppContext) {
-    let (view, wheels, cx) = hosted(cx, "view");
-    let at = inside(&view, cx);
-    stroke(cx, at, &[-12., -12., -24.]);
+    let (view, wheels, mut cx) = hosted(cx, "view");
+    let at = inside(&view, &mut cx);
+    stroke(&mut cx, at, &[-12., -12., -24.]);
     let travel = 48. * RAW_PER_PLATFORM_PX * TOUCH_GAIN;
     assert!(
-        (scroll(&view, cx) - travel).abs() < 0.01,
+        (scroll(&view, &mut cx) - travel).abs() < 0.01,
         "the stroke's raw travel, gained: {} for {travel}",
-        scroll(&view, cx)
+        scroll(&view, &mut cx)
     );
-    stroke(cx, at, &[30., 30.]);
-    assert_eq!(scroll(&view, cx), 0., "back up and held at the top");
+    stroke(&mut cx, at, &[30., 30.]);
+    assert_eq!(scroll(&view, &mut cx), 0., "back up and held at the top");
     assert_eq!(*wheels.borrow(), 0, "the window beneath sees no stroke");
 }
 
 #[gpui::test]
 fn the_wheel_reaches_the_last_row_and_holds_both_ends(cx: &mut TestAppContext) {
     for section in ["menus", "view", "preview", "about"] {
-        let (view, wheels, cx) = hosted(cx, section);
-        let at = inside(&view, cx);
-        let most = most(&view, cx);
+        let (view, wheels, mut cx) = hosted(cx, section);
+        let at = inside(&view, &mut cx);
+        let most = most(&view, &mut cx);
         if most == 0. {
             continue;
         }
         for _ in 0..6 {
-            notch(cx, at, 1.);
+            notch(&mut cx, at, 1.);
         }
         assert_eq!(
-            scroll(&view, cx),
+            scroll(&view, &mut cx),
             most,
             "{section}: the wheel stops at the end"
         );
-        notch(cx, at, 1.);
-        stroke(cx, at, &[-40.]);
-        assert_eq!(scroll(&view, cx), most, "{section}: no drift past the end");
-        let (last, fade) = view.read_with(cx, |view, _| {
+        notch(&mut cx, at, 1.);
+        stroke(&mut cx, at, &[-40.]);
+        assert_eq!(
+            scroll(&view, &mut cx),
+            most,
+            "{section}: no drift past the end"
+        );
+        let (last, fade) = view.read_with(&cx, |view, _| {
             let heights = view.panel.heights();
             (
                 view.panel.rows.last().expect("rows").id.clone(),
@@ -261,8 +269,8 @@ fn the_wheel_reaches_the_last_row_and_holds_both_ends(cx: &mut TestAppContext) {
             )
         });
         assert!(!fade, "{section}: no fade at the end");
-        let pane = rect(&view, cx, "pane");
-        let row = rect(&view, cx, &format!("row:{last}"));
+        let pane = rect(&view, &mut cx, "pane");
+        let row = rect(&view, &mut cx, &format!("row:{last}"));
         // Probe rects are whole pixels, so the feet agree to a pixel.
         let gap = f32::from(pane.bottom()) - PANE_FOOT - f32::from(row.bottom());
         assert!(
@@ -270,10 +278,14 @@ fn the_wheel_reaches_the_last_row_and_holds_both_ends(cx: &mut TestAppContext) {
             "{section}: the last row's foot sits on the pane's foot, {gap} px apart"
         );
         for _ in 0..6 {
-            notch(cx, at, -1.);
+            notch(&mut cx, at, -1.);
         }
-        stroke(cx, at, &[40.]);
-        assert_eq!(scroll(&view, cx), 0., "{section}: no drift past the top");
+        stroke(&mut cx, at, &[40.]);
+        assert_eq!(
+            scroll(&view, &mut cx),
+            0.,
+            "{section}: no drift past the top"
+        );
         assert_eq!(
             *wheels.borrow(),
             0,
@@ -282,106 +294,5 @@ fn the_wheel_reaches_the_last_row_and_holds_both_ends(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
-fn keys_keep_the_drawn_cursor_row_inside_the_pane(cx: &mut TestAppContext) {
-    let (view, _, cx) = hosted(cx, "menus");
-    let focus = view.read_with(cx, |view, _| view.focus.clone());
-    cx.update(|window, cx| window.focus(&focus, cx));
-    draw(cx);
-    let steps = view.read_with(cx, |view, _| view.panel.rows.len());
-    for _ in 0..steps {
-        cx.simulate_keystrokes("down");
-        draw(cx);
-        let id = view.read_with(cx, |view, _| view.panel.rows[view.panel.cursor].id.clone());
-        let pane = rect(&view, cx, "pane");
-        let row = rect(&view, cx, &format!("row:{id}"));
-        assert!(
-            row.top() >= pane.top() && row.bottom() <= pane.bottom() - px(PANE_FOOT),
-            "{id} drawn inside the pane: {row:?} in {pane:?}"
-        );
-    }
-    assert_eq!(scroll(&view, cx), most(&view, cx), "Down walks to the end");
-    for _ in 0..steps {
-        cx.simulate_keystrokes("up");
-    }
-    draw(cx);
-    assert_eq!(scroll(&view, cx), 0., "Up walks back to the top");
-}
-
-#[gpui::test]
-fn keys_bring_the_highlighted_result_into_view(cx: &mut TestAppContext) {
-    let (view, wheels, cx) = hosted(cx, "view");
-    let focus = view.read_with(cx, |view, _| view.focus.clone());
-    cx.update(|window, cx| window.focus(&focus, cx));
-    cx.simulate_keystrokes("/ s");
-    draw(cx);
-    let lines = result_lines(&view, cx);
-    let hits = lines
-        .iter()
-        .filter_map(|(_, hit)| *hit)
-        .max()
-        .expect("results")
-        + 1;
-    let pane = rect(&view, cx, "pane");
-    let first = (0..lines.len())
-        .find(|&at| lone(&lines, at))
-        .expect("a first result");
-    let first = format!("row:{}", lines[first].0);
-    let top = rect(&view, cx, &first).top();
-    let mut below = 0;
-    for _ in 1..hits {
-        cx.simulate_keystrokes("down");
-        draw(cx);
-        let hit = view.read_with(cx, |view, _| view.panel.hit);
-        let Some(at) = lines.iter().position(|(_, line)| *line == Some(hit)) else {
-            continue;
-        };
-        if !lone(&lines, at) {
-            continue;
-        }
-        let row = rect(&view, cx, &format!("row:{}", lines[at].0));
-        assert!(
-            row.top() >= pane.top() && row.bottom() <= pane.bottom() - px(PANE_FOOT),
-            "ST_SEARCH_KEYS: result {hit} drawn inside the pane: {row:?} in {pane:?}"
-        );
-        if rect(&view, cx, &first).top() < top {
-            below += 1;
-        }
-    }
-    assert!(
-        below > 0,
-        "Down walks past the first screen of {hits} results"
-    );
-    // The wheel holds the results' ends, as it holds a section's.
-    let at = inside(&view, cx);
-    for _ in 0..40 {
-        notch(cx, at, 1.);
-    }
-    let last = (0..lines.len())
-        .rev()
-        .find(|&at| lone(&lines, at))
-        .expect("a last result");
-    let last = format!("row:{}", lines[last].0);
-    let held = rect(&view, cx, &last);
-    assert!(
-        held.bottom() <= pane.bottom() - px(PANE_FOOT) + px(1.),
-        "the wheel reaches the last result: {held:?} in {pane:?}"
-    );
-    notch(cx, at, 1.);
-    stroke(cx, at, &[-40.]);
-    assert_eq!(
-        rect(&view, cx, &last),
-        held,
-        "the wheel holds the last result"
-    );
-    for _ in 1..hits {
-        cx.simulate_keystrokes("up");
-    }
-    draw(cx);
-    assert_eq!(
-        rect(&view, cx, &first).top(),
-        top,
-        "Up walks back to the first result"
-    );
-    assert_eq!(*wheels.borrow(), 0, "the window beneath sees no wheel");
-}
+#[path = "scroll_tests_key_reveal.rs"]
+mod key_reveal;

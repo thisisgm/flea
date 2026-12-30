@@ -176,18 +176,18 @@ fn run(shell: &Entity<Shell>, cx: &mut VisualTestContext, action: &str, leaf: &s
     cx.run_until_parked();
 }
 
-fn fixture<'a>(
+fn fixture(
     files: &[(&str, u32)],
     marked: &[usize],
-    cx: &'a mut TestAppContext,
+    cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Vec<String> + use<>,
 ) {
     let names: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
-    let (shell, cx, mut sent) = shell_with_files(&names, cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, mut sent) = shell_with_files(&names, cx);
+    shell.update(&mut cx, |shell, _| {
         // Nothing hidden, so the drawn menu offers every row the selection can use.
         shell.launch.settings.data = flea::jsondoc::parse(r#"{"menu":{"hidden":[]}}"#).unwrap();
         let host = shell.panes[0].as_mut().unwrap();
@@ -271,28 +271,28 @@ fn every_choice_the_context_menu_can_run_is_offered_and_accepted_by_the_palette(
         ),
     ];
     for (files, marked, kinds, background, required, left_out) in cases {
-        let (shell, cx, mut sent) = fixture(files, marked, cx);
-        shell.update_in(cx, |shell, window, cx| {
+        let (shell, mut cx, mut sent) = fixture(files, marked, cx);
+        shell.update_in(&mut cx, |shell, window, cx| {
             if background {
                 shell.open_menu(0, None, (300., 200.), window, cx);
             } else {
                 shell.menu_keyboard_open(window, cx);
             }
         });
-        settle(&shell, cx, &mut sent, kinds);
-        let wanted = shell.read_with(cx, |shell, _| choices(&shell.menu_entries()));
+        settle(&shell, &mut cx, &mut sent, kinds);
+        let wanted = shell.read_with(&cx, |shell, _| choices(&shell.menu_entries()));
         for action in required {
             assert!(
                 wanted.iter().any(|(held, _)| held == action),
                 "{files:?}: the fixture's own menu offers {action}: {wanted:?}"
             );
         }
-        shell.update_in(cx, |shell, window, cx| shell.retire_menu(window, cx));
+        shell.update_in(&mut cx, |shell, window, cx| shell.retire_menu(window, cx));
         let _ = sent();
 
-        open(cx);
-        settle(&shell, cx, &mut sent, kinds);
-        let listed = rows(&shell, cx);
+        open(&mut cx);
+        settle(&shell, &mut cx, &mut sent, kinds);
+        let listed = rows(&shell, &mut cx);
         let missing: Vec<_> = wanted
             .iter()
             .filter(|(action, leaf)| !offered(&listed, action, leaf))
@@ -301,7 +301,7 @@ fn every_choice_the_context_menu_can_run_is_offered_and_accepted_by_the_palette(
         assert_eq!(missing, left_out, "{files:?}: missing from the palette");
         // A folder choice over listed items runs as the palette's own command, outside this capture.
         let captured = !background || files.is_empty();
-        let refused: Vec<_> = shell.read_with(cx, |shell, _| {
+        let refused: Vec<_> = shell.read_with(&cx, |shell, _| {
             wanted
                 .iter()
                 .filter(|_| captured)

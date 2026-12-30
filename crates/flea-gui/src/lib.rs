@@ -23,6 +23,7 @@ pub(crate) mod gif_clock;
 pub(crate) mod glyph_cut;
 pub mod grid;
 mod heap_trim;
+mod image_frame;
 pub mod input;
 pub mod ipc;
 pub mod leaf;

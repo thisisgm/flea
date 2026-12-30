@@ -4,13 +4,13 @@ use flea::{
     jsondoc,
     ui_logic_preview_core::{kinds::State, rect::Shape},
 };
-use gpui::{px, size, RenderImage, TestAppContext};
+use gpui::{px, size, TestAppContext};
 use std::sync::Arc;
 
 #[gpui::test]
 fn name_bar_zoomed_small_and_wide_rasters_stay_visible_below_bar(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     cx.simulate_resize(size(px(1280.), px(800.)));
     let on = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
@@ -19,7 +19,7 @@ fn name_bar_zoomed_small_and_wide_rasters_stay_visible_below_bar(cx: &mut TestAp
         ("small 32x32", "icon.png", 32., 32.),
         ("wide 4000x100", "banner.png", 4000., 100.),
     ] {
-        look.update(cx, |ql, cx| {
+        look.update(&mut cx, |ql, cx| {
             ql.manual_raster = true;
             ql.apply_preview_settings(&on, cx);
             ql.open(
@@ -46,13 +46,15 @@ fn name_bar_zoomed_small_and_wide_rasters_stay_visible_below_bar(cx: &mut TestAp
                 cx,
             );
         });
-        cx.refresh().unwrap();
-        look.update(cx, |ql, cx| {
-            let image = RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(4, 4))]);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked_with_frame();
+        look.update(&mut cx, |ql, cx| {
+            let image = crate::image_frame::still(image::RgbaImage::new(4, 4));
             let profile = super::backdrop::analyze(&image);
             ql.land_raster(Arc::new(image), profile, true, None, cx);
         });
-        cx.refresh().unwrap();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked_with_frame();
 
         let initial_card = cx.debug_bounds("pv1-card").expect("tight card draws");
         let initial_bar = cx.debug_bounds("pv1-bar").expect("name bar draws");
@@ -65,12 +67,13 @@ fn name_bar_zoomed_small_and_wide_rasters_stay_visible_below_bar(cx: &mut TestAp
         );
 
         // Zoom in to 200% (four 25% steps).
-        look.update(cx, |ql, cx| {
+        look.update(&mut cx, |ql, cx| {
             for _ in 0..4 {
                 ql.action("zoomIn", cx);
             }
         });
-        cx.refresh().unwrap();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked_with_frame();
 
         let bar = cx.debug_bounds("pv1-bar").expect("zoomed name bar draws");
         let surface = cx
@@ -80,7 +83,7 @@ fn name_bar_zoomed_small_and_wide_rasters_stay_visible_below_bar(cx: &mut TestAp
         let picture = cx
             .debug_bounds("pv1-picture")
             .expect("zoomed picture draws");
-        let scroll_view = look.read_with(cx, |ql, _| ql.scroll.view.expect("scroll viewport"));
+        let scroll_view = look.read_with(&cx, |ql, _| ql.scroll.view.expect("scroll viewport"));
 
         assert_eq!(
             scroll_view.bounds, surface,
@@ -114,10 +117,11 @@ fn name_bar_zoomed_small_and_wide_rasters_stay_visible_below_bar(cx: &mut TestAp
         );
 
         // Resetting zoom restores the exact tight card and fitted picture bounds.
-        look.update(cx, |ql, cx| {
+        look.update(&mut cx, |ql, cx| {
             ql.action("zoomFit", cx);
         });
-        cx.refresh().unwrap();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked_with_frame();
         assert_eq!(cx.debug_bounds("pv1-card"), Some(initial_card));
         assert_eq!(cx.debug_bounds("pv1-picture"), Some(initial_pic));
     }

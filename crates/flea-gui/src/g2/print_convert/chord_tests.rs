@@ -20,7 +20,7 @@ const ROWS: [&str; 8] = [
 
 #[gpui::test]
 fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestAppContext) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -31,7 +31,7 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
     vcx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
             selected(Kind::Image, &["a.png"]),
@@ -39,7 +39,7 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
             cx
         ));
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let body = vcx.debug_bounds("op4-body").unwrap();
     let (index, row) = (0..8)
         .map(|i| (i, vcx.debug_bounds(ROWS[i]).unwrap()))
@@ -47,15 +47,15 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
         .expect("no format row straddles the clamped body bottom");
     vcx.simulate_keystrokes("ctrl-a");
     vcx.run_until_parked();
-    let before = view.read_with(vcx, |v, _| v.body_scroll.handle.offset());
+    let before = view.read_with(&vcx, |v, _| v.body_scroll.handle.offset());
     let at = gpui::point(
         row.origin.x + row.size.width / 2.,
         (row.top() + body.bottom()) / 2.,
     );
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     vcx.run_until_parked();
-    let after = view.read_with(vcx, |v, _| v.body_scroll.handle.offset());
-    let (cursor, hovered) = view.read_with(vcx, |v, _| {
+    let after = view.read_with(&vcx, |v, _| v.body_scroll.handle.offset());
+    let (cursor, hovered) = view.read_with(&vcx, |v, _| {
         (
             match &v.model.card {
                 Some(Card::Convert(c)) => c.cursor,
@@ -83,7 +83,7 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
 fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
     // At the board size the scrolled preview still exposes its last tile.
     cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -93,16 +93,16 @@ fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Combine,
             selected(Kind::Image, &["a.png", "b.png"]),
             window,
             cx
         ));
-        let image = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
+        let image = Arc::new(crate::image_frame::still(
             image::RgbaImage::from_raw(1, 1, vec![255; 4]).unwrap(),
-        )]));
+        ));
         let thumbs = ["a.png", "b.png"]
             .iter()
             .map(|name| super::seam::Thumbnail {
@@ -118,10 +118,10 @@ fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
     vcx.run_until_parked();
     for _ in 0..5 {
         vcx.simulate_keystrokes("tab");
-        vcx.run_until_parked();
+        vcx.run_until_parked_with_frame();
     }
     let body = vcx.debug_bounds("op4-body").unwrap();
-    let preview = view.read_with(vcx, |v, _| v.preview.borrow().bounds);
+    let preview = view.read_with(&vcx, |v, _| v.preview.borrow().bounds);
     let order = |vcx: &mut gpui::VisualTestContext| {
         view.read_with(vcx, |v, _| {
             v.model
@@ -142,7 +142,7 @@ fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
         (preview.bottom().min(body.bottom()) + preview.top().max(body.top())) / 2.,
     );
     assert!(at.y > body.top() && at.y > preview.top());
-    let start = order(vcx);
+    let start = order(&mut vcx);
     let click = |vcx: &mut gpui::VisualTestContext| {
         vcx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
         vcx.run_until_parked();
@@ -151,22 +151,22 @@ fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
     };
     eprintln!(
         "pointer chord click probe: start {:?} at={at:?} preview={preview:?}",
-        state(vcx)
+        state(&mut vcx)
     );
-    click(vcx);
-    let first = order(vcx);
+    click(&mut vcx);
+    let first = order(&mut vcx);
     eprintln!(
         "pointer chord click probe: after first click {:?} order {start:?} -> {first:?}",
-        state(vcx)
+        state(&mut vcx)
     );
     assert_eq!(start, first, "the first click reordered");
     vcx.simulate_keystrokes("ctrl-c");
     vcx.run_until_parked();
-    click(vcx);
-    let second = order(vcx);
+    click(&mut vcx);
+    let second = order(&mut vcx);
     eprintln!(
         "pointer chord click probe: after Ctrl+C and a second click {:?} order {first:?} -> {second:?}",
-        state(vcx)
+        state(&mut vcx)
     );
     assert_eq!(
         first, second,
@@ -176,7 +176,7 @@ fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn op4_pointer_wheel_after_a_chord_keeps_its_offset(cx: &mut TestAppContext) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -186,7 +186,7 @@ fn op4_pointer_wheel_after_a_chord_keeps_its_offset(cx: &mut TestAppContext) {
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
             selected(Kind::Image, &["a.png"]),
@@ -194,7 +194,7 @@ fn op4_pointer_wheel_after_a_chord_keeps_its_offset(cx: &mut TestAppContext) {
             cx
         ));
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let row = vcx.debug_bounds(ROWS[0]).unwrap();
     let at = row.center();
     vcx.simulate_mouse_move(at, None, Modifiers::none());
@@ -212,15 +212,15 @@ fn op4_pointer_wheel_after_a_chord_keeps_its_offset(cx: &mut TestAppContext) {
         });
         vcx.run_until_parked();
     };
-    let start = offset(vcx);
-    wheel(vcx, -60.);
-    let plain = offset(vcx);
-    wheel(vcx, 60.);
-    let back = offset(vcx);
+    let start = offset(&mut vcx);
+    wheel(&mut vcx, -60.);
+    let plain = offset(&mut vcx);
+    wheel(&mut vcx, 60.);
+    let back = offset(&mut vcx);
     vcx.simulate_keystrokes("ctrl-a");
     vcx.run_until_parked();
-    wheel(vcx, -60.);
-    let chord = offset(vcx);
+    wheel(&mut vcx, -60.);
+    let chord = offset(&mut vcx);
     eprintln!(
         "pointer chord wheel probe: start={start:?} plain wheel={plain:?} back={back:?} after Ctrl+A wheel={chord:?}"
     );

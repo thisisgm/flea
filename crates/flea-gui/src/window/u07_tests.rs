@@ -6,16 +6,13 @@ use gpui::{
     VisualTestContext,
 };
 
-pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     let (backend, _requests) = Backend::test_channel();
     open_backend(backend, cx)
 }
 
-fn open_backend(
-    backend: Backend,
-    cx: &mut TestAppContext,
-) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+fn open_backend(backend: Backend, cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
     cx.simulate_resize(size(px(1100.), px(700.)));
     cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     (shell, cx)
@@ -53,7 +50,7 @@ pub(super) fn read(
     name: &str,
     args: &[&str],
 ) -> String {
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let reply = reply(shell, cx, name, args);
     assert_eq!(
         reply.code, 0,
@@ -70,6 +67,7 @@ pub(super) fn press(cx: &mut VisualTestContext, centre: &str, taps: usize) {
         px(values.next().expect("drawn x")),
         px(values.next().expect("drawn y")),
     );
+    cx.simulate_mouse_move(position, None, Modifiers::none());
     cx.simulate_event(MouseDownEvent {
         position,
         button: MouseButton::Left,
@@ -78,23 +76,23 @@ pub(super) fn press(cx: &mut VisualTestContext, centre: &str, taps: usize) {
         first_mouse: false,
     });
     cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::none());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 #[gpui::test]
 fn u07_live_buttons_report_drawn_state_and_pointer_changes_the_view(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    assert_eq!(read(&shell, cx, "chromeHeight", &[]), "30");
+    let (shell, mut cx) = open(cx);
+    assert_eq!(read(&shell, &mut cx, "chromeHeight", &[]), "30");
     let back =
-        flea::jsondoc::parse(&read(&shell, cx, "chromeButtonState", &["arrow-left"])).unwrap();
+        flea::jsondoc::parse(&read(&shell, &mut cx, "chromeButtonState", &["arrow-left"])).unwrap();
     assert_eq!(
         back.get("enabled").and_then(flea::jsondoc::Json::as_bool),
         Some(false)
     );
-    let back = read(&shell, cx, "chromeButtonCentre", &["arrow-left"]);
-    press(cx, &back, 1);
+    let back = read(&shell, &mut cx, "chromeButtonCentre", &["arrow-left"]);
+    press(&mut cx, &back, 1);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .nav
@@ -107,17 +105,17 @@ fn u07_live_buttons_report_drawn_state_and_pointer_changes_the_view(cx: &mut Tes
         let state = flea::jsondoc::parse(&read(&shell, cx, "chromeButtonState", &[name])).unwrap();
         state.get("visible").and_then(flea::jsondoc::Json::as_bool)
     };
-    assert_eq!(visible(cx, "search"), Some(true));
-    assert_eq!(visible(cx, "filter"), Some(false));
-    let centre = read(&shell, cx, "chromeButtonCentre", &["grid"]);
-    press(cx, &centre, 1);
+    assert_eq!(visible(&mut cx, "search"), Some(true));
+    assert_eq!(visible(&mut cx, "filter"), Some(false));
+    let centre = read(&shell, &mut cx, "chromeButtonCentre", &["grid"]);
+    press(&mut cx, &centre, 1);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.view),
+        shell.read_with(&cx, |shell, _| shell.view),
         super::startup::View::Grid
     );
-    assert_eq!(visible(cx, "search"), Some(true));
-    assert_eq!(visible(cx, "filter"), Some(true));
-    shell.update(cx, |shell, cx| {
+    assert_eq!(visible(&mut cx, "search"), Some(true));
+    assert_eq!(visible(&mut cx, "filter"), Some(true));
+    shell.update(&mut cx, |shell, cx| {
         let (backend, _requests) = Backend::test_channel();
         let mut right =
             super::pane::PaneHost::new("/right/child".into(), None, 620., &shell.locale);
@@ -128,13 +126,19 @@ fn u07_live_buttons_report_drawn_state_and_pointer_changes_the_view(cx: &mut Tes
         cx.notify();
     });
     cx.run_until_parked();
-    assert_eq!(read(&shell, cx, "paneCrumbText", &["0"]), "/files");
-    assert_eq!(read(&shell, cx, "paneCrumbText", &["1"]), "/right/child");
-    assert_eq!(read(&shell, cx, "crumbCentre", &["0"]), "");
-    assert_eq!(read(&shell, cx, "paneCrumbText", &["2"]), "");
-    assert_eq!(read(&shell, cx, "chromeButtonCentre", &["unknown"]), "");
+    assert_eq!(read(&shell, &mut cx, "paneCrumbText", &["0"]), "/files");
     assert_eq!(
-        read(&shell, cx, "settingsOpen", &[]),
+        read(&shell, &mut cx, "paneCrumbText", &["1"]),
+        "/right/child"
+    );
+    assert_eq!(read(&shell, &mut cx, "crumbCentre", &["0"]), "");
+    assert_eq!(read(&shell, &mut cx, "paneCrumbText", &["2"]), "");
+    assert_eq!(
+        read(&shell, &mut cx, "chromeButtonCentre", &["unknown"]),
+        ""
+    );
+    assert_eq!(
+        read(&shell, &mut cx, "settingsOpen", &[]),
         "false",
         "the existing U11 reader remains mounted"
     );
@@ -143,15 +147,15 @@ fn u07_live_buttons_report_drawn_state_and_pointer_changes_the_view(cx: &mut Tes
 #[gpui::test]
 fn u07_pointer_and_keyboard_edit_the_mounted_path_and_escape_cancels(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = open_backend(backend, cx);
-    assert_eq!(read(&shell, cx, "crumbText", &[]), "/files");
-    assert_eq!(read(&shell, cx, "pathCentre", &[]), "453 15");
-    assert_eq!(read(&shell, cx, "pathFrameRect", &[]), "");
-    let leaf = read(&shell, cx, "crumbCentre", &["1"]);
-    press(cx, &leaf, 1);
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "true");
-    assert_eq!(read(&shell, cx, "pathBarText", &[]), "/files/");
-    let frame = read(&shell, cx, "pathFrameRect", &[]);
+    let (shell, mut cx) = open_backend(backend, cx);
+    assert_eq!(read(&shell, &mut cx, "crumbText", &[]), "/files");
+    assert_eq!(read(&shell, &mut cx, "pathCentre", &[]), "453 15");
+    assert_eq!(read(&shell, &mut cx, "pathFrameRect", &[]), "");
+    let leaf = read(&shell, &mut cx, "crumbCentre", &["1"]);
+    press(&mut cx, &leaf, 1);
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "true");
+    assert_eq!(read(&shell, &mut cx, "pathBarText", &[]), "/files/");
+    let frame = read(&shell, &mut cx, "pathFrameRect", &[]);
     assert_eq!(
         frame, "80 2 745 26",
         "the field reserves the preview toggle and its divider at 1100 px"
@@ -164,14 +168,17 @@ fn u07_pointer_and_keyboard_edit_the_mounted_path_and_escape_cancels(cx: &mut Te
             .collect::<Vec<_>>(),
         ["2", "26"]
     );
-    assert_eq!(read(&shell, cx, "crumbCentre", &["1"]), "");
+    assert_eq!(read(&shell, &mut cx, "crumbCentre", &["1"]), "");
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("file://otherbox/etc");
-    assert_eq!(read(&shell, cx, "pathBarText", &[]), "file://otherbox/etc");
-    cx.simulate_keystrokes("enter");
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "false");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        read(&shell, &mut cx, "pathBarText", &[]),
+        "file://otherbox/etc"
+    );
+    cx.simulate_keystrokes("enter");
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "false");
+    assert_eq!(
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .pane
@@ -180,7 +187,7 @@ fn u07_pointer_and_keyboard_edit_the_mounted_path_and_escape_cancels(cx: &mut Te
         "/files"
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .status
@@ -188,11 +195,11 @@ fn u07_pointer_and_keyboard_edit_the_mounted_path_and_escape_cancels(cx: &mut Te
         crate::test_catalogs::english().tr("path.refused_uri")
     );
     let sentence = "That URI names a file on another host, not a path on this machine.";
-    assert_eq!(read(&shell, cx, "statusPrimary", &[]), sentence);
-    assert_eq!(read(&shell, cx, "statusError", &[]), "false");
-    cx.update(|window, cx| window.simulate_next_frame(cx));
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    assert_eq!(read(&shell, &mut cx, "statusPrimary", &[]), sentence);
+    assert_eq!(read(&shell, &mut cx, "statusError", &[]), "false");
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+    cx.run_until_parked_with_frame();
+    shell.read_with(&cx, |shell, cx| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.nav.counters.lists, 0, "a refused URI never navigates");
         assert!(host.pane.swap.pending.is_none());
@@ -206,9 +213,9 @@ fn u07_pointer_and_keyboard_edit_the_mounted_path_and_escape_cancels(cx: &mut Te
         assert_eq!(painted.text.as_ref(), sentence);
     });
     cx.simulate_keystrokes("ctrl-l");
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "true");
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "true");
     cx.simulate_keystrokes("escape");
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "false");
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "false");
 }
 
 #[gpui::test]
@@ -219,13 +226,13 @@ fn u07_local_file_uri_authorities_still_submit_navigation(cx: &mut TestAppContex
         "file://LOCALHOST/etc",
     ] {
         let (backend, _requests) = Backend::test_channel();
-        let (shell, cx) = open_backend(backend, cx);
+        let (shell, mut cx) = open_backend(backend, cx);
         cx.simulate_keystrokes("ctrl-l ctrl-a");
         cx.simulate_input(uri);
         cx.simulate_keystrokes("enter");
-        assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "false", "{uri}");
-        assert_eq!(read(&shell, cx, "statusPrimary", &[]), "", "{uri}");
-        shell.read_with(cx, |shell, _| {
+        assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "false", "{uri}");
+        assert_eq!(read(&shell, &mut cx, "statusPrimary", &[]), "", "{uri}");
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(host.pane.place(), "/etc", "{uri}");
             assert_eq!(host.nav.counters.lists, 1, "{uri}");
@@ -236,13 +243,13 @@ fn u07_local_file_uri_authorities_still_submit_navigation(cx: &mut TestAppContex
 #[gpui::test]
 fn u07_elision_is_inert_and_a_parent_press_sends_the_real_navigation(cx: &mut TestAppContext) {
     let (backend, mut requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
     cx.simulate_resize(size(px(1100.), px(700.)));
     let deep = format!(
         "/{}",
         ["a-directory-with-a-deliberately-long-name"; 12].join("/")
     );
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.begin(
             deep.clone(),
@@ -266,25 +273,25 @@ fn u07_elision_is_inert_and_a_parent_press_sends_the_real_navigation(cx: &mut Te
         shell.path_labels[0] = deep.clone().into();
         cx.notify();
     });
-    cx.run_until_parked();
-    let marker = read(&shell, cx, "elisionCentre", &[]);
+    cx.run_until_parked_with_frame();
+    let marker = read(&shell, &mut cx, "elisionCentre", &[]);
     assert!(
         !marker.is_empty(),
         "a deep path must draw its collapsed marker"
     );
-    press(cx, &marker, 1);
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "true");
+    press(&mut cx, &marker, 1);
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "true");
     cx.simulate_keystrokes("escape");
     while requests().is_some() {}
-    let before = shell.read_with(cx, |shell, _| {
+    let before = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().nav.counters.lists
     });
-    let count: usize = read(&shell, cx, "crumbCount", &[]).parse().unwrap();
+    let count: usize = read(&shell, &mut cx, "crumbCount", &[]).parse().unwrap();
     let index = (count - 2).to_string();
-    let parent = read(&shell, cx, "crumbCentre", &[&index]);
-    press(cx, &parent, 1);
+    let parent = read(&shell, &mut cx, "crumbCentre", &[&index]);
+    press(&mut cx, &parent, 1);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .nav
@@ -294,7 +301,7 @@ fn u07_elision_is_inert_and_a_parent_press_sends_the_real_navigation(cx: &mut Te
         "a parent press queues exactly one backend listing"
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .pane
@@ -304,6 +311,6 @@ fn u07_elision_is_inert_and_a_parent_press_sends_the_real_navigation(cx: &mut Te
             .map(|pending| pending.path.clone())),
         Some(deep.rsplit_once('/').unwrap().0.to_owned())
     );
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "false");
-    assert_eq!(read(&shell, cx, "crumbCentre", &["999"]), "");
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "false");
+    assert_eq!(read(&shell, &mut cx, "crumbCentre", &["999"]), "");
 }

@@ -68,10 +68,9 @@ fn gh315_columns_one_escape_replaces_the_filtered_scroll_extent() {
         shell.set_view(View::Columns, window, cx);
         window.focus(&shell.focus, cx);
     });
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(
-            crate::pane::swap::CAP_MS + 1,
-        ));
+    cx.advance_clock(std::time::Duration::from_millis(
+        crate::pane::swap::CAP_MS + 1,
+    ));
     frame(&mut cx, handle);
     edit(&mut cx, handle, |shell, window, cx| {
         assert!(shell.panes[0].as_ref().unwrap().pane.scroll_y > 0.);

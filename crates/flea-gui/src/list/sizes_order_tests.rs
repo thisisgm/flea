@@ -138,7 +138,7 @@ fn sorts(lines: &mut impl FnMut() -> Option<String>) -> Vec<flea::jsondoc::Json>
 #[gpui::test]
 fn a_finished_size_batch_resorts_once_and_keeps_cursor_and_mark(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -186,7 +186,7 @@ fn monotonic_batches_and_gated_inversions_take_distinct_paths(cx: &mut TestAppCo
         (false, false, true),
     ] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {

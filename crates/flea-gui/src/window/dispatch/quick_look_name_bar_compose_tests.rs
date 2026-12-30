@@ -82,7 +82,7 @@ fn open_picture_body(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestCon
         ql.reveal(cx);
     });
     draw(cx);
-    cx.executor().run_until_parked();
+    cx.run_until_parked();
     draw(cx);
 }
 
@@ -111,11 +111,11 @@ fn focused(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) -> O
 fn name_bar_expanded_image_and_raw_avoid_duplicate_close_chip_and_keep_controls(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _requests, _script) = mounted(cx);
+    let (shell, mut cx, _requests, _script) = mounted(cx);
     cx.simulate_resize(size(px(1200.), px(760.)));
     let rows = vec![row("alpha", true), file("portrait.png", "image-png")];
-    land(&shell, cx, "/files", rows, 2);
-    set_name_bar(&shell, cx, true);
+    land(&shell, &mut cx, "/files", rows, 2);
+    set_name_bar(&shell, &mut cx, true);
 
     let fixture = TempFixture::new(
         "portrait.svg",
@@ -145,13 +145,13 @@ fn name_bar_expanded_image_and_raw_avoid_duplicate_close_chip_and_keep_controls(
     ];
 
     for (label, body, is_raw) in cases {
-        open_picture_body(&shell, cx, body.clone());
+        open_picture_body(&shell, &mut cx, body.clone());
         let floating_card = cx.debug_bounds("pv1-card").expect("floating card");
         assert!(floating_card.size.width < px(1200.));
 
         // Expand with e: card fills window, nameBar sits flush at y=0, and only bar's Close draws.
-        press(cx, "e");
-        draw(cx);
+        press(&mut cx, "e");
+        draw(&mut cx);
         let card = cx.debug_bounds("pv1-card").expect("expanded card");
         let bar = cx.debug_bounds("pv1-bar").expect("expanded name bar");
         let close_box = cx.debug_bounds("pv1-close").expect("bar close button");
@@ -176,25 +176,25 @@ fn name_bar_expanded_image_and_raw_avoid_duplicate_close_chip_and_keep_controls(
             point(bar.origin.x + px(48.), bar.center().y),
             Modifiers::none(),
         );
-        draw(cx);
+        draw(&mut cx);
         assert!(
-            is_open(&shell, cx),
+            is_open(&shell, &mut cx),
             "{label} clicking nameBar keeps Quick Look open"
         );
 
         cx.simulate_click(picture.center(), Modifiers::none());
-        draw(cx);
+        draw(&mut cx);
         assert!(
-            is_open(&shell, cx),
+            is_open(&shell, &mut cx),
             "{label} clicking picture keeps Quick Look open"
         );
 
         if is_raw {
             let caption = cx.debug_bounds("pv1-caption").expect("raw caption");
             cx.simulate_click(caption.center(), Modifiers::none());
-            draw(cx);
+            draw(&mut cx);
             assert!(
-                is_open(&shell, cx),
+                is_open(&shell, &mut cx),
                 "{label} clicking RAW caption keeps Quick Look open"
             );
         }
@@ -204,52 +204,52 @@ fn name_bar_expanded_image_and_raw_avoid_duplicate_close_chip_and_keep_controls(
             "{label} leaves empty ground on left"
         );
         cx.simulate_click(point(px(12.), px(380.)), Modifiers::none());
-        draw(cx);
+        draw(&mut cx);
         assert!(
-            !is_open(&shell, cx),
+            !is_open(&shell, &mut cx),
             "{label} clicking empty ground closes expanded card"
         );
 
         // Tab focuses nameBar Close, e toggles expand cleanly while keeping Close focus, Enter closes.
-        open_picture_body(&shell, cx, body);
-        press(cx, "e");
-        draw(cx);
-        press(cx, "tab");
+        open_picture_body(&shell, &mut cx, body);
+        press(&mut cx, "e");
+        draw(&mut cx);
+        press(&mut cx, "tab");
         assert_eq!(
-            focused(&shell, cx),
+            focused(&shell, &mut cx),
             Some(Hit::Close),
             "{label} Tab focuses bar Close"
         );
-        press(cx, "e");
-        draw(cx);
+        press(&mut cx, "e");
+        draw(&mut cx);
         assert_eq!(
-            focused(&shell, cx),
+            focused(&shell, &mut cx),
             Some(Hit::Close),
             "{label} collapsing with nameBar keeps Close focus"
         );
-        press(cx, "e");
-        draw(cx);
-        assert_eq!(focused(&shell, cx), Some(Hit::Close));
-        press(cx, "enter");
-        draw(cx);
+        press(&mut cx, "e");
+        draw(&mut cx);
+        assert_eq!(focused(&shell, &mut cx), Some(Hit::Close));
+        press(&mut cx, "enter");
+        draw(&mut cx);
         assert!(
-            !is_open(&shell, cx),
+            !is_open(&shell, &mut cx),
             "{label} Tab then Enter closes expanded card"
         );
     }
 
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn name_bar_off_preserves_expanded_close_chip_and_tab_enter_for_image_and_raw(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _requests, _script) = mounted(cx);
+    let (shell, mut cx, _requests, _script) = mounted(cx);
     cx.simulate_resize(size(px(1200.), px(760.)));
     let rows = vec![row("alpha", true), file("photo.png", "image-png")];
-    land(&shell, cx, "/files", rows, 2);
-    set_name_bar(&shell, cx, false);
+    land(&shell, &mut cx, "/files", rows, 2);
+    set_name_bar(&shell, &mut cx, false);
 
     let fixture = TempFixture::new(
         "photo.svg",
@@ -275,7 +275,7 @@ fn name_bar_off_preserves_expanded_close_chip_and_tab_enter_for_image_and_raw(
             },
         ),
     ] {
-        open_picture_body(&shell, cx, body);
+        open_picture_body(&shell, &mut cx, body);
         assert!(
             cx.debug_bounds("pv1-bar").is_none(),
             "{label} floating has no bar"
@@ -284,15 +284,15 @@ fn name_bar_off_preserves_expanded_close_chip_and_tab_enter_for_image_and_raw(
             cx.debug_bounds("pv1-close").is_none(),
             "{label} floating has no close chip"
         );
-        press(cx, "tab");
+        press(&mut cx, "tab");
         assert_eq!(
-            focused(&shell, cx),
+            focused(&shell, &mut cx),
             None,
             "{label} floating Tab leaves focus unset"
         );
 
-        press(cx, "e");
-        draw(cx);
+        press(&mut cx, "e");
+        draw(&mut cx);
         assert!(
             cx.debug_bounds("pv1-bar").is_none(),
             "{label} expanded still has no bar"
@@ -303,27 +303,27 @@ fn name_bar_off_preserves_expanded_close_chip_and_tab_enter_for_image_and_raw(
         assert!(chip.right() <= px(1200.) && chip.left() > px(1100.));
         assert!(chip.top() >= px(8.) && chip.bottom() < px(80.));
 
-        press(cx, "tab");
+        press(&mut cx, "tab");
         assert_eq!(
-            focused(&shell, cx),
+            focused(&shell, &mut cx),
             Some(Hit::Close),
             "{label} Tab focuses floating close chip"
         );
-        press(cx, "e");
+        press(&mut cx, "e");
         assert_eq!(
-            focused(&shell, cx),
+            focused(&shell, &mut cx),
             None,
             "{label} collapsing barless picture clears close chip focus"
         );
-        press(cx, "e");
-        press(cx, "tab");
-        press(cx, "enter");
-        draw(cx);
+        press(&mut cx, "e");
+        press(&mut cx, "tab");
+        press(&mut cx, "enter");
+        draw(&mut cx);
         assert!(
-            !is_open(&shell, cx),
+            !is_open(&shell, &mut cx),
             "{label} Tab then Enter closes expanded barless picture"
         );
     }
 
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

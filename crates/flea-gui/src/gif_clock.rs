@@ -42,12 +42,10 @@ pub(crate) fn frame<V: 'static>(
         _ => now,
     };
     let delays: Vec<u64> = (0..image.frame_count())
-        .map(
-            |at| match Duration::from(image.delay(at)).as_millis() as u64 {
-                short if short < SHORT_DELAY_MS => DEFAULT_DELAY_MS,
-                delay => delay,
-            },
-        )
+        .map(|at| match image.frame_duration(at).as_millis() as u64 {
+            short if short < SHORT_DELAY_MS => DEFAULT_DELAY_MS,
+            delay => delay,
+        })
         .collect();
     let elapsed = now.saturating_duration_since(start).as_millis() as u64;
     let (shown, wait) = frame_at(&delays, elapsed);

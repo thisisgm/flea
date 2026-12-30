@@ -54,7 +54,7 @@ fn sized(name: &str, size: u64) -> RowFacts {
 
 #[gpui::test]
 fn fixmenus_ey488_a_zip_whose_one_member_is_an_iso_offers_flash_to_drive(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     sent();
     let rows = |size| {
         vec![
@@ -63,8 +63,8 @@ fn fixmenus_ey488_a_zip_whose_one_member_is_an_iso_offers_flash_to_drive(cx: &mu
             entry("other.zip", FILE),
         ]
     };
-    land(&shell, cx, "/files", rows(1024), 1);
-    settle(cx);
+    land(&shell, &mut cx, "/files", rows(1024), 1);
+    settle(&mut cx);
     assert!(
         zip_asks().is_empty(),
         "landing on a zip asks nothing until the menu opens"
@@ -75,19 +75,21 @@ fn fixmenus_ey488_a_zip_whose_one_member_is_an_iso_offers_flash_to_drive(cx: &mu
         ask("archive-iso.zip"),
         "opening the menu asks once"
     );
-    deliver(&shell, cx, ISO_ANSWER);
-    answer(&shell, cx, &[FILE]);
-    assert!(actions(&shell, cx).iter().any(|row| row == "flashDrive"));
+    deliver(&shell, &mut cx, ISO_ANSWER);
+    answer(&shell, &mut cx, &[FILE]);
+    assert!(actions(&shell, &mut cx)
+        .iter()
+        .any(|row| row == "flashDrive"));
     cx.simulate_keystrokes("escape");
-    settle(cx);
-    assert!(offers_flash(&shell, cx));
+    settle(&mut cx);
+    assert!(offers_flash(&shell, &mut cx));
     assert!(
         zip_asks().is_empty(),
         "reopening an unchanged zip asks nothing"
     );
     cx.simulate_keystrokes("down");
     cx.simulate_keystrokes("down");
-    settle(cx);
+    settle(&mut cx);
     assert!(
         zip_asks().is_empty(),
         "moving onto another zip asks nothing until open"
@@ -95,40 +97,42 @@ fn fixmenus_ey488_a_zip_whose_one_member_is_an_iso_offers_flash_to_drive(cx: &mu
     cx.simulate_keystrokes("m");
     assert_eq!(zip_asks(), ask("other.zip"));
     // The first zip's answer arrives late, after the target moved on.
-    deliver(&shell, cx, ISO_ANSWER);
-    answer(&shell, cx, &[FILE]);
+    deliver(&shell, &mut cx, ISO_ANSWER);
+    answer(&shell, &mut cx, &[FILE]);
     assert!(
-        !actions(&shell, cx).iter().any(|row| row == "flashDrive"),
+        !actions(&shell, &mut cx)
+            .iter()
+            .any(|row| row == "flashDrive"),
         "a new target forgets the last member, and a late answer for another path never lands"
     );
     cx.simulate_keystrokes("escape");
-    settle(cx);
+    settle(&mut cx);
     cx.simulate_keystrokes("up");
     cx.simulate_keystrokes("up");
-    settle(cx);
-    land(&shell, cx, "/files", rows(2048), 2);
+    settle(&mut cx);
+    land(&shell, &mut cx, "/files", rows(2048), 2);
     cx.simulate_keystrokes("m");
     assert_eq!(
         zip_asks(),
         ask("archive-iso.zip"),
         "a zip rewritten in place is asked about again when its menu opens"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn fixmenus_ey488_a_pointer_menu_on_a_zip_asks_before_its_snapshot(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![entry("notes.txt", FILE), entry("archive-iso.zip", FILE)],
         1,
     );
-    settle(cx);
+    settle(&mut cx);
     sent();
-    open_on_row(&shell, cx, 1);
+    open_on_row(&shell, &mut cx, 1);
     let lines = sent();
     let at = |word: &str| lines.iter().position(|line| line.contains(word));
     assert!(
@@ -138,46 +142,46 @@ fn fixmenus_ey488_a_pointer_menu_on_a_zip_asks_before_its_snapshot(cx: &mut Test
         ),
         "{lines:?}"
     );
-    deliver(&shell, cx, ISO_ANSWER);
-    answer(&shell, cx, &[FILE]);
-    let shown = actions(&shell, cx);
+    deliver(&shell, &mut cx, ISO_ANSWER);
+    answer(&shell, &mut cx, &[FILE]);
+    let shown = actions(&shell, &mut cx);
     assert!(
         shown.iter().any(|row| row == "flashDrive"),
         "an answer that lands before the menu draws reaches it: {shown:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn fixmenus_ey504_under_a_filter_the_ground_below_the_drawn_rows_opens_the_folder_menu(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let mut rows: Vec<_> = (0..10)
         .map(|at| entry(&format!("file-{at}.txt"), FILE))
         .collect();
     rows[3] = entry("notes.txt", FILE);
-    land(&shell, cx, "/files", rows, 1);
+    land(&shell, &mut cx, "/files", rows, 1);
     cx.simulate_keystrokes("/ n");
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"filtered","id":1,"query":"n","n":10,"rows":[3],"ms":0.01,"listing":1}"#,
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().filter.shown.as_deref(),
             Some(&[3][..])
         );
     });
     cx.simulate_keystrokes("down");
-    settle(cx);
-    let (x, y) = spot(&shell, cx, 0, Some(3));
+    settle(&mut cx);
+    let (x, y) = spot(&shell, &mut cx, 0, Some(3));
     // One row lower is still inside the frame's held span of ten rows, but nothing is drawn there.
-    let below = y + shell.read_with(cx, |shell, _| {
+    let below = y + shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap().row
     });
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let input = &shell.panes[0].as_ref().unwrap().input;
         assert_eq!(input.hit(gpui::point(px(x), px(y))), Some(3));
         assert_eq!(
@@ -186,9 +190,9 @@ fn fixmenus_ey504_under_a_filter_the_ground_below_the_drawn_rows_opens_the_folde
             "a click below the drawn rows names no hidden row"
         );
     });
-    right_click(cx, x, below);
+    right_click(&mut cx, x, below);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell
+        shell.read_with(&cx, |shell, _| shell
             .menu
             .captured
             .as_ref()
@@ -196,8 +200,10 @@ fn fixmenus_ey504_under_a_filter_the_ground_below_the_drawn_rows_opens_the_folde
         Some(true),
         "v0.3.12 opens the folder menu on the ground below the filtered rows"
     );
-    assert!(actions(&shell, cx).iter().any(|row| row == "selectAll"));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert!(actions(&shell, &mut cx)
+        .iter()
+        .any(|row| row == "selectAll"));
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // EY-541: Tab lights the rail's Home row; m says why no menu opens under the default Menus switches, as Mounts.raiseMenu does, and opens the place menu once it is on (ruling 5).
@@ -205,12 +211,12 @@ fn fixmenus_ey504_under_a_filter_the_ground_below_the_drawn_rows_opens_the_folde
 fn fixmenus_ey541_m_on_the_tabbed_rail_home_row_answers_or_opens_its_place_menu(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = rail_menu_tests::open(cx, false);
-    let (home, at) = rail_menu_tests::row(&shell, cx, Kind::Home);
+    let (shell, mut cx) = rail_menu_tests::open(cx, false);
+    let (home, at) = rail_menu_tests::row(&shell, &mut cx, Kind::Home);
     // A right click on a row without a menu stays quiet, and leaves the rail's pointer focus set for the m below.
-    right_click(cx, at.x.into(), at.y.into());
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
-    assert_eq!(read(&shell, cx, "lastMessage", &[]), "");
+    right_click(&mut cx, at.x.into(), at.y.into());
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "false");
+    assert_eq!(read(&shell, &mut cx, "lastMessage", &[]), "");
     cx.simulate_keystrokes("tab");
     // The Boat capture draws the keyboard cursor on Home after Tab; the fixture rail seeds no cursor, so it is placed there.
     cx.update(|window, cx| {
@@ -223,12 +229,12 @@ fn fixmenus_ey541_m_on_the_tabbed_rail_home_row_answers_or_opens_its_place_menu(
             places.update(cx, |producer, cx| producer.set_cursor(home, cx));
         })
     });
-    settle(cx);
+    settle(&mut cx);
     cx.simulate_keystrokes("m");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "false");
     assert_eq!(
-        read(&shell, cx, "lastMessage", &[]),
+        read(&shell, &mut cx, "lastMessage", &[]),
         "Home has nothing to eject or unmount"
     );
     cx.update(|window, cx| {
@@ -241,74 +247,74 @@ fn fixmenus_ey541_m_on_the_tabbed_rail_home_row_answers_or_opens_its_place_menu(
             shell.apply_settings(state, window, cx);
         })
     });
-    settle(cx);
-    right_click(cx, at.x.into(), at.y.into());
-    let raised = read(&shell, cx, "contextMenuEntries", &[]);
+    settle(&mut cx);
+    right_click(&mut cx, at.x.into(), at.y.into());
+    let raised = read(&shell, &mut cx, "contextMenuEntries", &[]);
     assert!(raised.starts_with("Open|"), "{raised}");
     cx.simulate_keystrokes("escape");
-    settle(cx);
+    settle(&mut cx);
     cx.update(|window, cx| {
         let shell = shell.read(cx);
         assert!(shell.dual_focus.rail.contains_focused(window, cx));
     });
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "false");
     cx.simulate_keystrokes("m");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "true");
-    assert_eq!(read(&shell, cx, "contextMenuEntries", &[]), raised);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "true");
+    assert_eq!(read(&shell, &mut cx, "contextMenuEntries", &[]), raised);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // A search row names its file relative to the search base, so the waiting menu takes the answer by its whole path.
 #[gpui::test]
 fn fixmenus_ey488_a_search_row_zip_answer_reaches_its_waiting_menu(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![entry("notes.txt", FILE), entry("sub/archive-iso.zip", FILE)],
         1,
     );
     // The pane's path is elsewhere, as makeexec's search test sets it, so only the search base names the row's folder.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.path = "/elsewhere".into();
         host.search.owner.session.base = "/files".into();
     });
-    settle(cx);
+    settle(&mut cx);
     sent();
-    open_on_row(&shell, cx, 1);
+    open_on_row(&shell, &mut cx, 1);
     assert_eq!(
         zip_asks(),
         ask("sub/archive-iso.zip"),
         "the ask names the row under the search base, never the pane's path"
     );
     // An answer for another zip reaches the waiting menu first and must not arm it.
-    deliver(&shell, cx, ISO_ANSWER);
+    deliver(&shell, &mut cx, ISO_ANSWER);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.menu.context.flash_zip_member.clone()),
+        shell.read_with(&cx, |shell, _| shell.menu.context.flash_zip_member.clone()),
         ""
     );
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &ISO_ANSWER.replace("/files/archive-iso.zip", "/files/sub/archive-iso.zip"),
     );
-    answer(&shell, cx, &[FILE]);
-    let shown = actions(&shell, cx);
+    answer(&shell, &mut cx, &[FILE]);
+    let shown = actions(&shell, &mut cx);
     assert!(
         shown.iter().any(|row| row == "flashDrive"),
         "the answer for sub/archive-iso.zip reaches the menu on that row: {shown:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // EY-541 as reported: Tab to the rail, then m, with no pointer on the rail before it.
 #[gpui::test]
 fn fixmenus_ey541_tab_then_m_on_rail_home_says_why_no_menu_opens(cx: &mut TestAppContext) {
-    let (shell, cx) = rail_menu_tests::open(cx, false);
-    let (home, _) = rail_menu_tests::row(&shell, cx, Kind::Home);
+    let (shell, mut cx) = rail_menu_tests::open(cx, false);
+    let (home, _) = rail_menu_tests::row(&shell, &mut cx, Kind::Home);
     cx.simulate_keystrokes("tab");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -317,43 +323,43 @@ fn fixmenus_ey541_tab_then_m_on_rail_home_says_why_no_menu_opens(cx: &mut TestAp
             places.update(cx, |producer, cx| producer.set_cursor(home, cx));
         })
     });
-    settle(cx);
+    settle(&mut cx);
     cx.simulate_keystrokes("m");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "false");
     assert_eq!(
-        read(&shell, cx, "lastMessage", &[]),
+        read(&shell, &mut cx, "lastMessage", &[]),
         "Home has nothing to eject or unmount"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn fixmenus_ey488_an_answer_after_the_menu_draws_leaves_its_rows(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![entry("notes.txt", FILE), entry("archive-iso.zip", FILE)],
         1,
     );
-    settle(cx);
-    open_on_row(&shell, cx, 1);
-    answer(&shell, cx, &[FILE]);
-    deliver(&shell, cx, ISO_ANSWER);
-    let shown = actions(&shell, cx);
+    settle(&mut cx);
+    open_on_row(&shell, &mut cx, 1);
+    answer(&shell, &mut cx, &[FILE]);
+    deliver(&shell, &mut cx, ISO_ANSWER);
+    let shown = actions(&shell, &mut cx);
     assert!(
         shown.iter().any(|row| row == "open") && !shown.iter().any(|row| row == "flashDrive"),
         "a drawn menu keeps its rows, as noteZip never rebuilds one: {shown:?}"
     );
     cx.simulate_keystrokes("escape");
-    settle(cx);
+    settle(&mut cx);
     assert!(
-        offers_flash(&shell, cx),
+        offers_flash(&shell, &mut cx),
         "the late answer was taken, so the next open offers it"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[path = "fixmenus_zip_tests.rs"]

@@ -4,7 +4,7 @@ use gpui::{px, Bounds, ScaledPixels, TestAppContext};
 
 #[gpui::test]
 fn a_long_drive_refusal_wraps_above_the_actions(cx: &mut TestAppContext) {
-    let (view, cx, _) = card(cx, None);
+    let (view, mut cx, _) = card(cx, None);
     cx.simulate_resize(gpui::size(px(360.), px(560.)));
     cx.update(|window, cx| {
         window.set_rem_size(px(14.));
@@ -16,10 +16,10 @@ fn a_long_drive_refusal_wraps_above_the_actions(cx: &mut TestAppContext) {
             view.refresh(cx);
         });
     });
-    paint(cx);
+    paint(&mut cx);
     let note = cx.debug_bounds("g2-pl1-unlock-note").unwrap();
     assert!(note.size.height > px(16.) && note.size.height <= px(48.));
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         let bounds = view.probes.card.get().unwrap();
         let unlock = view.probes.unlock.painted.get().unwrap();
         assert!(note.bottom() < unlock.top() && unlock.bottom() < bounds.bottom());
@@ -28,12 +28,12 @@ fn a_long_drive_refusal_wraps_above_the_actions(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_card_grows_with_the_text_size_like_the_other_dialog_cards(cx: &mut TestAppContext) {
-    let (view, cx, _) = card(cx, None);
+    let (view, mut cx, _) = card(cx, None);
     let mut heights = Vec::new();
     for rem in [14., 21.] {
         cx.update(|window, _| window.set_rem_size(px(rem)));
-        paint(cx);
-        heights.push(f32::from(view.read_with(cx, |view, _| {
+        paint(&mut cx);
+        heights.push(f32::from(view.read_with(&cx, |view, _| {
             view.probes.unlock.painted.get().unwrap().size.height
         })));
     }
@@ -74,9 +74,9 @@ fn card_and_rule(quads: &[gpui::Quad], scale: f32) -> (Bounds<ScaledPixels>, Bou
 // B167, board unlock.png: one card rhythm at the board's 1.2 line, 240 tall with the hairline 48 below the top.
 #[gpui::test]
 fn the_card_stands_240_tall_with_the_hairline_48_below_its_top(cx: &mut TestAppContext) {
-    let (_view, cx, d) = card(cx, None);
+    let (_view, mut cx, d) = card(cx, None);
     cx.update(|window, _| window.set_rem_size(px(14.)));
-    let (card, rule) = card_and_rule(&paint(cx), d.scale);
+    let (card, rule) = card_and_rule(&paint(&mut cx), d.scale);
     let height = card.size.height.0 / d.scale;
     let hairline = (rule.origin.y.0 - card.origin.y.0) / d.scale;
     assert!((height - 240.).abs() < 0.5, "card height {height}");

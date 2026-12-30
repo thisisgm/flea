@@ -10,18 +10,17 @@ use flea::{
     ipc::wire::{Reply, Request},
     protocol::RowFacts,
 };
-use gpui::{px, size, AppContext, TestAppContext, TestDispatcher, WindowHandle};
+use gpui::{px, size, AppContext, TestAppContext, WindowHandle};
 use std::rc::Rc;
 
 #[path = "view_geometry_tests.rs"]
 mod geometry;
 
 fn context() -> TestAppContext {
-    TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    )
+    TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build()
 }
 
 fn held(listing: usize, start: usize, total: usize, name: &str) -> Rc<Held> {
@@ -52,7 +51,7 @@ fn open(cx: &mut TestAppContext, backend: Backend) -> WindowHandle<Shell> {
 fn draw(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -317,89 +316,5 @@ fn u02_readers_follow_dual_pane_focus_and_only_report_the_mounted_view() {
     assert_eq!(value(&mut cx, window, "viewMode"), "grid");
 }
 
-#[test]
-fn u02_view_mode_follows_the_drawn_frame_while_selection_changes() {
-    let mut cx = context();
-    let (backend, _requests) = Backend::test_channel();
-    let window = cx.open_window(size(px(1100.), px(700.)), |_, cx| shell_with(backend, cx));
-    draw(&mut cx, window);
-    let mut previous_mode = "list";
-    // Columns is selected but still entering: this fixture has not answered its peeks.
-    for (view, expected_mode) in [
-        (View::Columns, "list"),
-        (View::List, "list"),
-        (View::Grid, "grid"),
-        (View::Dual, "list"),
-        (View::List, "list"),
-    ] {
-        window
-            .update(&mut cx, |shell, window, cx| {
-                if view == View::Dual {
-                    shell.view = View::Dual;
-                } else {
-                    shell.set_view(view, window, cx);
-                }
-                assert_eq!(
-                    call_now(shell, window, cx, "viewMode", &[]),
-                    Reply::value(previous_mode),
-                    "selecting {view:?} must not rewrite the previous frame's mode"
-                );
-            })
-            .unwrap();
-        draw(&mut cx, window);
-        let applied = window.update(&mut cx, |shell, _, _| shell.view).unwrap();
-        assert_eq!(applied, view, "the scene applied another view");
-        if view == View::Columns {
-            assert!(
-                window
-                    .update(&mut cx, |shell, _, _| {
-                        shell.panes[0]
-                            .as_ref()
-                            .unwrap()
-                            .columns
-                            .as_ref()
-                            .unwrap()
-                            .entering
-                    })
-                    .unwrap(),
-                "unanswered Columns entry must retain the List frame"
-            );
-        }
-        assert_eq!(value(&mut cx, window, "viewMode"), expected_mode);
-        previous_mode = expected_mode;
-    }
-    let second = window
-        .update(&mut cx, |shell, _, _| {
-            shell.panes[1].as_ref().map(|host| host.drawn_view)
-        })
-        .unwrap();
-    assert_ne!(
-        second,
-        Some(Some(View::Dual)),
-        "the hidden pane kept its dual record"
-    );
-}
-
-// EY-441, Ipc.qml drawnCount is listArea.count: a standing filter answers the rows it narrowed to.
-#[test]
-fn drawn_count_answers_the_filter_rows_the_list_drew() {
-    let mut cx = context();
-    let (backend, _requests) = Backend::test_channel();
-    let window = open(&mut cx, backend);
-    draw(&mut cx, window);
-    assert_eq!(value(&mut cx, window, "drawnCount"), "100000");
-    window
-        .update(&mut cx, |shell, _, _| {
-            shell.panes[0].as_mut().unwrap().filter.shown = Some(Rc::from([1usize, 3]));
-        })
-        .unwrap();
-    draw(&mut cx, window);
-    assert_eq!(value(&mut cx, window, "drawnCount"), "2");
-    window
-        .update(&mut cx, |shell, _, _| {
-            shell.panes[0].as_mut().unwrap().filter.shown = None;
-        })
-        .unwrap();
-    draw(&mut cx, window);
-    assert_eq!(value(&mut cx, window, "drawnCount"), "100000");
-}
+#[path = "view_tests_drawn_view.rs"]
+mod drawn_view;

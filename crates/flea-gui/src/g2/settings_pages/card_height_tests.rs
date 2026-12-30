@@ -50,17 +50,17 @@ fn wrapping_panel() -> super::panel::Panel {
 #[gpui::test]
 fn s2_12_the_card_holds_view_as_drawn_where_its_hints_wrap(cx: &mut TestAppContext) {
     // The width floor keeps today's English hints on one line, so a long catalog hint exercises wrapping.
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(wrapping_panel(), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(wrapping_panel(), cx));
     let mut wrapped = false;
     for width in (520..=1100).step_by(20) {
         // Tall enough that the window never caps the card.
         cx.simulate_resize(size(px(width as f32), px(1600.)));
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             view.panel.show_section("view");
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let (drawn, card, hint_lines) = view.read_with(cx, |view, _| {
+        cx.update(|window, cx| window.draw(cx));
+        let (drawn, card, hint_lines) = view.read_with(&cx, |view, _| {
             let panel = &view.panel;
             let hint = panel
                 .rows
@@ -78,12 +78,12 @@ fn s2_12_the_card_holds_view_as_drawn_where_its_hints_wrap(cx: &mut TestAppConte
             (drawn - card).abs() < 0.5,
             "at {width}px View draws {drawn}px but the card was sized for {card}px"
         );
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             view.panel.show_section("display");
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let elsewhere = view.read_with(cx, |view, _| view.panel.view_height);
+        cx.update(|window, cx| window.draw(cx));
+        let elsewhere = view.read_with(&cx, |view, _| view.panel.view_height);
         assert!(
             (elsewhere - card).abs() < 0.5,
             "at {width}px the card is {elsewhere}px on Display and {card}px on View"

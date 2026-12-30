@@ -74,7 +74,10 @@ pub(crate) fn apply(entry: &mut Entry, action: &str, cx: &mut App) -> Applied {
             let Some(text) = entry.copyable() else {
                 return Applied::Nothing;
             };
-            cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(text.to_owned()),
+            );
             if action == "edit:copy" {
                 return Applied::Nothing;
             }

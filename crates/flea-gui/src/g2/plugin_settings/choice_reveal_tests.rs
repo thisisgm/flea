@@ -29,24 +29,24 @@ fn stepping_through_a_strip_taller_than_the_pane_keeps_the_picked_cell_in_view(
     cx: &mut TestAppContext,
 ) {
     let text = sixteen_accents();
-    let (pane, wire, cx) = opened_from(cx, plugin_from(&text, None), 120., 160.);
-    let index = index_of(&pane, cx, COLOR);
+    let (pane, wire, mut cx) = opened_from(cx, plugin_from(&text, None), 120., 160.);
+    let index = index_of(&pane, &mut cx, COLOR);
     cx.update(|_, cx| pane.update(cx, |pane, _| go(&mut pane.page, &wire, COLOR)));
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("left");
-    draw(cx);
-    let frame = drawn(&pane, cx, "pane").expect("the pane is drawn");
-    let row = drawn(&pane, cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
+    draw(&mut cx);
+    let frame = drawn(&pane, &mut cx, "pane").expect("the pane is drawn");
+    let row = drawn(&pane, &mut cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
     assert!(
         row.size.height > frame.size.height,
         "the accent strip {row:?} is taller than the pane {frame:?}"
     );
-    let values = pane.read_with(cx, |pane, _| match &pane.page().rows()[index] {
+    let values = pane.read_with(&cx, |pane, _| match &pane.page().rows()[index] {
         Row::Choice { values, .. } => values.clone(),
         _ => panic!("the accent row is a choice"),
     });
     assert_eq!(values.len(), 16);
-    let mut last = scroll(&pane, cx);
+    let mut last = scroll(&pane, &mut cx);
     for (n, value) in values.iter().enumerate().skip(1) {
         cx.simulate_keystrokes("right");
         assert!(
@@ -63,14 +63,14 @@ fn stepping_through_a_strip_taller_than_the_pane_keeps_the_picked_cell_in_view(
             )],
         );
         cx.update(|_, cx| pane.update(cx, |pane, cx| pane.receive(&reply, cx)));
-        draw(cx);
+        draw(&mut cx);
         let chip =
-            drawn(&pane, cx, &format!("chip:{index}:{n}")).expect("the picked chip is drawn");
+            drawn(&pane, &mut cx, &format!("chip:{index}:{n}")).expect("the picked chip is drawn");
         assert!(
             chip.top() >= frame.top() && chip.bottom() <= frame.bottom(),
             "chip {n} at {chip:?} is out of the pane {frame:?}"
         );
-        let now = scroll(&pane, cx);
+        let now = scroll(&pane, &mut cx);
         assert!(
             now >= last,
             "Right never scrolls back up: {now} after {last} at chip {n}"
@@ -78,9 +78,9 @@ fn stepping_through_a_strip_taller_than_the_pane_keeps_the_picked_cell_in_view(
         last = now;
     }
     cx.simulate_keystrokes("right");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        scroll(&pane, cx),
+        scroll(&pane, &mut cx),
         last,
         "Right at the last option holds the view"
     );
@@ -89,11 +89,11 @@ fn stepping_through_a_strip_taller_than_the_pane_keeps_the_picked_cell_in_view(
     let lower = (0..15)
         .rev()
         .find(|n| {
-            drawn(&pane, cx, &format!("chip:{index}:{n}"))
+            drawn(&pane, &mut cx, &format!("chip:{index}:{n}"))
                 .is_some_and(|c| c.top() >= frame.top() && c.bottom() <= frame.bottom())
         })
         .expect("another chip shows beside the picked one");
-    let chip = drawn(&pane, cx, &format!("chip:{index}:{lower}")).expect("the chip is drawn");
+    let chip = drawn(&pane, &mut cx, &format!("chip:{index}:{lower}")).expect("the chip is drawn");
     cx.simulate_click(chip.center(), Modifiers::none());
     assert!(
         wire.last()
@@ -108,28 +108,28 @@ fn stepping_through_a_strip_taller_than_the_pane_keeps_the_picked_cell_in_view(
 fn enter_with_a_late_pick(cx: &mut TestAppContext, from: &str, key: &str) {
     let text = sixteen_accents();
     let saved = plugin_from(&text, Some(r#"{"color":"slate"}"#));
-    let (pane, wire, cx) = opened_from(cx, saved, 120., 160.);
-    let index = index_of(&pane, cx, COLOR);
+    let (pane, wire, mut cx) = opened_from(cx, saved, 120., 160.);
+    let index = index_of(&pane, &mut cx, COLOR);
     cx.update(|_, cx| pane.update(cx, |pane, _| go(&mut pane.page, &wire, from)));
-    draw(cx);
+    draw(&mut cx);
     assert_ne!(
-        pane.read_with(cx, |pane, _| pane.page().cursor()),
+        pane.read_with(&cx, |pane, _| pane.page().cursor()),
         Some(index)
     );
     cx.simulate_keystrokes(key);
     assert_eq!(
-        pane.read_with(cx, |pane, _| pane.page().cursor()),
+        pane.read_with(&cx, |pane, _| pane.page().cursor()),
         Some(index),
         "{key} lands on the accents"
     );
-    draw(cx);
-    let frame = drawn(&pane, cx, "pane").expect("the pane is drawn");
-    let row = drawn(&pane, cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
+    draw(&mut cx);
+    let frame = drawn(&pane, &mut cx, "pane").expect("the pane is drawn");
+    let row = drawn(&pane, &mut cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
     assert!(
         row.size.height > frame.size.height,
         "the accent row is taller than the pane"
     );
-    let chip = drawn(&pane, cx, &format!("chip:{index}:15")).expect("the saved pick is drawn");
+    let chip = drawn(&pane, &mut cx, &format!("chip:{index}:15")).expect("the saved pick is drawn");
     assert!(
         chip.top() >= frame.top() && chip.bottom() <= frame.bottom(),
         "{key}: the saved pick at {chip:?} shows in the pane {frame:?} on the first key"

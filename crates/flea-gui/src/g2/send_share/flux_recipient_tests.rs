@@ -38,8 +38,8 @@ pub(super) fn verify_recipient_choices(
         "#!/bin/sh\ncase \"$1\" in\nstatus) test \"$2\" = --json && cat \"$0.status\";;\n--device=*) printf '%s\\n' \"$@\" > \"$0.args\"; head -c 5242880 /dev/zero; test ! -f \"$0.fail\";;\n*) exit 6;;\nesac\n"
     );
     let (backend, _) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         let actions = shell.menu.providers.sides[0].menu_opened(
             &Pipe,
             &facts(&program),
@@ -50,12 +50,14 @@ pub(super) fn verify_recipient_choices(
         shell.provider_actions(0, actions, window, cx);
     });
     let deadline = Instant::now() + Duration::from_secs(3);
-    while shell.read_with(cx, |shell, _| shell.menu.providers.sides[0].flux.checking()) {
+    while shell.read_with(&cx, |shell, _| {
+        shell.menu.providers.sides[0].flux.checking()
+    }) {
         cx.run_until_parked();
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(2));
     }
-    let peers = shell.read_with(cx, |shell, _| {
+    let peers = shell.read_with(&cx, |shell, _| {
         shell.menu.providers.sides[0].flux.status.peers.clone()
     });
     assert_eq!(peers.len(), ids.len());
@@ -86,7 +88,7 @@ pub(super) fn verify_recipient_choices(
         if fail {
             std::fs::write(root.0.join("flux-cli.fail"), "").unwrap();
         }
-        let sent = shell.update_in(cx, |shell, window, cx| {
+        let sent = shell.update_in(&mut cx, |shell, window, cx| {
             let typeface = Typeface::omarchy_default().at_base(base);
             let env = Env {
                 catalog: &shell.locale.catalog,
@@ -119,7 +121,7 @@ pub(super) fn verify_recipient_choices(
         let deadline = Instant::now() + Duration::from_secs(3);
         loop {
             cx.run_until_parked();
-            let matches = shell.update_in(cx, |shell, _, cx| {
+            let matches = shell.update_in(&mut cx, |shell, _, cx| {
                 shell.status_messages(cx, |messages, _| messages.shown().text == expected)
             });
             if matches {

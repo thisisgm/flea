@@ -69,11 +69,11 @@ impl FakeDevices {
     }
 }
 
-fn open(cx: &mut TestAppContext) -> (Fixture<'_>, Rc<FakeDevices>) {
+fn open(cx: &mut TestAppContext) -> (Fixture, Rc<FakeDevices>) {
     open_request(cx, r#"{"folder":"/d"}"#)
 }
 
-fn open_request<'a>(cx: &'a mut TestAppContext, request: &str) -> (Fixture<'a>, Rc<FakeDevices>) {
+fn open_request(cx: &mut TestAppContext, request: &str) -> (Fixture, Rc<FakeDevices>) {
     let service = Rc::new(FakeDevices::default());
     let runner = service.clone();
     cx.update(|cx| {

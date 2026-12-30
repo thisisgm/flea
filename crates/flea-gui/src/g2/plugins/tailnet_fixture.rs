@@ -46,17 +46,14 @@ pub(crate) struct Tailnet {
 }
 
 impl Tailnet {
-    pub fn open<'a>(
-        answer: &str,
-        cx: &'a mut TestAppContext,
-    ) -> (Self, Entity<Shell>, &'a mut VisualTestContext) {
+    pub fn open(answer: &str, cx: &mut TestAppContext) -> (Self, Entity<Shell>, VisualTestContext) {
         let settings = r#""view":"list","keys":"default","menu":{"hidden":[]}"#;
-        let (shell, cx) = open_root_with(cx, settings, None);
+        let (shell, mut cx) = open_root_with(cx, settings, None);
         let files = vec![RowFacts {
             name: "notes.txt".into(),
             ..RowFacts::default()
         }];
-        land(&shell, cx, "/files", files, 1);
+        land(&shell, &mut cx, "/files", files, 1);
         let (backend, requests) = Backend::test_lines();
         let incoming = backend.test_output();
         let mounts = Rc::new(Mounts::default());
@@ -81,8 +78,8 @@ impl Tailnet {
             incoming,
             requests: Box::new(requests),
         };
-        tailnet.pump(cx);
-        super::rail_place_fixture::frame(cx);
+        tailnet.pump(&mut cx);
+        super::rail_place_fixture::frame(&mut cx);
         (tailnet, shell, cx)
     }
 

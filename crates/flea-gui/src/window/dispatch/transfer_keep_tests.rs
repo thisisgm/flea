@@ -129,10 +129,10 @@ fn serve(
         if let Some(located) = located {
             receive(shell, cx, side, BackendEvent::Located(located));
         }
-        cx.executor().advance_clock(WATCH);
+        cx.advance_clock(WATCH);
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -188,18 +188,15 @@ fn lists(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) -> usiz
 }
 
 // The window deep in a long folder, clear of its end: the cursor two steps below the viewport's top, two files marked.
-fn deep<'a>(
-    cx: &'a mut TestAppContext,
-    view: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext, Place) {
-    let (shell, cx) = open_in(cx, "default", view);
-    serve(&shell, cx, 0, "/files", &folder());
+fn deep(cx: &mut TestAppContext, view: &str) -> (Entity<Shell>, VisualTestContext, Place) {
+    let (shell, mut cx) = open_in(cx, "default", view);
+    serve(&shell, &mut cx, 0, "/files", &folder());
     cx.simulate_keystrokes("end");
-    serve(&shell, cx, 0, "/files", &folder());
+    serve(&shell, &mut cx, 0, "/files", &folder());
     cx.simulate_keystrokes("pageup pageup pageup pageup pageup pageup pageup pageup");
-    serve(&shell, cx, 0, "/files", &folder());
+    serve(&shell, &mut cx, 0, "/files", &folder());
     cx.simulate_keystrokes("down down");
-    serve(&shell, cx, 0, "/files", &folder());
+    serve(&shell, &mut cx, 0, "/files", &folder());
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
             let host = shell.panes[0].as_mut().unwrap();
@@ -214,11 +211,11 @@ fn deep<'a>(
             host.input.selection.sync(&host.selected);
         })
     });
-    let before = place(&shell, cx, 0);
+    let before = place(&shell, &mut cx, 0);
     assert_eq!(before.marked.len(), 2);
     assert_eq!(before.marked[1], before.cursor);
     assert!(before.offset > 0., "the cursor is drawn below the top");
-    let scrolled = shell.read_with(cx, |shell, _| {
+    let scrolled = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         match host.grid.as_ref().filter(|grid| grid.view.visible) {
             Some(grid) => grid.state.borrow().scroll,
@@ -243,15 +240,15 @@ fn without(names: &[String]) -> Vec<RowFacts> {
 }
 
 fn keeps_its_place_after_a_move_out(cx: &mut TestAppContext, view: &str) {
-    let (shell, cx, before) = deep(cx, view);
+    let (shell, mut cx, before) = deep(cx, view);
     // A file far above the cursor was moved away, as a drop onto a neighbour folder does.
-    finish(&shell, cx, 0, &without(&[name(100)]));
+    finish(&shell, &mut cx, 0, &without(&[name(100)]));
     assert_eq!(
-        place(&shell, cx, 0),
+        place(&shell, &mut cx, 0),
         before,
         "the finished transfer left the cursor's file, its drawn offset and the marks where they were"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -272,11 +269,11 @@ fn columns_keeps_its_place_when_a_transfer_finishes(cx: &mut TestAppContext) {
 // The cursor's own file left: the cursor takes the row that moved into its slot, as after a delete of that row, and the mark of the file that left goes.
 #[gpui::test]
 fn the_cursor_keeps_its_slot_when_its_own_file_was_moved_away(cx: &mut TestAppContext) {
-    let (shell, cx, before) = deep(cx, "list");
+    let (shell, mut cx, before) = deep(cx, "list");
     let at: usize = before.cursor[1..].parse().unwrap();
-    finish(&shell, cx, 0, &without(&[name(at)]));
+    finish(&shell, &mut cx, 0, &without(&[name(at)]));
     assert_eq!(
-        place(&shell, cx, 0),
+        place(&shell, &mut cx, 0),
         Place {
             cursor: name(at + 1),
             offset: before.offset,
@@ -284,99 +281,104 @@ fn the_cursor_keeps_its_slot_when_its_own_file_was_moved_away(cx: &mut TestAppCo
         },
         "the next file took the slot the moved file left, at the same drawn offset"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // A paste into the shown folder: what arrives sorts into the listing and takes neither the cursor nor the scroll.
 #[gpui::test]
 fn arrivals_from_a_paste_take_neither_the_cursor_nor_the_scroll(cx: &mut TestAppContext) {
-    let (shell, cx, before) = deep(cx, "list");
+    let (shell, mut cx, before) = deep(cx, "list");
     let mut after = folder();
     for arrival in ["a-first", "n0500-pasted", "z-last"] {
         after.push(row(arrival, false));
     }
     after.sort_by(|a, b| a.name.cmp(&b.name));
-    finish(&shell, cx, 0, &after);
+    finish(&shell, &mut cx, 0, &after);
     assert_eq!(
-        place(&shell, cx, 0),
+        place(&shell, &mut cx, 0),
         before,
         "the pasted files joined the listing around a view that did not move"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // A move between two shown folders: the pane that ran it hears the transfer end, the other hears its folder change.
 // Columns with the changed folder drawn as the parent column: the active column keeps its cursor row and scroll.
 #[gpui::test]
 fn the_active_column_keeps_its_place_when_its_parent_column_changed(cx: &mut TestAppContext) {
-    let (shell, cx, before) = deep(cx, "columns");
-    let lists_before = lists(&shell, cx, 0);
+    let (shell, mut cx, before) = deep(cx, "columns");
+    let lists_before = lists(&shell, &mut cx, 0);
     receive(
         &shell,
-        cx,
+        &mut cx,
         0,
         Backend::test_reply_line(r#"{"t":"changed","path":"/"}"#),
     );
-    finish(&shell, cx, 0, &folder());
+    finish(&shell, &mut cx, 0, &folder());
     assert_eq!(
-        place(&shell, cx, 0),
+        place(&shell, &mut cx, 0),
         before,
         "the active column did not return to its first row"
     );
     assert_eq!(
-        lists(&shell, cx, 0),
+        lists(&shell, &mut cx, 0),
         lists_before + 1,
         "the active column was read once"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // A transfer of many items: the folder's change notices and the transfer's end are one re-read, not one each.
 #[gpui::test]
 fn a_finished_transfer_and_its_change_notices_are_one_reread(cx: &mut TestAppContext) {
-    let (shell, cx, before) = deep(cx, "list");
-    let lists_before = lists(&shell, cx, 0);
+    let (shell, mut cx, before) = deep(cx, "list");
+    let lists_before = lists(&shell, &mut cx, 0);
     for _ in 0..3 {
         receive(
             &shell,
-            cx,
+            &mut cx,
             0,
             Backend::test_reply_line(r#"{"t":"changed","path":"/files"}"#),
         );
     }
-    finish(&shell, cx, 0, &without(&[name(100), name(101), name(102)]));
-    cx.executor().advance_clock(WATCH * 3);
+    finish(
+        &shell,
+        &mut cx,
+        0,
+        &without(&[name(100), name(101), name(102)]),
+    );
+    cx.advance_clock(WATCH * 3);
     cx.run_until_parked();
     serve(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/files",
         &without(&[name(100), name(101), name(102)]),
     );
     assert_eq!(
-        lists(&shell, cx, 0),
+        lists(&shell, &mut cx, 0),
         lists_before + 1,
         "the notices that came before the transfer's end were paid by its re-read"
     );
-    assert_eq!(place(&shell, cx, 0), before);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(place(&shell, &mut cx, 0), before);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // A cancelled transfer moved nothing: the same re-read lands on the same rows and nothing the user sees changes.
 #[gpui::test]
 fn a_cancelled_transfer_changes_nothing(cx: &mut TestAppContext) {
-    let (shell, cx, before) = deep(cx, "list");
-    let path = asked_on(&shell, cx, 0);
+    let (shell, mut cx, before) = deep(cx, "list");
+    let path = asked_on(&shell, &mut cx, 0);
     receive(
         &shell,
-        cx,
+        &mut cx,
         0,
         BackendEvent::Operations(
             r#"{"t":"transferdone","id":7,"ok":0,"failed":0,"skipped":0,"cancelled":true}"#.into(),
         ),
     );
-    serve(&shell, cx, 0, &path, &folder());
-    assert_eq!(place(&shell, cx, 0), before);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    serve(&shell, &mut cx, 0, &path, &folder());
+    assert_eq!(place(&shell, &mut cx, 0), before);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

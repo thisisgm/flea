@@ -22,7 +22,7 @@ pub(super) fn measure(
 #[gpui::test]
 fn plugin_source_row_long_origin_keeps_label_and_bounds_value(cx: &mut TestAppContext) {
     let origin = format!("/home/gm/{}/hello", "long-plugin-parent/".repeat(18));
-    let (view, cx) = cx.add_window_view(|_, cx| {
+    let (view, mut cx) = cx.add_window_view(|_, cx| {
         let palette = crate::list::Palette::inherited(
             &gpui::TextStyle::default(),
             crate::palette::Theme::default(),
@@ -55,7 +55,7 @@ fn plugin_source_row_long_origin_keeps_label_and_bounds_value(cx: &mut TestAppCo
         pane
     });
     cx.simulate_resize(size(px(462.), px(300.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.update(|window, cx| {
         let probe = &view.read(cx).probe;
         let label = probe.bounds("fact-test:0:1").unwrap();

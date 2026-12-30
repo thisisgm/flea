@@ -28,9 +28,9 @@ fn every_properties_row_in_the_windows_and_mac_presets_opens_the_card(cx: &mut T
             keys::binding_rows(preset, Frontend::Gui).filter(|row| row.action == "properties")
         {
             // One fresh window per press, so an open card from one row cannot answer the next.
-            let (shell, cx) = open(cx, preset);
-            land(&shell, cx, "/files", home(), 1);
-            set_cursor(&shell, cx, 2);
+            let (shell, mut cx) = open(cx, preset);
+            land(&shell, &mut cx, "/files", home(), 1);
+            set_cursor(&shell, &mut cx, 2);
             sent();
             cx.simulate_event(keystroke(binding));
             cx.run_until_parked();
@@ -57,7 +57,7 @@ fn every_properties_row_in_the_windows_and_mac_presets_opens_the_card(cx: &mut T
             );
             reply(
                 &shell,
-                cx,
+                &mut cx,
                 &format!(
                     r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[33188]}}"#
                 ),
@@ -73,13 +73,13 @@ fn every_properties_row_in_the_windows_and_mac_presets_opens_the_card(cx: &mut T
             );
             reply(
                 &shell,
-                cx,
+                &mut cx,
                 &format!(
                     r#"{{"t":"menuaction","id":{id},"op":"properties","ok":true,"path":"/files/notes.txt","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000}}"#
                 ),
             );
             assert!(
-                shell.read_with(cx, |shell, _| shell
+                shell.read_with(&cx, |shell, _| shell
                     .properties
                     .as_ref()
                     .is_some_and(|open| open.ready())),
@@ -87,7 +87,7 @@ fn every_properties_row_in_the_windows_and_mac_presets_opens_the_card(cx: &mut T
                 binding.keys
             );
             assert_eq!(
-                shell.read_with(cx, |shell, _| {
+                shell.read_with(&cx, |shell, _| {
                     let host = shell.panes[0].as_ref().unwrap();
                     (
                         host.pane.cursor,
@@ -98,16 +98,16 @@ fn every_properties_row_in_the_windows_and_mac_presets_opens_the_card(cx: &mut T
                 "{preset} {} keeps the listing behind the card",
                 binding.keys
             );
-            shell.update(cx, |shell, _| shell.stop_for_app_quit());
+            shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
         }
     }
 }
 
 #[gpui::test]
 fn mac_super_v_pastes_the_copied_file_into_the_open_folder(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "mac");
-    land(&shell, cx, "/files", home(), 1);
-    copied(&shell, cx, "/other/todo.md");
+    let (shell, mut cx) = open(cx, "mac");
+    land(&shell, &mut cx, "/files", home(), 1);
+    copied(&shell, &mut cx, "/other/todo.md");
     sent();
     let binding = keys::binding_rows("mac", Frontend::Gui)
         .find(|row| row.keys == "super-v")
@@ -121,7 +121,7 @@ fn mac_super_v_pastes_the_copied_file_into_the_open_folder(cx: &mut TestAppConte
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"collisions","id":1,"total":0,"names":[],"mergeable":false}"#,
     );
     let lines = sent();
@@ -131,14 +131,14 @@ fn mac_super_v_pastes_the_copied_file_into_the_open_folder(cx: &mut TestAppConte
             .any(|line| line.contains(r#""c":"transfer""#) && line.contains(r#""op":"copy""#)),
         "super-v copies it: {lines:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn mac_super_alt_v_moves_the_copied_file_into_the_open_folder(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "mac");
-    land(&shell, cx, "/files", home(), 1);
-    copied(&shell, cx, "/other/todo.md");
+    let (shell, mut cx) = open(cx, "mac");
+    land(&shell, &mut cx, "/files", home(), 1);
+    copied(&shell, &mut cx, "/other/todo.md");
     sent();
     let binding = keys::binding_rows("mac", Frontend::Gui)
         .find(|row| row.keys == "superalt-v")
@@ -152,7 +152,7 @@ fn mac_super_alt_v_moves_the_copied_file_into_the_open_folder(cx: &mut TestAppCo
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"collisions","id":1,"total":0,"names":[],"mergeable":false}"#,
     );
     let lines = sent();
@@ -162,5 +162,5 @@ fn mac_super_alt_v_moves_the_copied_file_into_the_open_folder(cx: &mut TestAppCo
             .any(|line| line.contains(r#""c":"transfer""#) && line.contains(r#""op":"move""#)),
         "superalt-v moves it: {lines:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

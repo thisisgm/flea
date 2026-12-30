@@ -22,8 +22,8 @@ fn mounted(shell: &Entity<Shell>, cx: &VisualTestContext, column: bool) -> Entit
     })
 }
 
-fn open(cx: &mut TestAppContext, column: bool) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = test_shell::open_root_with(
+fn open(cx: &mut TestAppContext, column: bool) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = test_shell::open_root_with(
         cx,
         if column {
             r#""keys":"default","view":"columns","preview":{"column":true}"#
@@ -34,7 +34,7 @@ fn open(cx: &mut TestAppContext, column: bool) -> (Entity<Shell>, &mut VisualTes
     );
     test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("page.html", "text-html", "HTML", 0o100644)],
         1,
@@ -42,31 +42,31 @@ fn open(cx: &mut TestAppContext, column: bool) -> (Entity<Shell>, &mut VisualTes
     if column {
         super::super::previewtypes_tests::answer(
             &shell,
-            cx,
+            &mut cx,
             r#"{"t":"fsinfo","path":"/files","fs":"tmpfs","dev":1,"total":100,"free":90,"class":"local"}"#,
         );
-        settle(cx);
+        settle(&mut cx);
         let lines = test_shell::sent();
         let meta = super::super::previewtypes_tests::ask(&lines, "meta");
         let token = super::super::previewtypes_tests::field(meta, "token");
         super::super::previewtypes_tests::answer(
             &shell,
-            cx,
+            &mut cx,
             &format!(r#"{{"t":"meta","token":{token},"path":"/files/page.html","lines":300}}"#),
         );
     } else {
         cx.simulate_keystrokes("space");
     }
-    settle(cx);
+    settle(&mut cx);
     (shell, cx)
 }
 
 #[gpui::test]
 fn pc2_contract_html_frame_is_own_outer_painted_border(cx: &mut TestAppContext) {
     for column in [false, true] {
-        let (shell, cx) = open(cx, column);
-        let view = mounted(&shell, cx, column);
-        picture(&view, cx, 2000);
+        let (shell, mut cx) = open(cx, column);
+        let view = mounted(&shell, &cx, column);
+        picture(&view, &mut cx, 2000);
         for theme in [
             crate::palette::Theme::default(),
             crate::presentation::frame_gate::theme(),
@@ -74,7 +74,7 @@ fn pc2_contract_html_frame_is_own_outer_painted_border(cx: &mut TestAppContext) 
             cx.update(|_, cx| cx.set_global(theme));
             for width in [1100., 820.] {
                 cx.simulate_resize(gpui::size(px(width), px(700.)));
-                settle(cx);
+                settle(&mut cx);
                 let outer = cx
                     .debug_bounds(if column {
                         "column-preview-frame"
@@ -97,7 +97,7 @@ fn pc2_contract_html_frame_is_own_outer_painted_border(cx: &mut TestAppContext) 
                     outer.size.height.into(),
                 );
                 assert_eq!(
-                    state(&shell, cx, column)
+                    state(&shell, &mut cx, column)
                         .get("frame")
                         .and_then(Json::as_str),
                     Some(expected.as_str()),
@@ -111,12 +111,12 @@ fn pc2_contract_html_frame_is_own_outer_painted_border(cx: &mut TestAppContext) 
 #[gpui::test]
 fn pc2_contract_html_source_uses_active_scroll_viewport_and_content(cx: &mut TestAppContext) {
     for column in [false, true] {
-        let (shell, cx) = open(cx, column);
-        let view = mounted(&shell, cx, column);
-        picture(&view, cx, 2000);
+        let (shell, mut cx) = open(cx, column);
+        let view = mounted(&shell, &cx, column);
+        picture(&view, &mut cx, 2000);
         let bounds = cx.read(|cx| view.read(cx).bounds.unwrap());
-        wheel(cx, bounds.center());
-        let rendered = state(&shell, cx, column);
+        wheel(&mut cx, bounds.center());
+        let rendered = state(&shell, &mut cx, column);
         assert!(rendered.get("y").and_then(Json::as_f64).unwrap() > 0.);
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
@@ -125,28 +125,28 @@ fn pc2_contract_html_source_uses_active_scroll_viewport_and_content(cx: &mut Tes
             })
         });
         // Set_path resets Rendered; move it again before switching, as the retained native scene does.
-        picture(&view, cx, 2000);
-        wheel(cx, bounds.center());
-        let rendered = state(&shell, cx, column);
+        picture(&view, &mut cx, 2000);
+        wheel(&mut cx, bounds.center());
+        let rendered = state(&shell, &mut cx, column);
         if column {
             cx.update(|_, cx| view.update(cx, |view, cx| view.set_view(View::Source, cx)));
         } else {
             cx.simulate_keystrokes("r");
         }
-        settle(cx);
+        settle(&mut cx);
         let lines = test_shell::sent();
         let asked = super::super::previewtypes_tests::ask(&lines, "code");
         super::super::previewtypes_tests::answer(
             &shell,
-            cx,
+            &mut cx,
             &format!(
                 r#"{{"t":"code","token":{},"slot":"{}","state":"plain","first":1,"total":1,"lines":[[[0,"single source line"]]]}}"#,
                 super::super::previewtypes_tests::field(asked, "token"),
                 if column { "column" } else { "look" }
             ),
         );
-        settle(cx);
-        let source = state(&shell, cx, column);
+        settle(&mut cx);
+        let source = state(&shell, &mut cx, column);
         let (height, row) = cx.read(|cx| {
             let code = view.read(cx).source.as_ref().unwrap().read(cx);
             (code.frame.1, code.metrics.row)
@@ -164,8 +164,8 @@ fn pc2_contract_html_source_uses_active_scroll_viewport_and_content(cx: &mut Tes
         assert_ne!(source.get("viewportHeight"), rendered.get("viewportHeight"));
         assert_ne!(source.get("contentHeight"), rendered.get("contentHeight"));
         cx.update(|_, cx| view.update(cx, |view, cx| view.set_view(View::Rendered, cx)));
-        settle(cx);
-        let restored = state(&shell, cx, column);
+        settle(&mut cx);
+        let restored = state(&shell, &mut cx, column);
         for key in ["y", "viewportHeight", "contentHeight"] {
             assert_eq!(
                 restored.get(key),

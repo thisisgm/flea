@@ -84,7 +84,7 @@ fn g12_vfix_marked_blocks_paint_above_the_opaque_contents_ground() {
             .unwrap();
         cx.update_window(overlay.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let scale = window.scale_factor();
             let theme = cx
                 .try_global::<crate::palette::Theme>()
@@ -333,8 +333,7 @@ fn toggling_contents_back_to_names_reopens_session_and_erases_cleanly(cx: &mut T
         );
     });
     send_empty(cx, 0, 5);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
     cx.run_until_parked();
     frame(cx, handle);
     while read().is_some() {}

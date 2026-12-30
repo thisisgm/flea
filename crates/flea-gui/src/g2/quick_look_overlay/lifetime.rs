@@ -118,7 +118,7 @@ fn quick_look_reopen_keeps_the_new_subject_and_trims_once(cx: &mut gpui::TestApp
         look.open(text_subject("new.txt"), true, cx);
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(140));
+    cx.advance_clock(Duration::from_millis(140));
     cx.run_until_parked();
     look.read_with(cx, |look, _| {
         assert_eq!(look.subject.as_ref().unwrap().name, "new.txt")
@@ -182,10 +182,10 @@ fn glass_p1_quick_look_lifts_an_unframed_title_only(cx: &mut gpui::TestAppContex
         for _ in 0..2 {
             cx.update_window(handle.into(), |_, window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             })
             .expect("Quick Look frame");
-            cx.executor().advance_clock(Duration::from_millis(500));
+            cx.advance_clock(Duration::from_millis(500));
             cx.run_until_parked();
         }
         assert_eq!(

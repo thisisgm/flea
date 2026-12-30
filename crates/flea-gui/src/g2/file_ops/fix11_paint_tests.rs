@@ -1,7 +1,7 @@
 //! Pixels from GPUI's existing WGPU screenshot path, downstream of Line::paint.
 use super::{host::Overlay, palette::CardPalette};
 use crate::{list::bench::bench_typeface, palette::Theme};
-use gpui::{px, size, AppContext, HeadlessAppContext, TextRenderingMode};
+use gpui::{px, size, AppContext, TestAppContext, TextRenderingMode};
 use image::{ImageFormat, RgbaImage};
 use std::{borrow::Cow, fmt::Write, io::Cursor, sync::Arc};
 
@@ -29,12 +29,8 @@ pub(super) fn foreground(blurred: bool) -> impl Fn(&RgbaImage, u32, u32) -> bool
     }
 }
 
-pub(super) fn app() -> HeadlessAppContext {
-    let mut app = HeadlessAppContext::with_platform(
-        gpui_platform::current_platform(true).text_system(),
-        Arc::new(()),
-        gpui_platform::current_headless_renderer,
-    );
+pub(super) fn app() -> TestAppContext {
+    let app = crate::test_window::headless();
     app.update(|cx| {
         cx.set_global(bench_typeface());
         cx.set_global(theme());
@@ -81,8 +77,8 @@ fn artifact(image: &RgbaImage, name: &str) {
 fn fix11_actual_copy_to_paint_has_the_oracle_capital_and_descender_rows() {
     let mut app = app();
     for (name, path) in [("populated", "/fx/v/work"), ("empty", "")] {
-        let handle = app
-            .open_window(size(px(1100.), px(700.)), |window, cx| {
+        let handle =
+            crate::test_window::open_headless(&app, size(px(1100.), px(700.)), |window, cx| {
                 window.set_scale_factor(1.);
                 window.set_rem_size(px(14.));
                 let palette =
@@ -98,11 +94,10 @@ fn fix11_actual_copy_to_paint_has_the_oracle_capital_and_descender_rows() {
         app.run_until_parked();
         app.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
-        let image = app
-            .capture_screenshot(handle.into())
+        let image = crate::test_window::capture(&mut app, handle.into())
             .expect("the stock GPUI renderer must capture actual paint");
         artifact(&image, name);
         let cancel_c = rows(&image, 685..695, 396..420);

@@ -51,11 +51,11 @@ fn stroke(source: Samples, shift: bool, caps: bool, us: &str) -> (KeyDownEvent, 
     )
 }
 
-fn mount<'a>(
-    cx: &'a mut TestAppContext,
+fn mount(
+    cx: &mut TestAppContext,
     text: &str,
     samples: Samples,
-) -> (gpui::Entity<crate::state::Shell>, &'a mut VisualTestContext) {
+) -> (gpui::Entity<crate::state::Shell>, VisualTestContext) {
     let (backend, _requests) = crate::backend::Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
@@ -80,8 +80,8 @@ fn mount<'a>(
 
 #[gpui::test]
 fn user_keys_us0_and_shift0_keep_distinct_live_dispatch(cx: &mut TestAppContext) {
-    let (shell, cx) = mount(cx, "[[text]]\nkey = \"0\"\naction = \"settings\"\n[[shift]]\nkey = \"0\"\naction = \"toggleHidden\"\n", test_fixture::samples);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mount(cx, "[[text]]\nkey = \"0\"\naction = \"settings\"\n[[shift]]\nkey = \"0\"\naction = \"toggleHidden\"\n", test_fixture::samples);
+    shell.update(&mut cx, |shell, _| {
         assert_eq!(
             shell.user_keys.facts.current_verdicts("default").unwrap(),
             &[Verdict::Live, Verdict::Live]
@@ -108,8 +108,8 @@ fn user_keys_uk_pound_and_shift3_refuse_later_binding_in_either_order(cx: &mut T
     for (first, second) in [("shift", "text"), ("text", "shift")] {
         let key = |table| if table == "shift" { "3" } else { "£" };
         let text = format!("[[{first}]]\nkey = \"{}\"\naction = \"settings\"\n[[{second}]]\nkey = \"{}\"\naction = \"toggleHidden\"\n", key(first), key(second));
-        let (shell, cx) = mount(cx, &text, uk);
-        shell.update(cx, |shell, _| {
+        let (shell, mut cx) = mount(cx, &text, uk);
+        shell.update(&mut cx, |shell, _| {
             assert_eq!(
                 shell.user_keys.facts.current_verdicts("default").unwrap(),
                 &[Verdict::Live, Verdict::Repeated]
@@ -135,8 +135,8 @@ fn user_keys_uk_pound_and_shift3_refuse_later_binding_in_either_order(cx: &mut T
 
 #[gpui::test]
 fn user_keys_russian_caps_overlap_uses_printed_text_and_us_position(cx: &mut TestAppContext) {
-    let (shell, cx) = mount(cx, "[[code]]\nkey = \"Q\"\naction = \"settings\"\n[[text]]\nkey = \"Й\"\naction = \"toggleHidden\"\n", ru);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mount(cx, "[[code]]\nkey = \"Q\"\naction = \"settings\"\n[[text]]\nkey = \"Й\"\naction = \"toggleHidden\"\n", ru);
+    shell.update(&mut cx, |shell, _| {
         assert_eq!(
             shell.user_keys.facts.current_verdicts("default").unwrap(),
             &[Verdict::Live, Verdict::Repeated]
@@ -199,12 +199,12 @@ fn user_keys_cache_replaces_same_named_custom_map_and_reuses_supported_states() 
 
 #[gpui::test]
 fn user_keys_unsupported_projection_is_explicit_and_never_fabricated(cx: &mut TestAppContext) {
-    let (shell, cx) = mount(
+    let (shell, mut cx) = mount(
         cx,
         "[[ctrlshift]]\nkey = \"K\"\naction = \"settings\"\n",
         |_, _| None,
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         assert_eq!(
             shell.user_keys.facts.current_verdicts("default").unwrap(),
             &[Verdict::Unavailable]
@@ -225,12 +225,12 @@ fn user_keys_unsupported_projection_is_explicit_and_never_fabricated(cx: &mut Te
 
 #[gpui::test]
 fn user_keys_raw_projection_never_bypasses_native_composition_guards(cx: &mut TestAppContext) {
-    let (shell, cx) = mount(
+    let (shell, mut cx) = mount(
         cx,
         "[[ctrlshift]]\nkey = \"K\"\naction = \"settings\"\n",
         test_fixture::samples,
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let mut event = KeyDownEvent {
             keystroke: Keystroke::parse("ctrl-shift-k").unwrap(),
             is_held: false,

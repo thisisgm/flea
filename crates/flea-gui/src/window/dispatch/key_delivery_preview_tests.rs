@@ -10,32 +10,32 @@ fn delivery(shell: &gpui::Entity<crate::state::Shell>, cx: &mut gpui::VisualTest
 
 #[gpui::test]
 fn key_delivery_state_reads_the_drawn_and_focused_column_preview(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "/files");
+    let (shell, mut cx) = open(cx, "/files");
     let rows = vec![file("main.rs", "text-x-rust", "Rust source code", 0o100644)];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    let lines = local(&shell, cx, "/files");
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    let lines = local(&shell, &mut cx, "/files");
     let code = ask(&lines, "code").to_owned();
-    meta(&shell, cx, &lines, r#","lines":1"#);
+    meta(&shell, &mut cx, &lines, r#","lines":1"#);
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column","state":"styled","first":{},"total":1,"lines":[[5,"fn",0," main()"]]}}"#,
             field(&code, "token"),
             field(&code, "first")
         ),
     );
-    pump(cx);
-    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "code");
-    let drawn = delivery(&shell, cx);
+    pump(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewColumnState", &[]), "code");
+    let drawn = delivery(&shell, &mut cx);
     assert_eq!(
         drawn.get("preview").unwrap(),
         &jsondoc::parse(r#"{"index":0,"focused":false}"#).unwrap()
     );
     assert_eq!(drawn.get("listFocus").unwrap(), &Json::Bool(true));
     cx.simulate_keystrokes("ctrl-tab");
-    pump(cx);
-    let focused = delivery(&shell, cx);
+    pump(&mut cx);
+    let focused = delivery(&shell, &mut cx);
     assert_eq!(
         focused.get("preview").unwrap(),
         &jsondoc::parse(r#"{"index":0,"focused":true}"#).unwrap()
@@ -50,7 +50,7 @@ fn key_delivery_state_reads_the_drawn_and_focused_column_preview(cx: &mut TestAp
         "the column preview is inside the pane"
     );
     assert_eq!(focused.get("listFocus").unwrap(), &Json::Bool(false));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn frame(cx: &mut VisualTestContext) -> (Bounds<Pixels>, Hsla) {
@@ -81,42 +81,42 @@ fn preview_focus_paints_one_edge_through_paging_resize_and_return(cx: &mut TestA
     use crate::palette::Theme;
     use crate::window::selection_preview::{docs::Doc, Mounted};
 
-    let (shell, cx) = open(cx, "/files");
+    let (shell, mut cx) = open(cx, "/files");
     let theme = Theme::from_text(
         "background='#1a1b26'\ndark_background='#13141c'\nforeground='#a9b1d6'\naccent='#7aa2f7'",
     );
     cx.update(|_, cx| cx.set_global(theme));
     cx.simulate_resize(size(px(1280.), px(800.)));
     let row = file("Design review.txt", "text-plain", "Plain text", 0o100644);
-    super::test_shell::land(&shell, cx, "/files", vec![row], 1);
-    let lines = local(&shell, cx, "/files");
+    super::test_shell::land(&shell, &mut cx, "/files", vec![row], 1);
+    let lines = local(&shell, &mut cx, "/files");
     let token = field(ask(&lines, "code"), "token");
-    meta(&shell, cx, &lines, r#","lines":56"#);
+    meta(&shell, &mut cx, &lines, r#","lines":56"#);
     let body = (1..=56)
         .map(|n| format!(r#"[0,"{n:02}  Review spacing, alignment and typography at different widths. Check the next paragraph."]"#))
         .collect::<Vec<_>>()
         .join(",");
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{token},"slot":"column","state":"plain","first":1,"total":56,"lines":[{body}]}}"#
         ),
     );
-    pump(cx);
-    let code = shell.read_with(cx, |shell, cx| {
+    pump(&mut cx);
+    let code = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).unwrap().read(cx);
         let Mounted::Doc(Doc::Code(code)) = &preview.drawn.as_ref().unwrap().mounted else {
             panic!("the wrapped document mounted")
         };
         code.clone()
     });
-    let initial = frame(cx);
+    let initial = frame(&mut cx);
     assert_eq!(initial.1, theme.muted_frame);
-    let viewport = code.read_with(cx, |view, _| view.frame);
+    let viewport = code.read_with(&cx, |view, _| view.frame);
     cx.simulate_keystrokes("ctrl-tab");
-    pump(cx);
-    let focused = frame(cx);
+    pump(&mut cx);
+    let focused = frame(&mut cx);
     assert_eq!(
         focused,
         (
@@ -126,19 +126,19 @@ fn preview_focus_paints_one_edge_through_paging_resize_and_return(cx: &mut TestA
     );
     assert_ne!(initial.1, focused.1);
     assert!(crate::theme_gate::contrast::contrast(focused.1, theme.background) >= 3.);
-    assert_eq!(code.read_with(cx, |view, _| view.frame), viewport);
+    assert_eq!(code.read_with(&cx, |view, _| view.frame), viewport);
     cx.simulate_keystrokes("ctrl-d");
-    pump(cx);
-    let anchor = code.read_with(cx, |view, _| view.top);
+    pump(&mut cx);
+    let anchor = code.read_with(&cx, |view, _| view.top);
     assert!(anchor > 0);
-    assert_eq!(frame(cx), focused);
+    assert_eq!(frame(&mut cx), focused);
     for (width, height) in [(900., 700.), (1280., 800.)] {
         cx.simulate_resize(size(px(width), px(height)));
-        pump(cx);
-        let (bounds, ink) = frame(cx);
+        pump(&mut cx);
+        let (bounds, ink) = frame(&mut cx);
         assert_eq!(ink, focused.1);
-        let state = jsondoc::parse(&read(&shell, cx, "previewTextState", &["true"])).unwrap();
-        code.read_with(cx, |view, _| {
+        let state = jsondoc::parse(&read(&shell, &mut cx, "previewTextState", &["true"])).unwrap();
+        code.read_with(&cx, |view, _| {
             assert!(view.wrap);
             assert_eq!(view.top, anchor);
             assert_eq!(
@@ -149,16 +149,16 @@ fn preview_focus_paints_one_edge_through_paging_resize_and_return(cx: &mut TestA
             assert!(view.frame.1 > 0. && px(view.frame.1) <= bounds.size.height);
         });
     }
-    assert_eq!(frame(cx), focused);
+    assert_eq!(frame(&mut cx), focused);
     cx.simulate_keystrokes("ctrl-tab");
-    pump(cx);
-    assert_eq!(frame(cx), initial);
-    assert_eq!(code.read_with(cx, |view, _| view.top), anchor);
+    pump(&mut cx);
+    assert_eq!(frame(&mut cx), initial);
+    assert_eq!(code.read_with(&cx, |view, _| view.top), anchor);
     assert_eq!(
-        delivery(&shell, cx).get("listFocus"),
+        delivery(&shell, &mut cx).get("listFocus"),
         Some(&Json::Bool(true))
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn columns_preview_toggle_keeps_the_blank_child_outside_the_file_hit_area() {
     use crate::{columns::geometry::Slot, window::columns_tests::host};
 
     let mut app = crate::list::bench::real_cx();
-    let (shell, cx) =
+    let (shell, mut cx) =
         super::previewtypes_tests::open_with_preview(&mut app, "/files", Some(20.), "manual");
     cx.simulate_resize(size(px(900.), px(700.)));
     let name = "Design review.txt";
@@ -175,8 +175,8 @@ fn columns_preview_toggle_keeps_the_blank_child_outside_the_file_hit_area() {
         file("Notes.txt", "text-plain", "Plain text", 0o100644),
         host::row("Reports", true),
     ];
-    super::test_shell::land(&shell, cx, "/files", rows, 1);
-    local(&shell, cx, "/files");
+    super::test_shell::land(&shell, &mut cx, "/files", rows, 1);
+    local(&shell, &mut cx, "/files");
     let active = |cx: &VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
@@ -185,21 +185,21 @@ fn columns_preview_toggle_keeps_the_blank_child_outside_the_file_hit_area() {
             (drawn.bounds, drawn.row_height, paint.drawn_label(0))
         })
     };
-    let split = active(cx);
+    let split = active(&cx);
     let preview = cx.debug_bounds("column-preview").unwrap();
-    let child = read(&shell, cx, "columnTrackRect", &["child"]);
+    let child = read(&shell, &mut cx, "columnTrackRect", &["child"]);
     assert!(!child.is_empty());
     cx.simulate_keystrokes("alt-p");
-    pump(cx);
-    assert_eq!(active(cx), split);
+    pump(&mut cx);
+    assert_eq!(active(&cx), split);
     assert!(cx.debug_bounds("column-preview").is_none());
-    assert_eq!(read(&shell, cx, "columnTrackRect", &["child"]), child);
+    assert_eq!(read(&shell, &mut cx, "columnTrackRect", &["child"]), child);
     assert_eq!(
-        delivery(&shell, cx).get("listFocus"),
+        delivery(&shell, &mut cx).get("listFocus"),
         Some(&Json::Bool(true))
     );
     let blank = gpui::point(preview.center().x, split.0.top() + px(1.5 * split.1));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             host.input.hit(blank),
@@ -211,21 +211,21 @@ fn columns_preview_toggle_keeps_the_blank_child_outside_the_file_hit_area() {
     cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
     cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::none());
     cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::none());
-    pump(cx);
-    assert_eq!(read(&shell, cx, "cursor", &[]), "1");
-    assert_eq!(active(cx).0, split.0);
+    pump(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "cursor", &[]), "1");
+    assert_eq!(active(&cx).0, split.0);
     cx.simulate_keystrokes("down");
-    pump(cx);
-    shell.update_in(cx, host::settle);
-    pump(cx);
-    assert_eq!(active(cx).0, split.0);
-    assert_eq!(read(&shell, cx, "columnNames", &["child"]), "x");
+    pump(&mut cx);
+    shell.update_in(&mut cx, host::settle);
+    pump(&mut cx);
+    assert_eq!(active(&cx).0, split.0);
+    assert_eq!(read(&shell, &mut cx, "columnNames", &["child"]), "x");
     cx.simulate_keystrokes("up");
-    pump(cx);
-    assert_eq!(active(cx).0, split.0);
+    pump(&mut cx);
+    assert_eq!(active(&cx).0, split.0);
     cx.simulate_keystrokes("alt-p");
-    pump(cx);
-    assert_eq!(active(cx), split);
+    pump(&mut cx);
+    assert_eq!(active(&cx), split);
     assert_eq!(cx.debug_bounds("column-preview"), Some(preview));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

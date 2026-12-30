@@ -60,7 +60,7 @@ fn frame(step: usize, image: Arc<RenderImage>) -> Frame {
 }
 
 fn walk(cx: &mut TestAppContext, busy: bool) {
-    let (preview, cx) = cx.add_window_view(|_, cx| {
+    let (preview, mut cx) = cx.add_window_view(|_, cx| {
         let mut view = SelectionPreview::new(
             Port::default(),
             Arc::new(crate::test_catalogs::english()),
@@ -85,7 +85,7 @@ fn walk(cx: &mut TestAppContext, busy: bool) {
                 cx.notify();
             });
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(
             cx.update(|window, _| window.has_image_atlas_entry(&poster)),
             "step {step}, busy {busy}: the poster never reached the atlas"
@@ -103,7 +103,7 @@ fn walk(cx: &mut TestAppContext, busy: bool) {
                 cx.notify();
             });
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let shown = cx.update(|_, cx| {
             preview
                 .read(cx)
@@ -132,7 +132,7 @@ fn walk(cx: &mut TestAppContext, busy: bool) {
         );
         retained_per_step.push(retained);
         cx.update(|window, cx| preview.update(cx, |view, cx| view.hide(window, cx)));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(
             !cx.update(|window, _| window.has_image_atlas_entry(&decoded)),
             "step {step}, busy {busy}: hide left the decoded frame in the atlas"
@@ -158,7 +158,7 @@ fn playback_to_next_subject_releases_every_retired_poster(cx: &mut TestAppContex
 #[gpui::test]
 fn playback_without_a_decoded_frame_keeps_its_poster_until_hide(cx: &mut TestAppContext) {
     let poster = picture();
-    let (preview, cx) = cx.add_window_view(|_, cx| {
+    let (preview, mut cx) = cx.add_window_view(|_, cx| {
         let mut view = SelectionPreview::new(
             Port::default(),
             Arc::new(crate::test_catalogs::english()),
@@ -244,7 +244,7 @@ fn unknown_storage_on_a_different_device_shows_the_navigation_mark_at_one_second
 ) {
     use std::time::Duration;
 
-    let (preview, cx) = cx.add_window_view(|_, cx| {
+    let (preview, mut cx) = cx.add_window_view(|_, cx| {
         let mut view = SelectionPreview::new(
             Port::default(),
             Arc::new(crate::test_catalogs::english()),
@@ -271,13 +271,13 @@ fn unknown_storage_on_a_different_device_shows_the_navigation_mark_at_one_second
     let draw = |cx: &mut gpui::VisualTestContext| {
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.debug_bounds("column-preview-loading-mark").is_some()
     };
-    assert!(!draw(cx));
-    cx.executor().advance_clock(Duration::from_millis(999));
-    assert!(!draw(cx));
-    cx.executor().advance_clock(Duration::from_millis(1));
-    assert!(draw(cx));
+    assert!(!draw(&mut cx));
+    cx.advance_clock(Duration::from_millis(999));
+    assert!(!draw(&mut cx));
+    cx.advance_clock(Duration::from_millis(1));
+    assert!(draw(&mut cx));
 }

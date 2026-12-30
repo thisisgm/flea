@@ -16,11 +16,8 @@ fn timed_block_finishes_against_wakes_from_another_thread() {
 #[test]
 #[ignore = "run in a child process by timed_block_finishes_against_wakes_from_another_thread"]
 fn foreground_wake_child() {
-    let dispatcher = gpui::TestDispatcher::new(0);
-    if let Err(error) = dispatcher
-        .scheduler()
-        .check_timed_wait_against_foreground_wake()
-    {
+    let cx = gpui::TestAppContext::builder().with_seed(0).build();
+    if let Err(error) = cx.scheduler().check_timed_wait_against_foreground_wake() {
         panic!("{error}");
     }
 }
@@ -28,11 +25,8 @@ fn foreground_wake_child() {
 #[test]
 #[ignore = "run in a child process by timed_block_finishes_against_wakes_from_another_thread"]
 fn background_wake_child() {
-    let dispatcher = gpui::TestDispatcher::new(0);
-    if let Err(error) = dispatcher
-        .scheduler()
-        .check_timed_wait_against_background_wake()
-    {
+    let cx = gpui::TestAppContext::builder().with_seed(0).build();
+    if let Err(error) = cx.scheduler().check_timed_wait_against_background_wake() {
         panic!("{error}");
     }
 }

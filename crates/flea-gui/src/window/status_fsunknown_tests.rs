@@ -35,7 +35,10 @@ fn refuse_scan(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
 #[gpui::test]
 fn ey65_folder_answered_with_nothing_shows_unknown(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     assert_eq!(filesystem(cx, handle), "", "the answer is still out");
     handle
@@ -54,7 +57,10 @@ fn ey65_folder_answered_with_nothing_shows_unknown(cx: &mut TestAppContext) {
 #[gpui::test]
 fn ey65_an_answer_for_the_unmoved_base_lands_on_the_shown_folder(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     assert_eq!(filesystem(cx, handle), "", "the answer is still out");
     handle
@@ -73,7 +79,10 @@ fn ey65_an_answer_for_the_unmoved_base_lands_on_the_shown_folder(cx: &mut TestAp
 fn ey65_locked_folder_shows_unknown_when_its_listing_is_refused(cx: &mut TestAppContext) {
     let (backend, mut requests) = Backend::test_lines();
     let handle = cx.add_window(|_, cx| crate::state::tests::shell_with(backend, cx));
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     while requests().is_some() {}
     refuse_scan(cx, handle);
@@ -90,7 +99,10 @@ fn ey65_locked_folder_shows_unknown_when_its_listing_is_refused(cx: &mut TestApp
 #[gpui::test]
 fn ey465_failed_backend_leaves_the_unanswered_disk_fact_empty(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
@@ -113,7 +125,10 @@ fn ey465_failed_backend_leaves_the_unanswered_disk_fact_empty(cx: &mut TestAppCo
 #[gpui::test]
 fn ey65_pending_answer_is_empty_then_known_facts_survive_an_error(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     assert_eq!(filesystem(cx, handle), "", "the answer is still out");
     handle
@@ -161,7 +176,10 @@ fn ey65_pending_answer_is_empty_then_known_facts_survive_an_error(cx: &mut TestA
 #[gpui::test]
 fn ey65_a_stale_fsinfo_refusal_leaves_the_shown_folder_pending(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
@@ -189,7 +207,10 @@ fn ey65_a_stale_fsinfo_refusal_leaves_the_shown_folder_pending(cx: &mut TestAppC
 #[gpui::test]
 fn ey420_recent_spans_disks_so_the_bar_says_unknown(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {

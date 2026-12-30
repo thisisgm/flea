@@ -31,10 +31,10 @@ fn rows() -> Vec<RowFacts> {
 }
 
 // The production Shell on /files through the real Root, with the test launcher on the opener.
-fn shell(cx: &mut TestAppContext) -> (Entity<crate::state::Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", rows(), 1);
-    shell.update(cx, |shell, _| {
+fn shell(cx: &mut TestAppContext) -> (Entity<crate::state::Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", rows(), 1);
+    shell.update(&mut cx, |shell, _| {
         for lane in &mut shell.opener {
             lane.launch = record;
         }
@@ -70,9 +70,9 @@ fn quit(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) {
 }
 
 // The card opens on mystery.xyz, asks the backend for its snapshot, and its applications once that is held, under one id.
-fn opened(cx: &mut TestAppContext) -> (Entity<crate::state::Shell>, &mut VisualTestContext, u64) {
-    let (shell, cx) = shell(cx);
-    set_cursor(&shell, cx, 1);
+fn opened(cx: &mut TestAppContext) -> (Entity<crate::state::Shell>, VisualTestContext, u64) {
+    let (shell, mut cx) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     answering(Some(5), "");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
@@ -102,7 +102,7 @@ fn opened(cx: &mut TestAppContext) -> (Entity<crate::state::Shell>, &mut VisualT
     );
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{snapshot},"op":"snapshot","ok":true,"kinds":[33188]}}"#
         ),
@@ -130,16 +130,17 @@ fn answer(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext, id: u
             r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"path":"/files/mystery.xyz","kind":"Data","mime":"application/x-mystery","applications":[{{"id":"nvim.desktop","label":"Neovim","icon":"nvim","default":true}}],"installed":[{{"id":"btop.desktop","label":"btop++","icon":"btop","default":false}}]}}"#
         ),
     );
+    cx.run_until_parked_with_frame();
 }
 
 #[gpui::test]
 fn enter_on_an_unclaimed_file_opens_the_open_with_card(cx: &mut TestAppContext) {
-    let (shell, cx, id) = opened(cx);
+    let (shell, mut cx, id) = opened(cx);
     assert!(cx.debug_bounds("op3-card").is_none());
     assert!(cx.debug_bounds("op3-openwith-scrim").is_none());
-    answer(&shell, cx, id);
+    answer(&shell, &mut cx, id);
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("Open mystery.xyz With")
     );
     assert!(
@@ -147,7 +148,7 @@ fn enter_on_an_unclaimed_file_opens_the_open_with_card(cx: &mut TestAppContext) 
         "the Open With card is drawn in the window"
     );
     let catalog = crate::g2::open_with_properties::tests::english();
-    let labels = shell.read_with(cx, |shell, _| {
+    let labels = shell.read_with(&cx, |shell, _| {
         shell.open_with.as_ref().map(|open| {
             open.card
                 .card(&catalog)
@@ -175,13 +176,13 @@ fn enter_on_an_unclaimed_file_opens_the_open_with_card(cx: &mut TestAppContext) 
         Some(Some(vec!["Neovim".into(), "btop++".into()])),
         "the reply fills the card's list"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn the_open_with_card_opens_the_cursor_app_and_closes_on_the_backends_yes(cx: &mut TestAppContext) {
-    let (shell, cx, id) = opened(cx);
-    answer(&shell, cx, id);
+    let (shell, mut cx, id) = opened(cx);
+    answer(&shell, &mut cx, id);
     sent();
     // Search, list, the always box, Cancel, Open: the board's Tab walk, with Space ticking the box.
     cx.simulate_keystrokes("tab tab space tab tab enter");
@@ -194,59 +195,59 @@ fn the_open_with_card_opens_the_cursor_app_and_closes_on_the_backends_yes(cx: &m
         "Enter on Open asks for the cursor application with the box ticked"
     );
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("Open mystery.xyz With"),
         "the card waits for the backend"
     );
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"openWith","ok":true}}"#),
     );
     assert_eq!(
-        card_title(&shell, cx),
+        card_title(&shell, &mut cx),
         None,
         "the backend's yes closes the card"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_path_no_longer_listed_says_so_and_opens_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
+    let (shell, mut cx) = shell(cx);
     // v0.3.12 Pane.qml showOpenWith: a path its listing no longer names is refused with this sentence.
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.open_open_with(0, "/files/gone.xyz".into(), cx)
     });
     cx.run_until_parked();
     assert_eq!(
-        card_title(&shell, cx),
+        card_title(&shell, &mut cx),
         None,
         "no card opens for a row that is gone"
     );
-    assert_eq!(status(&shell, cx), "That file is no longer listed.");
-    quit(&shell, cx);
+    assert_eq!(status(&shell, &mut cx), "That file is no longer listed.");
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn escape_on_the_open_with_card_closes_it_and_expires_its_snapshot(cx: &mut TestAppContext) {
-    let (shell, cx, id) = opened(cx);
+    let (shell, mut cx, id) = opened(cx);
     sent();
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert_eq!(card_title(&shell, cx), None, "Escape closes the card");
+    assert_eq!(card_title(&shell, &mut cx), None, "Escape closes the card");
     assert_eq!(
         sent(),
         [format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#)],
         "Escape sends the close the backend reads"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 // A second ask while a card shows replaces it, and the replaced Open With card expires its snapshot first.
 #[gpui::test]
 fn a_second_ask_closes_the_card_that_shows(cx: &mut TestAppContext) {
-    let (shell, cx, first) = opened(cx);
+    let (shell, mut cx, first) = opened(cx);
     sent();
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
@@ -260,7 +261,7 @@ fn a_second_ask_closes_the_card_that_shows(cx: &mut TestAppContext) {
         Some(format!(r#"{{"c":"menuaction","op":"close","id":{first}}}"#)),
         "the first card's snapshot expires before the second opens: {lines:?}"
     );
-    let second = shell.read_with(cx, |shell, _| shell.open_with.as_ref().map(|open| open.id));
+    let second = shell.read_with(&cx, |shell, _| shell.open_with.as_ref().map(|open| open.id));
     assert!(
         second.is_some_and(|id| id != first),
         "the second ask holds its own id"
@@ -280,9 +281,9 @@ fn a_second_ask_closes_the_card_that_shows(cx: &mut TestAppContext) {
         )],
         "a run ask closes the Open With card"
     );
-    assert_eq!(card_title(&shell, cx), None);
+    assert_eq!(card_title(&shell, &mut cx), None);
     assert!(
-        shell.read_with(cx, |shell, _| shell.run_card.is_some()),
+        shell.read_with(&cx, |shell, _| shell.run_card.is_some()),
         "the run card opens in its place"
     );
     cx.update(|_, cx| {
@@ -292,19 +293,19 @@ fn a_second_ask_closes_the_card_that_shows(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |shell, _| shell.run_card.is_none()),
+        shell.read_with(&cx, |shell, _| shell.run_card.is_none()),
         "an Open With ask closes the run card"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 // v0.3.12 DialogScrim: a press beside the card cancels it, as Escape does, and expires the snapshot.
 #[gpui::test]
 fn a_press_on_the_scrim_cancels_the_open_with_card(cx: &mut TestAppContext) {
-    let (shell, cx, id) = opened(cx);
+    let (shell, mut cx, id) = opened(cx);
     assert!(cx.debug_bounds("op3-card").is_none());
     assert!(cx.debug_bounds("op3-openwith-scrim").is_none());
-    answer(&shell, cx, id);
+    answer(&shell, &mut cx, id);
     sent();
     let scrim = cx
         .debug_bounds("op3-openwith-scrim")
@@ -319,7 +320,7 @@ fn a_press_on_the_scrim_cancels_the_open_with_card(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(inside, gpui::MouseButton::Left, gpui::Modifiers::none());
     cx.run_until_parked();
     assert_eq!(
-        card_title(&shell, cx).as_deref(),
+        card_title(&shell, &mut cx).as_deref(),
         Some("Open mystery.xyz With"),
         "a press on the card is not a press on the scrim"
     );
@@ -327,19 +328,19 @@ fn a_press_on_the_scrim_cancels_the_open_with_card(cx: &mut TestAppContext) {
     cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::none());
     cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(card_title(&shell, cx), None, "the scrim press cancels");
+    assert_eq!(card_title(&shell, &mut cx), None, "the scrim press cancels");
     assert_eq!(
         sent(),
         [format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#)]
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 // A snapshot the backend never took opens no card, since its applications could never arrive.
 #[gpui::test]
 fn an_ask_on_a_stopped_backend_opens_no_card(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = shell(cx);
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = None
     });
     cx.update(|_, cx| {
@@ -349,18 +350,18 @@ fn an_ask_on_a_stopped_backend_opens_no_card(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(
-        card_title(&shell, cx),
+        card_title(&shell, &mut cx),
         None,
         "no card waits on a backend that is gone"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 // The snapshot names listing rows, so a held window that starts at row 350 sends the asked row's own listing index.
 #[gpui::test]
 fn the_snapshot_names_the_listing_row_past_the_held_windows_start(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = shell(cx);
+    shell.update(&mut cx, |shell, _| {
         let pane = &mut shell.panes[0].as_mut().unwrap().pane;
         let rows = pane.held.rows.clone();
         pane.held = std::rc::Rc::new(crate::list::pane::Held {
@@ -385,7 +386,7 @@ fn the_snapshot_names_the_listing_row_past_the_held_windows_start(cx: &mut TestA
         snapshot.contains(r#""rows":[351],"cursor":351"#),
         "the snapshot names listing row 351: {snapshot}"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 // EY-357: each application row of the card draws that application's own icon, as boards/openwith-list.png and v0.3.12 do.

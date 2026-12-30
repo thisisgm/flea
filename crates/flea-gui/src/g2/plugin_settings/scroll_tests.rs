@@ -23,7 +23,7 @@ fn tokens() -> Tokens {
 
 fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.run_until_parked();
 }
 
@@ -49,7 +49,7 @@ fn send(cx: &mut VisualTestContext, at: Point<Pixels>, delta: ScrollDelta, phase
         touch_phase: phase,
         source: gpui::ScrollSource::Pointer,
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 fn notch(cx: &mut VisualTestContext, at: Point<Pixels>, notches: f32) {
@@ -72,9 +72,9 @@ fn near(a: Pixels, b: Pixels) -> bool {
 }
 
 // The boards' pane box with forty plugins installed, focused and drawn.
-fn long(cx: &mut TestAppContext) -> (Entity<PluginsPane>, &mut VisualTestContext) {
+fn long(cx: &mut TestAppContext) -> (Entity<PluginsPane>, VisualTestContext) {
     let wire = Rc::new(Recorder::default());
-    let (pane, cx) = cx.add_window_view(move |_, cx| {
+    let (pane, mut cx) = cx.add_window_view(move |_, cx| {
         PluginsPane::new(english(), wire as Rc<dyn PluginsWire>, tokens(), 8., cx)
     });
     cx.simulate_resize(size(px(462.), px(656.)));
@@ -89,49 +89,49 @@ fn long(cx: &mut TestAppContext) -> (Entity<PluginsPane>, &mut VisualTestContext
         })
         .collect();
     cx.update(|_, cx| pane.update(cx, |pane, cx| pane.receive(&listing(1, plugins), cx)));
-    draw(cx);
+    draw(&mut cx);
     (pane, cx)
 }
 
 #[gpui::test]
 fn a_long_plugin_list_follows_the_wheel_and_a_stroke_and_holds_both_ends(cx: &mut TestAppContext) {
-    let (pane, cx) = long(cx);
-    let frame = rect(&pane, cx, "pane");
+    let (pane, mut cx) = long(cx);
+    let frame = rect(&pane, &mut cx, "pane");
     let first = "row:test.plugin00";
     let last = "row:test.plugin39";
-    let top = rect(&pane, cx, first).top();
+    let top = rect(&pane, &mut cx, first).top();
     assert!(
-        rect(&pane, cx, last).bottom() > frame.bottom() + px(NOTCH_PX + 40.),
+        rect(&pane, &mut cx, last).bottom() > frame.bottom() + px(NOTCH_PX + 40.),
         "forty plugins run past the pane"
     );
     let at = frame.center();
-    notch(cx, at, 1.);
-    let moved = rect(&pane, cx, first).top();
+    notch(&mut cx, at, 1.);
+    let moved = rect(&pane, &mut cx, first).top();
     assert!(
         near(moved, top - px(NOTCH_PX)),
         "ST_PLUGINS_WHEEL: a notch moves the drawn rows {NOTCH_PX}, they moved {:?}",
         top - moved
     );
-    stroke(cx, at, &[-12., -12., -24.]);
-    let stroked = rect(&pane, cx, first).top();
+    stroke(&mut cx, at, &[-12., -12., -24.]);
+    let stroked = rect(&pane, &mut cx, first).top();
     assert!(
         near(stroked, moved - px(40.)),
         "ST_PLUGINS_TOUCH: the stroke moves the drawn rows 40, they moved {:?}",
         moved - stroked
     );
     for _ in 0..30 {
-        notch(cx, at, 1.);
+        notch(&mut cx, at, 1.);
     }
-    let held = rect(&pane, cx, last);
+    let held = rect(&pane, &mut cx, last);
     assert!(
         near(held.bottom(), frame.bottom() - px(ROWS_FOOT)),
         "the wheel stops with the last plugin on the pane's foot: {held:?} in {frame:?}"
     );
     for _ in 0..30 {
-        notch(cx, at, -1.);
+        notch(&mut cx, at, -1.);
     }
     assert_eq!(
-        rect(&pane, cx, first).top(),
+        rect(&pane, &mut cx, first).top(),
         top,
         "the wheel stops at the first plugin"
     );
@@ -139,13 +139,13 @@ fn a_long_plugin_list_follows_the_wheel_and_a_stroke_and_holds_both_ends(cx: &mu
 
 #[gpui::test]
 fn keys_keep_the_cursor_plugin_inside_the_pane(cx: &mut TestAppContext) {
-    let (pane, cx) = long(cx);
-    let frame = rect(&pane, cx, "pane");
-    let top = rect(&pane, cx, "row:test.plugin00").top();
+    let (pane, mut cx) = long(cx);
+    let frame = rect(&pane, &mut cx, "pane");
+    let top = rect(&pane, &mut cx, "row:test.plugin00").top();
     for _ in 0..45 {
         cx.simulate_keystrokes("down");
-        draw(cx);
-        let id = pane.read_with(cx, |pane, _| {
+        draw(&mut cx);
+        let id = pane.read_with(&cx, |pane, _| {
             let page = pane.page();
             page.cursor()
                 .and_then(|at| page.rows().get(at))
@@ -155,7 +155,7 @@ fn keys_keep_the_cursor_plugin_inside_the_pane(cx: &mut TestAppContext) {
         if id.is_empty() {
             continue;
         }
-        let row = rect(&pane, cx, &format!("row:{id}"));
+        let row = rect(&pane, &mut cx, &format!("row:{id}"));
         assert!(
             row.top() >= frame.top() && row.bottom() <= frame.bottom(),
             "ST_PLUGINS_KEYS: {id} drawn inside the pane: {row:?} in {frame:?}"
@@ -163,10 +163,10 @@ fn keys_keep_the_cursor_plugin_inside_the_pane(cx: &mut TestAppContext) {
     }
     for _ in 0..45 {
         cx.simulate_keystrokes("up");
-        draw(cx);
+        draw(&mut cx);
     }
     assert_eq!(
-        rect(&pane, cx, "row:test.plugin00").top(),
+        rect(&pane, &mut cx, "row:test.plugin00").top(),
         top,
         "Up walks back to the first plugin"
     );
@@ -176,44 +176,47 @@ fn keys_keep_the_cursor_plugin_inside_the_pane(cx: &mut TestAppContext) {
 fn a_listing_that_shrinks_the_rows_pulls_the_scroll_back_on_the_next_frame(
     cx: &mut TestAppContext,
 ) {
-    let (pane, cx) = long(cx);
-    let frame = rect(&pane, cx, "pane");
+    let (pane, mut cx) = long(cx);
+    let frame = rect(&pane, &mut cx, "pane");
     for _ in 0..30 {
-        notch(cx, frame.center(), 1.);
+        notch(&mut cx, frame.center(), 1.);
     }
     assert!(
-        pane.read_with(cx, |pane, _| pane.scroll) > 0.,
+        pane.read_with(&cx, |pane, _| pane.scroll) > 0.,
         "the wheel scrolled the rows"
     );
     let few = builtins("{}");
     // One explicit frame draws the shorter listing, its clamp still reading the longer rows' boxes.
     cx.update(|window, cx| {
         pane.update(cx, |pane, cx| pane.receive(&listing(2, few), cx));
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     assert!(
-        rect(&pane, cx, "rows").size.height < frame.size.height,
+        rect(&pane, &mut cx, "rows").size.height < frame.size.height,
         "the frame drew the shorter listing"
     );
     assert!(
-        pane.read_with(cx, |pane, _| pane.scroll) > 0.,
+        pane.read_with(&cx, |pane, _| pane.scroll) > 0.,
         "the first frame after the listing keeps the scroll"
     );
     let notified = Rc::new(std::cell::Cell::new(0));
     let count = notified.clone();
     let _watch = cx.update(|_, cx| cx.observe(&pane, move |_, _| count.set(count.get() + 1)));
-    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     cx.run_until_parked();
     assert!(
         notified.get() > 0,
         "ST_PLUGINS_SHRINK: the next frame asks the pane to draw again"
     );
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        pane.read_with(cx, |pane, _| pane.scroll),
+        pane.read_with(&cx, |pane, _| pane.scroll),
         0.,
         "ST_PLUGINS_SHRINK: the frame after a shorter listing clamps against its own boxes"
     );
-    let first = pane.read_with(cx, |pane, _| pane.page().rows()[0].id().to_string());
-    assert_eq!(rect(&pane, cx, &format!("row:{first}")).top(), frame.top());
+    let first = pane.read_with(&cx, |pane, _| pane.page().rows()[0].id().to_string());
+    assert_eq!(
+        rect(&pane, &mut cx, &format!("row:{first}")).top(),
+        frame.top()
+    );
 }

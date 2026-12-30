@@ -76,7 +76,7 @@ fn unmount(source: &Entity<Source>, cx: &mut TestAppContext) {
 
 fn wait(ms: u64, cx: &mut TestAppContext) {
     for _ in 0..ms.div_ceil(1_000) {
-        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.advance_clock(Duration::from_secs(1));
         cx.run_until_parked();
     }
 }

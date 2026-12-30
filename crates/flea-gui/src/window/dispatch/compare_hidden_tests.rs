@@ -53,32 +53,32 @@ const HIDDEN_PAIR: &str =
 const PLAIN_PAIR: &str = r#""action":"compare","paths":["/files/quiet.txt","/files/notes-a.txt"]"#;
 
 fn assert_quick_look_compare(cx: &mut gpui::TestAppContext, payload: &str, expected_hidden: bool) {
-    let (shell, cx, mut requests) = opened(cx);
-    unheld_selection(&shell, cx, &mut requests);
+    let (shell, mut cx, mut requests) = opened(cx);
+    unheld_selection(&shell, &mut cx, &mut requests);
     assert!(
         cx.update(|window, cx| { shell.update(cx, |shell, cx| shell.open_compare(0, window, cx)) })
     );
     let id = token_of(&menu(&mut requests, "snapshot")[0]);
     reply(
         &shell,
-        cx,
+        &mut cx,
         id,
         "snapshot",
         r#""count":2,"kinds":[32768,32768]"#,
     );
     assert_eq!(token_of(&menu(&mut requests, "validate")[0]), id);
-    reply(&shell, cx, id, "validate", payload);
-    assert_unheld_subject(&shell, cx, &mut requests, expected_hidden);
+    reply(&shell, &mut cx, id, "validate", payload);
+    assert_unheld_subject(&shell, &mut cx, &mut requests, expected_hidden);
 }
 
 fn assert_menus_compare(cx: &mut gpui::TestAppContext, payload: &str, expected_hidden: bool) {
-    let (shell, cx, mut requests) = opened(cx);
-    unheld_selection(&shell, cx, &mut requests);
-    menudeliver_tests::open_menu(&shell, cx, &[32768, 32768]);
-    menus_tests::choose(&shell, cx, "compare");
+    let (shell, mut cx, mut requests) = opened(cx);
+    unheld_selection(&shell, &mut cx, &mut requests);
+    menudeliver_tests::open_menu(&shell, &mut cx, &[32768, 32768]);
+    menus_tests::choose(&shell, &mut cx, "compare");
     let id = token_of(&menu(&mut requests, "validate")[0]);
-    reply(&shell, cx, id, "validate", payload);
-    assert_unheld_subject(&shell, cx, &mut requests, expected_hidden);
+    reply(&shell, &mut cx, id, "validate", payload);
+    assert_unheld_subject(&shell, &mut cx, &mut requests, expected_hidden);
 }
 
 #[gpui::test]

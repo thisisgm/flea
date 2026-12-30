@@ -23,12 +23,12 @@ fn pane(
     Entity<PluginsPane>,
     Rc<Recorder>,
     Effects,
-    &mut VisualTestContext,
+    VisualTestContext,
 ) {
     let wire = Rc::new(Recorder::default());
     let effects = Rc::new(RefCell::new(Vec::new()));
     let (sent, seen) = (wire.clone(), effects.clone());
-    let (entity, cx) = cx.add_window_view(move |_, cx| {
+    let (entity, mut cx) = cx.add_window_view(move |_, cx| {
         PluginsPane::new(english(), sent as Rc<dyn PluginsWire>, tokens(), 8., cx)
     });
     cx.simulate_resize(size(px(462.), px(656.)));
@@ -43,7 +43,7 @@ fn pane(
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn title(entity: &Entity<PluginsPane>, cx: &mut VisualTestContext) -> String {
@@ -52,25 +52,25 @@ fn title(entity: &Entity<PluginsPane>, cx: &mut VisualTestContext) -> String {
 
 #[gpui::test]
 fn st2_gui_view_draws_the_list_and_its_keys_reach_the_wire(cx: &mut TestAppContext) {
-    let (entity, wire, effects, cx) = pane(cx);
+    let (entity, wire, effects, mut cx) = pane(cx);
     assert_eq!(
         wire.last(),
         r#"{"c":"plugins","op":"list","id":1}"#,
         "the pane asks for the list when it opens"
     );
-    draw(cx);
+    draw(&mut cx);
     cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, builtins("{}")), cx)));
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("down space");
     assert_eq!(
         wire.last(),
         r#"{"c":"plugins","op":"enable","id":2,"plugin":"flea.shelf","expectedIdentity":"builtin"}"#
     );
     cx.simulate_keystrokes("down enter");
-    assert_eq!(title(&entity, cx), "LocalSend");
-    draw(cx);
+    assert_eq!(title(&entity, &mut cx), "LocalSend");
+    draw(&mut cx);
     cx.simulate_keystrokes("escape");
-    assert_eq!(title(&entity, cx), "Plugins");
+    assert_eq!(title(&entity, &mut cx), "Plugins");
     assert!(effects.borrow().is_empty());
     cx.simulate_keystrokes("escape");
     assert_eq!(
@@ -83,7 +83,7 @@ fn st2_gui_view_draws_the_list_and_its_keys_reach_the_wire(cx: &mut TestAppConte
 #[gpui::test]
 fn st2_gui_view_the_add_card_takes_typing_and_draws_over_the_list(cx: &mut TestAppContext) {
     // The Settings host draws the card and mounts its field, so typing needs the real parent.
-    let (entity, wire, cx) = super::ime_tests::mounted(cx);
+    let (entity, wire, mut cx) = super::ime_tests::mounted(cx);
     cx.simulate_keystrokes("a b space c backspace");
     let text = cx.update(|_, cx| match entity.read(cx).page().card() {
         Card::Add(card) => card.text.clone(),
@@ -93,7 +93,7 @@ fn st2_gui_view_the_add_card_takes_typing_and_draws_over_the_list(cx: &mut TestA
         text, "ab ",
         "space types a space while the card holds the keyboard"
     );
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("enter");
     assert_eq!(
         wire.last(),
@@ -111,7 +111,7 @@ mod click;
 
 #[gpui::test]
 fn st2_gui_view_a_plugin_mark_is_read_off_the_ui_thread(cx: &mut TestAppContext) {
-    let (entity, _, _, cx) = pane(cx);
+    let (entity, _, _, mut cx) = pane(cx);
     let mut gitted = checksums(true, None);
     let packaging = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../packaging")
@@ -139,7 +139,7 @@ fn st2_gui_view_a_plugin_mark_is_read_off_the_ui_thread(cx: &mut TestAppContext)
         1,
         "the mark that exists loads, the missing one draws the glyph"
     );
-    draw(cx);
+    draw(&mut cx);
 }
 
 #[test]
@@ -152,10 +152,10 @@ fn vf4_plugins_failed_row_keeps_its_hash_mark() {
 
 #[gpui::test]
 fn vf4_plugins_heading_uses_the_board_line_box(cx: &mut TestAppContext) {
-    let (entity, _, _, cx) = pane(cx);
+    let (entity, _, _, mut cx) = pane(cx);
     cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, builtins("{}")), cx)));
-    draw(cx);
-    let parts = entity.read_with(cx, |pane, _| pane.probe.rect("row:plugins.installed"));
+    draw(&mut cx);
+    let parts = entity.read_with(&cx, |pane, _| pane.probe.rect("row:plugins.installed"));
     let rect: Vec<f32> = parts
         .split_whitespace()
         .map(|p| p.parse().unwrap())
@@ -169,13 +169,13 @@ fn vf4_plugins_heading_uses_the_board_line_box(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn visual_geometry_plugins_heading_starts_at_the_board_padding(cx: &mut TestAppContext) {
-    let (entity, _, _, cx) = pane(cx);
+    let (entity, _, _, mut cx) = pane(cx);
     cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, builtins("{}")), cx)));
-    draw(cx);
+    draw(&mut cx);
     // Probe rectangle sample: "14 16 56 14.4" (x y width height).
     let rect = |id| {
         entity
-            .read_with(cx, |pane, _| pane.probe.rect(id))
+            .read_with(&cx, |pane, _| pane.probe.rect(id))
             .split_whitespace()
             .map(|p| p.parse::<f32>().unwrap())
             .collect::<Vec<_>>()
@@ -216,10 +216,10 @@ fn vf4_r1_localsend_mark_fills_its_disc_inside_the_dashed_ring() {
 
 #[gpui::test]
 fn plugin_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(cx: &mut TestAppContext) {
-    let (entity, _, _, cx) = pane(cx);
-    draw(cx);
+    let (entity, _, _, mut cx) = pane(cx);
+    draw(&mut cx);
     cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, builtins("{}")), cx)));
-    draw(cx);
+    draw(&mut cx);
     let id = cx.update(|_, cx| {
         let page = entity.read(cx).page();
         page.rows()
@@ -245,7 +245,7 @@ fn plugin_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(cx: &mu
         cx.simulate_mouse_move(row.center(), None, Modifiers::none());
         let washed = cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let scale = window.scale_factor();
             window.painted_quads().iter().any(|quad| {
                 (quad.bounds.top().0 / scale - f32::from(row.top())).abs() < 0.5
@@ -270,7 +270,7 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
 
     let wire = Rc::new(Recorder::default());
     let sent = wire.clone();
-    let (settings, cx) = cx.add_window_view(move |window, cx| {
+    let (settings, mut cx) = cx.add_window_view(move |window, cx| {
         let catalog = crate::row::fit_tests::catalog("de");
         let mut panel = Panel::new(
             Box::new(MemoryStore::new(flea::jsondoc::parse("{}").unwrap())),
@@ -293,18 +293,18 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
     });
     cx.simulate_resize(size(px(920.), px(760.)));
     cx.update(|_, cx| cx.set_global(HoverWash(true)));
-    let plugins = settings.read_with(cx, |view, _| view.plugins.clone().unwrap());
+    let plugins = settings.read_with(&cx, |view, _| view.plugins.clone().unwrap());
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     for base in [10, 20, 14] {
-        settings.update(cx, |view, cx| {
+        settings.update(&mut cx, |view, cx| {
             view.typeface = Typeface::omarchy_default().at_base(base);
             cx.notify();
         });
         cx.run_until_parked();
-        draw(cx);
-        let scale = settings.read_with(cx, |view, _| view.panel.scale);
-        let (row, check, heading, title) = plugins.read_with(cx, |pane, _| {
+        draw(&mut cx);
+        let scale = settings.read_with(&cx, |view, _| view.panel.scale);
+        let (row, check, heading, title) = plugins.read_with(&cx, |pane, _| {
             let bounds = |id| pane.probe.bounds(id).unwrap();
             let row = bounds("row:mtorvik.checksums");
             let slot = bounds("fact-test:1:1");
@@ -329,7 +329,7 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             (row, check, bounds("band:plugins.installed"), title)
         });
         cx.simulate_mouse_move(row.center(), None, Modifiers::none());
-        draw(cx);
+        draw(&mut cx);
         cx.update(|window, _| {
             let painted = |bounds, fill| {
                 window
@@ -354,8 +354,8 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             assert_eq!(row.size.height, px(37.));
         }
         cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        draw(cx);
+        cx.run_until_parked_with_frame();
+        draw(&mut cx);
         let cancel = cx.debug_bounds("plugins-card-cancel").unwrap();
         assert_eq!(
             cancel.size.height,
@@ -363,7 +363,7 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
         );
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
-        draw(cx);
+        draw(&mut cx);
         if base == 20 {
             cx.simulate_click(check.center(), Modifiers::none());
             assert!(wire.last().contains(r#""op":"disable""#));

@@ -42,7 +42,7 @@ impl Render for Host {
 
 #[gpui::test]
 fn highlight_hover_preserves_crumb_and_tab_plates(cx: &mut TestAppContext) {
-    let (host, cx) = cx.add_window_view(|_, cx| {
+    let (host, mut cx) = cx.add_window_view(|_, cx| {
         let path = cx.new(|cx| {
             let mut path = PathView::new(
                 Arc::new(crate::test_catalogs::english()),
@@ -69,8 +69,8 @@ fn highlight_hover_preserves_crumb_and_tab_plates(cx: &mut TestAppContext) {
     });
     cx.simulate_resize(size(px(600.), px(200.)));
     cx.run_until_parked();
-    let path = host.read_with(cx, |host, _| host.path.clone());
-    let crumb_x = path.read_with(cx, |path, _| {
+    let path = host.read_with(&cx, |host, _| host.path.clone());
+    let crumb_x = path.read_with(&cx, |path, _| {
         let (left, width) = path.strips[0].extent(1).expect("the files crumb");
         path.paint.borrow().strips[0].unwrap().left() + px(left + width / 2.)
     });
@@ -84,7 +84,7 @@ fn highlight_hover_preserves_crumb_and_tab_plates(cx: &mut TestAppContext) {
             cx.update(|window, cx| {
                 cx.set_global(HoverWash(on));
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 let scale = window.scale_factor();
                 let washed = window.painted_quads().iter().any(|quad| {
                     (quad.bounds.top().0 / scale - top).abs() < 0.01

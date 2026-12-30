@@ -22,7 +22,8 @@ impl Wheel {
             TouchPhase::Ended | TouchPhase::Cancelled => false,
             TouchPhase::Moved => self.stroke,
         };
-        let Some(wheel) = wheel_delivery(event, in_stroke) else {
+        let page = VIEWPORT_ROWS as f64 * scroll::NOTCH_PX * scroll::MULTIPLIER;
+        let Some(wheel) = wheel_delivery(event, in_stroke, page) else {
             self.touch = 0.;
             return 0;
         };

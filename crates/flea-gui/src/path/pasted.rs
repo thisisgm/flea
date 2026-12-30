@@ -67,7 +67,7 @@ pub(crate) fn offer(item: &ClipboardItem) -> Offer {
 /// The offer's PNG, where GPUI fetched it.
 pub(crate) fn png(item: &ClipboardItem) -> Option<&[u8]> {
     item.entries().iter().find_map(|entry| match entry {
-        ClipboardEntry::Image(image) if image.format == ImageFormat::Png => Some(&*image.bytes),
+        ClipboardEntry::Image(image) if image.format == ImageFormat::PNG => Some(&*image.bytes),
         _ => None,
     })
 }

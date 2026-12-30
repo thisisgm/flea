@@ -305,7 +305,7 @@ pub fn read(mut input: impl Read, sender: &FeedSender) {
 
 fn picture(width: u32, height: u32, pixels: Vec<u8>) -> Option<Arc<RenderImage>> {
     let buffer = image::RgbaImage::from_raw(width, height, pixels)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+    Some(Arc::new(crate::image_frame::still(buffer)))
 }
 
 #[cfg(test)]

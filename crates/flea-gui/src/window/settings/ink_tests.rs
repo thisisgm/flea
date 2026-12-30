@@ -13,13 +13,13 @@ fn the_mounted_plugins_pane_takes_the_card_surface_and_its_red(cx: &mut TestAppC
     assert_ne!(palette.error, palette.error_on_surface);
     cx.update(|cx| cx.set_global(theme));
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.launch.settings.data = flea::uischema::defaults();
         shell.open_settings(window, cx);
         shell
     });
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         let panel = shell.settings.panel.clone().unwrap();
         panel.update(cx, |view, _| view.panel.show_section("plugins"));
         // Mount: window/settings/plugins.rs builds the pane's tokens.
@@ -66,13 +66,13 @@ fn a_theme_switch_restyles_the_open_plugins_pane_without_a_corner_change(cx: &mu
     let theme = Theme::from_text(SPLIT);
     cx.update(|cx| cx.set_global(theme));
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.launch.settings.data = flea::uischema::defaults();
         shell.open_settings(window, cx);
         shell
     });
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         let panel = shell.settings.panel.clone().unwrap();
         panel.update(cx, |view, _| view.panel.show_section("plugins"));
         shell.sync_settings_plugins(window, cx);

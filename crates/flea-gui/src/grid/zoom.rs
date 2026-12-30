@@ -9,6 +9,21 @@ pub struct ZoomInput {
     pub angle: f32,
 }
 
+impl ZoomInput {
+    pub(crate) fn from_scroll(delta: gpui::ScrollDelta, pixel_scale: f32) -> Self {
+        let (pixels, angle) = match delta {
+            gpui::ScrollDelta::Pixels(delta) => (f32::from(delta.y) / pixel_scale, 0.),
+            gpui::ScrollDelta::Lines(delta) => (0., delta.y * 40.),
+            gpui::ScrollDelta::Pages(delta) => (0., delta.y * 120.),
+        };
+        Self {
+            touchpad: matches!(delta, gpui::ScrollDelta::Pixels(_)),
+            pixels,
+            angle,
+        }
+    }
+}
+
 /// Scroll.js zoomTravel with GridArea.qml's 48 px touchpad step and 120 unit notch.
 pub fn zoom_travel(input: ZoomInput) -> f32 {
     if input.pixels != 0. && (input.touchpad || input.angle == 0.) {
@@ -56,18 +71,7 @@ impl crate::state::Shell {
     ) {
         self.cancel_pending_input();
         if event.modifiers.control && ctrl_zoom(&self.launch.settings.data) {
-            let input = match event.delta {
-                gpui::ScrollDelta::Pixels(delta) => ZoomInput {
-                    touchpad: true,
-                    pixels: delta.y.into(),
-                    angle: 0.,
-                },
-                gpui::ScrollDelta::Lines(delta) => ZoomInput {
-                    touchpad: false,
-                    pixels: 0.,
-                    angle: delta.y * 40.,
-                },
-            };
+            let input = ZoomInput::from_scroll(event.delta, 1.);
             let next = self.panes[self.focus_side]
                 .as_mut()
                 .filter(|host| !host.pane.busy())
@@ -104,7 +108,15 @@ impl crate::state::Shell {
             self.grid_touch_at(event, clock, cx);
             return;
         }
-        let delta = -f32::from(crate::input::scroll::wheel_delta(&event.delta).y);
+        let mut viewport = window.viewport_size();
+        if let Some(grid) = self.panes[self.focus_side]
+            .as_ref()
+            .and_then(|host| host.grid.as_ref())
+            .filter(|grid| grid.view.size.1 > 0.)
+        {
+            viewport.height = gpui::px(grid.view.size.1);
+        }
+        let delta = -f32::from(crate::input::scroll::wheel_delta(&event.delta, viewport).y);
         let glide_at = (matches!(event.delta, gpui::ScrollDelta::Lines(_)) && !cx.reduce_motion())
             .then(|| cx.background_executor().now());
         self.grid_scroll_at(delta, glide_at, cx);

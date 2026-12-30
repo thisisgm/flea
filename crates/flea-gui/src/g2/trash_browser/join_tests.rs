@@ -5,7 +5,7 @@ use gpui::{AppContext, TestAppContext};
 #[gpui::test]
 fn u32_trash_readers_are_registered_on_the_live_window(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     let shell = window.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     let (answer, reply) = std::sync::mpsc::sync_channel(1);
     window.update(|window, cx| {
@@ -125,7 +125,7 @@ pub(crate) fn opened(cx: &mut TestAppContext, window: WindowHandle<Root>) {
 pub(super) fn draw(cx: &mut TestAppContext, window: WindowHandle<Root>) {
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }

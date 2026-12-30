@@ -17,7 +17,7 @@ fn edit(f: &mut Fixture, text: &str) {
     f.cx.run_until_parked();
 }
 
-fn pending_return_draws_match<'a>(cx: &'a mut TestAppContext, names: &[String]) -> Fixture<'a> {
+fn pending_return_draws_match(cx: &mut TestAppContext, names: &[String]) -> Fixture {
     let mut f = typing_file_filter(cx, names);
     edit(&mut f, "0");
     keys(&mut f, "enter");
@@ -92,7 +92,7 @@ fn failed_refresh_then_recovery(cx: &mut TestAppContext, down: bool, answered: b
     if down {
         keys(&mut f, "down");
     }
-    f.cx.executor().advance_clock(Duration::from_secs(60));
+    f.cx.advance_clock(Duration::from_secs(60));
     f.cx.run_until_parked();
     assert!(f.checks.sent().is_empty());
     changed(&mut f);

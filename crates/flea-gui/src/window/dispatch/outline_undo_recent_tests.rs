@@ -11,8 +11,7 @@ fn wire(shell: &Entity<Shell>, cx: &mut VisualTestContext, lines: &[String]) {
         })
     });
     for _ in 0..4 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+        cx.advance_clock(std::time::Duration::from_millis(400));
         cx.run_until_parked();
     }
 }
@@ -95,15 +94,15 @@ fn history_lands(
 
 /// "/" with an open out from listing 1, then Recent; the open's own scan answers as `scan` says.
 fn passes_over_a_scan(cx: &mut TestAppContext, scan: &[String]) {
-    let (shell, cx) = open_root(cx, "default");
-    go(&shell, cx, "/");
-    land(&shell, cx, "/", vec![row("A", true)], 1);
-    click_mark(&shell, cx, 0);
-    let request = recent_then_off(&shell, cx);
-    drew(&shell, cx, 0, 2, "1", "");
-    wire(&shell, cx, scan);
-    waits(&shell, cx);
-    history_lands(&shell, cx, request, 3);
+    let (shell, mut cx) = open_root(cx, "default");
+    go(&shell, &mut cx, "/");
+    land(&shell, &mut cx, "/", vec![row("A", true)], 1);
+    click_mark(&shell, &mut cx, 0);
+    let request = recent_then_off(&shell, &mut cx);
+    drew(&shell, &mut cx, 0, 2, "1", "");
+    wire(&shell, &mut cx, scan);
+    waits(&shell, &mut cx);
+    history_lands(&shell, &mut cx, request, 3);
 }
 
 #[gpui::test]
@@ -140,26 +139,26 @@ fn outline_off_keeps_waiting_for_recent_past_a_late_scan_error(cx: &mut TestAppC
 
 #[gpui::test]
 fn outline_off_draws_no_late_sort_of_the_root_in_recent(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", opened(), 1);
-    click_mark(&shell, cx, 0);
-    go(&shell, cx, "/");
-    drew(&shell, cx, 0, 3, "", "1");
-    land(&shell, cx, "/", vec![row("files", true)], 3);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", opened(), 1);
+    click_mark(&shell, &mut cx, 0);
+    go(&shell, &mut cx, "/");
+    drew(&shell, &mut cx, 0, 3, "", "1");
+    land(&shell, &mut cx, "/", vec![row("files", true)], 3);
     sent();
-    sort_reverse(&shell, cx);
-    let request = recent_then_off(&shell, cx);
+    sort_reverse(&shell, &mut cx);
+    let request = recent_then_off(&shell, &mut cx);
 
     // The sort names "/" as Recent does, and carries no request number.
     let listed = r#"{"t":"listed","n":1,"path":"/"}"#.to_owned();
-    wire(&shell, cx, &[listed.clone(), rows(4, &["files"])]);
-    waits(&shell, cx);
-    history_lands(&shell, cx, request, 5);
+    wire(&shell, &mut cx, &[listed.clone(), rows(4, &["files"])]);
+    waits(&shell, &mut cx);
+    history_lands(&shell, &mut cx, request, 5);
 
     // Once Recent stands, a sort of its own rows answers the same way and lands.
-    sort_reverse(&shell, cx);
-    wire(&shell, cx, &[listed, rows(6, &["files/seen.txt"])]);
-    shell.read_with(cx, |shell, _| {
+    sort_reverse(&shell, &mut cx);
+    wire(&shell, &mut cx, &[listed, rows(6, &["files/seen.txt"])]);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.recent.on && !host.pane.busy());
         assert_eq!(host.pane.held.listing, 6, "the sort of Recent lands");
@@ -184,17 +183,17 @@ fn sort_reverse(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 // The root itself listed again after the undo: both requests are numbered, and only the second is drawn.
 #[gpui::test]
 fn outline_off_drops_a_numbered_root_answer_from_before_the_undo(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", opened(), 1);
-    click_mark(&shell, cx, 0);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", opened(), 1);
+    click_mark(&shell, &mut cx, 0);
     sent();
-    go(&shell, cx, "/");
+    go(&shell, &mut cx, "/");
     let number = |lines: &[String]| {
         let list = lines.iter().find(|line| command(line) == "list");
         flea::json::field_usize(list.expect("a list of the root"), "pickerGen").unwrap()
     };
     let first = number(&sent());
-    set_in_place(&shell, cx, false);
+    set_in_place(&shell, &mut cx, false);
     let lines = sent();
     assert_eq!(undo_then_list(&lines).len(), 2, "{lines:?}");
     let again = number(&lines);
@@ -202,17 +201,17 @@ fn outline_off_drops_a_numbered_root_answer_from_before_the_undo(cx: &mut TestAp
     let pair = |listing, request| {
         [listed.to_owned(), rows(listing, &["files"])].map(|line| numbered(&line, request))
     };
-    wire(&shell, cx, &pair(3, first));
+    wire(&shell, &mut cx, &pair(3, first));
     let landed = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             let pane = &shell.panes[0].as_ref().unwrap().pane;
             (!pane.busy()).then_some(pane.held.listing)
         })
     };
-    assert_eq!(landed(cx), None, "read before the undo");
-    undone(&shell, cx, 0);
-    wire(&shell, cx, &pair(4, again));
-    assert_eq!(landed(cx), Some(4));
+    assert_eq!(landed(&mut cx), None, "read before the undo");
+    undone(&shell, &mut cx, 0);
+    wire(&shell, &mut cx, &pair(4, again));
+    assert_eq!(landed(&mut cx), Some(4));
 }
 
 /// A row of the root as the backend writes it, with `rest` holding its depth and open state.
@@ -258,40 +257,40 @@ fn stands(shell: &Entity<Shell>, cx: &mut VisualTestContext, names: &[&str], ope
 // The root numbers its lists, so an open or a close there has to be asked for by number too.
 #[gpui::test]
 fn outline_marks_at_the_root_open_and_still_close_once_off(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", opened(), 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", opened(), 1);
     sent();
     let closed = [facts("A", true, "")];
     let open = [
         facts("A", true, r#","depth":0,"open":true"#),
         facts("A/late.txt", false, r#","depth":1,"open":false"#),
     ];
-    go(&shell, cx, "/");
+    go(&shell, &mut cx, "/");
     let (_, first) = asked_once(&sent(), "list");
-    root_answer(&shell, cx, first, &closed);
-    stands(&shell, cx, &["A"], &[]);
+    root_answer(&shell, &mut cx, first, &closed);
+    stands(&shell, &mut cx, &["A"], &[]);
     sent();
 
-    click_mark(&shell, cx, 0);
+    click_mark(&shell, &mut cx, 0);
     let (_, second) = asked_once(&sent(), "outline");
-    drew(&shell, cx, 0, 3, "1", "");
+    drew(&shell, &mut cx, 0, 3, "1", "");
     // An answer under the number of the list before it is dropped, so the pane would wait for good.
-    root_answer(&shell, cx, first, &open);
-    shell.read_with(cx, |shell, _| {
+    root_answer(&shell, &mut cx, first, &open);
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.panes[0].as_ref().unwrap().pane.busy());
     });
-    root_answer(&shell, cx, second, &open);
-    stands(&shell, cx, &["A", "A/late.txt"], &["A"]);
+    root_answer(&shell, &mut cx, second, &open);
+    stands(&shell, &mut cx, &["A", "A/late.txt"], &["A"]);
     assert_eq!(outlines(&sent()), [r#"{"c":"outline","settle":[1]}"#]);
 
-    set_in_place(&shell, cx, false);
+    set_in_place(&shell, &mut cx, false);
     let lines = sent();
     assert!(undo_then_list(&lines).is_empty(), "A settled: {lines:?}");
-    click_mark(&shell, cx, 0);
+    click_mark(&shell, &mut cx, 0);
     let (line, third) = asked_once(&sent(), "outline");
     assert!(line.contains(r#""rows":[0],"open":false"#), "{line}");
-    root_answer(&shell, cx, third, &closed);
-    stands(&shell, cx, &["A"], &[]);
+    root_answer(&shell, &mut cx, third, &closed);
+    stands(&shell, &mut cx, &["A"], &[]);
     assert!(first < second && second < third);
 }
 

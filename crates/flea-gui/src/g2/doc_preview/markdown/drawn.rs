@@ -25,38 +25,38 @@ const TIFF_MAX_DECODED: u64 = 128 * 1024 * 1024;
 pub fn sniff(bytes: &[u8]) -> Option<ImageFormat> {
     let starts = |magic: &[u8]| bytes.starts_with(magic);
     if starts(b"\x89PNG") {
-        Some(ImageFormat::Png)
+        Some(ImageFormat::PNG)
     } else if starts(b"\xff\xd8") {
-        Some(ImageFormat::Jpeg)
+        Some(ImageFormat::JPEG)
     } else if starts(b"GIF8") {
-        Some(ImageFormat::Gif)
+        Some(ImageFormat::GIF)
     } else if starts(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        Some(ImageFormat::Webp)
+        Some(ImageFormat::WEBP)
     } else if starts(b"BM") {
-        Some(ImageFormat::Bmp)
+        Some(ImageFormat::BMP)
     } else if flea::tiffbudget::is_tiff(bytes) {
-        Some(ImageFormat::Tiff)
+        Some(ImageFormat::TIFF)
     } else if starts(b"\0\0\x01\0") {
-        Some(ImageFormat::Ico)
+        Some(ImageFormat::ICO)
     } else {
         let head = String::from_utf8_lossy(&bytes[..bytes.len().min(1024)]).to_ascii_lowercase();
-        head.contains("<svg").then_some(ImageFormat::Svg)
+        head.contains("<svg").then_some(ImageFormat::SVG)
     }
 }
 
 /// The picture in `bytes`, a still held at no more than `pixels`; None when it is not one this draws, or its header asks for more than any cap.
 pub fn draw(bytes: &[u8], scale: f32, pixels: u32, svg: &SvgRenderer) -> Option<Drawn> {
-    let format = match sniff(bytes)? {
-        ImageFormat::Svg => return vector(bytes, scale, pixels, svg),
-        ImageFormat::Tiff => {
+    let format = match sniff(bytes)?.mime_type() {
+        "image/svg+xml" => return vector(bytes, scale, pixels, svg),
+        "image/tiff" => {
             let source = decode_picture(bytes, TIFF_MAX_PIXELS, TIFF_MAX_DECODED).ok()?;
             return Some(held(source, pixels));
         }
-        ImageFormat::Png => image::ImageFormat::Png,
-        ImageFormat::Jpeg => image::ImageFormat::Jpeg,
-        ImageFormat::Gif => image::ImageFormat::Gif,
-        ImageFormat::Webp => image::ImageFormat::WebP,
-        ImageFormat::Bmp => image::ImageFormat::Bmp,
+        "image/png" => image::ImageFormat::Png,
+        "image/jpeg" => image::ImageFormat::Jpeg,
+        "image/gif" => image::ImageFormat::Gif,
+        "image/webp" => image::ImageFormat::WebP,
+        "image/bmp" => image::ImageFormat::Bmp,
         _ => image::ImageFormat::Ico,
     };
     let mut decoder = image::ImageReader::with_format(Cursor::new(bytes), format)
@@ -80,7 +80,7 @@ fn held(source: DynamicImage, pixels: u32) -> Drawn {
     let source = source.into_rgba8();
     let (w, h) = source.dimensions();
     let drawn = resized_bgra(source, inside((w, h), pixels));
-    let image = RenderImage::new(vec![image::Frame::new(drawn)]);
+    let image = crate::image_frame::still(drawn);
     (Arc::new(image), (w as f32, h as f32))
 }
 
@@ -107,7 +107,7 @@ fn animation(bytes: &[u8], format: image::ImageFormat, size: (u32, u32)) -> Opti
     let (mut frames, mut held) = (Vec::new(), 0u64);
     let mut whole = true;
     let read = each_frame(Cursor::new(bytes), format, size, &|| true, &mut |frame| {
-        held += frame.buffer().as_raw().len() as u64;
+        held += frame.as_bytes().len() as u64;
         whole = frames.is_empty() || (held <= MAX_HELD_BYTES && frames.len() < MAX_FRAMES);
         if whole {
             frames.push(frame);
@@ -120,7 +120,7 @@ fn animation(bytes: &[u8], format: image::ImageFormat, size: (u32, u32)) -> Opti
         return None;
     }
     let natural = (size.0 as f32, size.1 as f32);
-    (!frames.is_empty()).then(|| (Arc::new(RenderImage::new(frames)), natural))
+    (!frames.is_empty()).then(|| (Arc::new(RenderImage::from_frames(frames)), natural))
 }
 
 fn vector(bytes: &[u8], scale: f32, pixels: u32, svg: &SvgRenderer) -> Option<Drawn> {

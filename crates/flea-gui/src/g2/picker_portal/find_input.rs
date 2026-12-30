@@ -89,7 +89,10 @@ impl Picker {
             && matches!(name, "c" | "x")
             && let Some(text) = self.find.entry.copyable()
         {
-            cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(text.to_owned()),
+            );
             if name == "x" {
                 self.find.entry.replace(None, "");
                 self.find_changed(cx);

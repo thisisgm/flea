@@ -29,7 +29,7 @@ fn deliver(
 #[gpui::test]
 fn m9_g1rows_05_shell_restored_header_waits_for_matching_rows(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -64,7 +64,7 @@ fn m9_g1rows_05_shell_restored_header_waits_for_matching_rows(cx: &mut TestAppCo
 #[gpui::test]
 fn m9_g1rows_05_shell_headers_follow_each_sort_pair_and_a_refused_sort(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -135,7 +135,7 @@ fn m9_g1rows_05_shell_headers_follow_each_sort_pair_and_a_refused_sort(cx: &mut 
 #[gpui::test]
 fn ey476_shell_external_folder_map_updates_memory_not_explicit_order(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {

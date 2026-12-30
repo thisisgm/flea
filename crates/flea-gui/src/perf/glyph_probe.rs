@@ -1,7 +1,6 @@
 //! Test-only observations of the pinned renderer's retained glyph path.
 use gpui::{
-    canvas, font, point, px, size, GlyphRun, Hsla, IntoElement, Styled, TestAppContext,
-    TestDispatcher, TextRun, VisualTestContext, Window,
+    canvas, font, point, px, size, GlyphRun, Hsla, IntoElement, Styled, TestAppContext, TextRun, VisualTestContext, Window,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -13,7 +12,7 @@ pub struct Sample {
 
 pub fn app() -> TestAppContext {
     let text = gpui_platform::current_platform(true).text_system();
-    TestAppContext::build_with_text_system(TestDispatcher::new(0), None, text)
+    TestAppContext::builder().with_seed(0).with_text_system(text).build()
 }
 
 pub fn ink(cx: &mut VisualTestContext) -> Hsla {

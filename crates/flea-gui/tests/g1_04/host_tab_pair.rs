@@ -4,7 +4,7 @@ use super::*;
 #[gpui::test]
 fn fork_shaped_chords_and_the_live_pair_reach_the_window(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let shell = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     let observed = Rc::new(std::cell::RefCell::new(Vec::new()));
     let collected = observed.clone();

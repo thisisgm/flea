@@ -6,7 +6,7 @@ use std::sync::Arc;
 #[gpui::test]
 fn op4_real_entity_draws_convert_anatomy_and_native_keys(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let theme = crate::palette::Theme::default();
         let p = crate::list::Palette::inherited(&window.text_style(), theme);
@@ -14,7 +14,7 @@ fn op4_real_entity_draws_convert_anatomy_and_native_keys(cx: &mut TestAppContext
         OutputView::new(Arc::new(crate::test_catalogs::english()), palette, cx)
     });
     vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
             selected(Kind::Image, &["photo.png"]),
@@ -22,7 +22,7 @@ fn op4_real_entity_draws_convert_anatomy_and_native_keys(cx: &mut TestAppContext
             cx
         ));
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let frame = vcx.debug_bounds("op4-card").unwrap();
     let title = vcx.debug_bounds("op4-title").unwrap();
     let rule = vcx.debug_bounds("op4-rule").unwrap();
@@ -47,18 +47,18 @@ fn op4_real_entity_draws_convert_anatomy_and_native_keys(cx: &mut TestAppContext
     assert!((f32::from(frame.origin.y + frame.size.height / 2.) - 350.).abs() < 1.);
     vcx.simulate_keystrokes("tab space");
     assert!(view.read_with(
-        vcx,
+        &vcx,
         |v, _| matches!(&v.model.card, Some(super::model::Card::Convert(c)) if c.strip)
     ));
     vcx.simulate_keystrokes("escape");
-    assert!(view.read_with(vcx, |v, _| v.model.card.is_none()));
+    assert!(view.read_with(&vcx, |v, _| v.model.card.is_none()));
 }
 
 #[gpui::test]
 fn op4_print_and_combine_have_expected_width_and_preview_height(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
     for action in [Action::Print, Action::Combine] {
-        let (view, vcx) = cx.add_window_view(|window, cx| {
+        let (view, mut vcx) = cx.add_window_view(|window, cx| {
             window.activate_window();
             let p = crate::list::Palette::inherited(
                 &window.text_style(),
@@ -71,7 +71,7 @@ fn op4_print_and_combine_have_expected_width_and_preview_height(cx: &mut TestApp
             )
         });
         vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-        view.update_in(vcx, |view, window, cx| {
+        view.update_in(&mut vcx, |view, window, cx| {
             view.open(
                 action,
                 selected(Kind::Image, &["a.png", "b.jpg"]),
@@ -79,7 +79,7 @@ fn op4_print_and_combine_have_expected_width_and_preview_height(cx: &mut TestApp
                 cx,
             );
         });
-        vcx.run_until_parked();
+        vcx.run_until_parked_with_frame();
         assert_eq!(
             f32::from(vcx.debug_bounds("op4-card").unwrap().size.width),
             552.
@@ -101,7 +101,7 @@ fn op4_print_and_combine_have_expected_width_and_preview_height(cx: &mut TestApp
 fn op4_held_images_land_atomically_and_pointer_keys_reorder_the_real_preview(
     cx: &mut TestAppContext,
 ) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -112,16 +112,16 @@ fn op4_held_images_land_atomically_and_pointer_keys_reorder_the_real_preview(
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         view.open(
             Action::Combine,
             selected(Kind::Image, &["a.png", "b.jpg"]),
             window,
             cx,
         );
-        let image = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
+        let image = Arc::new(crate::image_frame::still(
             image::RgbaImage::from_raw(1, 1, vec![255; 4]).unwrap(),
-        )]));
+        ));
         let thumbs = ["a.png", "b.jpg"]
             .iter()
             .map(|name| super::seam::Thumbnail {
@@ -135,8 +135,8 @@ fn op4_held_images_land_atomically_and_pointer_keys_reorder_the_real_preview(
         assert!(!view.set_thumbnails(11, thumbs[..1].to_vec(), cx));
         assert_eq!(view.thumbnails.len(), 2);
     });
-    vcx.run_until_parked();
-    let bounds = view.read_with(vcx, |v, _| v.preview.borrow().bounds);
+    vcx.run_until_parked_with_frame();
+    let bounds = view.read_with(&vcx, |v, _| v.preview.borrow().bounds);
     let left = bounds.origin + gpui::point(bounds.size.width / 4., bounds.size.height / 2.);
     let right = bounds.origin + gpui::point(bounds.size.width * 3. / 4., bounds.size.height / 2.);
     vcx.simulate_mouse_down(left, gpui::MouseButton::Left, gpui::Modifiers::default());
@@ -148,19 +148,19 @@ fn op4_held_images_land_atomically_and_pointer_keys_reorder_the_real_preview(
     vcx.simulate_mouse_up(right, gpui::MouseButton::Left, gpui::Modifiers::default());
     vcx.run_until_parked();
     assert!(
-        view.read_with(vcx, |v, _| v.model.selection.as_ref().unwrap().files[0]
+        view.read_with(&vcx, |v, _| v.model.selection.as_ref().unwrap().files[0]
             .path
             .ends_with("b.jpg"))
     );
     vcx.simulate_keystrokes("[");
     assert!(
-        view.read_with(vcx, |v, _| v.model.selection.as_ref().unwrap().files[0]
+        view.read_with(&vcx, |v, _| v.model.selection.as_ref().unwrap().files[0]
             .path
             .ends_with("a.png"))
     );
     vcx.simulate_keystrokes("escape");
     vcx.run_until_parked();
-    assert!(view.read_with(vcx, |v, _| v.thumbnails.is_empty()));
+    assert!(view.read_with(&vcx, |v, _| v.thumbnails.is_empty()));
 }
 
 #[gpui::test]
@@ -168,7 +168,7 @@ fn output_cards_follow_the_live_face_and_keep_hairlines_and_preview(cx: &mut Tes
     use gpui::{px, size};
 
     for action in [Action::Convert, Action::Print, Action::Combine] {
-        let (view, cx) = cx.add_window_view(|window, cx| {
+        let (view, mut cx) = cx.add_window_view(|window, cx| {
             window.activate_window();
             let p = crate::list::Palette::inherited(&window.text_style(), Default::default());
             OutputView::new(
@@ -178,7 +178,7 @@ fn output_cards_follow_the_live_face_and_keep_hairlines_and_preview(cx: &mut Tes
             )
         });
         cx.simulate_resize(size(px(1100.), px(700.)));
-        view.update_in(cx, |view, window, cx| {
+        view.update_in(&mut cx, |view, window, cx| {
             assert!(view.open(
                 action,
                 selected(Kind::Image, &["a.png", "b.jpg"]),
@@ -194,9 +194,9 @@ fn output_cards_follow_the_live_face_and_keep_hairlines_and_preview(cx: &mut Tes
             cx.update(|window, cx| {
                 cx.set_global(crate::list::Typeface::omarchy_default().at_base(base));
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
-            let scale = view.read_with(cx, |view, _| view.scale);
+            let scale = view.read_with(&cx, |view, _| view.scale);
             assert_eq!((scale.body, scale.caption), (base as f32, caption));
             let card = cx.debug_bounds("op4-card").unwrap();
             assert_eq!(
@@ -231,7 +231,7 @@ fn output_cards_follow_the_live_face_and_keep_hairlines_and_preview(cx: &mut Tes
 #[gpui::test]
 fn combine_handles_large_inherited_font_without_panicking(cx: &mut TestAppContext) {
     use gpui::{px, size};
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let p = crate::list::Palette::inherited(&window.text_style(), Default::default());
         OutputView::new(
@@ -241,7 +241,7 @@ fn combine_handles_large_inherited_font_without_panicking(cx: &mut TestAppContex
         )
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    view.update_in(cx, |view, window, cx| {
+    view.update_in(&mut cx, |view, window, cx| {
         assert!(view.open(
             Action::Combine,
             selected(Kind::Image, &["a.png", "b.jpg"]),
@@ -253,7 +253,7 @@ fn combine_handles_large_inherited_font_without_panicking(cx: &mut TestAppContex
         cx.update(|window, cx| {
             cx.set_global(crate::list::Typeface::omarchy_default().at_base(base));
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let preview = cx.debug_bounds("op4-preview").unwrap();
         assert_eq!(preview.size.height, px(280.));

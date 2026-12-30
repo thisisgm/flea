@@ -9,27 +9,27 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 const FOLDER: &str = "/work/A";
 
 // The scene's folder landed with alpha.txt under the cursor, its listed "w" pinned; the wire reader comes back.
-fn landed<'a>(
-    cx: &'a mut TestAppContext,
+fn landed(
+    cx: &mut TestAppContext,
     preset: &str,
     writable: bool,
 ) -> (
     Entity<crate::state::Shell>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Vec<String> + use<>,
 ) {
-    let (shell, cx) = open_root_with(cx, &format!(r#""keys":"{preset}","view":"list""#), None);
+    let (shell, mut cx) = open_root_with(cx, &format!(r#""keys":"{preset}","view":"list""#), None);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let _ = shell.step(0, Step::OpenPlace(FOLDER.into()), window, cx);
         })
     });
-    land(&shell, cx, FOLDER, vec![row("alpha.txt", false)], 1);
+    land(&shell, &mut cx, FOLDER, vec![row("alpha.txt", false)], 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| window.focus(&shell.focus, cx));
     });
-    let sent = wire(&shell, cx);
-    shell.update(cx, |shell, _| {
+    let sent = wire(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         host.backend
             .as_ref()
@@ -48,13 +48,13 @@ fn fix_fileops_2_read_only_folder_refuses_every_trash_key(cx: &mut TestAppContex
         ("mac", "ctrl-delete"),
         ("vim", "shift-d"),
     ] {
-        let (shell, cx, mut sent) = landed(cx, preset, false);
+        let (shell, mut cx, mut sent) = landed(cx, preset, false);
         cx.simulate_keystrokes(keys);
         assert!(
             sent().is_empty(),
             "{preset} {keys}: nothing is trashed or reviewed"
         );
-        let (primary, secondary) = shell.update(cx, |shell, cx| {
+        let (primary, secondary) = shell.update(&mut cx, |shell, cx| {
             let catalog = shell.locale.catalog.clone();
             shell.status_messages(cx, |messages, _| {
                 let line = messages.line(&catalog, "");
@@ -66,24 +66,24 @@ fn fix_fileops_2_read_only_folder_refuses_every_trash_key(cx: &mut TestAppContex
             secondary.ends_with(" deletes"),
             "{preset} {keys}: {secondary}"
         );
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn fix_fileops_2_writable_folder_still_trashes(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = landed(cx, "default", true);
+    let (shell, mut cx, mut sent) = landed(cx, "default", true);
     cx.simulate_keystrokes("delete");
     assert_eq!(
         sent(),
         [r#"{"c":"trash","rows":[0],"menuId":0,"listing":1}"#]
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn fix_fileops_2_a_refused_d_ends_the_armed_pair(cx: &mut TestAppContext) {
-    let (shell, cx, mut sent) = landed(cx, "default", true);
+    let (shell, mut cx, mut sent) = landed(cx, "default", true);
     let pin = |shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext, writable| {
         shell.update(cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
@@ -94,13 +94,13 @@ fn fix_fileops_2_a_refused_d_ends_the_armed_pair(cx: &mut TestAppContext) {
         })
     };
     cx.simulate_keystrokes("d");
-    pin(&shell, cx, false);
+    pin(&shell, &mut cx, false);
     cx.simulate_keystrokes("d");
-    pin(&shell, cx, true);
+    pin(&shell, &mut cx, true);
     cx.simulate_keystrokes("d");
     assert!(
         sent().is_empty(),
         "a d after a refused d arms again instead of trashing"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

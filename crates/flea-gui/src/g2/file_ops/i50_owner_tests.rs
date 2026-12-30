@@ -3,12 +3,12 @@ use super::{draw, input, ready};
 use gpui::{EntityInputHandler, TestAppContext};
 #[gpui::test]
 fn i50_dialog_closed_callback_refuses_underlying_name(cx: &mut TestAppContext) {
-    let (shell, cx, _) = ready(cx);
-    input(cx, &shell, |s, w, cx| {
+    let (shell, mut cx, _) = ready(cx);
+    input(&mut cx, &shell, |s, w, cx| {
         s.rename_open(0, 0, w, cx);
     });
-    draw(cx);
-    input(cx, &shell, |s, _, _| {
+    draw(&mut cx);
+    input(&mut cx, &shell, |s, _, _| {
         assert!(s
             .rename
             .edit
@@ -23,8 +23,8 @@ fn i50_dialog_closed_callback_refuses_underlying_name(cx: &mut TestAppContext) {
             .extract
             .open("/files/a.7z", "/files", "", &s.locale.catalog);
     });
-    draw(cx);
-    input(cx, &shell, |s, w, cx| {
+    draw(&mut cx);
+    input(&mut cx, &shell, |s, w, cx| {
         assert!(s
             .rename
             .edit
@@ -41,10 +41,10 @@ fn i50_dialog_closed_callback_refuses_underlying_name(cx: &mut TestAppContext) {
         assert_eq!(s.rename.edit.as_ref().unwrap().entry.text, before);
         assert!(s.selected_text_range(false, w, cx).is_none());
     });
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("fresh");
     assert_eq!(
-        shell.read_with(cx, |s, _| s
+        shell.read_with(&cx, |s, _| s
             .rename
             .edit
             .as_ref()

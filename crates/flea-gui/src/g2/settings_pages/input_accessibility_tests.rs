@@ -10,7 +10,7 @@ use gpui::{TestAppContext, VisualTestContext};
 pub(super) fn check_editor(cx: &mut VisualTestContext, focused: bool) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let tree = jsondoc::parse(&window.debug_a11y_tree_json().unwrap()).unwrap();
         let nodes = tree.get("nodes").and_then(Json::as_object).unwrap();
         let (id, aria) = nodes
@@ -39,19 +39,19 @@ pub(super) fn check_editor(cx: &mut VisualTestContext, focused: bool) {
 
 #[gpui::test]
 fn settings_search_keeps_focus_with_matches(cx: &mut TestAppContext) {
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (_, mut cx) = cx.add_window_view(|window, cx| {
         let view = SettingsView::new(panel("{}"), cx);
         window.focus(&view.focus, cx);
         view
     });
     cx.simulate_accessibility_activation();
     cx.simulate_keystrokes("/ v i e w");
-    check_editor(cx, true);
+    check_editor(&mut cx, true);
 }
 
 #[gpui::test]
 fn shortcuts_report_the_editor_only_while_it_owns_input(cx: &mut TestAppContext) {
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (_, mut cx) = cx.add_window_view(|window, cx| {
         let mut sheet = Sheet::new("default", english(), Sources::default());
         sheet.query_changed("view".into());
         let sheet = SheetView::new(sheet, cx);
@@ -59,25 +59,25 @@ fn shortcuts_report_the_editor_only_while_it_owns_input(cx: &mut TestAppContext)
         sheet
     });
     cx.simulate_accessibility_activation();
-    check_editor(cx, true);
+    check_editor(&mut cx, true);
     cx.simulate_keystrokes("down");
-    check_editor(cx, false);
+    check_editor(&mut cx, false);
     cx.simulate_keystrokes("tab");
-    check_editor(cx, true);
+    check_editor(&mut cx, true);
 }
 
 #[gpui::test]
 fn a_queued_edit_never_reaches_a_reopened_settings_search(cx: &mut TestAppContext) {
     use crate::accessibility::text::tests::{assert_replaced, editor_id};
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (_, mut cx) = cx.add_window_view(|window, cx| {
         let view = SettingsView::new(panel("{}"), cx);
         window.focus(&view.focus, cx);
         view
     });
     cx.simulate_accessibility_activation();
     cx.simulate_keystrokes("/ v i e w");
-    let stale = editor_id(cx);
+    let stale = editor_id(&mut cx);
     cx.simulate_keystrokes("escape");
     cx.simulate_keystrokes("/ k e y");
-    assert_replaced(cx, stale, "key");
+    assert_replaced(&mut cx, stale, "key");
 }

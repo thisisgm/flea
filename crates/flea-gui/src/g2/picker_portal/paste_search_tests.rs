@@ -3,7 +3,7 @@ use super::super::paste_tests::{listed, paste, peek, peeked, FILE as REGULAR, OP
 use super::*;
 
 // Commits a search, pastes a file of the folder searched and restores that folder's rows, with its locate still unanswered.
-fn waiting<'a>(cx: &'a mut TestAppContext, name: &str) -> Fixture<'a> {
+fn waiting(cx: &mut TestAppContext, name: &str) -> Fixture {
     let mut f = fixture(cx, OPEN, None);
     let generation = start(&mut f);
     land(&mut f, generation, 2, "/d", &[FILE]);

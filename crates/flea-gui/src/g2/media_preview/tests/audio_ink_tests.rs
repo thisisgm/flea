@@ -65,7 +65,7 @@ fn audio_preview_shades_the_hidden_title_and_keeps_the_facts_muted(cx: &mut Test
             .update_window(window.into(), |_, window, cx| {
                 window.refresh();
                 INKS.with_borrow_mut(|inks| *inks = Some(Vec::new()));
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 INKS.with_borrow_mut(|inks| inks.take().unwrap())
             })
             .unwrap();

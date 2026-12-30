@@ -2,6 +2,7 @@
 use super::test_shell::{keystroke, land, open, row, sent, set_cursor, status};
 use crate::{backend::Backend, state::Shell};
 use flea::keys::{self, Frontend};
+use gpui::Platform as _;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 #[path = "search_copy_path_tests.rs"]
@@ -37,15 +38,17 @@ fn home(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 }
 
 fn text(cx: &mut VisualTestContext) -> Option<String> {
-    cx.read_from_clipboard().and_then(|item| item.text())
+    cx.platform()
+        .read_clipboard(gpui::ClipboardKind::Standard)
+        .and_then(|item| item.text())
 }
 
 #[gpui::test]
 fn copy_path_and_the_folder_path_reach_the_text_clipboard(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    home(&shell, cx);
+    let (shell, mut cx) = open(cx, "default");
+    home(&shell, &mut cx);
     sent();
-    press(cx, "default", "copyPath", "ctrlshift", "C");
+    press(&mut cx, "default", "copyPath", "ctrlshift", "C");
     let asked = sent();
     assert!(
         asked
@@ -60,29 +63,29 @@ fn copy_path_and_the_folder_path_reach_the_text_clipboard(cx: &mut TestAppContex
         })
     });
     cx.run_until_parked();
-    assert_eq!(text(cx).as_deref(), Some("/files/notes.txt"));
-    press(cx, "default", "copydirpath", "text", "Y");
-    assert_eq!(text(cx).as_deref(), Some("/files"));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(text(&mut cx).as_deref(), Some("/files/notes.txt"));
+    press(&mut cx, "default", "copydirpath", "text", "Y");
+    assert_eq!(text(&mut cx).as_deref(), Some("/files"));
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn paste_and_paste_as_say_an_empty_clipboard_holds_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    home(&shell, cx);
-    press(cx, "default", "pasteAs", "text", "P");
+    let (shell, mut cx) = open(cx, "default");
+    home(&shell, &mut cx);
+    press(&mut cx, "default", "pasteAs", "text", "P");
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "There is nothing to paste; y copies and x cuts."
     );
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
     sent();
-    press(cx, "default", "paste", "ctrl", "V");
+    press(&mut cx, "default", "paste", "ctrl", "V");
     let mut lines = sent();
     if lines.iter().any(|line| line == r#"{"c":"clipGet"}"#) {
         reply(
             &shell,
-            cx,
+            &mut cx,
             r#"{"t":"clip","op":"get","ok":true,"clip":"","paths":[],"token":"","skipped":0}"#,
         );
         lines = sent();
@@ -93,19 +96,19 @@ fn paste_and_paste_as_say_an_empty_clipboard_holds_nothing(cx: &mut TestAppConte
         "{lines:?}"
     );
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "There is nothing to paste; y copies and x cuts."
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn c_opens_the_cursor_menu_on_its_copy_as_flyout(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    home(&shell, cx);
+    let (shell, mut cx) = open(cx, "default");
+    home(&shell, &mut cx);
     sent();
-    press(cx, "default", "copyAs", "text", "c");
-    let id = shell.read_with(cx, |shell, _| {
+    press(&mut cx, "default", "copyAs", "text", "c");
+    let id = shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.menu.flyout,
             Some("copyAs"),
@@ -120,7 +123,7 @@ fn c_opens_the_cursor_menu_on_its_copy_as_flyout(cx: &mut TestAppContext) {
     });
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[32768]}}"#),
     );
     for _ in 0..4 {
@@ -131,17 +134,16 @@ fn c_opens_the_cursor_menu_on_its_copy_as_flyout(cx: &mut TestAppContext) {
         {
             reply(
                 &shell,
-                cx,
+                &mut cx,
                 &format!(
                     r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[]}}"#
                 ),
             );
         }
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+        cx.advance_clock(std::time::Duration::from_millis(400));
         cx.run_until_parked();
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let menu = shell.menu.menu.borrow();
         assert_eq!(
             menu.flyout.as_ref().map(|flyout| flyout.action.as_str()),
@@ -149,18 +151,18 @@ fn c_opens_the_cursor_menu_on_its_copy_as_flyout(cx: &mut TestAppContext) {
         );
         assert!(shell.menu.flyout.is_none());
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn c_on_an_empty_folder_says_there_is_no_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", Vec::new(), 1);
-    press(cx, "default", "copyAs", "text", "c");
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
+    press(&mut cx, "default", "copyAs", "text", "c");
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "No item under the cursor to open a menu on"
     );
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

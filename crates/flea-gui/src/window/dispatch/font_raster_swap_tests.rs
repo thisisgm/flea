@@ -7,7 +7,7 @@ fn srgb(color: &str) -> [u8; 3] {
         .map(|component| (component * 255.).round() as u8)
 }
 
-fn send_opaque_sheet(mounted: &mut MountedFont<'_>, path: &str) {
+fn send_opaque_sheet(mounted: &mut MountedFont, path: &str) {
     let (id, ink, ground) = mounted.cx.read(|cx| {
         let font = mounted.font.read(cx);
         (
@@ -33,14 +33,14 @@ fn send_opaque_sheet(mounted: &mut MountedFont<'_>, path: &str) {
     .unwrap();
     assert!(route(
         &mounted.shell,
-        mounted.cx,
+        &mut mounted.cx,
         &font_reply(id, &[path; SAMPLE_SIZES.len()]),
     ));
-    draw(mounted.cx);
+    draw(&mut mounted.cx);
     assert_eq!(mounted.cx.read(|cx| mounted.font.read(cx).page.pending), 0);
 }
 
-fn painted(mounted: &MountedFont<'_>) -> std::sync::Arc<gpui::RenderImage> {
+fn painted(mounted: &MountedFont) -> std::sync::Arc<gpui::RenderImage> {
     mounted.cx.read(|cx| {
         let view = mounted.font.read(cx);
         assert!(view.drawn());
@@ -75,7 +75,7 @@ fn check_opaque_switch(cx: &mut TestAppContext, column: bool) {
                 .shell
                 .update(cx, |shell, cx| shell.restyle_frames(window, cx));
         });
-        draw(mounted.cx);
+        draw(&mut mounted.cx);
         let (id, ground) = mounted.cx.read(|cx| {
             let view = mounted.font.read(cx);
             (view.page.pending, view.theme.surface.clone())
@@ -97,7 +97,7 @@ fn check_opaque_switch(cx: &mut TestAppContext, column: bool) {
         send_opaque_sheet(&mut mounted, &path);
         assert_ne!(painted(&mounted).id, current.id);
     }
-    close(&mounted.shell, mounted.cx);
+    close(&mounted.shell, &mut mounted.cx);
     assert!(failures.is_empty(), "{failures:?}");
 }
 
@@ -263,7 +263,7 @@ fn jetbrains_raster_dimensions(
     }
 }
 
-fn send_raster(mounted: &mut MountedFont<'_>, raster: &RasterSheet) {
+fn send_raster(mounted: &mut MountedFont, raster: &RasterSheet) {
     let id = mounted.cx.read(|cx| mounted.font.read(cx).page.pending);
     assert_ne!(id, 0);
     let paths: Vec<_> = raster
@@ -271,12 +271,16 @@ fn send_raster(mounted: &mut MountedFont<'_>, raster: &RasterSheet) {
         .iter()
         .map(|path| path.to_str().unwrap())
         .collect();
-    assert!(route(&mounted.shell, mounted.cx, &font_reply(id, &paths)));
-    draw(mounted.cx);
+    assert!(route(
+        &mounted.shell,
+        &mut mounted.cx,
+        &font_reply(id, &paths)
+    ));
+    draw(&mut mounted.cx);
     assert_eq!(mounted.cx.read(|cx| mounted.font.read(cx).page.pending), 0);
 }
 
-fn placed(mounted: &MountedFont<'_>) -> (Vec<Option<Bounds<Pixels>>>, Point<Pixels>) {
+fn placed(mounted: &MountedFont) -> (Vec<Option<Bounds<Pixels>>>, Point<Pixels>) {
     mounted.cx.read(|cx| {
         let font = mounted.font.read(cx);
         assert!(font.drawn());
@@ -285,7 +289,7 @@ fn placed(mounted: &MountedFont<'_>) -> (Vec<Option<Bounds<Pixels>>>, Point<Pixe
     })
 }
 
-fn anchors(mounted: &MountedFont<'_>, raster: &RasterSheet) -> [f32; 4] {
+fn anchors(mounted: &MountedFont, raster: &RasterSheet) -> [f32; 4] {
     let (rows, caption) = placed(mounted);
     let display = rows[0].unwrap();
     let code = rows[SPECIMEN_LINES].unwrap();
@@ -301,11 +305,11 @@ fn anchors(mounted: &MountedFont<'_>, raster: &RasterSheet) -> [f32; 4] {
     ]
 }
 
-fn groups_at(mounted: &mut MountedFont<'_>, height: u32) -> Vec<bool> {
+fn groups_at(mounted: &mut MountedFont, height: u32) -> Vec<bool> {
     mounted
         .cx
         .simulate_resize(size(px(1280.), px(height as f32)));
-    draw(mounted.cx);
+    draw(&mut mounted.cx);
     placed(mounted).0.iter().map(Option::is_some).collect()
 }
 
@@ -317,7 +321,7 @@ fn check_real_scale_swap(cx: &mut TestAppContext, column: bool, from: u32, to: u
     let replacement = raster_sheet(root.path(), column, to, request_has_scale);
     mounted.cx.simulate_resize(size(px(1280.), px(800.)));
     mounted.cx.simulate_scale_factor_change(from as f32);
-    draw(mounted.cx);
+    draw(&mut mounted.cx);
     send_raster(&mut mounted, &original);
     let before = anchors(&mounted, &original);
 
@@ -332,14 +336,13 @@ fn check_real_scale_swap(cx: &mut TestAppContext, column: bool, from: u32, to: u
             low = middle;
         }
     }
-    let groups =
-        |mounted: &mut MountedFont<'_>| [groups_at(mounted, low), groups_at(mounted, high)];
+    let groups = |mounted: &mut MountedFont| [groups_at(mounted, low), groups_at(mounted, high)];
     let before_groups = groups(&mut mounted);
     assert!(!before_groups[0][SPECIMEN_LINES] && before_groups[1][SPECIMEN_LINES]);
     groups_at(&mut mounted, 800);
 
     mounted.cx.simulate_scale_factor_change(to as f32);
-    draw(mounted.cx);
+    draw(&mut mounted.cx);
     assert_ne!(mounted.cx.read(|cx| mounted.font.read(cx).page.pending), 0);
     let waiting = anchors(&mounted, &original);
     let waiting_groups = groups(&mut mounted);
@@ -348,7 +351,7 @@ fn check_real_scale_swap(cx: &mut TestAppContext, column: bool, from: u32, to: u
     send_raster(&mut mounted, &replacement);
     let landed = anchors(&mounted, &replacement);
     let landed_groups = groups(&mut mounted);
-    close(&mounted.shell, mounted.cx);
+    close(&mounted.shell, &mut mounted.cx);
     let mut failures = Vec::new();
     for (stage, actual, actual_groups) in [
         ("pending", waiting, waiting_groups),

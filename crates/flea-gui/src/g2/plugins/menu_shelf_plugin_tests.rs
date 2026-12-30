@@ -81,7 +81,7 @@ fn real_host(cx: &mut TestAppContext, fixture: &mut Fixture, root: &Path) {
 
 #[gpui::test]
 fn add_to_shelf_reaches_an_added_shelf_plugin_while_the_builtin_is_off(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, folder) = pile(&root, RUN);
     let mut fixture = open(cx, root.clone(), plugin);
@@ -147,7 +147,7 @@ fn add_to_shelf_follows_the_builtin_switch_even_when_the_listing_says_on(cx: &mu
 
 #[gpui::test]
 fn a_shelf_plugin_that_cannot_start_is_started_once_across_menu_opens(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, folder) = pile(&root, CRASH);
     let mut fixture = open(cx, root.clone(), plugin);
@@ -187,7 +187,7 @@ fn a_shelf_plugin_that_cannot_start_is_started_once_across_menu_opens(cx: &mut T
 
 #[gpui::test]
 fn bound_add_to_shelf_reaches_added_shelf_plugin_before_any_menu(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, folder) = pile(&root, HELD);
     let mut fixture = open(cx, root.clone(), plugin);

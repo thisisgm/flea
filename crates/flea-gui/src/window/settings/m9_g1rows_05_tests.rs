@@ -25,7 +25,7 @@ fn reread(document: &str) -> Update {
 #[gpui::test]
 fn m9_g1rows_05_another_window_never_replaces_this_window_global_sort(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -57,7 +57,7 @@ fn m9_g1rows_05_another_window_never_replaces_this_window_global_sort(cx: &mut T
 #[gpui::test]
 fn m9_g1rows_05_unfinished_folder_sort_survives_a_stale_reread(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
         entity.update(cx, |shell, cx| {

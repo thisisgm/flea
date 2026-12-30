@@ -50,7 +50,7 @@ fn card(
     cx: &mut TestAppContext,
     video: bool,
     frame_click: bool,
-) -> (Rc<Script>, Caches, &mut VisualTestContext) {
+) -> (Rc<Script>, Caches, VisualTestContext) {
     let script = Rc::new(Script::default());
     let backend = Rc::new(Fake(script.clone()));
     let player = cx.new(|cx| {
@@ -109,7 +109,7 @@ fn press(vcx: &mut VisualTestContext, at: Point<Pixels>, clicks: usize) {
 
 #[gpui::test]
 fn a_click_on_the_playing_picture_pauses_and_the_next_one_plays(cx: &mut TestAppContext) {
-    let (script, _caches, vcx) = card(cx, true, true);
+    let (script, _caches, mut vcx) = card(cx, true, true);
     vcx.simulate_click(middle(), Modifiers::none());
     assert_eq!(
         script.take_commands(),
@@ -128,9 +128,9 @@ fn a_click_on_the_playing_picture_pauses_and_the_next_one_plays(cx: &mut TestApp
 
 #[gpui::test]
 fn a_double_click_on_the_picture_toggles_once(cx: &mut TestAppContext) {
-    let (script, _caches, vcx) = card(cx, true, true);
-    press(vcx, middle(), 1);
-    press(vcx, middle(), 2);
+    let (script, _caches, mut vcx) = card(cx, true, true);
+    press(&mut vcx, middle(), 1);
+    press(&mut vcx, middle(), 2);
     assert_eq!(
         script.take_commands(),
         [Command::Pause],
@@ -140,7 +140,7 @@ fn a_double_click_on_the_picture_toggles_once(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_drag_or_a_secondary_click_on_the_picture_toggles_nothing(cx: &mut TestAppContext) {
-    let (script, _caches, vcx) = card(cx, true, true);
+    let (script, _caches, mut vcx) = card(cx, true, true);
     let (from, to) = (middle(), middle() + point(px(40.), px(12.)));
     vcx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
     vcx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
@@ -155,20 +155,20 @@ fn a_drag_or_a_secondary_click_on_the_picture_toggles_nothing(cx: &mut TestAppCo
 
 #[gpui::test]
 fn a_press_released_within_two_pixels_toggles_and_one_past_them_does_not(cx: &mut TestAppContext) {
-    let (script, _caches, vcx) = card(cx, true, true);
+    let (script, _caches, mut vcx) = card(cx, true, true);
     let moved = |vcx: &mut VisualTestContext, by: f64| {
         let to = middle() + point(px(by as f32), px(0.));
         vcx.simulate_mouse_down(middle(), MouseButton::Left, Modifiers::none());
         vcx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
         vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
     };
-    moved(vcx, 2.);
+    moved(&mut vcx, 2.);
     assert_eq!(
         script.take_commands(),
         [Command::Pause],
         "a press released exactly at gpui's 2 px drag threshold is a click"
     );
-    moved(vcx, 3.);
+    moved(&mut vcx, 3.);
     assert!(
         script.take_commands().is_empty(),
         "a press released 3 px away is a drag"
@@ -177,7 +177,7 @@ fn a_press_released_within_two_pixels_toggles_and_one_past_them_does_not(cx: &mu
 
 #[gpui::test]
 fn the_strips_play_toggles_once_and_its_band_is_not_the_picture(cx: &mut TestAppContext) {
-    let (script, caches, vcx) = card(cx, true, true);
+    let (script, caches, mut vcx) = card(cx, true, true);
     let play = caches
         .strip
         .borrow()
@@ -200,13 +200,13 @@ fn the_strips_play_toggles_once_and_its_band_is_not_the_picture(cx: &mut TestApp
 
 #[gpui::test]
 fn an_audio_pane_or_a_revealing_card_takes_no_frame_click(cx: &mut TestAppContext) {
-    let (script, _caches, vcx) = card(cx, false, true);
+    let (script, _caches, mut vcx) = card(cx, false, true);
     vcx.simulate_click(middle(), Modifiers::none());
     assert!(
         script.take_commands().is_empty(),
         "audio has no picture to click"
     );
-    let (script, _caches, vcx) = card(cx, true, false);
+    let (script, _caches, mut vcx) = card(cx, true, false);
     vcx.simulate_click(middle(), Modifiers::none());
     assert!(
         script.take_commands().is_empty(),

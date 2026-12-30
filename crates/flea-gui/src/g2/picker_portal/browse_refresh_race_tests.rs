@@ -4,7 +4,7 @@ use crate::g2::picker_portal::paste_tests::{paste, peek, peeked, FILE, MISSING};
 use gpui::{point, px, Modifiers};
 use std::time::Duration;
 
-fn ready<'a>(cx: &'a mut TestAppContext, names: &[String]) -> Fixture<'a> {
+fn ready(cx: &mut TestAppContext, names: &[String]) -> Fixture {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();
     snapshot(&mut f, names, 1);
@@ -18,7 +18,7 @@ fn keys(f: &mut Fixture, keys: &str) {
 }
 
 fn settle_delay(f: &mut Fixture) {
-    f.cx.executor().advance_clock(Duration::from_millis(100));
+    f.cx.advance_clock(Duration::from_millis(100));
     f.cx.run_until_parked();
 }
 

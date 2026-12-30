@@ -212,12 +212,12 @@ mod tests {
     #[gpui::test]
     fn accessibility_clips_to_the_window_mask_before_scaling(cx: &mut TestAppContext) {
         let checked_at_scale_two = Rc::new(Cell::new(false));
-        let (_, cx) = cx.add_window_view(|_, _| ClippedRow(checked_at_scale_two.clone()));
+        let (_, mut cx) = cx.add_window_view(|_, _| ClippedRow(checked_at_scale_two.clone()));
         cx.simulate_scale_factor_change(2.);
         cx.update(|window, cx| {
             assert_eq!(window.scale_factor(), 2.);
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         assert!(
             checked_at_scale_two.get(),

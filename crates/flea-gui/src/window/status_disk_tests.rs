@@ -54,7 +54,10 @@ fn zone(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> (String, String
 #[gpui::test]
 fn u05_disk_zone_keeps_the_last_facts_across_a_folder_change(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     answer(cx, handle, "/files", "btrfs");
     assert_eq!(zone(cx, handle).1, "btrfs · 442.0 GB free");
@@ -71,7 +74,10 @@ fn u05_disk_zone_keeps_the_last_facts_across_a_folder_change(cx: &mut TestAppCon
 #[gpui::test]
 fn u05_a_late_answer_for_the_previous_folder_never_lands(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     answer(cx, handle, "/files", "btrfs");
     change_folder(cx, handle);
@@ -162,7 +168,10 @@ fn g70_fsinfo_shutdown_keeps_facts_until_the_existing_terminal_event(cx: &mut Te
 #[gpui::test]
 fn s8_15_a_share_with_unknown_room_names_its_kind_and_no_free_figure(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);
     let land = |cx: &mut TestAppContext, line: &str| {
         handle
@@ -209,7 +218,10 @@ fn s8_15_a_share_with_unknown_room_names_its_kind_and_no_free_figure(cx: &mut Te
 #[gpui::test]
 fn disk_borrows_idle_space_and_returns_it_when_a_notice_arrives(cx: &mut TestAppContext) {
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(900.), gpui::px(730.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(900.), gpui::px(730.)));
     frame(cx, handle);
     answer(cx, handle, "/files", "tmpfs local filesystem tmpfs local");
     frame(cx, handle);

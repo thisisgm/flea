@@ -230,9 +230,11 @@ mod limit_tests {
     }
 
     fn raster(width: u32, height: u32) -> Arc<RenderImage> {
-        Arc::new(RenderImage::new(vec![image::Frame::new(
-            image::RgbaImage::from_pixel(width, height, image::Rgba([255; RGBA_BYTES])),
-        )]))
+        Arc::new(crate::image_frame::still(image::RgbaImage::from_pixel(
+            width,
+            height,
+            image::Rgba([255; RGBA_BYTES]),
+        )))
     }
 
     fn cache_order(look: &QuickLook, indices: impl IntoIterator<Item = usize>) {
@@ -245,9 +247,9 @@ mod limit_tests {
 
     #[gpui::test]
     fn resizing_a_vector_retires_only_its_previous_fit(cx: &mut TestAppContext) {
-        let (look, cx) =
+        let (look, mut cx) =
             cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
-        look.update(cx, |look, cx| {
+        look.update(&mut cx, |look, cx| {
             let mut fit = key(0);
             fit.path.set_extension("svg");
             let mut larger = fit.clone();
@@ -323,10 +325,10 @@ mod limit_tests {
 
     #[gpui::test]
     fn cache_retires_unheld_evictions_but_keeps_the_held_atlas_tile(cx: &mut TestAppContext) {
-        let (look, cx) =
+        let (look, mut cx) =
             cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
         let active = raster(16, 16);
-        look.update(cx, |look, cx| {
+        look.update(&mut cx, |look, cx| {
             let path = key(0).path;
             look.manual_raster = true;
             look.open(
@@ -357,13 +359,13 @@ mod limit_tests {
         });
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             assert!(window.has_image_atlas_entry(&active));
         });
         let unheld = raster(16, 16);
         let unheld_id = unheld.id;
         let unheld_weak = Arc::downgrade(&unheld);
-        look.update(cx, |look, cx| {
+        look.update(&mut cx, |look, cx| {
             look.hold_card(cx);
             assert!(look
                 .held_raster()
@@ -375,7 +377,7 @@ mod limit_tests {
             cache_order(look, 2..IMAGES + 2);
         });
         cx.run_until_parked();
-        look.read_with(cx, |look, _| {
+        look.read_with(&cx, |look, _| {
             assert_eq!(look.retired_ids, [unheld_id]);
             assert!(Arc::strong_count(&active) > 1);
         });
@@ -384,9 +386,9 @@ mod limit_tests {
 
         let active_id = active.id;
         drop(active);
-        look.update(cx, |look, cx| look.release_held(cx));
+        look.update(&mut cx, |look, cx| look.release_held(cx));
         cx.run_until_parked();
-        look.read_with(cx, |look, _| {
+        look.read_with(&cx, |look, _| {
             assert_eq!(look.retired_ids, [unheld_id, active_id])
         });
         cx.update(|window, _| window.remove_window());

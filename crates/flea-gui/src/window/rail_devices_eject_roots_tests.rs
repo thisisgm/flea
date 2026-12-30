@@ -27,91 +27,91 @@ fn held(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
 
 #[gpui::test]
 fn fx_eject2_a_copy_from_search_results_holds_the_drive_its_rows_live_on(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/fixture/work", cx);
+    let (shell, service, mut cx) = shell_at("/fixture/work", cx);
     backend_line(
         &shell,
         r#"{"c":"transfer","op":"copy","menuId":4,"dest":"/fixture/home"}"#,
-        cx,
+        &mut cx,
     );
     reply(
         &shell,
         r#"{"t":"transferstarted","id":12,"n":1,"moving":false}"#,
-        cx,
+        &mut cx,
     );
     roots(
         &shell,
         r#"{"t":"roots","id":12,"job":true,"paths":["/fixture/home","/media/128GB/dcim/a.jpg"]}"#,
-        cx,
+        &mut cx,
     );
-    click_mark(&shell, cx);
+    click_mark(&shell, &mut cx);
     assert_eq!(ejects(&service), 0, "{:?}", jobs(&service));
-    assert_eq!(status(&shell, cx), REFUSED);
+    assert_eq!(status(&shell, &mut cx), REFUSED);
 }
 
 #[gpui::test]
 fn fx_eject2_a_retry_of_a_failed_copy_holds_the_drive_again(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/fixture/work", cx);
+    let (shell, service, mut cx) = shell_at("/fixture/work", cx);
     send_transfer(
         &shell,
         r#"{"c":"transfer","op":"copy","paths":["/fixture/home/big"],"dest":"/media/128GB"}"#,
-        cx,
+        &mut cx,
     );
     let named = r#"{"t":"roots","id":12,"job":true,"paths":["/fixture/home/big","/media/128GB"]}"#;
-    roots(&shell, named, cx);
+    roots(&shell, named, &mut cx);
     reply(
         &shell,
         r#"{"t":"transferdone","id":12,"ok":0,"failed":1,"cancelled":false}"#,
-        cx,
+        &mut cx,
     );
     reply(
         &shell,
         r#"{"t":"job","job":{"id":12,"kind":"copy","state":"failed","head":""},"unfinished":0}"#,
-        cx,
+        &mut cx,
     );
-    assert!(!held(&shell, cx), "a failed copy writes nothing");
-    backend_line(&shell, r#"{"c":"jobs","op":"retry","id":12}"#, cx);
-    roots(&shell, named, cx);
+    assert!(!held(&shell, &mut cx), "a failed copy writes nothing");
+    backend_line(&shell, r#"{"c":"jobs","op":"retry","id":12}"#, &mut cx);
+    roots(&shell, named, &mut cx);
     reply(
         &shell,
         r#"{"t":"job","job":{"id":12,"kind":"copy","state":"running","head":""},"unfinished":1}"#,
-        cx,
+        &mut cx,
     );
-    click_mark(&shell, cx);
+    click_mark(&shell, &mut cx);
     assert_eq!(ejects(&service), 0, "{:?}", jobs(&service));
-    assert_eq!(status(&shell, cx), REFUSED);
+    assert_eq!(status(&shell, &mut cx), REFUSED);
 }
 
 #[gpui::test]
 fn fx_eject2_a_drop_out_of_the_shelf_holds_the_drive_its_entries_live_on(cx: &mut TestAppContext) {
-    let (shell, service, cx) = shell_at("/fixture/work", cx);
+    let (shell, service, mut cx) = shell_at("/fixture/work", cx);
     backend_line(
         &shell,
         r#"{"c":"transfer","op":"","paths":[],"dest":"/fixture/work","shelf":"9f2c"}"#,
-        cx,
+        &mut cx,
     );
     reply(
         &shell,
         r#"{"t":"transferstarted","id":13,"n":1,"moving":true}"#,
-        cx,
+        &mut cx,
     );
     roots(
         &shell,
         r#"{"t":"roots","id":13,"job":false,"kind":"move","paths":["/media/128GB/a.jpg","/fixture/work"]}"#,
-        cx,
+        &mut cx,
     );
-    click_mark(&shell, cx);
+    click_mark(&shell, &mut cx);
     assert_eq!(ejects(&service), 0, "{:?}", jobs(&service));
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "A move on 128GB is still running. Try again when it finishes.",
         "a drop out of the shelf moves its entries"
     );
     reply(
         &shell,
         r#"{"t":"transferdone","id":13,"ok":1,"failed":0,"cancelled":false}"#,
-        cx,
+        &mut cx,
     );
-    click_mark(&shell, cx);
+    click_mark(&shell, &mut cx);
     assert_eq!(
         ejects(&service),
         1,
@@ -122,17 +122,17 @@ fn fx_eject2_a_drop_out_of_the_shelf_holds_the_drive_its_entries_live_on(cx: &mu
 
 #[gpui::test]
 fn fx_eject2_a_release_with_no_volume_is_never_held_by_a_copy_elsewhere(cx: &mut TestAppContext) {
-    let (shell, _service, cx) = shell_at("/fixture/work", cx);
+    let (shell, _service, mut cx) = shell_at("/fixture/work", cx);
     send_transfer(
         &shell,
         r#"{"c":"transfer","op":"copy","paths":["/fixture/home/a"],"dest":"/fixture/home/b"}"#,
-        cx,
+        &mut cx,
     );
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.quiesce_volume(0, "", window, cx)
     });
-    frame(cx);
-    let said = status(&shell, cx);
+    frame(&mut cx);
+    let said = status(&shell, &mut cx);
     assert!(!said.contains("still running"), "{said}");
 }
 

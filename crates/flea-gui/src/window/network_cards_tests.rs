@@ -10,25 +10,25 @@ fn ey396_failed_typed_address_card_suggests_the_share_name(cx: &mut TestAppConte
         ("nfs://127.0.0.1/nfs", "nfs"),
     ] {
         let recorder = Rc::new(Recorder::default());
-        let (shell, cx, _lines) = open(recorder.clone(), cx);
+        let (shell, mut cx, _lines) = open(recorder.clone(), cx);
         cx.simulate_keystrokes("ctrl-l ctrl-a");
         cx.simulate_input(uri);
         cx.simulate_keystrokes("enter");
-        frame(cx);
+        frame(&mut cx);
         let at = *recorder.mounts().last().expect("the address mounts");
         recorder.answer(at, 1, "");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let at = *recorder
             .find("info")
             .last()
             .expect("the mount asks for its folder");
         recorder.answer(at, 1, "");
-        frame(cx);
+        frame(&mut cx);
         assert!(
-            !call(&shell, "networkCardRect", &[], cx).is_empty(),
+            !call(&shell, "networkCardRect", &[], &mut cx).is_empty(),
             "{uri}: the failed address opens its repair card"
         );
-        card(&shell, cx).read_with(cx, |card, _| {
+        card(&shell, &mut cx).read_with(&cx, |card, _| {
             assert!(card.model.retry, "{uri}");
             assert_eq!(card.model.form.host, "127.0.0.1", "{uri}");
             assert_eq!(
@@ -44,14 +44,14 @@ fn ey396_failed_typed_address_card_suggests_the_share_name(cx: &mut TestAppConte
 #[gpui::test]
 fn ey456_typed_share_keeps_the_mounted_path_in_the_bar(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
     cx.simulate_keystrokes("ctrl-l ctrl-a");
     cx.simulate_input("smb://127.0.0.1/flea");
     cx.simulate_keystrokes("enter");
-    frame(cx);
+    frame(&mut cx);
     let mounted = "/fixture/gvfs/smb-share:server=127.0.0.1,share=flea";
-    answer_mount(&recorder, mounted, cx);
-    shell.read_with(cx, |shell, _| {
+    answer_mount(&recorder, mounted, &mut cx);
+    shell.read_with(&cx, |shell, _| {
         let place = shell.panes[0].as_ref().unwrap().pane.place();
         assert_eq!(place, mounted, "the typed share opened");
     });
@@ -66,7 +66,7 @@ fn ey456_typed_share_keeps_the_mounted_path_in_the_bar(cx: &mut TestAppContext) 
         })
     };
     assert!(
-        labels(&shell, cx).is_empty(),
+        labels(&shell, &mut cx).is_empty(),
         "a typed share records no crumb alias, so the bar keeps the mounted path"
     );
     cx.update(|window, cx| {
@@ -84,9 +84,9 @@ fn ey456_typed_share_keeps_the_mounted_path_in_the_bar(cx: &mut TestAppContext) 
             );
         })
     });
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         ["flea"],
         "the browser's Open names its share"
     );

@@ -95,7 +95,7 @@ pub(in crate::window) fn capture(window: &mut Window, cx: &mut App) {
     set_inspection(window, cx, true);
     // Refresh bypasses cached scene replay, so even a cached child contributes to this inspection.
     window.refresh();
-    window.draw(cx).clear(cx);
+    window.draw(cx);
     set_inspection(window, cx, false);
 }
 

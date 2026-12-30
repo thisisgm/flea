@@ -61,7 +61,7 @@ fn pb_scroll_columns_bar_is_space_at_rest_shown_on_use_and_fades() {
         ..Default::default()
     });
     assert_eq!(scroll(&mut cx, handle, Slot::Active), 288.);
-    cx.executor().advance_clock(Duration::from_millis(90));
+    cx.advance_clock(Duration::from_millis(90));
     host::frame(&mut cx, handle);
     host::change(&mut cx, handle, |shell, _, _| {
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
@@ -73,7 +73,7 @@ fn pb_scroll_columns_bar_is_space_at_rest_shown_on_use_and_fades() {
         );
         assert!(columns.scroll[3].input.drawn.unwrap().shown);
     });
-    cx.executor().advance_clock(Duration::from_millis(1400));
+    cx.advance_clock(Duration::from_millis(1400));
     host::frame(&mut cx, handle);
     host::change(&mut cx, handle, |shell, _, cx| {
         let input = &shell.panes[0]
@@ -114,10 +114,10 @@ fn pb_scroll_columns_rubber_band_returns_and_cancelled_strokes_do_not_coast() {
                     < 0.
             );
         });
-        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.advance_clock(Duration::from_millis(200));
         wheel(&cx, handle, at, TouchPhase::Ended, 0.);
         for _ in 0..12 {
-            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.advance_clock(Duration::from_millis(16));
             host::frame(&mut cx, handle);
         }
         host::change(&mut cx, handle, |shell, _, _| {
@@ -136,7 +136,7 @@ fn pb_scroll_columns_rubber_band_returns_and_cancelled_strokes_do_not_coast() {
         wheel(&cx, handle, at, TouchPhase::Moved, -24.);
         wheel(&cx, handle, at, TouchPhase::Cancelled, 0.);
         let held = scroll(&mut cx, handle, slot);
-        cx.executor().advance_clock(Duration::from_millis(32));
+        cx.advance_clock(Duration::from_millis(32));
         host::frame(&mut cx, handle);
         assert_eq!(scroll(&mut cx, handle, slot), held);
     }

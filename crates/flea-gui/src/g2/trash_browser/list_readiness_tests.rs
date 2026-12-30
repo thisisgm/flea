@@ -143,7 +143,7 @@ fn u32_list_prepaint_rejects_empty_off_window_and_parent_clipped_bounds() {
             .unwrap();
         cx.update_window(window.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let snapshot = paint.borrow();
@@ -175,7 +175,7 @@ fn u32_list_prepaint_rejects_empty_off_window_and_parent_clipped_bounds() {
     }
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     assert!(paint.borrow().drawn());

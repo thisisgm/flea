@@ -26,7 +26,7 @@ fn each_empty_folder_checkbox_only_writes_its_own_key() {
 
 #[gpui::test]
 fn m9_g2rows_02_filtered_choices_disabled_controls_and_refused_write(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         let mut panel = panel("{}");
         panel.show_section("preview");
         let view = SettingsView::new(panel, cx);
@@ -34,29 +34,29 @@ fn m9_g2rows_02_filtered_choices_disabled_controls_and_refused_write(cx: &mut Te
         view
     });
     cx.simulate_keystrokes("/ t h u m b");
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let selected = view.read_with(cx, |view, _| {
+    cx.update(|window, cx| window.draw(cx));
+    let selected = view.read_with(&cx, |view, _| {
         view.probe
             .bounds("choice:preview.thumbnails:2")
             .unwrap()
             .center()
     });
     cx.simulate_click(selected, Modifiers::none());
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(
             view.panel.query.as_deref(),
             Some("thumb"),
             "the selected choice remains a no-op"
         )
     });
-    let off = view.read_with(cx, |view, _| {
+    let off = view.read_with(&cx, |view, _| {
         view.probe
             .bounds("choice:preview.thumbnails:0")
             .unwrap()
             .center()
     });
     cx.simulate_click(off, Modifiers::none());
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("thumb"));
         assert_eq!(
             view.panel
@@ -67,39 +67,39 @@ fn m9_g2rows_02_filtered_choices_disabled_controls_and_refused_write(cx: &mut Te
             Some("off")
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let usb = view.read_with(cx, |view, _| {
+    cx.update(|window, cx| window.draw(cx));
+    let usb = view.read_with(&cx, |view, _| {
         view.probe
             .bounds("row:preview.externalThumbnails")
             .unwrap()
             .center()
     });
-    let before = view.read_with(cx, |view, _| view.panel.document().clone());
+    let before = view.read_with(&cx, |view, _| view.panel.document().clone());
     cx.simulate_click(usb, Modifiers::none());
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(
             *view.panel.document(),
             before,
             "disabled dependent never writes"
         )
     });
-    let all = view.read_with(cx, |view, _| {
+    let all = view.read_with(&cx, |view, _| {
         view.probe
             .bounds("choice:preview.thumbnails:2")
             .unwrap()
             .center()
     });
     cx.simulate_click(all, Modifiers::none());
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         let mut store = MemoryStore::new(view.panel.document().clone());
         store.refuse = true;
         view.panel.replace_store(Box::new(store));
         view.panel.query_changed("external thumb".into());
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let before = view.read_with(cx, |view, _| view.panel.document().clone());
-    let local = view.read_with(cx, |view, _| {
+    cx.update(|window, cx| window.draw(cx));
+    let before = view.read_with(&cx, |view, _| view.panel.document().clone());
+    let local = view.read_with(&cx, |view, _| {
         view.probe
             .bounds("step:preview.externalThumbnails")
             .unwrap()
@@ -107,7 +107,7 @@ fn m9_g2rows_02_filtered_choices_disabled_controls_and_refused_write(cx: &mut Te
     });
     cx.simulate_click(local, Modifiers::none());
     cx.simulate_keystrokes("down enter");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(*view.panel.document(), before);
         assert_eq!(view.panel.query.as_deref(), Some("external thumb"));
         assert!(view.panel.save_error.is_some());
@@ -121,7 +121,7 @@ fn m9_g2rows_02_filtered_choices_disabled_controls_and_refused_write(cx: &mut Te
         );
     });
     cx.simulate_keystrokes("escape / s e t t i n g");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(
             view.lines().iter().filter(|line| line.row.footer).count(),
             1,

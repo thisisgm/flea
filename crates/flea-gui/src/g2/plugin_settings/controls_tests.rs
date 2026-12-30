@@ -13,13 +13,13 @@ use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
 use std::rc::Rc;
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
-fn mounted(cx: &mut TestAppContext) -> (Entity<PluginsPane>, Rc<Recorder>, &mut VisualTestContext) {
+fn mounted(cx: &mut TestAppContext) -> (Entity<PluginsPane>, Rc<Recorder>, VisualTestContext) {
     let wire = Rc::new(Recorder::default());
     let sent = wire.clone();
-    let (view, cx) = cx.add_window_view(move |window, cx| {
+    let (view, mut cx) = cx.add_window_view(move |window, cx| {
         let tokens = Tokens::interim(&crate::list::Palette::inherited(
             &window.text_style(),
             crate::palette::Theme::default(),
@@ -39,8 +39,8 @@ fn mounted(cx: &mut TestAppContext) -> (Entity<PluginsPane>, Rc<Recorder>, &mut 
         window.focus(&view.focus, cx);
         view
     });
-    draw(cx);
-    let plugin = view.read_with(cx, |view, _| view.plugins.clone().unwrap());
+    draw(&mut cx);
+    let plugin = view.read_with(&cx, |view, _| view.plugins.clone().unwrap());
     (plugin, wire, cx)
 }
 
@@ -53,17 +53,17 @@ fn at(entity: &Entity<PluginsPane>, cx: &mut VisualTestContext) -> String {
 
 #[gpui::test]
 fn vim_keys_walk_the_list_and_type_inside_the_edit_card(cx: &mut TestAppContext) {
-    let (entity, wire, cx) = mounted(cx);
-    assert_eq!(at(&entity, cx), "plugins.installed");
+    let (entity, wire, mut cx) = mounted(cx);
+    assert_eq!(at(&entity, &mut cx), "plugins.installed");
     cx.simulate_keystrokes("j");
-    assert_eq!(at(&entity, cx), "mtorvik.greeter");
+    assert_eq!(at(&entity, &mut cx), "mtorvik.greeter");
     cx.simulate_keystrokes("k j enter");
-    draw(cx);
-    assert_eq!(at(&entity, cx), "mtorvik.greeter:enabled");
+    draw(&mut cx);
+    assert_eq!(at(&entity, &mut cx), "mtorvik.greeter:enabled");
     cx.simulate_keystrokes("j");
-    assert_eq!(at(&entity, cx), "mtorvik.greeter:greeting");
+    assert_eq!(at(&entity, &mut cx), "mtorvik.greeter:greeting");
     cx.simulate_keystrokes("enter");
-    draw(cx);
+    draw(&mut cx);
     cx.update(|_, cx| {
         let plugin = entity.read(cx);
         assert_eq!(

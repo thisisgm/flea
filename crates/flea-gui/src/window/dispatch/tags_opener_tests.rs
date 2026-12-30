@@ -70,45 +70,45 @@ fn opened(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn tag_intent_survives_states_before_applications(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    let id = begin(&shell, cx);
-    let tags = states(&shell, cx);
-    deliver(&shell, cx, &tags);
-    pending(&shell, cx);
-    applications(&shell, cx, id);
-    settle(cx);
-    opened(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = open_root(cx, "default");
+    let id = begin(&shell, &mut cx);
+    let tags = states(&shell, &mut cx);
+    deliver(&shell, &mut cx, &tags);
+    pending(&shell, &mut cx);
+    applications(&shell, &mut cx, id);
+    settle(&mut cx);
+    opened(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tag_intent_waits_for_states_after_applications(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    let id = begin(&shell, cx);
-    applications(&shell, cx, id);
-    pending(&shell, cx);
-    let tags = states(&shell, cx);
-    deliver(&shell, cx, &tags);
-    settle(cx);
-    opened(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = open_root(cx, "default");
+    let id = begin(&shell, &mut cx);
+    applications(&shell, &mut cx, id);
+    pending(&shell, &mut cx);
+    let tags = states(&shell, &mut cx);
+    deliver(&shell, &mut cx, &tags);
+    settle(&mut cx);
+    opened(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tag_intent_survives_script_discovery(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(
+    let (shell, mut cx) = open_root_with(
         cx,
         r#""keys":"default","view":"list","menu":{"hidden":[]}"#,
         None,
     );
-    let id = begin(&shell, cx);
+    let id = begin(&shell, &mut cx);
     assert!(sent().iter().any(|line| line.contains("__menuScripts")));
-    let tags = states(&shell, cx);
-    deliver(&shell, cx, &tags);
-    pending(&shell, cx);
+    let tags = states(&shell, &mut cx);
+    deliver(&shell, &mut cx, &tags);
+    pending(&shell, &mut cx);
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"validate","action":"__menuScripts","ok":true,"paths":["/files/notes.txt"]}}"#
         ),
@@ -116,98 +116,106 @@ fn tag_intent_survives_script_discovery(cx: &mut TestAppContext) {
     assert!(sent().iter().any(|line| line.contains(r#""c":"actions""#)));
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"actions","id":{id},"actions":[]}}"#),
     );
-    pending(&shell, cx);
-    applications(&shell, cx, id);
-    settle(cx);
-    opened(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    pending(&shell, &mut cx);
+    applications(&shell, &mut cx, id);
+    settle(&mut cx);
+    opened(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tag_intent_survives_loading_minimum_display(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    let id = begin(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    let id = begin(&shell, &mut cx);
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
+    cx.advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
     cx.run_until_parked();
-    assert!(shell.read_with(cx, |shell, _| shell.menu.presentation.loading));
-    applications(&shell, cx, id);
-    let tags = states(&shell, cx);
-    deliver(&shell, cx, &tags);
-    pending(&shell, cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.presentation.loading));
+    applications(&shell, &mut cx, id);
+    let tags = states(&shell, &mut cx);
+    deliver(&shell, &mut cx, &tags);
+    pending(&shell, &mut cx);
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
-        assert!(window.simulate_next_frame(cx) > 0);
+        window.draw(cx);
+        assert!(window.run_next_frame_callbacks(cx) > 0);
     });
     cx.run_until_parked();
-    pending(&shell, cx);
-    cx.executor().advance_clock(Duration::from_millis(99));
+    pending(&shell, &mut cx);
+    cx.advance_clock(Duration::from_millis(99));
     cx.run_until_parked();
-    pending(&shell, cx);
-    cx.executor().advance_clock(Duration::from_millis(1));
+    pending(&shell, &mut cx);
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
-    opened(&shell, cx);
-    assert!(!shell.read_with(cx, |shell, _| shell.menu.presentation.loading));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    opened(&shell, &mut cx);
+    assert!(!shell.read_with(&cx, |shell, _| shell.menu.presentation.loading));
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tag_intent_retirement_rejects_late_preparation(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    let id = begin(&shell, cx);
-    let tags = states(&shell, cx);
-    deliver(&shell, cx, &tags);
+    let (shell, mut cx) = open_root(cx, "default");
+    let id = begin(&shell, &mut cx);
+    let tags = states(&shell, &mut cx);
+    deliver(&shell, &mut cx, &tags);
     cx.simulate_keystrokes("escape");
-    applications(&shell, cx, id);
-    deliver(&shell, cx, &tags);
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()
-        && shell.menu.flyout.is_none()));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    applications(&shell, &mut cx, id);
+    deliver(&shell, &mut cx, &tags);
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "false");
+    assert!(
+        shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()
+            && shell.menu.flyout.is_none())
+    );
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tag_intent_replacement_rejects_old_side_ticket_listing_and_selection(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    let old = begin(&shell, cx);
-    let old_tags = states(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    let old = begin(&shell, &mut cx);
+    let old_tags = states(&shell, &mut cx);
     cx.simulate_keystrokes("escape");
-    set_cursor(&shell, cx, 3);
+    set_cursor(&shell, &mut cx, 3);
     cx.simulate_keystrokes("T");
-    let id = shell.read_with(cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[33188]}}"#),
     );
-    let tags = states(&shell, cx);
-    let ticket = shell.read_with(cx, |shell, _| shell.menu.tags.asked_for_test());
-    applications(&shell, cx, old);
-    deliver(&shell, cx, &old_tags);
-    deliver(&shell, cx, &tags.replace("\"listing\":1", "\"listing\":2"));
+    let tags = states(&shell, &mut cx);
+    let ticket = shell.read_with(&cx, |shell, _| shell.menu.tags.asked_for_test());
+    applications(&shell, &mut cx, old);
+    deliver(&shell, &mut cx, &old_tags);
+    deliver(
+        &shell,
+        &mut cx,
+        &tags.replace("\"listing\":1", "\"listing\":2"),
+    );
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive(1, Event::Producer(tags.clone()), window, cx)
         })
     });
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.menu.tags.asked_for_test()),
+        shell.read_with(&cx, |shell, _| shell.menu.tags.asked_for_test()),
         ticket
     );
-    assert!(shell.read_with(cx, |shell, _| shell.menu.tags_reading));
-    pending(&shell, cx);
-    applications(&shell, cx, id);
-    deliver(&shell, cx, &tags);
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuSubmenuEntries", &[]), LABELS);
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.tags_reading));
+    pending(&shell, &mut cx);
+    applications(&shell, &mut cx, id);
+    deliver(&shell, &mut cx, &tags);
+    settle(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell
+        read(&shell, &mut cx, "contextMenuSubmenuEntries", &[]),
+        LABELS
+    );
+    assert_eq!(
+        shell.read_with(&cx, |shell, _| shell
             .menu
             .captured
             .as_ref()
@@ -216,34 +224,36 @@ fn tag_intent_replacement_rejects_old_side_ticket_listing_and_selection(cx: &mut
             .clone()),
         [3]
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tag_intent_changed_selection_cannot_open_from_delayed_replies(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    let id = begin(&shell, cx);
-    let tags = states(&shell, cx);
-    set_cursor(&shell, cx, 3);
-    deliver(&shell, cx, &tags);
-    applications(&shell, cx, id);
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()
-        && shell.menu.flyout.is_none()));
+    let (shell, mut cx) = open_root(cx, "default");
+    let id = begin(&shell, &mut cx);
+    let tags = states(&shell, &mut cx);
+    set_cursor(&shell, &mut cx, 3);
+    deliver(&shell, &mut cx, &tags);
+    applications(&shell, &mut cx, id);
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "false");
+    assert!(
+        shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()
+            && shell.menu.flyout.is_none())
+    );
     assert!(!sent().iter().any(|line| line.contains("settags")));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tag_intent_duplicate_replies_do_not_replay_or_duplicate_digits(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    let id = begin(&shell, cx);
-    let tags = states(&shell, cx);
-    deliver(&shell, cx, &tags);
-    applications(&shell, cx, id);
-    settle(cx);
-    opened(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    let id = begin(&shell, &mut cx);
+    let tags = states(&shell, &mut cx);
+    deliver(&shell, &mut cx, &tags);
+    applications(&shell, &mut cx, id);
+    settle(&mut cx);
+    opened(&shell, &mut cx);
     sent();
     cx.simulate_keystrokes("1");
     cx.simulate_keystrokes("2");
@@ -256,8 +266,8 @@ fn tag_intent_duplicate_replies_do_not_replay_or_duplicate_digits(cx: &mut TestA
         1
     );
     assert!(!requests.iter().any(|line| line.contains("settags")));
-    validated(&shell, cx, "tags:tag1", &["/files/notes.txt"]);
-    validated(&shell, cx, "tags:tag2", &["/files/notes.txt"]);
+    validated(&shell, &mut cx, "tags:tag1", &["/files/notes.txt"]);
+    validated(&shell, &mut cx, "tags:tag2", &["/files/notes.txt"]);
     let writes = sent()
         .into_iter()
         .filter_map(|line| jsondoc::parse(&line).ok())
@@ -273,14 +283,14 @@ fn tag_intent_duplicate_replies_do_not_replay_or_duplicate_digits(cx: &mut TestA
         assert_eq!(write.get("listing"), Some(&Json::Num("1".into())));
     }
     cx.simulate_keystrokes("escape");
-    assert_eq!(read(&shell, cx, "contextMenuSubmenuEntries", &[]), "");
-    deliver(&shell, cx, &tags);
-    applications(&shell, cx, id);
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuSubmenuEntries", &[]), "");
-    assert_eq!(shell.read_with(cx, |shell, _| shell.menu.flyout), None);
+    assert_eq!(read(&shell, &mut cx, "contextMenuSubmenuEntries", &[]), "");
+    deliver(&shell, &mut cx, &tags);
+    applications(&shell, &mut cx, id);
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "contextMenuSubmenuEntries", &[]), "");
+    assert_eq!(shell.read_with(&cx, |shell, _| shell.menu.flyout), None);
     assert!(!sent()
         .iter()
         .any(|line| line.contains("settags") || line.contains("\"op\":\"validate\"")));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

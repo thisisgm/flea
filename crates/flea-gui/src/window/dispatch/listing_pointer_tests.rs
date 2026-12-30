@@ -14,7 +14,7 @@ pub(super) fn selected(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec
 }
 
 // Lands on /files from /files/beta, the last of two rows, so beta is the landed row.
-fn landed_on_beta(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+fn landed_on_beta(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     landed_on_beta_in(cx, vec![row("alpha", true), row("beta", true)])
 }
 
@@ -22,20 +22,20 @@ fn landed_on_beta(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestCon
 pub(super) fn landed_on_beta_in(
     cx: &mut TestAppContext,
     rows: Vec<RowFacts>,
-) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_with(
+) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_with(
         cx,
         r#""keys":"default","view":"list","escapeUp":true"#,
         None,
     );
-    land(&shell, cx, "/files", rows.clone(), 1);
-    set_cursor(&shell, cx, 1);
+    land(&shell, &mut cx, "/files", rows.clone(), 1);
+    set_cursor(&shell, &mut cx, 1);
     cx.simulate_keystrokes("enter");
-    land(&shell, cx, "/files/beta", vec![row("inner", true)], 2);
+    land(&shell, &mut cx, "/files/beta", vec![row("inner", true)], 2);
     cx.simulate_keystrokes("escape");
-    land(&shell, cx, "/files", rows, 3);
+    land(&shell, &mut cx, "/files", rows, 3);
     assert_eq!(
-        selected(&shell, cx),
+        selected(&shell, &mut cx),
         vec![1],
         "the folder left is selected on landing"
     );
@@ -132,16 +132,16 @@ fn escape_keeps_home(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn a_click_on_the_landed_row_spends_the_landing(cx: &mut TestAppContext) {
-    let (shell, cx) = landed_on_beta(cx);
-    let (at, _) = beta_and_below(&shell, cx);
-    click(&shell, cx, at, MouseButton::Left, 1, Modifiers::none());
-    escape_keeps_home(&shell, cx);
+    let (shell, mut cx) = landed_on_beta(cx);
+    let (at, _) = beta_and_below(&shell, &mut cx);
+    click(&shell, &mut cx, at, MouseButton::Left, 1, Modifiers::none());
+    escape_keeps_home(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn a_band_that_marks_the_landed_row_spends_the_landing(cx: &mut TestAppContext) {
-    let (shell, cx) = landed_on_beta(cx);
-    let (beta, start) = beta_and_below(&shell, cx);
+    let (shell, mut cx) = landed_on_beta(cx);
+    let (beta, start) = beta_and_below(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let down = MouseDownEvent {
@@ -167,5 +167,5 @@ fn a_band_that_marks_the_landed_row_spends_the_landing(cx: &mut TestAppContext) 
         })
     });
     cx.run_until_parked();
-    escape_keeps_home(&shell, cx);
+    escape_keeps_home(&shell, &mut cx);
 }

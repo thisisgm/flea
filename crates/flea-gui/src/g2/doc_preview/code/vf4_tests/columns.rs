@@ -1,10 +1,11 @@
 use super::*;
 use flea::jsondoc::Json;
+use gpui::AppContext as _;
 
-fn draw_columns(app: &mut gpui::HeadlessAppContext, handle: gpui::WindowHandle<CodeView>) {
+fn draw_columns(app: &mut gpui::TestAppContext, handle: gpui::WindowHandle<CodeView>) {
     app.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .expect("draw the Columns view");
 }
@@ -319,7 +320,7 @@ fn selected_code_paints_each_syntax_color() {
     let painted = app
         .update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            painted_inks(|| window.draw(cx).clear(cx))
+            painted_inks(|| window.draw(cx))
         })
         .unwrap();
     let expected = [theme.code_inks[0], theme.code_inks[1]].map(|ink| selected_ink(ink, &theme));

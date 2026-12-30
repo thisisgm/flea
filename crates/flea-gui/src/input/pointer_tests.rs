@@ -28,12 +28,12 @@ fn u03_double_click_requires_the_first_taps_file_identity() {
 }
 
 // Pane.qml:74: the pane's singleClick is ViewState's openMode word, "single" or "double".
-fn mounted_open_mode<'a>(
-    cx: &'a mut TestAppContext,
+fn mounted_open_mode(
+    cx: &mut TestAppContext,
     settings: &str,
 ) -> (
     Entity<Shell>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<(usize, usize)> + use<>,
 ) {
     let (backend, requests) = Backend::test_channel();
@@ -78,9 +78,9 @@ fn tap_the_folder(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn open_mode_single_opens_a_folder_on_one_left_tap(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mounted_open_mode(cx, r#"{"openMode":"single"}"#);
-    tap_the_folder(&shell, cx);
-    shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _requests) = mounted_open_mode(cx, r#"{"openMode":"single"}"#);
+    tap_the_folder(&shell, &mut cx);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             host.pane.place(),
@@ -96,9 +96,9 @@ fn open_mode_single_opens_a_folder_on_one_left_tap(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn open_mode_double_keeps_one_left_tap_a_selection(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mounted_open_mode(cx, r#"{"openMode":"double"}"#);
-    tap_the_folder(&shell, cx);
-    shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _requests) = mounted_open_mode(cx, r#"{"openMode":"double"}"#);
+    tap_the_folder(&shell, &mut cx);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.place(), "/files", "double click never opens once");
         assert_eq!(host.selected, [2]);
@@ -108,9 +108,9 @@ fn open_mode_double_keeps_one_left_tap_a_selection(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_missing_open_mode_key_defaults_to_double_and_only_selects(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mounted_open_mode(cx, "{}");
-    tap_the_folder(&shell, cx);
-    shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, _requests) = mounted_open_mode(cx, "{}");
+    tap_the_folder(&shell, &mut cx);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.place(), "/files", "double click is the default");
         assert_eq!(host.selected, [2]);

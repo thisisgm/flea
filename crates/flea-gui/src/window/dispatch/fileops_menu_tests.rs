@@ -69,7 +69,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
 pub(super) fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }

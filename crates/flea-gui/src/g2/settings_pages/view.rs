@@ -262,8 +262,8 @@ impl SettingsView {
             .flex_1()
             .h_full()
             .pb(px(self.panel.scale.of(g::PANE_FOOT)))
-            .on_scroll(cx.listener(|view, event: &ScrollEvent, _, cx| {
-                view.panel.wheel(super::wheel::travel(event.delta));
+            .on_scroll(cx.listener(move |view, event: &ScrollEvent, _, cx| {
+                view.panel.wheel(super::wheel::travel(event.delta, height));
                 cx.notify();
             }))
             .child(

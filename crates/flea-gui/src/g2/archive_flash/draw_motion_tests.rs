@@ -4,10 +4,10 @@ use gpui::{point, px, size, Bounds, Modifiers, MouseButton, Pixels, VisualTestCo
 use std::time::Duration;
 
 pub(super) fn advance(visual: &mut VisualTestContext, ms: u64) {
-    visual.executor().advance_clock(Duration::from_millis(ms));
+    visual.advance_clock(Duration::from_millis(ms));
     visual.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     visual.run_until_parked();
 }

@@ -21,7 +21,7 @@ use std::{
 
 type Write = (u64, Json, Option<Json>);
 
-fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, mpsc::Receiver<Write>) {
+fn open(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, mpsc::Receiver<Write>) {
     cx.update(|cx| {
         cx.set_global(crate::state::constructor_fixture::Services {
             backend: |_, _| Ok(Backend::test_channel().0),
@@ -44,10 +44,10 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, mpsc
         catalog: Arc::new(crate::test_catalogs::english()),
     };
     let (_, events) = async_channel::unbounded();
-    let (root, cx) = cx.add_window_view(|window, cx| Root {
+    let (root, mut cx) = cx.add_window_view(|window, cx| Root {
         shell: cx.new(|cx| Shell::new(launch, locale, events, window, cx)),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     let (writes, receive) = mpsc::channel();
     let (_, updates) = async_channel::unbounded();
     cx.update(|window, cx| {
@@ -77,16 +77,16 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, mpsc
         })
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    settle(cx);
+    settle(&mut cx);
     (shell, cx, receive)
 }
 
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.advance_clock(Duration::from_millis(200));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -127,21 +127,21 @@ fn add_from_background(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn favourites_saving_is_mounted_on_a_normal_root(cx: &mut TestAppContext) {
-    let (shell, cx, _) = open(cx);
-    assert_eq!(read(&shell, cx, "favouritesSaving", &[]), "false");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx, _) = open(cx);
+    assert_eq!(read(&shell, &mut cx, "favouritesSaving", &[]), "false");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn favourites_saving_tracks_a_walked_write_until_its_answer(cx: &mut TestAppContext) {
-    let (shell, cx, writes) = open(cx);
-    add_from_background(&shell, cx);
+    let (shell, mut cx, writes) = open(cx);
+    add_from_background(&shell, &mut cx);
     let (revision, _, operation) = writes.try_recv().expect("the menu queued a write");
     assert_eq!(
         operation.unwrap().get("op").and_then(Json::as_str),
         Some("add")
     );
-    assert_eq!(read(&shell, cx, "favouritesSaving", &[]), "true");
+    assert_eq!(read(&shell, &mut cx, "favouritesSaving", &[]), "true");
     cx.update(|window, cx| shell.update(cx, |shell, cx| {
         shell.change_settings(jsondoc::parse(r#"{"hidden":true}"#).unwrap(), window, cx);
         shell.receive_settings(Update::Loaded {
@@ -153,17 +153,17 @@ fn favourites_saving_tracks_a_walked_write_until_its_answer(cx: &mut TestAppCont
         writes.try_recv().unwrap().2.is_none(),
         "an unrelated setting is still pending"
     );
-    assert_eq!(read(&shell, cx, "favouritesSaving", &[]), "false");
-    assert!(read(&shell, cx, "uiSettings", &[]).contains("/files"));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "favouritesSaving", &[]), "false");
+    assert!(read(&shell, &mut cx, "uiSettings", &[]).contains("/files"));
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn favourites_saving_clears_after_a_failed_write(cx: &mut TestAppContext) {
-    let (shell, cx, writes) = open(cx);
-    add_from_background(&shell, cx);
+    let (shell, mut cx, writes) = open(cx);
+    add_from_background(&shell, &mut cx);
     let (revision, _, _) = writes.try_recv().unwrap();
-    assert_eq!(read(&shell, cx, "favouritesSaving", &[]), "true");
+    assert_eq!(read(&shell, &mut cx, "favouritesSaving", &[]), "true");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive_settings(
@@ -176,13 +176,13 @@ fn favourites_saving_clears_after_a_failed_write(cx: &mut TestAppContext) {
             );
         })
     });
-    assert_eq!(read(&shell, cx, "favouritesSaving", &[]), "false");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "favouritesSaving", &[]), "false");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rail_favourite_controls_report_centres_while_drawn(cx: &mut TestAppContext) {
-    let (shell, cx, _) = open(cx);
+    let (shell, mut cx, _) = open(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.apply_settings(
@@ -200,18 +200,18 @@ fn pb_rail_favourite_controls_report_centres_while_drawn(cx: &mut TestAppContext
             });
         })
     });
-    settle(cx);
+    settle(&mut cx);
     let centre = |cx: &mut VisualTestContext, id: &str, part: &str| {
         read(&shell, cx, "settingsFavouriteControlCentre", &[id, part])
     };
-    let drag = centre(cx, "favourite:0", "drag");
-    let remove = centre(cx, "favourite:0", "remove");
+    let drag = centre(&mut cx, "favourite:0", "drag");
+    let remove = centre(&mut cx, "favourite:0", "remove");
     assert!(
         !drag.is_empty() && !remove.is_empty(),
         "favourite 0 draws both controls"
     );
     assert_ne!(drag, remove);
-    assert_eq!(centre(cx, "favourite:9", "remove"), "");
-    assert_eq!(centre(cx, "favourite:0", "rename"), "");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(centre(&mut cx, "favourite:9", "remove"), "");
+    assert_eq!(centre(&mut cx, "favourite:0", "rename"), "");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

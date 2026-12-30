@@ -87,8 +87,7 @@ pub(super) fn covered(before: Cover, shell: &Entity<Shell>, cx: &mut VisualTestC
         });
     }
     // Trash is drawn, and takes keys, only once its opening has waited for its first rows.
-    cx.executor()
-        .advance_clock(Duration::from_millis(2 * SHOW_AFTER_MS));
+    cx.advance_clock(Duration::from_millis(2 * SHOW_AFTER_MS));
     frame(cx);
     assert_eq!(shell.read_with(cx, cover), before);
 }
@@ -105,17 +104,17 @@ fn plugin_rail_queued_open_yields_to_search_or_trash_opened_or_closed_since(
                     continue;
                 }
                 let case = format!("remote_row={remote_row} drawn={drawn} {way}");
-                let (_fixture, shell, mounts, cx) = focused(remote_row, cx);
-                covered(before, &shell, cx);
-                focus_row(&shell, ROW, cx);
-                enter_then_at(drawn, "/files", &shell, cx, |shell, window, cx| {
+                let (_fixture, shell, mounts, mut cx) = focused(remote_row, cx);
+                covered(before, &shell, &mut cx);
+                focus_row(&shell, ROW, &mut cx);
+                enter_then_at(drawn, "/files", &shell, &mut cx, |shell, window, cx| {
                     go(shell, window, cx);
                     assert_eq!(cover(shell.read(cx), cx), after, "{case} ran");
                 });
-                frame(cx);
+                frame(&mut cx);
                 assert!(!mounts.mounting(), "{case} starts no mount");
-                assert_eq!(shell.read_with(cx, cover), after, "{case} stands");
-                assert_eq!(place(&shell, 0, cx), "/files", "{case}");
+                assert_eq!(shell.read_with(&cx, cover), after, "{case} stands");
+                assert_eq!(place(&shell, 0, &mut cx), "/files", "{case}");
             }
         }
     }
@@ -141,10 +140,10 @@ fn plugin_rail_recent_asked_before_search_or_trash_changed_never_opens(cx: &mut 
                 continue;
             }
             let case = format!("arrived={arrived} {way}");
-            let (_fixture, shell, _mounts, cx) = remote(cx);
-            covered(before, &shell, cx);
-            add_recent(&shell, cx);
-            focus_row(&shell, RECENT, cx);
+            let (_fixture, shell, _mounts, mut cx) = remote(cx);
+            covered(before, &shell, &mut cx);
+            add_recent(&shell, &mut cx);
+            focus_row(&shell, RECENT, &mut cx);
             cx.update(|window, cx| {
                 press("enter", window, cx);
                 if !arrived {
@@ -161,11 +160,11 @@ fn plugin_rail_recent_asked_before_search_or_trash_changed_never_opens(cx: &mut 
                     go(&shell, window, cx);
                 });
             });
-            frame(cx);
-            frame(cx);
-            assert!(!in_recent(&shell, cx), "{case}");
-            assert_eq!(shell.read_with(cx, cover), after, "{case} stands");
-            assert_eq!(place(&shell, 0, cx), "/files", "{case}");
+            frame(&mut cx);
+            frame(&mut cx);
+            assert!(!in_recent(&shell, &mut cx), "{case}");
+            assert_eq!(shell.read_with(&cx, cover), after, "{case} stands");
+            assert_eq!(place(&shell, 0, &mut cx), "/files", "{case}");
         }
     }
 }
@@ -180,10 +179,10 @@ fn plugin_rail_recent_asked_before_a_trash_or_tag_row_never_opens(cx: &mut TestA
         (Nothing, tag, Search),
     ] {
         let case = format!("{before:?} then {:?}", row.kind);
-        let (_fixture, shell, _mounts, cx) = remote(cx);
-        covered(before, &shell, cx);
-        add_recent(&shell, cx);
-        focus_row(&shell, RECENT, cx);
+        let (_fixture, shell, _mounts, mut cx) = remote(cx);
+        covered(before, &shell, &mut cx);
+        add_recent(&shell, &mut cx);
+        focus_row(&shell, RECENT, &mut cx);
         cx.update(|window, cx| {
             press("enter", window, cx);
             let places = shell.read(cx).rail.as_ref().unwrap().places.clone();
@@ -195,18 +194,18 @@ fn plugin_rail_recent_asked_before_a_trash_or_tag_row_never_opens(cx: &mut TestA
             });
             // The history read runs only once the executor does, after this draw.
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let searching = |s: &Shell| s.panes[0].as_ref().unwrap().search.owner.active();
         for drawn in ["the draw", "the history's own read"] {
-            assert!(!in_recent(&shell, cx), "{case}, after {drawn}");
-            let shown = shell.read_with(cx, |s, cx| (s.trash_opened(cx), searching(s)));
+            assert!(!in_recent(&shell, &mut cx), "{case}, after {drawn}");
+            let shown = shell.read_with(&cx, |s, cx| (s.trash_opened(cx), searching(s)));
             assert_eq!(
                 shown,
                 (after == Trash, after == Search),
                 "{case}, after {drawn}"
             );
-            frame(cx);
+            frame(&mut cx);
         }
     }
 }

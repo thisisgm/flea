@@ -77,7 +77,7 @@ fn draw<V: 'static>(cx: &mut TestAppContext, view: WindowHandle<V>) {
 
 // The PDF view's render thread is real, so its wakes come from outside the deterministic scheduler.
 fn office(cx: &mut TestAppContext, look: bool) -> (WindowHandle<OfficeView>, Sent, Sent) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (asked, code): (Sent, Sent) = (Rc::default(), Rc::default());
     let (backend, engine) = (Backend(Rc::clone(&asked)), Engine(Rc::clone(&code)));
     let view = cx.open_window(size(px(902.), px(625.)), move |_, cx| {

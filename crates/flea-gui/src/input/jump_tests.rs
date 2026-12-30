@@ -13,7 +13,7 @@ mod cancel_tests;
 #[gpui::test]
 fn end_requests_the_last_window_before_moving_a_100k_listing(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
@@ -104,12 +104,12 @@ pub(super) fn large_list(
     cx: &mut TestAppContext,
 ) -> (
     gpui::Entity<crate::state::Shell>,
-    &mut gpui::VisualTestContext,
+    gpui::VisualTestContext,
     impl FnMut() -> Option<String>,
 ) {
     let (backend, lines) = Backend::test_lines();
     backend.test_writable("/files", true);
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         let host = shell.panes[0].as_mut().unwrap();
         let held = Rc::get_mut(&mut host.pane.held).unwrap();
@@ -123,16 +123,16 @@ pub(super) fn large_list(
         window.activate_window();
         shell.update(cx, |shell, cx| window.focus(&shell.focus, cx));
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     (shell, cx, lines)
 }
 
 #[gpui::test]
 fn delete_cannot_trash_the_old_cursor_during_end(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = large_list(cx);
+    let (shell, mut cx, mut lines) = large_list(cx);
     cx.simulate_keystrokes("end delete");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         assert_eq!(host.pane.cursor, 0);
@@ -140,7 +140,7 @@ fn delete_cannot_trash_the_old_cursor_during_end(cx: &mut TestAppContext) {
     assert!(!std::iter::from_fn(&mut lines)
         .any(|line| { flea::json::field_str(&line, "c").as_deref() == Some("trash") }));
     // The identical Delete reaches Trash after the target actually lands.
-    answer_window(&shell, cx);
+    answer_window(&shell, &mut cx);
     cx.simulate_keystrokes("delete");
     assert!(std::iter::from_fn(&mut lines)
         .any(|line| { flea::json::field_str(&line, "c").as_deref() == Some("trash") }));
@@ -148,9 +148,9 @@ fn delete_cannot_trash_the_old_cursor_during_end(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn refused_end_drops_open_and_unrelated_rows_cannot_restart_it(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = large_list(cx);
+    let (shell, mut cx, mut lines) = large_list(cx);
     cx.simulate_keystrokes("end enter");
-    let request = shell.read_with(cx, |shell, _| {
+    let request = shell.read_with(&cx, |shell, _| {
         shell.pane(0).unwrap().requests.outstanding.unwrap()
     });
     cx.update(|window, cx| {
@@ -202,9 +202,9 @@ fn refused_end_drops_open_and_unrelated_rows_cannot_restart_it(cx: &mut TestAppC
 #[gpui::test]
 fn pointer_press_and_wheel_cancel_a_discrete_jump(cx: &mut TestAppContext) {
     for wheel in [false, true] {
-        let (shell, cx, mut lines) = large_list(cx);
+        let (shell, mut cx, mut lines) = large_list(cx);
         cx.simulate_keystrokes("end enter");
-        let request = shell.read_with(cx, |shell, _| {
+        let request = shell.read_with(&cx, |shell, _| {
             shell.pane(0).unwrap().requests.outstanding.unwrap()
         });
         while lines().is_some() {}
@@ -237,8 +237,8 @@ fn pointer_press_and_wheel_cancel_a_discrete_jump(cx: &mut TestAppContext) {
                 assert!(host.pane.requests.outstanding.is_none());
             });
         });
-        cancel_tests::deliver_window(&shell, cx, request);
-        shell.read_with(cx, |shell, _| {
+        cancel_tests::deliver_window(&shell, &mut cx, request);
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert!(host.pane.cursor < 500);
             assert_eq!(host.pane.held.row(0).unwrap().name, "old.txt");
@@ -252,8 +252,8 @@ fn pointer_press_and_wheel_cancel_a_discrete_jump(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn empty_listing_cannot_hold_a_jump(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = large_list(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _lines) = large_list(cx);
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.held = Rc::new(Held {
             total: 0,
@@ -263,7 +263,7 @@ fn empty_listing_cannot_hold_a_jump(cx: &mut TestAppContext) {
         });
     });
     cx.simulate_keystrokes("end home pagedown");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.input.has_jump());
         assert!(host.pane.requests.outstanding.is_none());
@@ -272,15 +272,15 @@ fn empty_listing_cannot_hold_a_jump(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn grid_end_and_repeated_page_down_keep_the_old_frame_until_rows_land(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = large_list(cx);
+    let (shell, mut cx, _lines) = large_list(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(crate::window::startup::View::Grid, window, cx)
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    let first_cursor = shell.update(cx, |shell, _| {
+    let first_cursor = shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let old = &host.pane.held;
         let grid = host.grid.as_ref().unwrap();
@@ -297,13 +297,13 @@ fn grid_end_and_repeated_page_down_keep_the_old_frame_until_rows_land(cx: &mut T
         host.pane.cursor
     });
     cx.simulate_keystrokes("pagedown");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         assert_eq!(host.pane.cursor, first_cursor);
     });
-    answer_window(&shell, cx);
-    let landed = shell.read_with(cx, |shell, _| {
+    answer_window(&shell, &mut cx);
+    let landed = shell.read_with(&cx, |shell, _| {
         let pane = shell.pane(0).unwrap();
         assert_eq!(
             pane.cursor,
@@ -312,35 +312,35 @@ fn grid_end_and_repeated_page_down_keep_the_old_frame_until_rows_land(cx: &mut T
         pane.cursor
     });
     cx.simulate_keystrokes("end pagedown");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         assert!(host.input.has_queued());
         assert_eq!(host.pane.cursor, landed);
     });
-    answer_window(&shell, cx);
-    shell.read_with(cx, |shell, _| {
+    answer_window(&shell, &mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.pane(0).unwrap().cursor, 99_999)
     });
 
     cx.simulate_keystrokes("home");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         assert_eq!(host.pane.cursor, 99_999);
     });
     cx.simulate_keystrokes("pagedown pagedown");
-    answer_window(&shell, cx);
+    answer_window(&shell, &mut cx);
     for _ in 0..2 {
-        let pending = shell.read_with(cx, |shell, _| {
+        let pending = shell.read_with(&cx, |shell, _| {
             shell.panes[0].as_ref().unwrap().input.has_jump()
         });
         if !pending {
             break;
         }
-        answer_window(&shell, cx);
+        answer_window(&shell, &mut cx);
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             host.pane.cursor,

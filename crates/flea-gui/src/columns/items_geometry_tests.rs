@@ -316,7 +316,7 @@ fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_dro
             "at text size 20 byte labels ({mb_px} px, {gb_px} px, mono {mono_gb_px} px) must exceed SIZE_W ({SIZE_W} px)"
         );
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 
@@ -365,7 +365,7 @@ fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_dro
     let items_w = cx
         .update_window(window.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             paint
                 .borrow_mut()
                 .size_width(FolderSize::Items, &words, window)

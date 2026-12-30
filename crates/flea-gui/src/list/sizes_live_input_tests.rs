@@ -40,7 +40,7 @@ fn sorted_window(count: usize) -> Vec<RowFacts> {
 fn abandoned_paths_hold_carry_and_rename_until_the_reply_drains(cx: &mut TestAppContext) {
     for refusal in [false, true] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -90,7 +90,7 @@ fn abandoned_paths_hold_carry_and_rename_until_the_reply_drains(cx: &mut TestApp
 #[gpui::test]
 fn reload_keeps_marks_when_it_supersedes_an_outstanding_size_paths(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -126,7 +126,7 @@ fn select_all_queries_only_its_off_window_cursor_and_locates_it_after_sort(
     cx: &mut TestAppContext,
 ) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -175,7 +175,7 @@ fn select_all_queries_only_its_off_window_cursor_and_locates_it_after_sort(
 fn off_window_invert_and_extend_replay_after_sorted_rows_land(cx: &mut TestAppContext) {
     for action in ["invertSelection", "extendDown", "cursorLast"] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
@@ -234,7 +234,7 @@ fn locate_merges_a_live_toggle_and_honors_escape(cx: &mut TestAppContext) {
         ("escape-empty", vec![]),
     ] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -304,7 +304,7 @@ fn locate_merges_a_live_toggle_and_honors_escape(cx: &mut TestAppContext) {
 #[gpui::test]
 fn carry_gate_release_retries_owed_size_order(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {

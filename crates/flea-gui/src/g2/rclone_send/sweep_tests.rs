@@ -20,11 +20,10 @@ fn frames(cx: &mut TestAppContext, reduce: bool) -> (Rc<Sweep>, usize) {
     cx.run_until_parked();
     let mut drawn = 0;
     for _ in 0..5 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(16));
+        cx.advance_clock(std::time::Duration::from_millis(16));
         if cx
             .update_window(handle.into(), |_, window, cx| {
-                window.simulate_next_frame(cx)
+                window.run_next_frame_callbacks(cx)
             })
             .unwrap()
             > 0

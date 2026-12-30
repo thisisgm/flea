@@ -149,10 +149,10 @@ fn a_broken_file_the_window_opened_on_is_reported_once() {
 #[gpui::test]
 fn closing_waits_once_for_both_writers(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
     // Neither worker ever finishes, as when another process keeps the state lock.
     let (_writing, written) = mpsc::channel();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_ref().unwrap().nav.writer.borrow_mut() = folder_state::Writer::stuck();
         shell.settings.landed = Some(Landed(written));
         let started = Instant::now();

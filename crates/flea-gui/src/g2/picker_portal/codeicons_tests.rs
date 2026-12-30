@@ -30,7 +30,7 @@ fn codeicons_language_picker_settings_update_drawn_rows(cx: &mut TestAppContext)
         f.cx.run_until_parked();
         f.cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             assert_eq!(
                 listing.read(cx).drawn_marks(),
                 [expected],

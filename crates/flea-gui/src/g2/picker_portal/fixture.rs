@@ -86,9 +86,9 @@ impl PickerChild for Fake {
     }
 }
 
-pub(crate) struct Fixture<'a> {
+pub(crate) struct Fixture {
     pub(crate) picker: Entity<Picker>,
-    pub(crate) cx: &'a mut VisualTestContext,
+    pub(crate) cx: VisualTestContext,
     pub(crate) checks: Fake,
     pub(crate) listing: Fake,
     pub(crate) exits: Rc<Cell<u32>>,
@@ -107,11 +107,11 @@ pub(crate) fn locale() -> Snapshot {
     }
 }
 
-pub(crate) fn fixture<'a>(
-    cx: &'a mut TestAppContext,
+pub(crate) fn fixture(
+    cx: &mut TestAppContext,
     request: &str,
     children: Option<Children>,
-) -> Fixture<'a> {
+) -> Fixture {
     let (checks, listing) = (Fake::new(), Fake::new());
     let root = Root::new();
     let reply = root.reply();
@@ -127,6 +127,7 @@ pub(crate) fn fixture<'a>(
         picker.on_exit(move |_| counted.set(counted.get() + 1));
         picker
     });
+    cx.run_until_parked_with_frame();
     Fixture {
         picker,
         cx,
@@ -137,7 +138,7 @@ pub(crate) fn fixture<'a>(
     }
 }
 
-impl Fixture<'_> {
+impl Fixture {
     pub(crate) fn update<R>(
         &mut self,
         f: impl FnOnce(&mut Picker, &mut gpui::Context<Picker>) -> R,

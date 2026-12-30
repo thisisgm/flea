@@ -20,16 +20,16 @@ fn mount(
     cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<String> + use<>,
 ) {
     let (backend, requests) = Backend::test_lines();
-    let (root, cx) = cx.add_window_view(|_, cx| Root {
+    let (root, mut cx) = cx.add_window_view(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
-    cx.enable_frame_feedback();
-    edit(&shell, cx, |shell, window, cx| {
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
+    cx.platform_window().enable_frame_feedback();
+    edit(&shell, &mut cx, |shell, window, cx| {
         cx.set_reduce_motion(true);
         shell.follow_frame_feedback(window, cx);
         window.focus(&shell.focus, cx);
@@ -95,10 +95,11 @@ fn answer(
 // One real Window submission and its compositor terminal; None presents nothing.
 fn frame(cx: &mut VisualTestContext, presented_ns: Option<u64>) -> u64 {
     cx.update(|window, _| window.refresh());
-    cx.simulate_frame_request(RequestFrameOptions {
-        require_presentation: true,
-        ..Default::default()
-    });
+    cx.platform_window()
+        .simulate_frame_request(RequestFrameOptions {
+            require_presentation: true,
+            ..Default::default()
+        });
     cx.run_until_parked();
     let id = cx.update(|window, _| window.presented_frames().unwrap().committed);
     let outcome = presented_ns.map_or(FrameOutcome::Discarded, |ns| {
@@ -107,7 +108,7 @@ fn frame(cx: &mut VisualTestContext, presented_ns: Option<u64>) -> u64 {
             clock_id: Some(1),
         })
     });
-    cx.simulate_frame_terminal(FrameTerminal {
+    cx.platform_window().simulate_frame_terminal(FrameTerminal {
         frame_id: id,
         outcome,
     });
@@ -139,19 +140,19 @@ fn presented(stamps: &Json, key: &str) -> Option<(u64, String)> {
 
 #[gpui::test]
 fn the_first_presented_frame_of_the_rows_stamps_the_generation(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx);
-    frame(cx, Some(1_000));
-    key(&shell, cx, "f");
-    key(&shell, cx, "a");
-    answer(&shell, cx, 1, "Docs/a.txt", false);
-    let discarded = frame(cx, None);
+    let (shell, mut cx, _requests) = mount(cx);
+    frame(&mut cx, Some(1_000));
+    key(&shell, &mut cx, "f");
+    key(&shell, &mut cx, "a");
+    answer(&shell, &mut cx, 1, "Docs/a.txt", false);
+    let discarded = frame(&mut cx, None);
     assert_eq!(
-        presented(&stamps(&shell, cx), "presentedFirst"),
+        presented(&stamps(&shell, &mut cx), "presentedFirst"),
         None,
         "a discarded frame {discarded} showed nothing"
     );
-    let shown = frame(cx, Some(5_000_000));
-    let now = stamps(&shell, cx);
+    let shown = frame(&mut cx, Some(5_000_000));
+    let now = stamps(&shell, &mut cx);
     let expected = Some((shown, "Some(5000000)/Some(1)".to_owned()));
     assert_eq!(presented(&now, "presentedFirst"), expected, "{now:?}");
     assert_eq!(
@@ -166,9 +167,9 @@ fn the_first_presented_frame_of_the_rows_stamps_the_generation(cx: &mut TestAppC
     assert_eq!(now.get("firstRow").and_then(Json::as_f64), Some(0.));
     assert_eq!(now.get("indexed").and_then(Json::as_f64), Some(11.));
     assert_eq!(now.get("coverage").and_then(Json::as_str), Some("complete"));
-    frame(cx, Some(6_000_000));
+    frame(&mut cx, Some(6_000_000));
     assert_eq!(
-        presented(&stamps(&shell, cx), "presentedFirst"),
+        presented(&stamps(&shell, &mut cx), "presentedFirst"),
         expected,
         "a later frame never moves the first"
     );
@@ -176,24 +177,24 @@ fn the_first_presented_frame_of_the_rows_stamps_the_generation(cx: &mut TestAppC
 
 #[gpui::test]
 fn held_rows_of_an_older_query_never_stamp_the_newer_one(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx);
-    frame(cx, Some(1_000));
-    key(&shell, cx, "f");
-    key(&shell, cx, "a");
-    answer(&shell, cx, 1, "Docs/a.txt", false);
-    frame(cx, Some(2_000));
-    key(&shell, cx, "b");
-    frame(cx, Some(3_000));
-    let typed = stamps(&shell, cx);
+    let (shell, mut cx, _requests) = mount(cx);
+    frame(&mut cx, Some(1_000));
+    key(&shell, &mut cx, "f");
+    key(&shell, &mut cx, "a");
+    answer(&shell, &mut cx, 1, "Docs/a.txt", false);
+    frame(&mut cx, Some(2_000));
+    key(&shell, &mut cx, "b");
+    frame(&mut cx, Some(3_000));
+    let typed = stamps(&shell, &mut cx);
     assert_eq!(typed.get("gen").and_then(Json::as_f64), Some(2.));
     assert_eq!(
         presented(&typed, "presentedFirst"),
         None,
         "gen 1's rows are still drawn: {typed:?}"
     );
-    answer(&shell, cx, 2, "Docs/ab.txt", true);
-    let walking = frame(cx, Some(4_000));
-    let now = stamps(&shell, cx);
+    answer(&shell, &mut cx, 2, "Docs/ab.txt", true);
+    let walking = frame(&mut cx, Some(4_000));
+    let now = stamps(&shell, &mut cx);
     assert_eq!(
         presented(&now, "presentedFirst").map(|(id, _)| id),
         Some(walking)
@@ -203,12 +204,12 @@ fn held_rows_of_an_older_query_never_stamp_the_newer_one(cx: &mut TestAppContext
         None,
         "a walking answer has not settled"
     );
-    edit(&shell, cx, |shell, window, cx| {
+    edit(&shell, &mut cx, |shell, window, cx| {
         let line = r#"{"t":"searched","n":1,"scanned":12,"ms":1,"cancelled":false,"gen":2,"walking":false}"#;
         shell.receive(0, Backend::test_reply_line(line), window, cx);
     });
-    let settled = frame(cx, Some(5_000));
-    let now = stamps(&shell, cx);
+    let settled = frame(&mut cx, Some(5_000));
+    let now = stamps(&shell, &mut cx);
     assert_eq!(
         presented(&now, "presentedSettled").map(|(id, _)| id),
         Some(settled),
@@ -226,23 +227,23 @@ fn held_rows_of_an_older_query_never_stamp_the_newer_one(cx: &mut TestAppContext
 
 #[gpui::test]
 fn a_submission_lost_before_its_terminal_marks_the_coverage_lost(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx);
-    frame(cx, Some(1_000));
-    key(&shell, cx, "f");
-    key(&shell, cx, "a");
-    answer(&shell, cx, 1, "Docs/a.txt", false);
+    let (shell, mut cx, _requests) = mount(cx);
+    frame(&mut cx, Some(1_000));
+    key(&shell, &mut cx, "f");
+    key(&shell, &mut cx, "a");
+    answer(&shell, &mut cx, 1, "Docs/a.txt", false);
     // The first submission of the rows never gets its terminal before the feedback deadline retires it.
     cx.update(|window, _| window.refresh());
-    cx.simulate_frame_request(RequestFrameOptions {
-        require_presentation: true,
-        ..Default::default()
-    });
+    cx.platform_window()
+        .simulate_frame_request(RequestFrameOptions {
+            require_presentation: true,
+            ..Default::default()
+        });
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(crate::visual::FRAME_WAIT + Duration::from_millis(100));
+    cx.advance_clock(crate::visual::FRAME_WAIT + Duration::from_millis(100));
     cx.run_until_parked();
-    let later = frame(cx, Some(9_000_000));
-    let now = stamps(&shell, cx);
+    let later = frame(&mut cx, Some(9_000_000));
+    let now = stamps(&shell, &mut cx);
     assert_eq!(
         presented(&now, "presentedFirst").map(|(id, _)| id),
         Some(later)
@@ -256,20 +257,21 @@ fn a_submission_lost_before_its_terminal_marks_the_coverage_lost(cx: &mut TestAp
 
 #[gpui::test]
 fn an_earlier_submission_without_its_terminal_keeps_the_first_pending(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx);
-    frame(cx, Some(1_000));
-    key(&shell, cx, "f");
-    key(&shell, cx, "a");
-    answer(&shell, cx, 1, "Docs/a.txt", false);
+    let (shell, mut cx, _requests) = mount(cx);
+    frame(&mut cx, Some(1_000));
+    key(&shell, &mut cx, "f");
+    key(&shell, &mut cx, "a");
+    answer(&shell, &mut cx, 1, "Docs/a.txt", false);
     cx.update(|window, _| window.refresh());
-    cx.simulate_frame_request(RequestFrameOptions {
-        require_presentation: true,
-        ..Default::default()
-    });
+    cx.platform_window()
+        .simulate_frame_request(RequestFrameOptions {
+            require_presentation: true,
+            ..Default::default()
+        });
     cx.run_until_parked();
     let early = cx.update(|window, _| window.presented_frames().unwrap().committed);
-    let later = frame(cx, Some(9_000_000));
-    let now = stamps(&shell, cx);
+    let later = frame(&mut cx, Some(9_000_000));
+    let now = stamps(&shell, &mut cx);
     assert_eq!(
         presented(&now, "presentedFirst").map(|(id, _)| id),
         Some(later)
@@ -283,12 +285,12 @@ fn an_earlier_submission_without_its_terminal_keeps_the_first_pending(cx: &mut T
         timestamp: Some(Duration::from_nanos(8_000_000)),
         clock_id: Some(1),
     };
-    cx.simulate_frame_terminal(FrameTerminal {
+    cx.platform_window().simulate_frame_terminal(FrameTerminal {
         frame_id: early,
         outcome: FrameOutcome::Presented(time),
     });
     cx.run_until_parked();
-    let now = stamps(&shell, cx);
+    let now = stamps(&shell, &mut cx);
     assert_eq!(
         presented(&now, "presentedFirst").map(|(id, _)| id),
         Some(early),

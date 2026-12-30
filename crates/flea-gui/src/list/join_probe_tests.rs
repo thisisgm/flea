@@ -99,7 +99,10 @@ fn ey250_a_header_title_wider_than_its_cell_ends_in_an_ellipsis() {
                 flea::jsondoc::parse(r#"{"columnWidths":{"date":1}}"#).unwrap();
         })
         .unwrap();
-    cx.simulate_window_resize(handle.into(), size(px(600.), px(400.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(600.), px(400.)));
     frame(&mut cx, handle);
     let modified = role(&probe, "header-0-modified").expect("the Modified label role");
     let text = modified

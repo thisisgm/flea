@@ -12,7 +12,10 @@ use gpui::{
 pub(super) fn drawn(cx: &mut TestAppContext) -> (WindowHandle<EmptyHero>, f32) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     frame(cx, handle);
     frame(cx, handle);
     let scale = handle
@@ -97,7 +100,10 @@ fn every_beat_draws_one_caption_line_and_the_caption_never_moves(cx: &mut TestAp
     });
     let t0 = cx.executor().now();
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     run(cx, handle, 400);
     let first = bounds(cx, handle, &["fb1-hero-mark", "fb1-hero-caption"]);
     assert_eq!(first[1].origin.y - first[0].bottom(), px(9.));

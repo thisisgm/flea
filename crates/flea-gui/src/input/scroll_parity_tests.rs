@@ -5,9 +5,9 @@ use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, Touch
 #[gpui::test]
 fn pb_scroll_list_control_wheel_scrolls_normally(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.run_until_parked();
-    let at = shell.read_with(cx, |shell, _| {
+    let at = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -27,7 +27,7 @@ fn pb_scroll_list_control_wheel_scrolls_normally(cx: &mut TestAppContext) {
             },
             ..Default::default()
         });
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.scroll_y, expected);
         });
     }
@@ -36,9 +36,9 @@ fn pb_scroll_list_control_wheel_scrolls_normally(cx: &mut TestAppContext) {
 #[gpui::test]
 fn pb_scroll_list_control_touchpad_uses_stroke_gain(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.run_until_parked();
-    let at = shell.read_with(cx, |shell, _| {
+    let at = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -60,7 +60,7 @@ fn pb_scroll_list_control_touchpad_uses_stroke_gain(cx: &mut TestAppContext) {
             source: gpui::ScrollSource::Pointer,
         });
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().pane.scroll_y, 20.);
     });
 }
@@ -82,7 +82,7 @@ fn noscene_dual_panes_take_the_touchpad_stroke_gain(cx: &mut TestAppContext) {
     use crate::window::{pane::PaneHost, startup::View};
     use flea::protocol::{Reply, RowFacts};
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         let mut right = PaneHost::new("/right".into(), None, 620., &shell.locale);
         right
@@ -106,7 +106,7 @@ fn noscene_dual_panes_take_the_touchpad_stroke_gain(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     for side in [1, 0] {
-        let at = shell.read_with(cx, |shell, _| {
+        let at = shell.read_with(&cx, |shell, _| {
             shell.panes[side]
                 .as_ref()
                 .unwrap()
@@ -125,8 +125,35 @@ fn noscene_dual_panes_take_the_touchpad_stroke_gain(cx: &mut TestAppContext) {
                 source: gpui::ScrollSource::Pointer,
             });
         }
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             assert_eq!(shell.panes[side].as_ref().unwrap().pane.scroll_y, 20.);
         });
     }
+}
+
+#[gpui::test]
+fn page_scroll_list_moves_one_viewport_per_page(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (backend, _requests) = Backend::test_channel();
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    cx.run_until_parked_with_frame();
+    let (at, height) = shell.read_with(&cx, |shell, _| {
+        let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
+        assert!(frame.max_scroll() > 3. * frame.viewport());
+        (frame.bounds.center(), frame.viewport())
+    });
+    let mut positions = Vec::new();
+    for pages in [-1., 0.25, -0.5, 1.] {
+        cx.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pages(point(0., pages)),
+            ..Default::default()
+        });
+        positions.push(
+            shell.read_with(&cx, |shell, _| {
+                shell.panes[0].as_ref().unwrap().pane.scroll_y
+            }) / height,
+        );
+    }
+    assert_eq!(positions, [1., 0.75, 1.25, 0.25]);
 }

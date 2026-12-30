@@ -38,19 +38,27 @@ fn footer(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 }
 
 fn set_clipboard_sentinel(cx: &mut VisualTestContext) {
-    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into())));
+    cx.update(|_, cx| {
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string("sentinel".into()),
+        )
+    });
 }
 
 #[gpui::test]
 fn formatted_json_copy_checks_source_revision_with_unchanged_closing_brace(
     app: &mut gpui::TestAppContext,
 ) {
-    let (shell, cx) = open_root(app, "omarchy");
+    let (shell, mut cx) = open_root(app, "omarchy");
     for (changed, scrolled) in [(false, false), (true, false), (true, true)] {
         let (_fixture, path) = file(OLD.as_bytes());
         let host = Host::default();
         let view = cx.update(|window, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into()));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string("sentinel".into()),
+            );
             cx.new(|cx| {
                 let mut view = super::super::vf4_tests::view(false);
                 view.set_host(Some(Box::new(host.clone())), cx);
@@ -71,13 +79,13 @@ fn formatted_json_copy_checks_source_revision_with_unchanged_closing_brace(
             std::fs::write(&path, NEW).expect("rewrite JSON fixture");
         }
         if scrolled {
-            view.update(cx, |view, cx| {
+            view.update(&mut cx, |view, cx| {
                 view.lines.sent(102);
                 view.reply(reply(102, 4, &["}"], "rev-v2"), cx);
             });
         }
         cx.simulate_keystrokes("ctrl-a ctrl-c");
-        assert_eq!(clipboard(cx).as_deref(), Some("sentinel"));
+        assert_eq!(clipboard(&mut cx).as_deref(), Some("sentinel"));
         let asks = host.0.borrow();
         let selection_ask = asks
             .iter()
@@ -96,34 +104,36 @@ fn formatted_json_copy_checks_source_revision_with_unchanged_closing_brace(
             } else {
                 (&OLD_TAIL, "rev-v1")
             };
-            view.update(cx, |view, cx| view.reply(reply(token, 3, rows, rev), cx));
+            view.update(&mut cx, |view, cx| {
+                view.reply(reply(token, 3, rows, rev), cx)
+            });
         }
         cx.run_until_parked();
         if changed {
-            assert_eq!(clipboard(cx).as_deref(), Some("sentinel"));
-            assert_eq!(footer(&shell, cx), MESSAGE);
-            view.read_with(cx, |view, _| {
+            assert_eq!(clipboard(&mut cx).as_deref(), Some("sentinel"));
+            assert_eq!(footer(&shell, &mut cx), MESSAGE);
+            view.read_with(&cx, |view, _| {
                 assert!(!view.selection.chunks.contains_key(&2))
             });
-            shell.update(cx, |shell, cx| shell.status_note("New notice", cx));
-            assert_eq!(footer(&shell, cx), "New notice");
+            shell.update(&mut cx, |shell, cx| shell.status_note("New notice", cx));
+            assert_eq!(footer(&shell, &mut cx), "New notice");
             cx.simulate_keystrokes("ctrl-c");
             cx.run_until_parked();
-            assert_eq!(clipboard(cx).as_deref(), Some("sentinel"));
-            assert_eq!(footer(&shell, cx), MESSAGE);
+            assert_eq!(clipboard(&mut cx).as_deref(), Some("sentinel"));
+            assert_eq!(footer(&shell, &mut cx), MESSAGE);
         } else {
             assert_eq!(
-                clipboard(cx).as_deref(),
+                clipboard(&mut cx).as_deref(),
                 Some("{\n  \"one\": 1,\n  \"two\": 2\n}\n")
             );
-            assert!(footer(&shell, cx).is_empty());
+            assert!(footer(&shell, &mut cx).is_empty());
         }
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
-        assert!(footer(&shell, cx).is_empty());
-        view.read_with(cx, |view, _| assert!(view.selection.range().is_none()));
+        assert!(footer(&shell, &mut cx).is_empty());
+        view.read_with(&cx, |view, _| assert!(view.selection.range().is_none()));
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn open_code(
@@ -168,9 +178,9 @@ fn plain_drag_rejects_mixed_viewport_revisions_and_select_all_reads_disk(
     const ORIGINAL: &str = "old one\nold two\nold three\nold four\n";
     const CHANGED: &str = "new one\nnew two\nnew three\nnew four\n";
     let (_fixture, path) = file(ORIGINAL.as_bytes());
-    let (shell, cx) = open_root(app, "omarchy");
-    let view = open_code(&shell, cx, "note.txt", ORIGINAL.len());
-    view.update(cx, |view, cx| {
+    let (shell, mut cx) = open_root(app, "omarchy");
+    let view = open_code(&shell, &mut cx, "note.txt", ORIGINAL.len());
+    view.update(&mut cx, |view, cx| {
         view.set_subject(&path, ORIGINAL.len() as u64, false, None, cx);
         view.lines.sent(100);
         view.reply(
@@ -183,7 +193,7 @@ fn plain_drag_rejects_mixed_viewport_revisions_and_select_all_reads_disk(
         assert!(view.lines.row(4).is_none());
     });
     std::fs::write(&path, CHANGED).expect("rewrite text fixture");
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.lines.sent(101);
         view.reply(
             Reply {
@@ -198,36 +208,36 @@ fn plain_drag_rejects_mixed_viewport_revisions_and_select_all_reads_disk(
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    set_clipboard_sentinel(cx);
-    let (start, end) = view.read_with(cx, |view, _| endpoints(&view.selection));
-    drag_points(start, end, cx);
+    set_clipboard_sentinel(&mut cx);
+    let (start, end) = view.read_with(&cx, |view, _| endpoints(&view.selection));
+    drag_points(start, end, &mut cx);
     cx.simulate_keystrokes("ctrl-c");
     cx.run_until_parked();
-    assert_eq!(clipboard(cx).as_deref(), Some("sentinel"));
-    view.read_with(cx, |view, _| {
+    assert_eq!(clipboard(&mut cx).as_deref(), Some("sentinel"));
+    view.read_with(&cx, |view, _| {
         let range = view.selection.range().expect("drag selection");
         assert_eq!((range.start.chunk, range.end.chunk), (0, 3));
         assert_ne!(range.end.byte, usize::MAX);
         assert!(view.selection_source.copy_changed);
     });
-    assert_eq!(footer(&shell, cx), MESSAGE);
-    shell.update(cx, |shell, cx| shell.status_note("New notice", cx));
-    assert_eq!(footer(&shell, cx), "New notice");
+    assert_eq!(footer(&shell, &mut cx), MESSAGE);
+    shell.update(&mut cx, |shell, cx| shell.status_note("New notice", cx));
+    assert_eq!(footer(&shell, &mut cx), "New notice");
     cx.simulate_keystrokes("ctrl-c");
     cx.run_until_parked();
-    assert_eq!(clipboard(cx).as_deref(), Some("sentinel"));
-    assert_eq!(footer(&shell, cx), MESSAGE);
+    assert_eq!(clipboard(&mut cx).as_deref(), Some("sentinel"));
+    assert_eq!(footer(&shell, &mut cx), MESSAGE);
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert!(footer(&shell, cx).is_empty());
-    view.read_with(cx, |view, _| assert!(view.selection.range().is_none()));
+    assert!(footer(&shell, &mut cx).is_empty());
+    view.read_with(&cx, |view, _| assert!(view.selection.range().is_none()));
     cx.simulate_keystrokes("ctrl-a ctrl-c");
     cx.run_until_parked();
-    assert_eq!(clipboard(cx).as_deref(), Some(CHANGED));
-    assert!(footer(&shell, cx).is_empty());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(clipboard(&mut cx).as_deref(), Some(CHANGED));
+    assert!(footer(&shell, &mut cx).is_empty());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -235,8 +245,8 @@ fn formatted_copy_rejects_matching_fetch_after_viewport_revision_changes(
     app: &mut gpui::TestAppContext,
 ) {
     let (_fixture, path) = file(OLD.as_bytes());
-    let (shell, cx) = open_root(app, "omarchy");
-    let view = open_code(&shell, cx, "note.json", OLD.len());
+    let (shell, mut cx) = open_root(app, "omarchy");
+    let view = open_code(&shell, &mut cx, "note.json", OLD.len());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.set_host(Some(Box::<Host>::default()), cx);
@@ -247,10 +257,10 @@ fn formatted_copy_rejects_matching_fetch_after_viewport_revision_changes(
             view.select_all_text(window, cx);
         });
     });
-    set_clipboard_sentinel(cx);
+    set_clipboard_sentinel(&mut cx);
     cx.simulate_keystrokes("ctrl-c");
     std::fs::write(&path, NEW).expect("rewrite JSON fixture");
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         let fetch = view
             .selection_source
             .fetch
@@ -272,10 +282,10 @@ fn formatted_copy_rejects_matching_fetch_after_viewport_revision_changes(
         assert!(!view.selection.chunks.contains_key(&2));
     });
     cx.run_until_parked();
-    assert_eq!(clipboard(cx).as_deref(), Some("sentinel"));
-    assert_eq!(footer(&shell, cx), MESSAGE);
+    assert_eq!(clipboard(&mut cx).as_deref(), Some("sentinel"));
+    assert_eq!(footer(&shell, &mut cx), MESSAGE);
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert!(footer(&shell, cx).is_empty());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert!(footer(&shell, &mut cx).is_empty());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

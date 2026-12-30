@@ -11,7 +11,7 @@ fn ey263_save_field_holds_the_supplied_name_whole(cx: &mut TestAppContext) {
             None,
         );
         f.cx.simulate_resize(size(px(width), px(700.)));
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         let frame =
             f.cx.debug_bounds("pk1-filename")
                 .expect("the mounted Save As field");

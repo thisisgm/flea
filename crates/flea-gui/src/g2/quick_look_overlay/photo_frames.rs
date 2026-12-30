@@ -1,5 +1,5 @@
 //! The existing GIF/WebP animation and static-codec fallbacks, with each retained frame sized for the card.
-use gpui::RenderImage;
+use gpui::{ImageFrame, RenderImage};
 use image::{imageops::FilterType, AnimationDecoder, ImageDecoder, ImageFormat};
 use std::{
     fs::File,
@@ -24,7 +24,7 @@ pub(super) fn animated(
     if scaled.is_empty() {
         Err(())
     } else {
-        Ok(Some(Arc::new(RenderImage::new(scaled))))
+        Ok(Some(Arc::new(RenderImage::from_frames(scaled))))
     }
 }
 
@@ -34,7 +34,7 @@ pub(crate) fn each_frame(
     format: ImageFormat,
     target: (u32, u32),
     current: &dyn Fn() -> bool,
-    sink: &mut dyn FnMut(image::Frame) -> bool,
+    sink: &mut dyn FnMut(ImageFrame) -> bool,
 ) -> Result<bool, ()> {
     let frames = match format {
         ImageFormat::Gif => image::codecs::gif::GifDecoder::new(BufReader::new(file))
@@ -63,7 +63,8 @@ pub(crate) fn each_frame(
             let buffer = frame.into_buffer();
             let size = within_source(buffer.dimensions(), target);
             let pixels = resized_bgra(buffer, size);
-            if !sink(image::Frame::from_parts(pixels, 0, 0, delay)) {
+            let frame = crate::image_frame::timed(pixels, delay.into()).ok_or(())?;
+            if !sink(frame) {
                 return Err(());
             }
         }
@@ -106,9 +107,7 @@ pub(super) fn static_image(
     };
     let mut upright = image::DynamicImage::ImageRgba8(pixels);
     upright.apply_orientation(orientation);
-    Ok(Arc::new(RenderImage::new(vec![image::Frame::new(
-        upright.into_rgba8(),
-    )])))
+    Ok(Arc::new(crate::image_frame::still(upright.into_rgba8())))
 }
 
 /// One bounded read of a source file's pixels, counted for the decodes-per-open reader.

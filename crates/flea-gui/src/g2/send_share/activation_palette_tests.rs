@@ -16,24 +16,24 @@ fn offers(shell: &Shell, action: &str, peer: &str, cx: &gpui::App) -> Option<usi
 fn a_taildrop_peer_chosen_in_the_palette_refreshes_then_validates(cx: &mut TestAppContext) {
     let root = Root::new();
     let command = root.script("tailscale", &format!("#!/bin/sh\nprintf '%s' '{READY}'\n"));
-    let (shell, cx, mut lines, _) = warm(cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx, mut lines, _) = warm(cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.retire_menu(window, cx);
         shell.open_palette(window, cx);
     });
     cx.run_until_parked();
-    let id = shell.read_with(cx, |shell, _| {
+    let id = shell.read_with(&cx, |shell, _| {
         shell.menu.captured.as_ref().expect("a capture").id
     });
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[32768]}}"#),
     );
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[]}}"#
@@ -41,7 +41,7 @@ fn a_taildrop_peer_chosen_in_the_palette_refreshes_then_validates(cx: &mut TestA
     );
     drain(&mut lines);
     cx.simulate_keystrokes("o l d");
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let view = shell.settings.sheet.clone().unwrap();
         let at = offers(shell, TAILSCALE, "old", cx).expect("the palette lists the peer");
         view.update(cx, |view, _| view.sheet.cursor = at);
@@ -49,14 +49,14 @@ fn a_taildrop_peer_chosen_in_the_palette_refreshes_then_validates(cx: &mut TestA
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(
-        pending(&shell, cx),
+        pending(&shell, &mut cx),
         "the choice waits for a fresh status instead of being refused"
     );
     // The palette's own facts may still be out; the choice asks again only once they are in.
     for _ in 0..2 {
         feed(
             &shell,
-            cx,
+            &mut cx,
             0,
             &format!(
                 r#"{{"t":"formats","id":{id},"archive":[],"providers":{{"taildrop":{{"installed":true,"command":"{command}"}},"taildropSend":{{"installed":true,"command":"/fixture/send"}}}}}}"#
@@ -64,7 +64,7 @@ fn a_taildrop_peer_chosen_in_the_palette_refreshes_then_validates(cx: &mut TestA
         );
     }
     let deadline = Instant::now() + Duration::from_secs(3);
-    while shell.read_with(cx, |shell, _| shell.menu.providers.sides[0].td_checking) {
+    while shell.read_with(&cx, |shell, _| shell.menu.providers.sides[0].td_checking) {
         cx.run_until_parked();
         assert!(
             Instant::now() < deadline,
@@ -101,9 +101,9 @@ fn devices(id: u64, names: &[&str]) -> String {
 
 #[gpui::test]
 fn a_highlighted_device_that_leaves_never_hands_its_enter_to_the_next_one(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines, _, second) = peers_in_palette(cx);
-    feed(&shell, cx, 0, &devices(second, &["Alice", "Caroline"]));
-    shell.read_with(cx, |shell, cx| {
+    let (shell, mut cx, mut lines, _, second) = peers_in_palette(cx);
+    feed(&shell, &mut cx, 0, &devices(second, &["Alice", "Caroline"]));
+    shell.read_with(&cx, |shell, cx| {
         assert!(offers(shell, "localsend", "ip:10.0.0.3", cx).is_none());
         assert!(offers(shell, "localsend", "ip:10.0.0.5", cx).is_some());
     });
@@ -114,7 +114,7 @@ fn a_highlighted_device_that_leaves_never_hands_its_enter_to_the_next_one(cx: &m
         with(&sent, "\"op\":\"validate\"").is_empty() && with(&sent, "\"op\":\"send\"").is_empty(),
         "nothing goes to a device nobody chose: {sent:?}"
     );
-    let next = shell.read_with(cx, |shell, cx| {
+    let next = shell.read_with(&cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().expect("the palette stays");
         view.read(cx).sheet.ranked[view.read(cx).sheet.cursor]
             .menu_action
@@ -133,24 +133,24 @@ fn peers_in_palette(
     cx: &mut TestAppContext,
 ) -> (
     gpui::Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<String> + use<>,
     u64,
     u64,
 ) {
-    let (shell, cx, mut lines, _) = warm(cx);
+    let (shell, mut cx, mut lines, _) = warm(cx);
     // An earlier menu found three devices; the palette opens after that look has aged, so it looks again.
-    open(&shell, cx, 0, &mut lines);
+    open(&shell, &mut cx, 0, &mut lines);
     let first = looked(&drain(&mut lines));
     let all = devices(first, &["Bob", "Alice", "Caroline"]);
-    feed(&shell, cx, 0, &all);
-    shell.update_in(cx, |shell, window, cx| {
+    feed(&shell, &mut cx, 0, &all);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.retire_menu(window, cx);
         shell.menu.providers.sides[0].ls_asked_at_ms = Some(0);
         shell.open_palette(window, cx);
     });
     cx.run_until_parked();
-    let id = shell.read_with(cx, |shell, _| {
+    let id = shell.read_with(&cx, |shell, _| {
         shell.menu.captured.as_ref().expect("a capture").id
     });
     for (op, rest) in [
@@ -158,12 +158,12 @@ fn peers_in_palette(
         ("applications", r#""applications":[]"#),
     ] {
         let line = format!(r#"{{"t":"menuaction","id":{id},"op":"{op}","ok":true,{rest}}}"#);
-        feed(&shell, cx, 0, &line);
+        feed(&shell, &mut cx, 0, &line);
     }
-    feed(&shell, cx, 0, &facts(id));
+    feed(&shell, &mut cx, 0, &facts(id));
     let second = looked(&drain(&mut lines));
     cx.simulate_keystrokes("l o c a l s e n d");
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let at = offers(shell, "localsend", "ip:10.0.0.3", cx).expect("Bob is still listed");
         let view = shell.settings.sheet.clone().unwrap();
         view.update(cx, |view, _| view.sheet.cursor = at);
@@ -172,17 +172,17 @@ fn peers_in_palette(
 }
 
 fn pointer_release(cx: &mut TestAppContext, keep_bob: bool) {
-    let (shell, cx, mut lines, id, second) = peers_in_palette(cx);
+    let (shell, mut cx, mut lines, id, second) = peers_in_palette(cx);
     let draw = |cx: &mut VisualTestContext| {
         cx.update(|window, app| {
             window.refresh();
-            window.draw(app).clear(app);
+            window.draw(app);
         });
         cx.run_until_parked();
     };
     let bob = "palette-action-localsend:ip:10.0.0.3";
     let alice = "palette-action-localsend:ip:10.0.0.5";
-    draw(cx);
+    draw(&mut cx);
     let pos = cx.debug_bounds(bob).expect("Bob's rendered row").center();
     let mods = gpui::Modifiers::none();
     cx.simulate_mouse_move(pos, None, mods);
@@ -195,8 +195,8 @@ fn pointer_release(cx: &mut TestAppContext, keep_bob: bool) {
     } else {
         &["Alice", "Caroline"]
     };
-    feed(&shell, cx, 0, &devices(second, names));
-    draw(cx);
+    feed(&shell, &mut cx, 0, &devices(second, names));
+    draw(&mut cx);
     let under_pointer = if keep_bob { bob } else { alice };
     assert!(cx.debug_bounds(under_pointer).unwrap().contains(&pos));
     cx.simulate_mouse_up(pos, gpui::MouseButton::Left, mods);
@@ -208,7 +208,7 @@ fn pointer_release(cx: &mut TestAppContext, keep_bob: bool) {
         let action = flea::json::field_str(line, "action").unwrap();
         feed(
             &shell,
-            cx,
+            &mut cx,
             0,
             &format!(
                 r#"{{"t":"menuaction","op":"validate","ok":true,"id":{id},"action":"{action}","paths":["/files/notes.txt"]}}"#

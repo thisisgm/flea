@@ -8,11 +8,11 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn vf_more_deferred_refresh_does_not_treat_an_existing_output_as_fresh(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let rows = vec![row("input.png", false), row("output.jpg", false)];
-    land(&shell, cx, "/files", rows.clone(), 1);
+    land(&shell, &mut cx, "/files", rows.clone(), 1);
     let (backend, lines) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     let mut lines: super::rename_tests::Lines = Box::new(lines);
@@ -36,7 +36,7 @@ fn vf_more_deferred_refresh_does_not_treat_an_existing_output_as_fresh(cx: &mut 
             assert!(!shell.panes[0].as_ref().unwrap().nav.watch.stale);
         })
     });
-    land(&shell, cx, "/files", rows, 2);
+    land(&shell, &mut cx, "/files", rows, 2);
     let requests = sent(&mut lines);
     assert!(
         requests
@@ -44,5 +44,5 @@ fn vf_more_deferred_refresh_does_not_treat_an_existing_output_as_fresh(cx: &mut 
             .any(|line| line.contains("\"c\":\"list\"") && line.contains("/files/output.jpg")),
         "old rows containing an overwritten output still owe a selected read: {requests:?}"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

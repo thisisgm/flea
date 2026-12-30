@@ -4,7 +4,7 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn fxuish2b_settings_favourite_keeps_the_panel_and_keyboard(cx: &mut TestAppContext) {
-    let (shell, cx) = menu_fixture(cx, true);
+    let (shell, mut cx) = menu_fixture(cx, true);
     let (backend, mut lines) = crate::backend::Backend::test_lines();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -27,7 +27,7 @@ fn fxuish2b_settings_favourite_keeps_the_panel_and_keyboard(cx: &mut TestAppCont
     let _ = std::iter::from_fn(&mut lines).collect::<Vec<_>>();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert!(shell.read_with(cx, |shell, _| shell.settings.opened));
+    assert!(shell.read_with(&cx, |shell, _| shell.settings.opened));
     assert!(cx.update(|window, cx| shell.read_with(cx, |shell, cx| {
         shell
             .settings
@@ -44,15 +44,15 @@ fn fxuish2b_settings_favourite_keeps_the_panel_and_keyboard(cx: &mut TestAppCont
     }));
     cx.simulate_keystrokes("k");
     assert_eq!(
-        crate::window::u07_tests::read(&shell, cx, "settingsCursor", &[]),
+        crate::window::u07_tests::read(&shell, &mut cx, "settingsCursor", &[]),
         "0"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn uish_misc_rename_reader_reports_the_backend_loss_state(cx: &mut TestAppContext) {
-    let (shell, cx) = menu_fixture(cx, true);
+    let (shell, mut cx) = menu_fixture(cx, true);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive(
@@ -66,7 +66,7 @@ fn uish_misc_rename_reader_reports_the_backend_loss_state(cx: &mut TestAppContex
             );
         })
     });
-    let state = crate::window::u07_tests::read(&shell, cx, "renameState", &[]);
+    let state = crate::window::u07_tests::read(&shell, &mut cx, "renameState", &[]);
     let state = flea::jsondoc::parse(&state).unwrap();
     assert_eq!(
         state
@@ -78,15 +78,15 @@ fn uish_misc_rename_reader_reports_the_backend_loss_state(cx: &mut TestAppContex
         state.get("index").and_then(flea::jsondoc::Json::as_f64),
         Some(-1.)
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_places_legacy_remove_keeps_original_record_and_atomic_operation(cx: &mut TestAppContext) {
-    let (shell, cx) = menu_fixture(cx, true);
+    let (shell, mut cx) = menu_fixture(cx, true);
     let (writes, queued) = std::sync::mpsc::channel();
     let (_updates, updates) = async_channel::unbounded();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.settings.worker = Some(crate::window::settings::store::Worker { writes, updates });
     });
     cx.simulate_keystrokes("down down down enter");
@@ -103,13 +103,13 @@ fn pb_places_legacy_remove_keeps_original_record_and_atomic_operation(cx: &mut T
         operation.get("expected"),
         Some(&flea::jsondoc::parse(r#"[{"path":"/target","label":"Work"}]"#).unwrap())
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn uish_misc_a_bad_favourite_in_settings_says_why_and_opens_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = menu_fixture(cx, true);
-    let before = crate::window::u07_tests::read(&shell, cx, "path", &[]);
+    let (shell, mut cx) = menu_fixture(cx, true);
+    let before = crate::window::u07_tests::read(&shell, &mut cx, "path", &[]);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.launch.settings.data = flea::jsondoc::parse(
@@ -125,19 +125,20 @@ fn uish_misc_a_bad_favourite_in_settings_says_why_and_opens_nothing(cx: &mut Tes
         })
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let centre = crate::window::u07_tests::read(&shell, cx, "settingsRowCentre", &["favourite:0"]);
+    cx.update(|window, cx| window.draw(cx));
+    let centre =
+        crate::window::u07_tests::read(&shell, &mut cx, "settingsRowCentre", &["favourite:0"]);
     assert!(
         !centre.is_empty(),
         "the painted favorite must have a pointer target"
     );
-    crate::window::u07_tests::press(cx, &centre, 1);
+    crate::window::u07_tests::press(&mut cx, &centre, 1);
     cx.run_until_parked();
-    let said = crate::window::u07_tests::read(&shell, cx, "lastMessage", &[]);
+    let said = crate::window::u07_tests::read(&shell, &mut cx, "lastMessage", &[]);
     assert!(said.starts_with("Could not open Unopenable · "), "{said}");
     assert_eq!(
-        crate::window::u07_tests::read(&shell, cx, "path", &[]),
+        crate::window::u07_tests::read(&shell, &mut cx, "path", &[]),
         before
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

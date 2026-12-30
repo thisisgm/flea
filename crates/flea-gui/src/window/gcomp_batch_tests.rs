@@ -221,10 +221,9 @@ fn gcomp_batch_u09_loading_uses_omi_preparation_and_paint_then_stops_when_hidden
         cx.update(|cx| cx.set_reduce_motion(reduced));
         let (handle, _requests) = columns(&mut cx);
         frame(&mut cx, handle);
-        cx.run_until_parked();
-        cx.executor()
-            .advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
+        cx.advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
+        cx.run_until_parked_with_frame();
         frame(&mut cx, handle);
         assert_eq!(call(&mut cx, handle, "viewMode"), Reply::value("columns"));
         let mark = edit(&mut cx, handle, |shell, _, _| {
@@ -304,11 +303,11 @@ fn gcomp_batch_u09_loading_uses_omi_preparation_and_paint_then_stops_when_hidden
 }
 
 fn tick(cx: &mut TestAppContext, handle: Handle) {
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.simulate_next_frame(cx);
-    })
-    .unwrap();
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_scheduled_frame();
     cx.run_until_parked();
 }

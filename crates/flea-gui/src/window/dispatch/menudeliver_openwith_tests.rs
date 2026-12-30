@@ -7,32 +7,32 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 #[gpui::test]
 fn another_application_on_the_row_menu_opens_the_open_with_card(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, &[2]);
-    let mut sent = wire(&shell, cx);
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, &[2]);
+    let mut sent = wire(&shell, &mut cx);
     cx.simulate_keystrokes("shift-f10");
-    let id = shell.read_with(cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[{REG}]}}"#),
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[{{"id":"nvim.desktop","label":"Neovim","icon":"nvim","default":true}}]}}"#
         ),
     );
     // Enter on Open With opens its flyout; Down passes the separator to the tail row.
-    choose(&shell, cx, "openWith");
+    choose(&shell, &mut cx, "openWith");
     cx.simulate_keystrokes("down enter");
-    settle(cx);
+    settle(&mut cx);
     sent();
     validated(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             "openWith:{}",
             flea::ui_logic_context_menus::rows::OPEN_WITH_OTHER
@@ -41,7 +41,7 @@ fn another_application_on_the_row_menu_opens_the_open_with_card(cx: &mut TestApp
     );
     let lines = sent();
     assert_ne!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "That action is no longer available; reopen the menu.",
         "the tail row is claimed: {lines:?}"
     );
@@ -59,11 +59,11 @@ fn another_application_on_the_row_menu_opens_the_open_with_card(cx: &mut TestApp
             .any(|line| line.contains(r#""op":"applications""#)),
         "the catalogue waits for the snapshot's answer: {lines:?}"
     );
-    let card = shell.read_with(cx, |shell, _| shell.open_with.as_ref().map(|open| open.id));
+    let card = shell.read_with(&cx, |shell, _| shell.open_with.as_ref().map(|open| open.id));
     let card = card.expect("the Open With card opens");
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{card},"op":"snapshot","ok":true,"kinds":[{REG}]}}"#),
     );
     assert_eq!(
@@ -72,7 +72,7 @@ fn another_application_on_the_row_menu_opens_the_open_with_card(cx: &mut TestApp
             r#"{{"c":"menuaction","op":"applications","id":{card},"installed":true}}"#
         )]
     );
-    let title = shell.read_with(cx, |shell, _| {
+    let title = shell.read_with(&cx, |shell, _| {
         let catalog = crate::g2::open_with_properties::tests::english();
         shell
             .open_with
@@ -80,7 +80,7 @@ fn another_application_on_the_row_menu_opens_the_open_with_card(cx: &mut TestApp
             .map(|open| open.card.card(&catalog).title)
     });
     assert_eq!(title.as_deref(), Some("Open notes.txt With"));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// Launches Neovim from the row menu's Open With flyout on notes.txt; returns the wire, the menu id and the lines the launch sent.
@@ -117,10 +117,10 @@ fn launch(
 #[gpui::test]
 fn an_application_on_the_row_menu_launches_on_the_menus_snapshot(cx: &mut TestAppContext) {
     // SW-03: a flyout application launches through the menu's own snapshot, which stays held until the launch answers.
-    let (shell, cx) = open(cx);
-    let (mut sent, id, lines) = launch(&shell, cx);
+    let (shell, mut cx) = open(cx);
+    let (mut sent, id, lines) = launch(&shell, &mut cx);
     assert_ne!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "That action is no longer available; reopen the menu.",
         "the application leaf is claimed: {lines:?}"
     );
@@ -136,37 +136,37 @@ fn an_application_on_the_row_menu_launches_on_the_menus_snapshot(cx: &mut TestAp
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"openWith","ok":false,"error":"Neovim could not start."}}"#
         ),
     );
-    assert_eq!(status(&shell, cx), "Neovim could not start.");
+    assert_eq!(status(&shell, &mut cx), "Neovim could not start.");
     assert_eq!(
         sent(),
         [format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#)],
         "the answer frees the snapshot"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// A launch that started, or that a newer menu cancelled, leaves the footer as it was and still frees the snapshot.
 fn quiet_answer(cx: &mut TestAppContext, answer: &str) {
-    let (shell, cx) = open(cx);
-    let (mut sent, id, _) = launch(&shell, cx);
-    let before = status(&shell, cx);
+    let (shell, mut cx) = open(cx);
+    let (mut sent, id, _) = launch(&shell, &mut cx);
+    let before = status(&shell, &mut cx);
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"openWith",{answer}}}"#),
     );
-    assert_eq!(status(&shell, cx), before, "{answer}");
+    assert_eq!(status(&shell, &mut cx), before, "{answer}");
     assert_eq!(
         sent(),
         [format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#)],
         "{answer}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -184,24 +184,24 @@ fn a_cancelled_launch_says_nothing_and_frees_the_snapshot(cx: &mut TestAppContex
 
 #[gpui::test]
 fn a_launch_on_the_other_side_keeps_this_sides_answer(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    let (mut sent, id, _) = launch(&shell, cx);
+    let (shell, mut cx) = open(cx);
+    let (mut sent, id, _) = launch(&shell, &mut cx);
     // Each side holds its own launch, so the other pane's launch cannot take this side's answer.
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.open_with_application(1, id + 1, "nvim.desktop", cx)
     });
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"openWith","ok":false,"error":"Neovim could not start."}}"#
         ),
     );
-    assert_eq!(status(&shell, cx), "Neovim could not start.");
+    assert_eq!(status(&shell, &mut cx), "Neovim could not start.");
     assert_eq!(
         sent(),
         [format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#)],
         "this side's answer frees this side's snapshot"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

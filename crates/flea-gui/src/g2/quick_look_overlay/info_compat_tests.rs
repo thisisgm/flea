@@ -9,7 +9,7 @@ fn round2_office_info_keeps_the_conversion_cap_and_ignores_unready_pages(cx: &mu
     use crate::g2::doc_preview::{csv, office::OfficeView, Metrics, Palette};
     use flea::ui_logic_doc_preview::office::{Group, State as OfficeState};
 
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     let (office, subject) = cx.update(|_, cx| {
         let theme = crate::palette::Theme::default();
@@ -56,7 +56,7 @@ fn round2_office_info_keeps_the_conversion_cap_and_ignores_unready_pages(cx: &mu
         };
         (office, subject)
     });
-    office.update(cx, |office, cx| {
+    office.update(&mut cx, |office, cx| {
         office.office.state = OfficeState::Ready;
         office.office.group = Some(Group::Document);
         office.pdf.update(cx, |pdf, _| {
@@ -66,17 +66,17 @@ fn round2_office_info_keeps_the_conversion_cap_and_ignores_unready_pages(cx: &mu
     });
     let detail =
         |cx: &mut VisualTestContext| look.read_with(cx, |look, cx| look.info_detail(&subject, cx));
-    assert_eq!(detail(cx), Some(("preview.fact.pages", "30+".into())));
-    office.update(cx, |office, cx| {
+    assert_eq!(detail(&mut cx), Some(("preview.fact.pages", "30+".into())));
+    office.update(&mut cx, |office, cx| {
         office
             .pdf
             .update(cx, |pdf, _| pdf.surface.sizes.truncate(2));
     });
-    assert_eq!(detail(cx), Some(("preview.fact.pages", "2".into())));
-    office.update(cx, |office, _| {
+    assert_eq!(detail(&mut cx), Some(("preview.fact.pages", "2".into())));
+    office.update(&mut cx, |office, _| {
         office.office.state = OfficeState::Converting
     });
-    assert_eq!(detail(cx), None);
+    assert_eq!(detail(&mut cx), None);
     cx.update(|window, _| window.remove_window());
 }
 
@@ -86,7 +86,7 @@ fn round2_panel_paints_an_elevated_contrast_border_in_stock_and_tinted_themes(
 ) {
     use flea::theme::ratio;
 
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     for tokens in [
         "background = \"#101315\"\nforeground = \"#d4d7da\"",
@@ -95,8 +95,8 @@ fn round2_panel_paints_an_elevated_contrast_border_in_stock_and_tinted_themes(
         include_str!("../../../../../tests/fixtures/cool-dawn/colors.toml"),
     ] {
         cx.update(|_, cx| cx.set_global(crate::palette::Theme::from_text(tokens)));
-        picture(&look, cx, 900, 660);
-        toggle(&look, cx);
+        picture(&look, &mut cx, 900, 660);
+        toggle(&look, &mut cx);
         let bounds = cx.debug_bounds("pv1-info").expect("info panel");
         let (surface, ground, border) = cx.update(|window, cx| {
             let place = bounds.scale(window.scale_factor());
@@ -126,7 +126,7 @@ fn round2_panel_paints_an_elevated_contrast_border_in_stock_and_tinted_themes(
             ratio(crate::palette::color(ground), crate::palette::color(border)) >= 3.,
             "the info border clears 3:1 on {tokens:?}: {border:?} on {ground:?}"
         );
-        toggle(&look, cx);
+        toggle(&look, &mut cx);
     }
     cx.update(|window, _| window.remove_window());
 }
@@ -151,7 +151,7 @@ fn check_picture(look: &Entity<QuickLook>, cx: &mut VisualTestContext, w: u32, h
 
 fn layout_cases(cx: &mut TestAppContext, image: (u32, u32)) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     cx.simulate_accessibility_activation();
     cx.simulate_scale_factor_change(2.);
@@ -161,15 +161,17 @@ fn layout_cases(cx: &mut TestAppContext, image: (u32, u32)) {
         cx.update(|_, cx| {
             cx.set_global(crate::list::Typeface::omarchy_default().at_base(text));
         });
-        look.update(cx, |look, cx| look.apply_preview_settings(&settings, cx));
-        picture(&look, cx, 900, 660);
-        toggle(&look, cx);
+        look.update(&mut cx, |look, cx| {
+            look.apply_preview_settings(&settings, cx)
+        });
+        picture(&look, &mut cx, 900, 660);
+        toggle(&look, &mut cx);
         assert!(
             cx.debug_bounds("pv1-info").is_some(),
             "large picture control"
         );
-        picture(&look, cx, image.0, image.1);
-        check_picture(&look, cx, image.0, image.1);
+        picture(&look, &mut cx, image.0, image.1);
+        check_picture(&look, &mut cx, image.0, image.1);
     }
     cx.update(|window, _| window.remove_window());
 }

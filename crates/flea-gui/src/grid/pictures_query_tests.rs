@@ -324,7 +324,7 @@ fn fx477_columns_plan_the_current_filter_before_the_next_frame_is_painted(cx: &m
     for _ in 0..3 {
         frame(cx, handle);
         cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_millis(120));
+        cx.advance_clock(Duration::from_millis(120));
         cx.run_until_parked();
     }
     let initial = drained(&mut lines);
@@ -335,7 +335,7 @@ fn fx477_columns_plan_the_current_filter_before_the_next_frame_is_painted(cx: &m
     filter(cx, handle, "a", &[6, 18, 31]);
     frame(cx, handle);
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(120));
+    cx.advance_clock(Duration::from_millis(120));
     cx.run_until_parked();
     let changed = drained(&mut lines);
     let cancelled = rows(&changed, "thumbcancel");

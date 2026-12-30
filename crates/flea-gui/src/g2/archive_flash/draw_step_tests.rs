@@ -138,24 +138,24 @@ fn hover_and_press_lay_the_live_cancel_wash() {
     let mut cx = real_cx();
     let window = cx.open_window(size(px(1100.), px(700.)), |_, _| LiveFlash::live_cancel());
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let cancel = visual
         .debug_bounds("op2-flash-cancel")
         .expect("running draws Cancel, not Flash");
     visual.simulate_mouse_move(cancel.center(), None, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-hover").is_some(),
         "a live Cancel hover lays the 0.08 ink wash"
     );
     visual.simulate_mouse_down(cancel.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_some(),
         "a live Cancel press lays the 0.14 ink wash"
     );
     visual.simulate_mouse_up(cancel.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_none(),
         "a release lifts the Cancel press wash"
@@ -167,24 +167,24 @@ fn hover_and_press_lay_the_failed_end_wash() {
     let mut cx = real_cx();
     let window = cx.open_window(size(px(1100.), px(700.)), |_, _| LiveFlash::failed_end());
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let end = visual
         .debug_bounds("op2-flash-end")
         .expect("a failure draws its end button");
     visual.simulate_mouse_move(end.center(), None, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-hover").is_some(),
         "an available End hover lays the 0.08 ink wash"
     );
     visual.simulate_mouse_down(end.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_some(),
         "an available End press lays the 0.14 ink wash"
     );
     visual.simulate_mouse_up(end.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_none(),
         "a release lifts the End press wash"
@@ -196,7 +196,7 @@ fn a_press_held_outside_the_action_draws_the_resting_control() {
     let mut cx = real_cx();
     let window = cx.open_window(size(px(1100.), px(700.)), |_, _| LiveFlash::two_fitting());
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let image = visual
         .debug_bounds(SEL_IMAGE_ROW)
         .expect("the image row carries its selector");
@@ -204,7 +204,7 @@ fn a_press_held_outside_the_action_draws_the_resting_control() {
         .debug_bounds("op2-flash-drive-0")
         .expect("drive rows carry their selectors");
     visual.simulate_click(first.center(), Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     window
         .update(&mut cx, |live, _, _| {
             assert!(live.flash.live(), "the chosen drive keeps the action live")
@@ -215,12 +215,12 @@ fn a_press_held_outside_the_action_draws_the_resting_control() {
         .expect("rest draws the Flash action");
     let rest = action;
     visual.simulate_mouse_move(action.center(), None, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let hovering = visual
         .debug_bounds("op2-flash-wash-hover")
         .expect("hover lays the 0.08 ink wash");
     visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     super::draw_motion_tests::advance(&mut visual, 0);
     let pressing = visual
         .debug_bounds("op2-flash-wash-press")
@@ -238,7 +238,7 @@ fn a_press_held_outside_the_action_draws_the_resting_control() {
         "the press wash uses the whole filled button"
     );
     visual.simulate_mouse_move(image.center(), Some(MouseButton::Left), Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_none(),
         "a press held outside lays no press wash"

@@ -30,7 +30,7 @@ fn opened(
             })
         })
         .unwrap();
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     (handle, overlay, received)
 }
@@ -46,7 +46,7 @@ fn input<R>(
 }
 
 fn draw(visual: &mut VisualTestContext) {
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
 }
 
 // The card's name, focus and busy flag, or None once the card has closed.

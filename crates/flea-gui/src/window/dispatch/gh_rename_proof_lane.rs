@@ -140,7 +140,7 @@ fn is_own(name: &str) -> bool {
 }
 
 // The production window: Root mounts the Shell and the card layers over it, as the native launch does.
-pub(super) fn rooted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+pub(super) fn rooted(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     // Only the backend process is replaced, as test_shell::open replaces it.
     cx.update(|cx| {
         cx.set_global(crate::state::constructor_fixture::Services {
@@ -181,7 +181,7 @@ pub(super) fn rooted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTest
     shell.update(cx, |shell, _| {
         *shell.panes[0].as_ref().unwrap().nav.writer.borrow_mut() = Writer::default();
     });
-    let cx = VisualTestContext::from_window(handle.into(), cx).into_mut();
+    let cx = VisualTestContext::from_window(handle.into(), cx);
     cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     cx.run_until_parked();
     (shell, cx)

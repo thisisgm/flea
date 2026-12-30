@@ -48,7 +48,7 @@ pub(super) fn check() -> Vec<String> {
     ] {
         let (mut cx, recorder) = context();
         // Markdown and media readers wake the scheduler from OS threads over async_channel, which requires parking.
-        cx.executor().allow_parking();
+        cx.scheduler().allow_parking();
         recorder.begin();
         let handle = open(&mut cx);
         edit(&mut cx, handle, |shell, window, cx| {
@@ -185,10 +185,9 @@ pub(super) fn check() -> Vec<String> {
             _ => None,
         };
         if name == "picture.png" {
-            cx.executor()
-                .advance_clock(std::time::Duration::from_millis(
-                    crate::feedback::delay::SHOW_AFTER_MS,
-                ));
+            cx.advance_clock(std::time::Duration::from_millis(
+                crate::feedback::delay::SHOW_AFTER_MS,
+            ));
         }
         let part = match name {
             "book.pdf" | "report.docx" | "benchy.stl" => "pv1-bar",
@@ -268,8 +267,8 @@ fn column(failed: &mut Vec<String>) {
         if recorder.contains("Font gate preview column") {
             break;
         }
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(100));
+        cx.advance_clock(std::time::Duration::from_millis(100));
+        cx.run_until_parked_with_frame();
     }
     if !assert_runs("preview-column", &recorder, &["Font gate preview column"]) {
         failed.push("preview-column".into());

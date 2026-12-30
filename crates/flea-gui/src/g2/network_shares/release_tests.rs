@@ -27,12 +27,12 @@ type Log = Rc<RefCell<Vec<(String, u64)>>>;
 
 fn service(
     cx: &mut gpui::TestAppContext,
-) -> (Rc<Hung>, Entity<Service>, Log, &mut gpui::VisualTestContext) {
+) -> (Rc<Hung>, Entity<Service>, Log, gpui::VisualTestContext) {
     let runner = Rc::new(Hung::default());
     let service = cx.new(|_| Service::new(runner.clone(), "/fixture-run".into(), String::new()));
     let said = Log::default();
     let log = said.clone();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|_, cx| {
         cx.subscribe(&service, move |_, event: &ServiceEvent, _| {
             if let Effect::Say { note, origin } = &event.0 {
@@ -58,7 +58,7 @@ fn share(label: &str) -> RailEntry {
 
 #[gpui::test]
 fn l8_a_hung_share_unmount_says_busy_then_fails_and_frees_the_slot(cx: &mut gpui::TestAppContext) {
-    let (runner, service, said, cx) = service(cx);
+    let (runner, service, said, mut cx) = service(cx);
     let unmount = |label: &'static str, origin, cx: &mut gpui::VisualTestContext| {
         cx.update(|_, cx| {
             service.update(cx, |service, cx| {
@@ -67,21 +67,21 @@ fn l8_a_hung_share_unmount_says_busy_then_fails_and_frees_the_slot(cx: &mut gpui
         });
         cx.run_until_parked();
     };
-    unmount("nas", 7, cx);
-    unmount("other", 9, cx);
+    unmount("nas", 7, &mut cx);
+    unmount("other", 9, &mut cx);
     assert_eq!(runner.jobs.borrow().len(), 1, "one release at a time");
     assert_eq!(
         said.take(),
         [("Still unmounting nas; wait for its result".to_string(), 9)]
     );
-    cx.executor().advance_clock(Duration::from_millis(15_001));
+    cx.advance_clock(Duration::from_millis(15_001));
     cx.run_until_parked();
     assert!(runner.jobs.borrow()[0].1.killed());
     assert_eq!(
         said.take(),
         [(Note::new("network.unmount_failed", &[]).english(), 7)]
     );
-    unmount("other", 9, cx);
+    unmount("other", 9, &mut cx);
     assert_eq!(runner.jobs.borrow().len(), 2, "the slot is free");
     let answer = |job: usize, cx: &mut gpui::VisualTestContext| {
         let _ = runner.jobs.borrow()[job]
@@ -89,14 +89,14 @@ fn l8_a_hung_share_unmount_says_busy_then_fails_and_frees_the_slot(cx: &mut gpui
             .try_send(Event::Exited(Outcome::code(0)));
         cx.run_until_parked();
     };
-    answer(0, cx);
+    answer(0, &mut cx);
     assert!(said.borrow().is_empty(), "a late exit answers nothing");
-    answer(1, cx);
+    answer(1, &mut cx);
     assert_eq!(
         said.take(),
         [(Note::new("network.unmounted", &["other"]).english(), 9)]
     );
-    cx.executor().advance_clock(Duration::from_millis(15_001));
+    cx.advance_clock(Duration::from_millis(15_001));
     cx.run_until_parked();
     assert!(
         said.borrow().is_empty(),
@@ -171,7 +171,7 @@ fn l8_a_failed_bridge_ends_its_open_once_and_the_next_can_start() {
 
 #[gpui::test]
 fn l8_a_second_pane_waiting_for_the_same_bridge_is_told(cx: &mut gpui::TestAppContext) {
-    let (_runner, service, said, cx) = service(cx);
+    let (_runner, service, said, mut cx) = service(cx);
     let ensure = |generation, origin| Effect::EnsureBridge {
         generation,
         path: "/fixture-run/gvfs/smb-share:server=nas,share=data".into(),

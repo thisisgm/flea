@@ -4,7 +4,7 @@ use crate::presentation::frame_gate;
 use gpui::{point, px, size, Bounds, Entity, TestAppContext, VisualTestContext};
 
 pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
-    let (shell, card, cx) = mounted(cx, corner, |shell, window, cx| {
+    let (shell, card, mut cx) = mounted(cx, corner, |shell, window, cx| {
         shell.mount_rail(cx);
         shell.ensure_network(window, cx);
         shell
@@ -22,18 +22,17 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         window.activate_window();
         card.update(cx, |card, cx| card.open(window, cx));
     });
-    super::painted(cx);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(200));
+    super::painted(&mut cx);
+    cx.advance_clock(std::time::Duration::from_millis(200));
     frames(
         "network-card-protocols-fields-buttons",
         &shell,
-        cx,
+        &mut cx,
         corner,
         &[18.],
     );
 
-    let back_tabs = card.read_with(cx, |card, _| {
+    let back_tabs = card.read_with(&cx, |card, _| {
         card.model
             .ring()
             .iter()
@@ -44,17 +43,17 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     for _ in 0..back_tabs {
         cx.simulate_keystrokes("shift-tab");
     }
-    assert_action(&card, cx, corner, Focus::Connect, true);
-    super::update(&shell, cx, 8. - corner);
-    assert_action(&card, cx, 8. - corner, Focus::Connect, true);
+    assert_action(&card, &mut cx, corner, Focus::Connect, true);
+    super::update(&shell, &mut cx, 8. - corner);
+    assert_action(&card, &mut cx, 8. - corner, Focus::Connect, true);
     cx.simulate_keystrokes("shift-tab");
-    assert_action(&card, cx, 8. - corner, Focus::Cancel, true);
+    assert_action(&card, &mut cx, 8. - corner, Focus::Cancel, true);
     cx.deactivate_window();
     cx.run_until_parked();
-    assert_action(&card, cx, 8. - corner, Focus::Cancel, false);
+    assert_action(&card, &mut cx, 8. - corner, Focus::Cancel, false);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    assert_action(&card, cx, 8. - corner, Focus::Cancel, true);
+    assert_action(&card, &mut cx, 8. - corner, Focus::Cancel, true);
 }
 
 fn assert_action(

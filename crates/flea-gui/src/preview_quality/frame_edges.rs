@@ -127,7 +127,7 @@ mod tests {
                 image::Rgba([10, 20, 30, 255])
             }
         });
-        let seed = RenderImage::new(vec![image::Frame::new(seed)]);
+        let seed = crate::image_frame::still(seed);
         for scale in [2, 3, 5] {
             let picture = image::Rgba([80, 90, 100, 255]);
             let mut full = RgbaImage::from_pixel(256 * scale, 144 * scale, picture);
@@ -159,7 +159,7 @@ mod tests {
                 picture
             }
         });
-        let seed = RenderImage::new(vec![image::Frame::new(seed)]);
+        let seed = crate::image_frame::still(seed);
         for scale in [2, 4, 7] {
             let picture = image::Rgba([80, 90, 100, 255]);
             let mut full = RgbaImage::from_pixel(256 * scale, 144 * scale, picture);
@@ -188,7 +188,7 @@ mod tests {
                 );
             }
         }
-        let seed = Arc::new(RenderImage::new(vec![image::Frame::new(seed)]));
+        let seed = Arc::new(crate::image_frame::still(seed));
         let mut full = RgbaImage::from_pixel(512, 288, image::Rgba([80, 90, 100, 255]));
         preserve(&mut full, &seed);
         assert_eq!(full.get_pixel(0, 60).0, [0, 0, 0, 255]);
@@ -202,7 +202,7 @@ mod tests {
             full.get_pixel(7, 14).0[0] > 200,
             "the movie perforation stays visible"
         );
-        let grown_seed = RenderImage::new(vec![image::Frame::new(full)]);
+        let grown_seed = crate::image_frame::still(full);
         let mut grown = RgbaImage::from_pixel(1024, 576, image::Rgba([80, 90, 100, 255]));
         preserve(&mut grown, &grown_seed);
         assert_eq!(grown.get_pixel(0, 60).0, [0, 0, 0, 255]);
@@ -210,11 +210,11 @@ mod tests {
     }
     #[test]
     fn preview_quality_unframed_video_never_copies_thumbnail_pixels() {
-        let seed = RenderImage::new(vec![image::Frame::new(RgbaImage::from_pixel(
+        let seed = crate::image_frame::still(RgbaImage::from_pixel(
             256,
             144,
             image::Rgba([10, 20, 30, 255]),
-        ))]);
+        ));
         let mut full = RgbaImage::from_pixel(512, 288, image::Rgba([80, 90, 100, 255]));
         preserve(&mut full, &seed);
         assert!(full.pixels().all(|pixel| pixel.0 == [80, 90, 100, 255]));

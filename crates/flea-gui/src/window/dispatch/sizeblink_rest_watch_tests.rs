@@ -31,19 +31,19 @@ fn folders(count: usize, mtime: i64) -> Vec<RowFacts> {
         .collect()
 }
 
-struct Rig<'a> {
+struct Rig {
     shell: Entity<Shell>,
-    cx: &'a mut VisualTestContext,
+    cx: VisualTestContext,
     side: usize,
     path: String,
     count: usize,
 }
 
-impl<'a> Rig<'a> {
+impl Rig {
     // The first listing landed, its class known and its first walk asked but not answered.
-    fn walking(cx: &'a mut TestAppContext, view: &str, side: usize, count: usize) -> Self {
-        let (shell, cx) = open_in(cx, "default", view);
-        let path = asked_on(&shell, cx, side);
+    fn walking(cx: &mut TestAppContext, view: &str, side: usize, count: usize) -> Self {
+        let (shell, mut cx) = open_in(cx, "default", view);
+        let path = asked_on(&shell, &mut cx, side);
         let mut rig = Self {
             shell,
             cx,
@@ -63,7 +63,7 @@ impl<'a> Rig<'a> {
     }
 
     // Every drawn folder answered, so each holds a figure and a rest of its own.
-    fn rested(cx: &'a mut TestAppContext, view: &str, side: usize, count: usize) -> Self {
+    fn rested(cx: &mut TestAppContext, view: &str, side: usize, count: usize) -> Self {
         let mut rig = Self::walking(cx, view, side, count);
         rig.answer();
         rig
@@ -82,12 +82,13 @@ impl<'a> Rig<'a> {
     }
 
     fn receive(&mut self, event: BackendEvent) {
-        receive(&self.shell, self.cx, self.side, event);
+        receive(&self.shell, &mut self.cx, self.side, event);
     }
 
     fn wait(&mut self, time: Duration) {
-        self.cx.executor().advance_clock(time);
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
+        self.cx.advance_clock(time);
+        self.cx.run_until_parked_with_frame();
     }
 
     // The dirsize requests since the last call.
@@ -100,7 +101,7 @@ impl<'a> Rig<'a> {
     }
 
     fn answer(&mut self) {
-        let (listing, drawn) = self.shell.read_with(self.cx, |shell, _| {
+        let (listing, drawn) = self.shell.read_with(&self.cx, |shell, _| {
             let host = shell.panes[self.side].as_ref().unwrap();
             (host.pane.held.listing, host.pane.visible_rows())
         });
@@ -113,27 +114,27 @@ impl<'a> Rig<'a> {
     }
 
     fn drawn(&self) -> bool {
-        self.shell.read_with(self.cx, |shell, _| {
+        self.shell.read_with(&self.cx, |shell, _| {
             let sizes = &shell.panes[self.side].as_ref().unwrap().sizes;
             sizes.dir_sizes().size_for(0).is_some()
         })
     }
 
     fn busy(&self) -> bool {
-        self.shell.read_with(self.cx, |shell, _| {
+        self.shell.read_with(&self.cx, |shell, _| {
             shell.panes[self.side].as_ref().unwrap().pane.busy()
         })
     }
 
     // Another program's change, up to its re-list going out.
     fn change(&mut self) {
-        let before = lists(&self.shell, self.cx, self.side);
+        let before = lists(&self.shell, &mut self.cx, self.side);
         self.receive(BackendEvent::Changed {
             path: self.path.clone(),
         });
         self.wait(WATCH);
         assert!(self.busy(), "the watched re-list is out");
-        assert_eq!(lists(&self.shell, self.cx, self.side), before + 1);
+        assert_eq!(lists(&self.shell, &mut self.cx, self.side), before + 1);
     }
 
     fn land(&mut self, mtime: i64) {
@@ -145,6 +146,7 @@ impl<'a> Rig<'a> {
         let (side, path, rows) = (self.side, self.path.clone(), folders(self.count, mtime));
         assert!(self.busy(), "a listing is out");
         self.update(|shell, window, cx| landing(shell, side, &path, rows, window, cx));
+        self.cx.run_until_parked_with_frame();
     }
 
     // The read this window owes can go out as the watched one lands.
@@ -182,9 +184,9 @@ impl<'a> Rig<'a> {
         assert_eq!(self.asks(), 1, "{why}");
     }
 
-    fn done(self) {
+    fn done(mut self) {
         self.shell
-            .update(self.cx, |shell, _| shell.stop_for_app_quit());
+            .update(&mut self.cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 

@@ -67,7 +67,7 @@ mod tests {
     #[gpui::test]
     fn smooth_scroll_keeps_one_pending_size_walk_until_the_last_tick(cx: &mut TestAppContext) {
         let (backend, mut lines) = Backend::test_lines();
-        let (shell, cx) = cx.add_window_view(|_, cx| {
+        let (shell, mut cx) = cx.add_window_view(|_, cx| {
             let mut shell = shell_with(backend, cx);
             shell.view = View::List;
             let host = shell.panes[0].as_mut().unwrap();
@@ -106,9 +106,9 @@ mod tests {
                     .map(|task| task.deadline.clone())
             })
         };
-        let original = timer(cx).expect("the visible folders have a settle pending");
+        let original = timer(&cx).expect("the visible folders have a settle pending");
         for tick in 1..=16 {
-            cx.executor().advance_clock(Duration::from_millis(15));
+            cx.advance_clock(Duration::from_millis(15));
             cx.update(|window, cx| {
                 shell.update(cx, |shell, cx| {
                     shell.panes[0].as_mut().unwrap().pane.scroll_y = 10. * tick as f32;
@@ -116,16 +116,15 @@ mod tests {
                 })
             });
             cx.run_until_parked();
-            assert!(Rc::ptr_eq(&original, &timer(cx).unwrap()));
+            assert!(Rc::ptr_eq(&original, &timer(&cx).unwrap()));
             assert!(!std::iter::from_fn(&mut lines).any(|line| line.contains(r#""c":"dirsize""#)));
         }
-        cx.executor()
-            .advance_clock(Duration::from_millis(SETTLE_MS - 1));
+        cx.advance_clock(Duration::from_millis(SETTLE_MS - 1));
         cx.run_until_parked();
-        assert!(timer(cx).is_some());
-        cx.executor().advance_clock(Duration::from_millis(1));
+        assert!(timer(&cx).is_some());
+        cx.advance_clock(Duration::from_millis(1));
         cx.run_until_parked();
-        assert!(timer(cx).is_none());
+        assert!(timer(&cx).is_none());
         assert_eq!(
             std::iter::from_fn(&mut lines)
                 .filter(|line| line.contains(r#""c":"dirsize""#))

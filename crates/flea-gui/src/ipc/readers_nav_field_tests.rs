@@ -11,15 +11,15 @@ fn control(state: &Json, index: usize) -> &Json {
 
 #[gpui::test]
 fn fx_eject3_menu_dialog_state_answers_the_drawn_copy_to_card(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_overlay_copy_to(false, "/files/out", window, cx)
         })
     });
-    draw(cx);
-    let state = json(&shell, cx, "menuDialogState");
+    draw(&mut cx);
+    let state = json(&shell, &mut cx, "menuDialogState");
     assert_eq!(state.get("opened"), Some(&Json::Bool(true)), "{state:?}");
     assert_eq!(text(&state, &["action"]), Some("copyTo"));
     assert_eq!(text(&state, &["field"]), Some("/files/out"));
@@ -48,9 +48,9 @@ fn fx_eject3_menu_dialog_state_answers_the_drawn_copy_to_card(cx: &mut TestAppCo
         "{state:?}"
     );
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.close_overlay(window, cx)));
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "menuDialogState", &[]),
+        read(&shell, &mut cx, "menuDialogState", &[]),
         "{\"opened\":false}"
     );
     cx.update(|window, cx| {
@@ -58,8 +58,8 @@ fn fx_eject3_menu_dialog_state_answers_the_drawn_copy_to_card(cx: &mut TestAppCo
             shell.open_overlay_copy_to(true, "", window, cx)
         })
     });
-    draw(cx);
-    let state = json(&shell, cx, "menuDialogState");
+    draw(&mut cx);
+    let state = json(&shell, &mut cx, "menuDialogState");
     assert_eq!(text(&state, &["action"]), Some("moveTo"), "{state:?}");
     assert_eq!(state.get("busy"), Some(&Json::Bool(false)));
     assert_eq!(
@@ -76,8 +76,8 @@ fn fx_eject3_menu_dialog_state_answers_the_drawn_copy_to_card(cx: &mut TestAppCo
 
 #[gpui::test]
 fn fx_eject3_menu_dialog_state_answers_the_drawn_new_file_card(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     let view = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let view = shell.operation_overlay(0, window, cx).unwrap();
@@ -86,8 +86,8 @@ fn fx_eject3_menu_dialog_state_answers_the_drawn_new_file_card(cx: &mut TestAppC
             view
         })
     });
-    draw(cx);
-    let state = json(&shell, cx, "menuDialogState");
+    draw(&mut cx);
+    let state = json(&shell, &mut cx, "menuDialogState");
     assert_eq!(text(&state, &["action"]), Some("newFile"), "{state:?}");
     assert!(
         !text(&state, &["field"]).unwrap_or_default().is_empty(),
@@ -112,8 +112,8 @@ fn fx_eject3_menu_dialog_state_answers_the_drawn_new_file_card(cx: &mut TestAppC
             cx.notify();
         })
     });
-    draw(cx);
-    let state = json(&shell, cx, "menuDialogState");
+    draw(&mut cx);
+    let state = json(&shell, &mut cx, "menuDialogState");
     assert_eq!(state.get("busy"), Some(&Json::Bool(true)), "{state:?}");
     let submit = control(&state, 1);
     assert_eq!(submit.get("visible"), Some(&Json::Bool(true)), "{submit:?}");

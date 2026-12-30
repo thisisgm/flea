@@ -27,7 +27,7 @@ fn fx_uish_menu_dialog_state_describes_the_copy_to_card(cx: &mut TestAppContext)
     update(cx, handle, |shell, window, cx| {
         shell.open_overlay_copy_to(false, "/files/dest", window, cx)
     });
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.run_until_parked_with_frame();
     let state = json(cx, handle, "menuDialogState");
     assert_eq!(field(&state, "opened").as_bool(), Some(true), "{state:?}");
     assert_eq!(field(&state, "action").as_str(), Some("copyTo"));
@@ -52,7 +52,7 @@ fn fx_uish_menu_dialog_state_describes_the_copy_to_card(cx: &mut TestAppContext)
     update(cx, handle, |shell, window, cx| {
         shell.close_overlay(window, cx)
     });
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(
         field(&json(cx, handle, "menuDialogState"), "opened").as_bool(),
         Some(false)
@@ -65,7 +65,7 @@ fn fx_uish_menu_dialog_state_names_move_to(cx: &mut TestAppContext) {
     update(cx, handle, |shell, window, cx| {
         shell.open_overlay_copy_to(true, "/files/dest", window, cx)
     });
-    VisualTestContext::from_window(handle.into(), cx).run_until_parked();
+    cx.run_until_parked_with_frame();
     let state = json(cx, handle, "menuDialogState");
     assert_eq!(
         field(&state, "action").as_str(),

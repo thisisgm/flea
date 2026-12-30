@@ -1,7 +1,7 @@
 use super::*;
 use crate::palette::color;
 use gpui::{canvas, AppContext, Corners, IntoElement, Render, RenderImage, Styled, TestAppContext};
-use image::{Frame, RgbaImage};
+use image::RgbaImage;
 use std::sync::Arc;
 
 fn render_alpha_grid(emblem: Emblem, side: i32) -> Vec<Vec<u8>> {
@@ -211,13 +211,13 @@ impl Render for BadgeOrderHarness {
 fn badges_paint_strictly_above_view_layer_icons_thumbnails_and_secondary_badge() {
     let mut cx = TestAppContext::single();
     let img = RgbaImage::from_pixel(4, 4, image::Rgba([0x44, 0x88, 0xcc, 0xff]));
-    let thumbnail = Arc::new(RenderImage::new(vec![Frame::new(img)]));
+    let thumbnail = Arc::new(crate::image_frame::still(img));
     let handle = cx.open_window(size(px(220.0), px(120.0)), |_, _| BadgeOrderHarness {
         thumbnail,
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let scale = window.scale_factor();
         let quads = window.painted_quads();
         // 1 shared-layer reference quad + 3 badges x (1 halo + 1 circle) = 7 quads.

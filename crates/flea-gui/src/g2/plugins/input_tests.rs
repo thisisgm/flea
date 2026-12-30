@@ -24,8 +24,8 @@ fn key(word: &str) -> KeyDownEvent {
 #[gpui::test]
 fn plugin_input_uses_shared_editor_and_submits_once(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
-    entity.update_in(cx, |shell: &mut Shell, window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    entity.update_in(&mut cx, |shell: &mut Shell, window, cx| {
         let receiver = shell.plugin_text_input(&descriptor(), window, cx).unwrap();
         assert!(shell.modal_card_holds_keyboard(cx));
         assert!(shell.plugin_input_layer(window, cx).is_some());
@@ -54,8 +54,8 @@ fn plugin_input_uses_shared_editor_and_submits_once(cx: &mut TestAppContext) {
 #[gpui::test]
 fn plugin_input_escape_cancel_and_dismiss_never_submit(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
-    entity.update_in(cx, |shell: &mut Shell, window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    entity.update_in(&mut cx, |shell: &mut Shell, window, cx| {
         for action in ["escape", "enter on cancel", "cancel", "dismiss"] {
             let receiver = shell.plugin_text_input(&descriptor(), window, cx).unwrap();
             match action {
@@ -82,8 +82,8 @@ fn plugin_input_escape_cancel_and_dismiss_never_submit(cx: &mut TestAppContext) 
 #[gpui::test]
 fn plugin_input_submits_a_value_of_exactly_its_character_bound(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
-    entity.update_in(cx, |shell: &mut Shell, window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    entity.update_in(&mut cx, |shell: &mut Shell, window, cx| {
         let receiver = shell.plugin_text_input(&descriptor(), window, cx).unwrap();
         // Two bytes a character, so a byte count would refuse what the character bound allows.
         let value = "é".repeat(descriptor().max_chars);

@@ -11,7 +11,7 @@ fn painted(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> usize {
     PAINTED.with(|painted| painted.borrow_mut().clear());
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     PAINTED.with(|painted| painted.borrow().len())

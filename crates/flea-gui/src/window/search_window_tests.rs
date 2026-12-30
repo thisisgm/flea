@@ -123,10 +123,13 @@ fn search_window_accepts_sent_count_after_density_and_resize(cx: &mut TestAppCon
     query(cx, handle, "file");
     let (generation, count) = sent(&mut read);
     settings(cx, handle, r#"{"density":"tight"}"#);
-    cx.simulate_window_resize(handle.into(), size(px(1100.), px(1000.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(1100.), px(1000.)));
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     handle
@@ -206,10 +209,13 @@ fn search_window_resize_between_listed_and_rows_keeps_the_sent_count(cx: &mut Te
             );
         })
         .unwrap();
-    cx.simulate_window_resize(handle.into(), size(px(1100.), px(400.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(1100.), px(400.)));
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     handle
@@ -341,7 +347,7 @@ fn search_window_grid_holds_trimmed_reply_until_scroll(cx: &mut TestAppContext) 
     let paint = |cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
     };

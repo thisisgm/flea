@@ -8,6 +8,7 @@ fn painted_radii(
     radius: f32,
     wash: Option<&'static str>,
 ) {
+    visual.run_until_parked_with_frame();
     let frame = visual.debug_bounds("op2-flash-frame").unwrap();
     if let Some(wash) = wash {
         assert_eq!(visual.debug_bounds(wash), Some(frame));
@@ -51,7 +52,7 @@ fn r7_painted_radii_follow_every_action_state_and_device_scale() {
                     live
                 });
                 let mut visual = VisualTestContext::from_window(window.into(), &cx);
-                visual.run_until_parked();
+                visual.run_until_parked_with_frame();
                 let action = ["op2-flash-action", "op2-flash-cancel", "op2-flash-end"]
                     .iter()
                     .find_map(|selector| visual.debug_bounds(selector))
@@ -104,7 +105,7 @@ fn live_cancel_and_eject_use_only_the_focused_button_fill() {
         let mut cx = real_cx();
         let window = cx.open_window(size(px(1100.), px(700.)), |_, _| live);
         let mut visual = VisualTestContext::from_window(window.into(), &cx);
-        visual.run_until_parked();
+        visual.run_until_parked_with_frame();
         assert!(visual.debug_bounds(SEL_CURSOR_EDGE).is_none());
         let frame = visual.debug_bounds("op2-flash-frame").unwrap();
         let (scale, quads) = crate::presentation::frame_gate::capture(&mut visual);

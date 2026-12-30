@@ -1,7 +1,7 @@
 //! Return and clear while the highlighted filter result is still outside the held rows.
 use super::*;
 
-fn partial_query<'a>(cx: &'a mut TestAppContext, names: &[String], query: &str) -> Fixture<'a> {
+fn partial_query(cx: &mut TestAppContext, names: &[String], query: &str) -> Fixture {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();
     listed_prefix(&mut f, names, 1);

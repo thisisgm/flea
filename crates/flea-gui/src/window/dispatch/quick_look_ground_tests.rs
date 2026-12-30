@@ -9,10 +9,10 @@ use crate::{
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 /// The card open on a Markdown row under the bench theme: surface `#0c1512`, window ground `#111c18`.
-fn quick_look_markdown(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Theme) {
+fn quick_look_markdown(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Theme) {
     // Markdown's picture decoder wakes the scheduler from its own thread during teardown.
-    cx.executor().allow_parking();
-    let (shell, cx, _lines) = opened(cx);
+    cx.scheduler().allow_parking();
+    let (shell, mut cx, _lines) = opened(cx);
     let theme = Theme::from_text("background='#111c18'\ndark_background='#0c1512'");
     assert_ne!(
         theme.background, theme.surface,
@@ -21,22 +21,22 @@ fn quick_look_markdown(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTe
     cx.update(|_, cx| cx.set_global(theme));
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("notes.md", "text-markdown")],
         1,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
     (shell, cx, theme)
 }
 
 #[gpui::test]
 fn quick_look_markdown_card_ground_is_the_surface(cx: &mut TestAppContext) {
-    let (shell, cx, theme) = quick_look_markdown(cx);
+    let (shell, mut cx, theme) = quick_look_markdown(cx);
     let style = cx.update(|window, _| window.text_style());
-    let card = shell.read_with(cx, |shell, cx| {
+    let card = shell.read_with(&cx, |shell, cx| {
         let host = shell.quick_look.as_ref().expect("the card is open");
         host.view.read(cx).look(&style, theme)
     });
@@ -53,7 +53,7 @@ fn quick_look_markdown_card_ground_is_the_surface(cx: &mut TestAppContext) {
 #[gpui::test]
 fn quick_look_markdown_code_ground_is_the_window(cx: &mut TestAppContext) {
     let (shell, cx, theme) = quick_look_markdown(cx);
-    let (code, background, surface) = shell.read_with(cx, |shell, cx| {
+    let (code, background, surface) = shell.read_with(&cx, |shell, cx| {
         let host = shell.quick_look.as_ref().expect("the card is open");
         let Some(Body::Doc(doc)) = host.view.read(cx).subject().map(|s| s.body.clone()) else {
             panic!("the Markdown document is mounted")

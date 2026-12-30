@@ -32,7 +32,7 @@ fn warm(
     cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<String> + use<>,
     u64,
 ) {
@@ -44,7 +44,7 @@ fn warm_at(
     outside: bool,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<String> + use<>,
     u64,
 ) {
@@ -61,7 +61,7 @@ fn warm_selection(
     selected: Vec<usize>,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Option<String> + use<>,
     u64,
 ) {
@@ -71,7 +71,7 @@ fn warm_selection(
         1
     };
     let (backend, mut lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         shell.launch.settings.data =
             flea::jsondoc::parse(r#"{"menu":{"hidden":["runScript","actions"]}}"#).unwrap();
@@ -98,23 +98,23 @@ fn warm_selection(
         *shell.panes[0].as_mut().unwrap().selected = selected;
         shell
     });
-    let capture = open_at(&shell, cx, 0, cursor, &mut lines);
+    let capture = open_at(&shell, &mut cx, 0, cursor, &mut lines);
     let id = capture.id;
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[32768]}}"#),
     );
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[]}}"#
         ),
     );
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         let mut sender = ProviderSend::default();
         // A prior menu's completed status supplies the cached peer, without starting a process in this fixture.
         sender.menu_opened(
@@ -186,25 +186,25 @@ fn pending(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
 fn uish_misc_provider_choice_refreshes_once_and_refuses_a_disappeared_peer(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, mut lines, id) = warm(cx);
-    choose(&shell, cx);
+    let (shell, mut cx, mut lines, id) = warm(cx);
+    choose(&shell, &mut cx);
     let asked = drain(&mut lines);
     assert_eq!(with(&asked, "\"c\":\"formats\"").len(), 1, "{asked:?}");
     assert!(with(&asked, "\"op\":\"validate\"").is_empty());
-    assert!(pending(&shell, cx));
-    choose(&shell, cx);
+    assert!(pending(&shell, &mut cx));
+    choose(&shell, &mut cx);
     assert!(
         with(&drain(&mut lines), "\"c\":\"formats\"").is_empty(),
         "repeated activation must share its fresh request"
     );
-    feed(&shell, cx, 0, &unavailable(id + 1));
+    feed(&shell, &mut cx, 0, &unavailable(id + 1));
     assert!(
-        pending(&shell, cx),
+        pending(&shell, &mut cx),
         "a stale answer cannot validate this menu"
     );
-    feed(&shell, cx, 0, &unavailable(id));
-    assert!(!pending(&shell, cx));
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
+    feed(&shell, &mut cx, 0, &unavailable(id));
+    assert!(!pending(&shell, &mut cx));
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
     let after = drain(&mut lines);
     assert!(with(&after, "\"op\":\"validate\"").is_empty(), "{after:?}");
     assert!(with(&after, "\"c\":\"send\"").is_empty());
@@ -212,14 +212,14 @@ fn uish_misc_provider_choice_refreshes_once_and_refuses_a_disappeared_peer(
 
 #[gpui::test]
 fn uish_misc_provider_choice_waits_for_old_metadata_then_asks_again(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines, id) = warm(cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx, mut lines, id) = warm(cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.providers_menu_opened(0, id, window, cx)
     });
     drain(&mut lines);
-    choose(&shell, cx);
+    choose(&shell, &mut cx);
     assert!(with(&drain(&mut lines), "\"c\":\"formats\"").is_empty());
-    feed(&shell, cx, 0, &facts(id));
+    feed(&shell, &mut cx, 0, &facts(id));
     let fresh = drain(&mut lines);
     assert_eq!(
         with(&fresh, "\"c\":\"formats\"").len(),
@@ -227,28 +227,28 @@ fn uish_misc_provider_choice_waits_for_old_metadata_then_asks_again(cx: &mut Tes
         "the old metadata answer is not the activation's fresh request: {fresh:?}"
     );
     assert!(with(&fresh, "\"op\":\"validate\"").is_empty());
-    assert!(pending(&shell, cx));
-    feed(&shell, cx, 0, &unavailable(id));
-    assert!(!pending(&shell, cx));
+    assert!(pending(&shell, &mut cx));
+    feed(&shell, &mut cx, 0, &unavailable(id));
+    assert!(!pending(&shell, &mut cx));
 }
 
 #[gpui::test]
 fn uish_misc_provider_choice_cannot_resume_after_dismissal(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines, id) = warm(cx);
-    choose(&shell, cx);
+    let (shell, mut cx, mut lines, id) = warm(cx);
+    choose(&shell, &mut cx);
     drain(&mut lines);
-    shell.update_in(cx, |shell, window, cx| shell.retire_menu(window, cx));
+    shell.update_in(&mut cx, |shell, window, cx| shell.retire_menu(window, cx));
     drain(&mut lines);
-    feed(&shell, cx, 0, &unavailable(id));
-    assert!(!pending(&shell, cx));
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
+    feed(&shell, &mut cx, 0, &unavailable(id));
+    assert!(!pending(&shell, &mut cx));
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
     assert!(with(&drain(&mut lines), "\"op\":\"validate\"").is_empty());
 }
 
 #[gpui::test]
 fn uish_misc_provider_activation_keeps_original_dropbox_destination(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines, id) = warm(cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx, mut lines, id) = warm(cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.menu_outcome(
             Outcome::Fire {
                 action: "dropbox".into(),
@@ -262,7 +262,7 @@ fn uish_misc_provider_activation_keeps_original_dropbox_destination(cx: &mut Tes
     assert_eq!(with(&asked, "\"c\":\"formats\"").len(), 1);
     feed(
         &shell,
-        cx,
+        &mut cx,
         0,
         &format!(
             r#"{{"t":"formats","id":{id},"archive":[],"providers":{{"dropbox":{{"installed":true,"command":"/fixture/dropbox"}},"dropboxInfo":"{{\"personal\":{{\"path\":\"/fixture/Dropbox\"}}}}"}}}}"#
@@ -272,16 +272,16 @@ fn uish_misc_provider_activation_keeps_original_dropbox_destination(cx: &mut Tes
     assert!(with(&after, "\"op\":\"providerDestination\"").is_empty(),
         "activation must validate against the original destination, never recapture a replacement: {after:?}");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.menu.providers.destination[0]),
+        shell.read_with(&cx, |shell, _| shell.menu.providers.destination[0]),
         Some(true)
     );
 }
 
 #[gpui::test]
 fn uish_misc_unusable_provider_rows_draw_disabled_and_red(cx: &mut TestAppContext) {
-    let (shell, cx, _lines, _id) = warm(cx);
+    let (shell, mut cx, _lines, _id) = warm(cx);
     let facts = flea::ui_logic_send_share::providers::parse_facts(r#"{"taildrop":{"installed":true,"command":"","reason":"not executable"},"dropbox":{"installed":true,"command":"","reason":"not executable"},"dropboxInfo":"{}"}"#).unwrap();
-    let rows = shell.update_in(cx, |shell, window, cx| {
+    let rows = shell.update_in(&mut cx, |shell, window, cx| {
         let mut sender = ProviderSend::default();
         sender.menu_opened(&NoWire, &facts, None, &[], 0);
         shell.menu.providers.sides[0] = sender;

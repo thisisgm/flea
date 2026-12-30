@@ -3,7 +3,7 @@ use super::{fit, SheetView, KEY_COL};
 use crate::g2::settings_pages::sheet::{Sheet, Sources};
 use crate::g2::settings_pages::tests::english;
 use crate::list::Typeface;
-use gpui::{font, Bounds, Pixels, TestAppContext, TestDispatcher};
+use gpui::{font, Bounds, Pixels, TestAppContext};
 use std::borrow::Cow;
 
 // Layout places edges on fractional pixels, so a drawn edge may sit up to half a pixel past its parent's.
@@ -18,7 +18,10 @@ struct Drawn {
 
 fn opened(base: u32) -> Drawn {
     let platform = gpui_platform::current_platform(true).text_system();
-    let mut app = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, platform);
+    let mut app = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform)
+        .build();
     app.update(|cx| {
         cx.text_system()
             .add_fonts(vec![Cow::Borrowed(
@@ -26,7 +29,7 @@ fn opened(base: u32) -> Drawn {
             )])
             .unwrap();
     });
-    let (view, cx) = app.add_window_view(|_, cx| {
+    let (view, mut cx) = app.add_window_view(|_, cx| {
         let mut view = SheetView::new(Sheet::new("default", english(), Sources::default()), cx);
         view.typeface = Typeface {
             font: font("JetBrains Mono"),
@@ -35,8 +38,8 @@ fn opened(base: u32) -> Drawn {
         view
     });
     cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(1000.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let (card, column, keys) = view.read_with(cx, |view, _| {
+    cx.update(|window, cx| window.draw(cx));
+    let (card, column, keys) = view.read_with(&cx, |view, _| {
         let keys: Vec<String> = view
             .sheet
             .groups()
@@ -51,7 +54,7 @@ fn opened(base: u32) -> Drawn {
         .into_iter()
         .map(|keys| {
             let span = view
-                .read_with(cx, |view, _| view.probe.bounds(&format!("keys:{keys}")))
+                .read_with(&cx, |view, _| view.probe.bounds(&format!("keys:{keys}")))
                 .unwrap_or_else(|| panic!("at {base} the {keys} chord is drawn"));
             let selector: &'static str = Box::leak(format!("sheet-keys-{keys}").into_boxed_str());
             let cell = cx

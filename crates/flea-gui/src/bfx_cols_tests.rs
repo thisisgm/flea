@@ -75,7 +75,7 @@ pub(crate) fn frame<V: gpui::Render>(
     PAINTED.with_borrow_mut(|painted| *painted = Some(Vec::new()));
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     PAINTED.with_borrow_mut(|painted| painted.take().unwrap())

@@ -176,7 +176,7 @@ fn a_flash_takes_its_pane_back_from_a_waiting_trash() {
             choose(&mut cx, handle, 46, "flashDrive", "", &["/files/disk.img"]);
         }
         let wait = std::time::Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS);
-        cx.executor().advance_clock(wait);
+        cx.advance_clock(wait);
         cx.run_until_parked();
         frame(&mut cx, handle);
         assert_eq!(drawn(&mut cx, handle), (false, true), "escape {escape}");

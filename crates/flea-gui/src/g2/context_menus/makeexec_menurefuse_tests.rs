@@ -3,6 +3,7 @@ use super::fixture::{number, update, Fixture};
 use crate::g2::context_menus::join_tests::read;
 use flea::jsondoc::{self, Json};
 use flea::protocol::{Reply, RowFacts};
+use gpui::Platform as _;
 use gpui::TestAppContext;
 
 // Fires one row or leaf on the open menu and answers its validate with the given paths; returns the requests sent after.
@@ -103,8 +104,7 @@ fn answer_reads(cx: &mut TestAppContext, fixture: &mut Fixture) {
     {
         fixture.receive(cx, &format!("{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"applications\",\"ok\":true,\"applications\":[]}}"));
     }
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(400));
+    cx.advance_clock(std::time::Duration::from_millis(400));
     cx.run_until_parked();
 }
 
@@ -158,7 +158,10 @@ fn ey164_copy_as_leaves_copy_their_value(cx: &mut TestAppContext) {
             !words.contains("no longer available"),
             "{leaf} refused: {words:?}"
         );
-        let text = cx.read_from_clipboard().and_then(|item| item.text());
+        let text = cx
+            .platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text());
         assert_eq!(
             text.as_deref(),
             Some(want.as_str()),
@@ -190,7 +193,8 @@ fn ey164_copy_as_name_with_return_copies_the_name(cx: &mut TestAppContext) {
     let words = said(cx, &fixture);
     assert!(!words.contains("no longer available"), "refused: {words:?}");
     assert_eq!(
-        cx.read_from_clipboard()
+        cx.platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|item| item.text())
             .as_deref(),
         Some("notes.txt")

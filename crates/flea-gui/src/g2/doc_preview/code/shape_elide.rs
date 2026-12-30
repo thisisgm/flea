@@ -112,7 +112,7 @@ fn rtl_elision_keeps_logical_prefix_and_suffix(cx: &mut gpui::TestAppContext) {
     );
     let font = gpui::font("Sans");
     let size = gpui::px(16.);
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, _| {
         let width = |part: &str| glyphs(window, part, &font, size).line().width;
         let room = width(text) * 0.7;

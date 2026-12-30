@@ -6,24 +6,24 @@ fn a_markdown_fence_colour_reply_reaches_the_column_and_releases_the_first_scree
     cx: &mut TestAppContext,
 ) {
     // The markdown parse thread is real, so its wake comes from outside the deterministic scheduler.
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = Root::new("mdfence");
     let dir = root.0.to_string_lossy().into_owned();
     let text = "# Fence\n\n```python\ndef sweep():\n    return 1\n```\n";
     std::fs::write(root.0.join("fence.md"), text).unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![file(
         "fence.md",
         "text-markdown",
         "Markdown document",
         0o100644,
     )];
-    super::super::test_shell::land(&shell, cx, &dir, rows, 1);
-    let mut lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, r#","lines":6"#);
+    super::super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
+    let mut lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, r#","lines":6"#);
     // The fence asks once the parse thread hands back its blocks, under its own slot; the reply echoes it (EY-34).
     for _ in 0..40 {
-        lines.extend(pump(cx));
+        lines.extend(pump(&mut cx));
         if lines.iter().any(|line| line.contains(r#""c":"code""#)) {
             break;
         }
@@ -51,13 +51,13 @@ fn a_markdown_fence_colour_reply_reaches_the_column_and_releases_the_first_scree
     };
     // A named fence holds the first screen with no time limit, so only its reply can release it.
     assert_eq!(
-        state(cx),
+        state(&mut cx),
         (false, false),
         "the first screen holds for the fence"
     );
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"code","token":{},"slot":"column:fence:0","state":"styled","first":1,"total":2,"lines":[[5,"def sweep():"],[0,"    return 1"]]}}"#,
             field(&fence, "token")
@@ -66,8 +66,8 @@ fn a_markdown_fence_colour_reply_reaches_the_column_and_releases_the_first_scree
     // The release also waits on the visible blocks' layout, a worker reply that can land after one pump.
     let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let (done, shown) = loop {
-        pump(cx);
-        let now = state(cx);
+        pump(&mut cx);
+        let now = state(&mut cx);
         if now.1 || std::time::Instant::now() >= until {
             break now;
         }
@@ -85,7 +85,7 @@ fn the_column_markdown_keeps_its_chips_on_the_surface_and_its_page_on_the_window
     cx: &mut TestAppContext,
 ) {
     // The Markdown parse thread is real, so its wake comes from outside the deterministic scheduler.
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = Root::new("mdground");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("notes.md"), "# Notes\n\nPress `Ctrl` + `C`.\n").unwrap();
@@ -95,17 +95,17 @@ fn the_column_markdown_keeps_its_chips_on_the_surface_and_its_page_on_the_window
         "distinct grounds expose a swap"
     );
     cx.update(|cx| cx.set_global(theme));
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     let rows = vec![file(
         "notes.md",
         "text-markdown",
         "Markdown document",
         0o100644,
     )];
-    super::super::test_shell::land(&shell, cx, &dir, rows, 1);
-    local(&shell, cx, &dir);
-    pump(cx);
-    let (code, background) = shell.read_with(cx, |shell, cx| {
+    super::super::test_shell::land(&shell, &mut cx, &dir, rows, 1);
+    local(&shell, &mut cx, &dir);
+    pump(&mut cx);
+    let (code, background) = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).expect("the column is mounted");
         let preview = preview.read(cx);
         let frame = preview.pending.as_ref().or(preview.drawn.as_ref());

@@ -29,6 +29,7 @@ pub(super) fn raster_of(
 }
 
 pub(super) fn in_atlas(cx: &mut VisualTestContext, image: &Arc<RenderImage>) -> bool {
+    cx.run_until_parked_with_frame();
     cx.update(|window, _| window.has_image_atlas_entry(image))
 }
 
@@ -46,7 +47,7 @@ pub(super) fn wait_for_raster(
 ) -> Arc<RenderImage> {
     let start = Instant::now();
     loop {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         if let Some(image) = raster_of(cx, look)
             && not != Some(image.id.0)
         {
@@ -61,7 +62,7 @@ pub(super) fn wait_for_raster(
 pub(super) fn wait_for_selector(cx: &mut VisualTestContext, selector: &'static str) {
     let start = Instant::now();
     loop {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         if cx.debug_bounds(selector).is_some() {
             return;
         }

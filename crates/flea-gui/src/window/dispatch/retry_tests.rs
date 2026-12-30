@@ -60,30 +60,30 @@ fn marks(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (Vec<usize>, usiz
 fn failed_sources_are_marked_again_and_the_line_goes_when_the_cursor_moves(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
-    receive(&shell, cx, BackendEvent::Operations(DONE.into()));
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
+    receive(&shell, &mut cx, BackendEvent::Operations(DONE.into()));
     // The transfer's refresh listing lands first; the retry asks once the folder is idle (ui/PaneWire.qml locateRetry).
-    land(&shell, cx, "/files", home(), 2);
-    let id = asked(&shell, cx).expect("the idle folder asks where the failed sources are");
-    let line = shell.read_with(cx, |shell, _| {
+    land(&shell, &mut cx, "/files", home(), 2);
+    let id = asked(&shell, &mut cx).expect("the idle folder asks where the failed sources are");
+    let line = shell.read_with(&cx, |shell, _| {
         flea::ui_logic_file_ops::lines::retry_selection_line(
             &shell.locale.catalog,
             &["/files/beta", "/files/notes.txt"],
         )
     });
     assert!(!line.is_empty());
-    receive(&shell, cx, answer(id + 1));
+    receive(&shell, &mut cx, answer(id + 1));
     assert_eq!(
-        marks(&shell, cx).0,
+        marks(&shell, &mut cx).0,
         Vec::<usize>::new(),
         "another asker's reply marks nothing"
     );
-    receive(&shell, cx, answer(id));
-    assert_eq!(marks(&shell, cx), (vec![1, 2], 1, line));
-    set_cursor(&shell, cx, 0);
+    receive(&shell, &mut cx, answer(id));
+    assert_eq!(marks(&shell, &mut cx), (vec![1, 2], 1, line));
+    set_cursor(&shell, &mut cx, 0);
     assert_eq!(
-        marks(&shell, cx).2,
+        marks(&shell, &mut cx).2,
         "",
         "the line goes with the selection it was written for"
     );
@@ -91,19 +91,19 @@ fn failed_sources_are_marked_again_and_the_line_goes_when_the_cursor_moves(
 
 #[gpui::test]
 fn a_re_read_before_the_answer_marks_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
-    receive(&shell, cx, BackendEvent::Operations(DONE.into()));
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
+    receive(&shell, &mut cx, BackendEvent::Operations(DONE.into()));
     // The transfer's refresh listing lands first; the retry asks once the folder is idle (ui/PaneWire.qml locateRetry).
-    land(&shell, cx, "/files", home(), 2);
-    let id = asked(&shell, cx).expect("the retry asked");
-    land(&shell, cx, "/files", home(), 3);
-    receive(&shell, cx, answer(id));
-    assert_eq!(marks(&shell, cx), (Vec::new(), 0, String::new()));
-    let next = asked(&shell, cx).expect("the same folder still owes its retry selection");
+    land(&shell, &mut cx, "/files", home(), 2);
+    let id = asked(&shell, &mut cx).expect("the retry asked");
+    land(&shell, &mut cx, "/files", home(), 3);
+    receive(&shell, &mut cx, answer(id));
+    assert_eq!(marks(&shell, &mut cx), (Vec::new(), 0, String::new()));
+    let next = asked(&shell, &mut cx).expect("the same folder still owes its retry selection");
     assert_ne!(next, id, "stale locate indices must be asked again");
-    receive(&shell, cx, answer(id));
-    assert!(marks(&shell, cx).0.is_empty());
-    receive(&shell, cx, answer(next));
-    assert_eq!(marks(&shell, cx).0, [1, 2]);
+    receive(&shell, &mut cx, answer(id));
+    assert!(marks(&shell, &mut cx).0.is_empty());
+    receive(&shell, &mut cx, answer(next));
+    assert_eq!(marks(&shell, &mut cx).0, [1, 2]);
 }

@@ -75,19 +75,19 @@ fn pb_tabs_control_boxes_follow_the_painted_slots_and_device_scale() {
 #[gpui::test]
 fn pb_tabs_a_press_on_each_control_taps_that_tab_or_new_tab(cx: &mut gpui::TestAppContext) {
     use crate::window::dispatch::test_shell::{land, open_root};
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let row = flea::protocol::RowFacts {
         name: "a.txt".into(),
         ..Default::default()
     };
-    land(&shell, cx, "/files", vec![row], 1);
+    land(&shell, &mut cx, "/files", vec![row], 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert!(shell.tab_action("tabNew", window, cx));
             assert!(shell.tab_action("tabNew", window, cx));
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let weak = shell.downgrade();
     // (control index, current tab after, tab count after): two tabs by identity, then New tab.
     for (index, current, count) in [(0, 0, 3), (2, 2, 3), (3, 3, 4)] {
@@ -99,7 +99,7 @@ fn pb_tabs_a_press_on_each_control_taps_that_tab_or_new_tab(cx: &mut gpui::TestA
             })
         });
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             assert_eq!(shell.strip.tabs[0].count(), count, "control {index}");
             assert_eq!(shell.strip.tabs[0].current(), current, "control {index}");
         });
@@ -131,7 +131,7 @@ fn pb_tabs_a_press_on_each_control_taps_that_tab_or_new_tab(cx: &mut gpui::TestA
         })
     });
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.strip.tabs[0].count(), 3, "the close took one tab");
         assert_eq!(
             shell.strip.tabs[0].current(),
@@ -151,7 +151,7 @@ fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
     };
 
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             super::join_tests::key(shell, "t", window, cx)
@@ -172,7 +172,7 @@ fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
                 cx.notify();
             });
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let shell = shell.read(cx);
             let strip = shell.strip.bounds.get().expect("mounted tabs");
             let frame = &shell.strip.snapshot.as_ref().unwrap().frame;
@@ -250,11 +250,13 @@ fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
 
 #[test]
 fn issue_719_tab_elided_strips_bidi_override_controls() {
-    use gpui::{AppContext, EmptyView, TestAppContext, TestDispatcher};
+    use gpui::{AppContext, EmptyView, TestAppContext};
 
     let recorder = crate::font_gate::receipt::Recorder::new();
-    let mut cx =
-        TestAppContext::build_with_text_system(TestDispatcher::new(0), None, recorder.clone());
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(recorder.clone())
+        .build();
     let handle = cx.add_window(|_, _| EmptyView);
     let labels = bar::Labels::new(crate::list::Typeface::omarchy_default());
     cx.update_window(handle.into(), |_, window, _| {

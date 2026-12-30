@@ -69,11 +69,15 @@ impl Render for Producer {
                 let delta = f32::from(
                     event
                         .delta
-                        .pixel_delta(gpui::px(
-                            (crate::list::Metrics::for_typeface(&producer.typeface).nominal_row
-                                * WHEEL_ROW_FRACTION)
-                                .round(),
-                        ))
+                        .pixel_delta(
+                            gpui::px(
+                                (crate::list::Metrics::for_typeface(&producer.typeface)
+                                    .nominal_row
+                                    * WHEEL_ROW_FRACTION)
+                                    .round(),
+                            ),
+                            gpui::size(gpui::px(0.), gpui::px(laid.height)),
+                        )
                         .y,
                 );
                 let mut model = producer.model.borrow_mut();

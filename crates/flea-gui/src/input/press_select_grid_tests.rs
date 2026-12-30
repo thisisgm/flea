@@ -12,12 +12,9 @@ fn shown(host: &PaneHost) -> Shown<'_> {
         .map_or(Shown::All(host.pane.held.total), Shown::Only)
 }
 
-fn mounted_grid(
-    cx: &mut TestAppContext,
-    filtered: bool,
-) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = mounted(cx);
-    named(&shell, cx);
+fn mounted_grid(cx: &mut TestAppContext, filtered: bool) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = mounted(cx);
+    named(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             if filtered {
@@ -27,8 +24,8 @@ fn mounted_grid(
             shell.set_view(View::Grid, window, cx);
         });
     });
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shown(shell.panes[0].as_ref().unwrap()).narrowed(), filtered);
     });
     (shell, cx)
@@ -68,7 +65,7 @@ fn clip_tile(shell: &Entity<Shell>, cx: &mut VisualTestContext, row: usize) -> C
         cx.notify();
         (scroll, revealed)
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let at = shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let state = host.grid.as_ref().unwrap().state.borrow();
@@ -110,7 +107,7 @@ impl ClippedTile {
 
     fn release(&self, shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         cx.simulate_mouse_up(self.at, MouseButton::Left, Modifiers::none());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         shell.read_with(cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let state = host.grid.as_ref().unwrap().state.borrow();
@@ -130,8 +127,8 @@ impl ClippedTile {
 
 #[gpui::test]
 fn gh506_grid_selects_the_pressed_tile_before_release(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted_grid(cx, false);
-    let at = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = mounted_grid(cx, false);
+    let at = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let grid = host.grid.as_ref().unwrap().state.borrow();
         let tile = grid.drawn_row(2).unwrap();
@@ -144,21 +141,29 @@ fn gh506_grid_selects_the_pressed_tile_before_release(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(selection(&shell, cx), (vec![2], 2), "the press selects");
+    assert_eq!(
+        selection(&shell, &mut cx),
+        (vec![2], 2),
+        "the press selects"
+    );
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(selection(&shell, cx), (vec![2], 2), "the release keeps it");
+    assert_eq!(
+        selection(&shell, &mut cx),
+        (vec![2], 2),
+        "the release keeps it"
+    );
 }
 
 fn clipped_grid_press_reveals_on_release(cx: &mut TestAppContext, filtered: bool) {
-    let (shell, cx) = mounted_grid(cx, filtered);
-    let row = second_line_row(&shell, cx);
-    let (selected, cursor) = selection(&shell, cx);
+    let (shell, mut cx) = mounted_grid(cx, filtered);
+    let row = second_line_row(&shell, &mut cx);
+    let (selected, cursor) = selection(&shell, &mut cx);
     assert_ne!(cursor, row);
     assert!(!selected.contains(&row));
-    let tile = clip_tile(&shell, cx, row);
-    tile.press(&shell, cx);
-    tile.release(&shell, cx);
+    let tile = clip_tile(&shell, &mut cx, row);
+    tile.press(&shell, &mut cx);
+    tile.release(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -173,9 +178,9 @@ fn gh512_clipped_filtered_grid_tile_stays_under_a_held_press(cx: &mut TestAppCon
 
 #[gpui::test]
 fn gh512_clipped_grid_tile_at_cursor_reveals_after_release(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted_grid(cx, false);
-    let row = second_line_row(&shell, cx);
-    let reveals = shell.update(cx, |shell, cx| {
+    let (shell, mut cx) = mounted_grid(cx, false);
+    let row = second_line_row(&shell, &mut cx);
+    let reveals = shell.update(&mut cx, |shell, cx| {
         let host = shell.panes[0].as_mut().unwrap();
         assert_ne!(host.pane.cursor, row);
         host.pane.cursor = row;
@@ -183,8 +188,8 @@ fn gh512_clipped_grid_tile_at_cursor_reveals_after_release(cx: &mut TestAppConte
         cx.notify();
         host.grid.as_ref().unwrap().view.counters.reveals
     });
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    shell.read_with(&cx, |shell, _| {
         let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
         assert!(
             grid.view.counters.reveals > reveals,
@@ -193,19 +198,20 @@ fn gh512_clipped_grid_tile_at_cursor_reveals_after_release(cx: &mut TestAppConte
     });
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert_eq!(selection(&shell, cx), (vec![], row));
+    assert_eq!(selection(&shell, &mut cx), (vec![], row));
 
-    let tile = clip_tile(&shell, cx, row);
-    tile.press(&shell, cx);
-    tile.release(&shell, cx);
+    let tile = clip_tile(&shell, &mut cx, row);
+    tile.press(&shell, &mut cx);
+    tile.release(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh512_clipped_grid_press_settles_landing_without_scrolling(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted_grid(cx, false);
-    let row = second_line_row(&shell, cx);
-    let tile = clip_tile(&shell, cx, row);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mounted_grid(cx, false);
+    let row = second_line_row(&shell, &mut cx);
+    let tile = clip_tile(&shell, &mut cx, row);
+    cx.run_until_parked_with_frame();
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         assert_ne!(host.pane.cursor, row);
         assert!(!host.selected.contains(&row));
@@ -217,10 +223,11 @@ fn gh512_clipped_grid_press_settles_landing_without_scrolling(cx: &mut TestAppCo
         view.landing_start = Some(host.pane.held.start);
     });
 
-    tile.press(&shell, cx);
-    shell.read_with(cx, |shell, _| {
+    tile.press(&shell, &mut cx);
+    cx.run_until_parked_with_frame();
+    shell.read_with(&cx, |shell, _| {
         let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
         assert!(!grid.view.landing_wait, "press settled the landing");
     });
-    tile.release(&shell, cx);
+    tile.release(&shell, &mut cx);
 }

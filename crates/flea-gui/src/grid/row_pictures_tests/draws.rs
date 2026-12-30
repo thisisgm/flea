@@ -100,7 +100,7 @@ fn a_cut_row_draws_its_picture_faded_once_and_reuses_the_copy(cx: &mut TestAppCo
             mtime: 1_700_000_000,
         },
         kind: PictureKind::Image,
-        image: std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)])),
+        image: std::sync::Arc::new(crate::image_frame::still(buffer)),
     });
     let pictures = crate::grid::element::pictures::faded_tests::attached(cx);
     pictures.slotted(std::sync::Arc::clone(&picture), 64, 0.5);

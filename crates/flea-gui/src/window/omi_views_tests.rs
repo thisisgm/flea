@@ -61,10 +61,10 @@ fn hold(cx: &mut TestAppContext, handle: WindowHandle<Root>, side: usize) {
 
 fn frames(cx: &mut TestAppContext, handle: WindowHandle<Root>, count: usize) {
     for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         cx.run_until_parked();
@@ -138,7 +138,7 @@ fn past_its_wait_the_pane_hides_omi_for_the_alert_sentence(cx: &mut TestAppConte
     hold(cx, handle, 0);
     frames(cx, handle, 10);
     assert_omi_paints(cx, handle, 0, "List");
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         crate::window::startup::LISTING_WAIT_MS,
     ));
     cx.run_until_parked();

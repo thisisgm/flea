@@ -106,7 +106,7 @@ fn operations(cx: &mut TestAppContext) {
         ),
     ];
     for (name, dialog) in cards {
-        let (shell, view, cx) = mounted(cx, ROUNDED, |shell, window, cx| {
+        let (shell, view, mut cx) = mounted(cx, ROUNDED, |shell, window, cx| {
             let theme = super::theme();
             let palette = file_ops::palette::CardPalette::from_theme(
                 &window.text_style(),
@@ -119,11 +119,11 @@ fn operations(cx: &mut TestAppContext) {
             view
         });
         cx.simulate_resize(size(px(CARD_WINDOW.0), px(CARD_WINDOW.1)));
-        view.update(cx, |view, cx| {
+        view.update(&mut cx, |view, cx| {
             view.model.dialog = Some(dialog);
             cx.notify();
         });
-        frames(name, &shell, cx, ROUNDED, &[]);
+        frames(name, &shell, &mut cx, ROUNDED, &[]);
     }
 }
 
@@ -139,16 +139,16 @@ impl Render for ArchiveLayer {
 }
 
 fn archive_card(cx: &mut TestAppContext, name: &'static str, open: impl FnOnce(&mut Shell)) {
-    let (shell, _, cx) = mounted(cx, ROUNDED, |shell, _, cx| {
+    let (shell, _, mut cx) = mounted(cx, ROUNDED, |shell, _, cx| {
         open(shell);
         let shell = cx.entity();
         cx.new(|_| ArchiveLayer(shell, name))
     });
     cx.simulate_resize(size(px(CARD_WINDOW.0), px(CARD_WINDOW.1)));
-    frames(name, &shell, cx, ROUNDED, &[]);
+    frames(name, &shell, &mut cx, ROUNDED, &[]);
     let theme = super::theme();
     let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
-    super::assert_field_fill(cx, "op2-field-0", colors.field);
+    super::assert_field_fill(&mut cx, "op2-field-0", colors.field);
 }
 
 fn archives(cx: &mut TestAppContext) {
@@ -178,7 +178,7 @@ fn outputs(cx: &mut TestAppContext) {
         ("convert", print_convert::model::Action::Convert),
         ("combine", print_convert::model::Action::Combine),
     ] {
-        let (shell, view, cx) = mounted(cx, ROUNDED, |shell, window, cx| {
+        let (shell, view, mut cx) = mounted(cx, ROUNDED, |shell, window, cx| {
             let palette = file_ops::palette::CardPalette::from_theme(
                 &window.text_style(),
                 super::theme(),
@@ -219,10 +219,10 @@ fn outputs(cx: &mut TestAppContext) {
                 }
             })
         });
-        frames(name, &shell, cx, ROUNDED, &[]);
+        frames(name, &shell, &mut cx, ROUNDED, &[]);
         if action == print_convert::model::Action::Print {
-            let ink = view.read_with(cx, |view, _| view.palette.controls.field);
-            super::assert_field_fill(cx, "op4-printer", ink);
+            let ink = view.read_with(&cx, |view, _| view.palette.controls.field);
+            super::assert_field_fill(&mut cx, "op4-printer", ink);
         }
     }
 }

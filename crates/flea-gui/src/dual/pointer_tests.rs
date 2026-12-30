@@ -56,7 +56,7 @@ fn right(shell: &Shell) -> PaneHost {
 fn pointer_controls(cx: &mut TestAppContext, strip: bool) {
     let (backend, _requests) = Backend::test_channel();
     let actions = Rc::new(RefCell::new(Actions::default()));
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell));
         if strip {
@@ -76,7 +76,7 @@ fn pointer_controls(cx: &mut TestAppContext, strip: bool) {
                 cx.notify();
             })
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
     assert!(cx.debug_bounds("pointer-action").is_some());
     let at = point(px(300.), px(if strip { 40. } else { 10. }));

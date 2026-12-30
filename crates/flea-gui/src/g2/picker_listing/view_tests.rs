@@ -31,22 +31,22 @@ pub(super) fn rows(listing: u64) -> String {
 
 #[gpui::test]
 fn a_hundred_thousand_row_folder_draws_its_held_window_and_nothing_more(cx: &mut TestAppContext) {
-    let (view, cx) =
+    let (view, mut cx) =
         cx.add_window_view(|_, _| ListingView::new(english(), Typeface::omarchy_default()));
     cx.simulate_resize(size(px(800.), px(600.)));
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.open("/big");
         let r#gen = view.generation();
         assert!(view.receive(r#gen, &listed(100_000)));
         assert!(view.receive(r#gen, &rows(r#gen)));
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         cx.debug_bounds("pk2-listing").is_some(),
         "the listing element is drawn"
     );
-    view.update(cx, |view, _| {
+    view.update(&mut cx, |view, _| {
         let facts = view.facts();
         assert_eq!(
             (facts.total, facts.held),
@@ -68,10 +68,10 @@ fn a_hundred_thousand_row_folder_draws_its_held_window_and_nothing_more(cx: &mut
 
 #[gpui::test]
 fn ey479_backend_death_keeps_rows_without_a_second_failure_sentence(cx: &mut TestAppContext) {
-    let (view, cx) =
+    let (view, mut cx) =
         cx.add_window_view(|_, _| ListingView::new(english(), Typeface::omarchy_default()));
     cx.simulate_resize(size(px(800.), px(600.)));
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.open("/big");
         let r#gen = view.generation();
         assert!(view.receive(r#gen, &listed(100_000)));
@@ -79,7 +79,7 @@ fn ey479_backend_death_keeps_rows_without_a_second_failure_sentence(cx: &mut Tes
         assert!(view.fail(r#gen, Cause::Gone));
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         cx.debug_bounds("pk2-failure").is_none(),
         "the chooser status reports backend death without contradicting the retained rows"
@@ -88,7 +88,7 @@ fn ey479_backend_death_keeps_rows_without_a_second_failure_sentence(cx: &mut Tes
         cx.debug_bounds("pk2-listing").is_some(),
         "the held rows stay on screen"
     );
-    view.update(cx, |view, _| {
+    view.update(&mut cx, |view, _| {
         assert_eq!(
             view.facts().held,
             2,
@@ -104,23 +104,23 @@ fn ey479_backend_death_keeps_rows_without_a_second_failure_sentence(cx: &mut Tes
 
 #[gpui::test]
 fn ey479_backend_death_before_rows_still_draws_the_listing_failure(cx: &mut TestAppContext) {
-    let (view, cx) =
+    let (view, mut cx) =
         cx.add_window_view(|_, _| ListingView::new(english(), Typeface::omarchy_default()));
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.open("/big");
         assert!(view.fail(view.generation(), Cause::Gone));
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(cx.debug_bounds("pk2-failure").is_some());
 }
 
 #[gpui::test]
 fn a_stale_worker_draws_nothing_of_its_own(cx: &mut TestAppContext) {
-    let (view, cx) =
+    let (view, mut cx) =
         cx.add_window_view(|_, _| ListingView::new(english(), Typeface::omarchy_default()));
     cx.simulate_resize(size(px(800.), px(600.)));
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.open("/first");
         let old = view.generation();
         view.open("/second");
@@ -131,12 +131,12 @@ fn a_stale_worker_draws_nothing_of_its_own(cx: &mut TestAppContext) {
         assert!(!view.fail(old, Cause::Gone), "and so is its death");
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         cx.debug_bounds("pk2-failure").is_none(),
         "no sentence for a worker that was replaced"
     );
-    view.update(cx, |view, _| {
+    view.update(&mut cx, |view, _| {
         assert_eq!(view.facts().total, 0);
         assert_eq!(view.shaped_rows(), 0, "a refused listing shaped no row");
     });
@@ -144,13 +144,13 @@ fn a_stale_worker_draws_nothing_of_its_own(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_save_field_draws_its_error_line_from_the_field(cx: &mut TestAppContext) {
-    let (save, cx) = cx.add_window_view(|_, _| SaveView::new(english(), SaveField::new("")));
-    save.update(cx, |save, cx| {
+    let (save, mut cx) = cx.add_window_view(|_, _| SaveView::new(english(), SaveField::new("")));
+    save.update(&mut cx, |save, cx| {
         save.field().edit("a.txt");
         save.field().note_backend_gone();
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(cx.debug_bounds("pk2-save-field").is_some());
     assert!(
         cx.debug_bounds("pk2-save-error").is_some(),
@@ -160,9 +160,9 @@ fn the_save_field_draws_its_error_line_from_the_field(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn ey377_opening_another_folder_resets_the_scrolled_viewport(cx: &mut TestAppContext) {
-    let (view, cx) =
+    let (view, mut cx) =
         cx.add_window_view(|_, _| ListingView::new(english(), Typeface::omarchy_default()));
-    view.update(cx, |view, _| {
+    view.update(&mut cx, |view, _| {
         view.open("/big");
         view.set_scroll_y(900.);
         view.open("/other");
@@ -177,10 +177,10 @@ fn ey377_opening_another_folder_resets_the_scrolled_viewport(cx: &mut TestAppCon
 #[gpui::test]
 fn ey377_fractional_scroll_fetches_the_trailing_partial_row(cx: &mut TestAppContext) {
     const HELD: usize = 350;
-    let (view, cx) =
+    let (view, mut cx) =
         cx.add_window_view(|_, _| ListingView::new(english(), Typeface::omarchy_default()));
     cx.simulate_resize(size(px(800.), px(600.)));
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.open("/big");
         let generation = view.generation();
         assert!(view.receive(generation, &listed(1000)));
@@ -197,7 +197,7 @@ fn ey377_fractional_scroll_fetches_the_trailing_partial_row(cx: &mut TestAppCont
         cx.notify();
     });
     cx.run_until_parked();
-    view.update(cx, |view, _| {
+    view.update(&mut cx, |view, _| {
         let (height, row) = {
             let state = view.drawn();
             (
@@ -240,7 +240,7 @@ fn ey377_fractional_scroll_fetches_the_trailing_partial_row(cx: &mut TestAppCont
 // EY-511: a tagged row in the chooser's List reserves the folder-wide tag slot, so its squares draw as the window's do.
 #[gpui::test]
 fn fix_picker_2b_tagged_rows_draw_the_tag_slot_in_the_chooser_list(cx: &mut TestAppContext) {
-    let (view, cx) =
+    let (view, mut cx) =
         cx.add_window_view(|_, _| ListingView::new(english(), Typeface::omarchy_default()));
     cx.simulate_resize(size(px(800.), px(600.)));
     let tagged = |listing: u64| {
@@ -249,33 +249,36 @@ fn fix_picker_2b_tagged_rows_draw_the_tag_slot_in_the_chooser_list(cx: &mut Test
         )
     };
     let shown = |view: &gpui::Entity<ListingView>, cx: &mut gpui::VisualTestContext| {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         view.update(cx, |view, _| view.drawn().view.tags_shown)
     };
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.open("/work");
         let r#gen = view.generation();
         assert!(view.receive(r#gen, &listed(4)));
         assert!(view.receive(r#gen, &tagged(r#gen)));
         cx.notify();
     });
-    assert!(shown(&view, cx), "a tagged row reserves the tag slot");
-    view.update(cx, |view, cx| {
+    assert!(shown(&view, &mut cx), "a tagged row reserves the tag slot");
+    view.update(&mut cx, |view, cx| {
         let r#gen = view.generation();
         let later = rows(r#gen).replace(r#""start":0"#, r#""start":2"#);
         assert!(view.receive(r#gen, &later));
         cx.notify();
     });
     assert!(
-        shown(&view, cx),
+        shown(&view, &mut cx),
         "the slot stays for the folder once a held window without tags replaces the tagged one"
     );
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.open("/plain");
         let r#gen = view.generation();
         assert!(view.receive(r#gen, &listed(2)));
         assert!(view.receive(r#gen, &rows(r#gen)));
         cx.notify();
     });
-    assert!(!shown(&view, cx), "an untagged folder draws no tag slot");
+    assert!(
+        !shown(&view, &mut cx),
+        "an untagged folder draws no tag slot"
+    );
 }

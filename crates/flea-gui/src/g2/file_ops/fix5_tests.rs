@@ -83,7 +83,7 @@ fn the_busy_menu_card_uses_the_oracles_title() {
 // r5-2: while a menu refresh is out only Cancel is drawn, no second Delete button.
 #[gpui::test]
 fn the_busy_menu_card_draws_cancel_only(cx: &mut TestAppContext) {
-    let (overlay, vcx) = cx.add_window_view(|window, cx| {
+    let (overlay, mut vcx) = cx.add_window_view(|window, cx| {
         window.set_rem_size(gpui::px(14.));
         let theme = cx
             .try_global::<crate::palette::Theme>()
@@ -97,7 +97,7 @@ fn the_busy_menu_card_draws_cancel_only(cx: &mut TestAppContext) {
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    overlay.update(vcx, |o, cx| {
+    overlay.update(&mut vcx, |o, cx| {
         let cat = o.catalog.clone();
         o.model
             .confirm_delete(review("3"), trash::Scope::Items, Source::Menu(6), 0);
@@ -110,12 +110,11 @@ fn the_busy_menu_card_draws_cancel_only(cx: &mut TestAppContext) {
         o.model.outbox.clear();
         cx.notify();
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     // A busy card is progress, so it draws once the shared 150 ms hold has run.
     assert!(vcx.debug_bounds("op1-button-0").is_none());
-    vcx.executor()
-        .advance_clock(std::time::Duration::from_millis(150));
-    vcx.run_until_parked();
+    vcx.advance_clock(std::time::Duration::from_millis(150));
+    vcx.run_until_parked_with_frame();
     assert!(vcx.debug_bounds("op1-button-0").is_some());
     assert!(
         vcx.debug_bounds("op1-button-1").is_none(),

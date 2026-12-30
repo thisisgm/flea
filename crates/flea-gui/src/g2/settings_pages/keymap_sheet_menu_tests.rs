@@ -35,12 +35,12 @@ fn searched(query: &str, cx: &mut TestAppContext) -> Vec<String> {
 
 fn searched_on(query: &str, mode: u32, cx: &mut TestAppContext) -> Vec<String> {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let shell = shell(backend, mode, 0, cx);
         window.focus(&shell.focus, cx);
         shell
     });
-    entity.update_in(cx, |shell, window, cx| shell.open_sheet(window, cx));
+    entity.update_in(&mut cx, |shell, window, cx| shell.open_sheet(window, cx));
     cx.run_until_parked();
     let keys = query
         .chars()
@@ -49,7 +49,7 @@ fn searched_on(query: &str, mode: u32, cx: &mut TestAppContext) -> Vec<String> {
         .join(" ");
     cx.simulate_keystrokes(&keys);
     cx.run_until_parked();
-    entity.update(cx, |shell, cx| {
+    entity.update(&mut cx, |shell, cx| {
         let view = shell.settings.sheet.clone().expect("the sheet is open");
         let sheet = &view.read(cx).sheet;
         assert_eq!(sheet.query, query);
@@ -114,8 +114,8 @@ fn keymap_sheet_reads_the_cursor_rows_menu_when_the_cursor_is_scrolled_out(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|_, cx| shell(backend, REGULAR, 40, cx));
-    entity.update(cx, |shell, _| {
+    let (entity, mut cx) = cx.add_window_view(|_, cx| shell(backend, REGULAR, 40, cx));
+    entity.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_ref().expect("the test pane");
         assert!(host.pane.held.row(host.pane.cursor).is_none());
         let actions: Vec<String> = shell
@@ -160,19 +160,19 @@ fn keymap_sheet_single_symbol_keys_list_their_rows(cx: &mut TestAppContext) {
 #[gpui::test]
 fn keymap_sheet_escape_closes_it_from_a_typed_query(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let shell = shell(backend, REGULAR, 0, cx);
         window.focus(&shell.focus, cx);
         shell
     });
-    entity.update_in(cx, |shell, window, cx| shell.open_sheet(window, cx));
+    entity.update_in(&mut cx, |shell, window, cx| shell.open_sheet(window, cx));
     cx.run_until_parked();
     cx.simulate_keystrokes("?");
     cx.run_until_parked();
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert!(
-        entity.read_with(cx, |shell, _| shell.settings.sheet.is_none()),
+        entity.read_with(&cx, |shell, _| shell.settings.sheet.is_none()),
         "Escape closes the sheet"
     );
 }

@@ -29,7 +29,7 @@ fn listed(f: &mut Fixture, path: &str, version: usize, rows: &[(&str, bool)]) {
     draw(f);
 }
 
-fn grid(cx: &mut TestAppContext) -> Fixture<'_> {
+fn grid(cx: &mut TestAppContext) -> Fixture {
     let mut f = fixture(cx, r#"{"folder":"/d/PickerGridKeys"}"#, None);
     f.cx.run_until_parked();
     listed(&mut f, ROOT, 1, &[("route", true), ("grid-01.txt", false)]);

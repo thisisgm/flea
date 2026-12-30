@@ -10,7 +10,7 @@ fn cards(cx: &mut VisualTestContext) -> (bool, bool) {
 }
 
 fn advance(cx: &mut VisualTestContext, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
 }
 
@@ -31,21 +31,25 @@ fn a_step_during_a_wait_keeps_the_waiting_card_until_the_next_picture_is_whole(
     for path in &paths {
         image::RgbImage::new(16, 16).save(path).unwrap();
     }
-    let (look, cx) = start(cx, 1200., 760.);
-    look.update(cx, |look, _| look.manual_raster = true);
-    open(cx, &look, &paths[0], (16., 16.), false);
-    advance(cx, SHOW_AFTER_MS + 1);
-    assert_eq!(cards(cx), (true, false), "the first wait is due");
+    let (look, mut cx) = start(cx, 1200., 760.);
+    look.update(&mut cx, |look, _| look.manual_raster = true);
+    open(&mut cx, &look, &paths[0], (16., 16.), false);
+    advance(&mut cx, SHOW_AFTER_MS + 1);
+    assert_eq!(cards(&mut cx), (true, false), "the first wait is due");
     for path in &paths[1..] {
-        open(cx, &look, path, (16., 16.), false);
+        open(&mut cx, &look, path, (16., 16.), false);
         for at in 0..12 {
-            assert_eq!(cards(cx), (true, false), "{path:?} blanked at frame {at}");
-            advance(cx, 10);
+            assert_eq!(
+                cards(&mut cx),
+                (true, false),
+                "{path:?} blanked at frame {at}"
+            );
+            advance(&mut cx, 10);
         }
     }
-    land(cx, &look);
+    land(&mut cx, &look);
     assert_eq!(
-        cards(cx),
+        cards(&mut cx),
         (false, true),
         "a card past its minimum gives way at once"
     );
@@ -59,17 +63,17 @@ fn a_picture_that_lands_right_after_the_waiting_card_waits_out_its_minimum(
     let root = Root::new();
     let path = root.0.join("late.png");
     image::RgbImage::new(16, 16).save(&path).unwrap();
-    let (look, cx) = start(cx, 1200., 760.);
-    look.update(cx, |look, _| look.manual_raster = true);
-    open(cx, &look, &path, (16., 16.), false);
-    advance(cx, SHOW_AFTER_MS + 1);
-    assert_eq!(cards(cx), (true, false));
-    land(cx, &look);
+    let (look, mut cx) = start(cx, 1200., 760.);
+    look.update(&mut cx, |look, _| look.manual_raster = true);
+    open(&mut cx, &look, &path, (16., 16.), false);
+    advance(&mut cx, SHOW_AFTER_MS + 1);
+    assert_eq!(cards(&mut cx), (true, false));
+    land(&mut cx, &look);
     for _ in 1..MIN_SHOW_MS / 10 {
-        assert_eq!(cards(cx), (true, false), "the card showed for a blink");
-        advance(cx, 10);
+        assert_eq!(cards(&mut cx), (true, false), "the card showed for a blink");
+        advance(&mut cx, 10);
     }
-    advance(cx, 10);
-    assert_eq!(cards(cx), (false, true));
+    advance(&mut cx, 10);
+    assert_eq!(cards(&mut cx), (false, true));
     cx.update(|window, _| window.remove_window());
 }

@@ -22,10 +22,10 @@ impl Render for Sized {
 fn mount(
     cx: &mut TestAppContext,
     theme: Theme,
-) -> (gpui::Entity<Producer>, &mut gpui::VisualTestContext) {
+) -> (gpui::Entity<Producer>, gpui::VisualTestContext) {
     cx.update(|cx| cx.set_global(theme));
     let state = flea::jsondoc::parse(r#"{"places":{"showHome":true,"showTrash":true}}"#).unwrap();
-    let (parent, view) = cx.add_window_view(|window, cx| {
+    let (parent, mut view) = cx.add_window_view(|window, cx| {
         window.activate_window();
         Sized(cx.new(|cx| {
             let mut producer = Producer::new(
@@ -38,25 +38,25 @@ fn mount(
             producer
         }))
     });
-    let producer = parent.read_with(view, |parent, _| parent.0.clone());
+    let producer = parent.read_with(&view, |parent, _| parent.0.clone());
     view.run_until_parked();
-    draw(view);
+    draw(&mut view);
     (producer, view)
 }
 
 fn draw(view: &mut gpui::VisualTestContext) {
     view.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
 /// Paints the rail with the first row as the place and returns the quads inside that row.
 fn place_quads(cx: &mut TestAppContext, focused: bool, mark: bool) -> (Theme, Vec<Quad>, f32) {
     let theme = Theme::from_text(BOARD);
-    let (producer, view) = mount(cx, theme);
-    let first = producer.read_with(view, |producer, _| producer.laid.borrow().rows[0].index);
-    producer.update(view, |producer, cx| {
+    let (producer, mut view) = mount(cx, theme);
+    let first = producer.read_with(&view, |producer, _| producer.laid.borrow().rows[0].index);
+    producer.update(&mut view, |producer, cx| {
         let mut model = producer.model.borrow_mut();
         model.lit = Some(first);
         model.cursor = Some(first);
@@ -66,8 +66,8 @@ fn place_quads(cx: &mut TestAppContext, focused: bool, mark: bool) -> (Theme, Ve
         drop(model);
         cx.notify();
     });
-    draw(view);
-    let row = producer.read_with(view, |producer, _| producer.laid.borrow().rows[0].rect);
+    draw(&mut view);
+    let row = producer.read_with(&view, |producer, _| producer.laid.borrow().rows[0].rect);
     let (quads, scale) = view.update(|window, _| {
         let scale = window.scale_factor();
         let quads = window
@@ -94,8 +94,8 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
         "background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'\ndark_background='#e3e4e8'",
     ] {
         let theme = Theme::from_text(text);
-        let (producer, view) = mount(cx, theme);
-        let rows = producer.read_with(view, |p, _| {
+        let (producer, mut view) = mount(cx, theme);
+        let rows = producer.read_with(&view, |p, _| {
             [p.laid.borrow().rows[0].rect, p.laid.borrow().rows[1].rect]
         });
         for mirrored in [false, true] {
@@ -109,7 +109,7 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
                 (true, 0, Some(0)),
                 (true, 1, Some(1)),
             ] {
-                producer.update(view, |p, cx| {
+                producer.update(&mut view, |p, cx| {
                     let mut model = p.model.borrow_mut();
                     model.lit = Some(0);
                     model.cursor = Some(cursor);
@@ -117,7 +117,7 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
                     model.hovered = hovered;
                     cx.notify();
                 });
-                draw(view);
+                draw(&mut view);
                 view.update(|window, _| {
                     let scale = window.scale_factor();
                     let quads = window.painted_quads();

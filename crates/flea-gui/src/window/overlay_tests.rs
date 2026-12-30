@@ -29,7 +29,7 @@ fn open(cx: &mut TestAppContext, backend: Backend) -> WindowHandle<Root> {
 // The window through its real startup constructor, as `window::open` builds it.
 fn open_startup(cx: &mut TestAppContext) -> WindowHandle<Root> {
     // The real constructor starts the backend thread, whose failure lands from that thread.
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     Backend::test_scope(cx);
     cx.add_window(|window, cx| {
         let (_events_tx, events) = async_channel::bounded(1);
@@ -69,7 +69,7 @@ fn shell<R>(
 fn frame(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> Vec<Quad> {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         window.painted_quads()
     })
     .expect("the window is open")

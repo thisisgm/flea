@@ -12,15 +12,15 @@ fn icons_choice(
 ) -> (
     Entity<SettingsView>,
     Entity<PluginsPane>,
-    &mut gpui::VisualTestContext,
+    gpui::VisualTestContext,
 ) {
     use crate::g2::plugin_settings::choice_tests::{draw, plugin_from, EXAMPLE, PRESET};
 
-    let (settings, plugins, cx) = open_on(cx, Rc::new(Wire), vec![plugin_from(EXAMPLE, None)]);
-    walk_to(cx, &plugins, "example.file-icons");
+    let (settings, plugins, mut cx) = open_on(cx, Rc::new(Wire), vec![plugin_from(EXAMPLE, None)]);
+    walk_to(&mut cx, &plugins, "example.file-icons");
     cx.simulate_keystrokes("enter");
-    walk_to(cx, &plugins, PRESET);
-    draw(cx);
+    walk_to(&mut cx, &plugins, PRESET);
+    draw(&mut cx);
     (settings, plugins, cx)
 }
 
@@ -28,17 +28,17 @@ fn icons_choice(
 fn plugins_choice_menu_keeps_slash_down_and_escape_in_settings(cx: &mut TestAppContext) {
     use crate::g2::plugin_settings::choice_tests::draw;
 
-    let (settings, plugins, cx) = icons_choice(cx);
+    let (settings, plugins, mut cx) = icons_choice(cx);
     cx.simulate_keystrokes("enter");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("/ down");
-    draw(cx);
+    draw(&mut cx);
     cx.update(|_, cx| {
         assert!(settings.read(cx).panel.query.is_none());
         assert_eq!(plugins.read(cx).menu_state().unwrap().1, Some(1));
     });
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     cx.update(|_, cx| {
         assert!(!plugins.read(cx).menu_shows());
         let settings = settings.read(cx);
@@ -51,30 +51,30 @@ fn plugins_choice_menu_keeps_slash_down_and_escape_in_settings(cx: &mut TestAppC
 fn plugins_choice_click_takes_focus_from_empty_settings_search(cx: &mut TestAppContext) {
     use crate::g2::plugin_settings::choice_tests::{draw, drawn, index_of, PRESET};
 
-    let (settings, plugins, cx) = icons_choice(cx);
+    let (settings, plugins, mut cx) = icons_choice(cx);
     cx.simulate_keystrokes("/");
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, cx| {
         assert_eq!(settings.read(cx).panel.query.as_deref(), Some(""));
         assert!(settings.read(cx).focus.is_focused(window));
     });
-    let index = index_of(&plugins, cx, PRESET);
-    let trigger = drawn(&plugins, cx, &format!("trigger:{index}")).unwrap();
+    let index = index_of(&plugins, &mut cx, PRESET);
+    let trigger = drawn(&plugins, &mut cx, &format!("trigger:{index}")).unwrap();
     cx.simulate_click(trigger.center(), gpui::Modifiers::none());
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, cx| {
         assert!(settings.read(cx).panel.query.is_none());
         assert!(plugins.read(cx).focus_handle().is_focused(window));
         assert_eq!(plugins.read(cx).menu_state().unwrap().1, Some(0));
     });
     cx.simulate_keystrokes("down");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        plugins.read_with(cx, |pane, _| pane.menu_state().unwrap().1),
+        plugins.read_with(&cx, |pane, _| pane.menu_state().unwrap().1),
         Some(1)
     );
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     cx.update(|_, cx| {
         assert!(!plugins.read(cx).menu_shows());
         assert!(!settings.read(cx).editor.retired);

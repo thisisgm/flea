@@ -57,9 +57,9 @@ fn i50_dialog_password_private() {
 
 #[gpui::test]
 fn ime_batch_preview_acts_on_committed_text_only(cx: &mut TestAppContext) {
-    let (shell, cx, _) = ready(cx);
-    bulk(&shell, cx);
-    mark(&shell, cx, "猫");
+    let (shell, mut cx, _) = ready(cx);
+    bulk(&shell, &mut cx);
+    mark(&shell, &mut cx, "猫");
     let card = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |s, _| {
             let card = &s.rename.bulk.as_ref().unwrap().card;
@@ -67,21 +67,21 @@ fn ime_batch_preview_acts_on_committed_text_only(cx: &mut TestAppContext) {
         })
     };
     assert_eq!(
-        card(cx),
+        card(&mut cx),
         (String::new(), "猫".into()),
         "the field paints the preedit and the preview waits"
     );
-    input(cx, &shell, |s, w, cx| {
+    input(&mut cx, &shell, |s, w, cx| {
         s.replace_text_in_range(None, "猫", w, cx)
     });
-    assert_eq!(card(cx), ("猫".into(), "猫".into()));
+    assert_eq!(card(&mut cx), ("猫".into(), "猫".into()));
 }
 
 #[gpui::test]
 fn a_card_field_undoes_and_redoes_what_the_card_reads(cx: &mut TestAppContext) {
-    let (shell, cx, _) = ready(cx);
-    bulk(&shell, cx);
-    input(cx, &shell, |s, w, cx| {
+    let (shell, mut cx, _) = ready(cx);
+    bulk(&shell, &mut cx);
+    input(&mut cx, &shell, |s, w, cx| {
         s.replace_text_in_range(None, "alpha beta", w, cx)
     });
     for (keys, find) in [
@@ -92,7 +92,7 @@ fn a_card_field_undoes_and_redoes_what_the_card_reads(cx: &mut TestAppContext) {
         ("ctrl-y", "alpha "),
     ] {
         cx.simulate_keystrokes(keys);
-        let read = shell.read_with(cx, |s, _| {
+        let read = shell.read_with(&cx, |s, _| {
             let card = &s.rename.bulk.as_ref().unwrap().card;
             (card.find.clone(), s.rename.ime.entry.text.clone())
         });
@@ -102,20 +102,23 @@ fn a_card_field_undoes_and_redoes_what_the_card_reads(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn ime_shell_turns_the_input_method_back_on_after_a_password_card(cx: &mut TestAppContext) {
-    let (shell, cx, _) = ready(cx);
+    let (shell, mut cx, _) = ready(cx);
     let accepts =
         |cx: &mut VisualTestContext| input(cx, &shell, |s, w, cx| s.accepts_text_input(w, cx));
-    assert!(accepts(cx), "with no card the window's own fields compose");
-    input(cx, &shell, |s, _, _| {
+    assert!(
+        accepts(&mut cx),
+        "with no card the window's own fields compose"
+    );
+    input(&mut cx, &shell, |s, _, _| {
         let catalog = &s.locale.catalog;
         s.operations
             .archive
             .extract
             .open("/files/a.7z", "/files", "", catalog);
     });
-    draw(cx);
-    assert!(!accepts(cx), "the extract password keeps it off");
-    input(cx, &shell, |s, _, _| {
+    draw(&mut cx);
+    assert!(!accepts(&mut cx), "the extract password keeps it off");
+    input(&mut cx, &shell, |s, _, _| {
         let catalog = &s.locale.catalog;
         s.operations
             .archive
@@ -123,19 +126,19 @@ fn ime_shell_turns_the_input_method_back_on_after_a_password_card(cx: &mut TestA
             .press(catalog, extract::Stop::Cancel);
         s.sync_dialog_editor();
     });
-    draw(cx);
-    assert!(accepts(cx), "closing the card turns it back on");
+    draw(&mut cx);
+    assert!(accepts(&mut cx), "closing the card turns it back on");
     let slot = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |s, _| s.dialog_value().map(|(slot, _)| slot))
     };
-    input(cx, &shell, |s, _, _| {
+    input(&mut cx, &shell, |s, _, _| {
         let (card, _) = Compress::open(vec!["/files/a.txt".into()], "/files", "files", 3, &["7z"]);
         s.operations.archive.compress = Some(card);
     });
-    draw(cx);
-    assert_eq!(slot(cx), Some(Slot::ArchivePassword));
-    assert!(!accepts(cx), "the compress password keeps it off");
-    input(cx, &shell, |s, w, cx| {
+    draw(&mut cx);
+    assert_eq!(slot(&mut cx), Some(Slot::ArchivePassword));
+    assert!(!accepts(&mut cx), "the compress password keeps it off");
+    input(&mut cx, &shell, |s, w, cx| {
         s.replace_text_in_range(None, "pw", w, cx);
         assert_eq!(s.dialog_value(), Some((Slot::ArchivePassword, "pw")));
         assert_eq!(
@@ -149,15 +152,18 @@ fn ime_shell_turns_the_input_method_back_on_after_a_password_card(cx: &mut TestA
             "the input method reads nothing"
         );
     });
-    input(cx, &shell, |s, _, _| {
+    input(&mut cx, &shell, |s, _, _| {
         let card = s.operations.archive.compress.as_mut().unwrap();
         card.key(&s.locale.catalog, Key::Backtab);
     });
-    draw(cx);
-    assert_eq!(slot(cx), Some(Slot::ArchiveName));
-    assert!(accepts(cx), "Backtab to the archive name turns it back on");
-    mark(&shell, cx, "かな");
-    input(cx, &shell, |s, w, cx| {
+    draw(&mut cx);
+    assert_eq!(slot(&mut cx), Some(Slot::ArchiveName));
+    assert!(
+        accepts(&mut cx),
+        "Backtab to the archive name turns it back on"
+    );
+    mark(&shell, &mut cx, "かな");
+    input(&mut cx, &shell, |s, w, cx| {
         assert_eq!(s.rename.ime.owner, Some(Slot::ArchiveName));
         assert_eq!(s.marked_text_range(w, cx), Some(0..2));
         assert_eq!(
@@ -169,13 +175,16 @@ fn ime_shell_turns_the_input_method_back_on_after_a_password_card(cx: &mut TestA
 
 #[gpui::test]
 fn dialog_editor_clipboard_shortcuts_preserve_preedit(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = ready(cx);
-    bulk(&shell, cx);
-    input(cx, &shell, |shell, window, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string("clipboard".into()));
+    let (shell, mut cx, _lines) = ready(cx);
+    bulk(&shell, &mut cx);
+    input(&mut cx, &shell, |shell, window, cx| {
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem::new_string("clipboard".into()),
+        );
         shell.replace_and_mark_text_in_range(None, "draft", Some(1..3), window, cx);
     });
-    draw(cx);
+    draw(&mut cx);
     for chord in [
         "shift-insert",
         "super-v",
@@ -185,14 +194,14 @@ fn dialog_editor_clipboard_shortcuts_preserve_preedit(cx: &mut TestAppContext) {
         "ctrl-x",
     ] {
         cx.simulate_keystrokes(chord);
-        input(cx, &shell, |shell, _, cx| {
+        input(&mut cx, &shell, |shell, _, cx| {
             let entry = &shell.rename.ime.entry;
             assert_eq!(entry.text, "draft", "{chord}");
             assert_eq!(entry.marked, Some(0..5), "{chord}");
             assert_eq!(entry.selected, 1..3, "{chord}");
             assert_eq!(shell.dialog_value(), Some((Slot::BulkFind, "")), "{chord}");
             assert_eq!(
-                cx.read_from_clipboard()
+                cx.read_clipboard(gpui::ClipboardKind::Standard)
                     .and_then(|item| item.text())
                     .as_deref(),
                 Some("clipboard")
@@ -204,34 +213,34 @@ fn dialog_editor_clipboard_shortcuts_preserve_preedit(cx: &mut TestAppContext) {
 #[gpui::test]
 fn accessibility_follows_the_deferred_bulk_rename_card(cx: &mut TestAppContext) {
     use crate::accessibility::text::tests::focused_entry;
-    let (shell, cx, _lines) =
+    let (shell, mut cx, _lines) =
         super::ready_with(cx, crate::accessibility::text::tests::name_listing);
     cx.simulate_accessibility_activation();
-    bulk(&shell, cx);
-    focused_entry(cx, Some(""));
+    bulk(&shell, &mut cx);
+    focused_entry(&mut cx, Some(""));
     cx.simulate_input("résumé");
-    focused_entry(cx, Some("résumé"));
+    focused_entry(&mut cx, Some("résumé"));
 }
 
 #[gpui::test]
 fn accessibility_never_exposes_an_archive_password(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) =
+    let (shell, mut cx, _lines) =
         super::ready_with(cx, crate::accessibility::text::tests::name_listing);
     cx.simulate_accessibility_activation();
-    input(cx, &shell, |shell, _, _| {
+    input(&mut cx, &shell, |shell, _, _| {
         shell
             .operations
             .archive
             .extract
             .open("/files/a.7z", "/files", "", &shell.locale.catalog);
     });
-    draw(cx);
-    input(cx, &shell, |shell, window, cx| {
+    draw(&mut cx);
+    input(&mut cx, &shell, |shell, window, cx| {
         shell.replace_text_in_range(None, "private-sentinel", window, cx);
         assert_eq!(
             shell.dialog_value(),
             Some((Slot::ExtractPassword, "private-sentinel"))
         );
     });
-    crate::accessibility::text::tests::focused_entry(cx, None);
+    crate::accessibility::text::tests::focused_entry(&mut cx, None);
 }

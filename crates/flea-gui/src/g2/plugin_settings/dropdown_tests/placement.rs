@@ -10,9 +10,9 @@ const INSET_AT_14: f32 = 5.;
 // Sharp 0 and the compositor's radius otherwise.
 #[gpui::test]
 fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppContext) {
-    let (pane, _, cx) = focused(cx, saved("auto"), 1400.);
-    let index = index_of(&pane, cx, PRESET);
-    let trigger = drawn(&pane, cx, &format!("trigger:{index}")).expect("the pick is drawn");
+    let (pane, _, mut cx) = focused(cx, saved("auto"), 1400.);
+    let index = index_of(&pane, &mut cx, PRESET);
+    let trigger = drawn(&pane, &mut cx, &format!("trigger:{index}")).expect("the pick is drawn");
     // A quad that wraps the pick closely: wider than it by its padding alone, so the row's own ground is not it.
     let washed = |cx: &mut VisualTestContext| {
         cx.update(|window, _| {
@@ -30,18 +30,17 @@ fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppCont
                 .map(|q| q.corner_radii.top_left)
         })
     };
-    assert_eq!(washed(cx), None, "the pick draws no ground at rest");
-    keys(cx, "enter");
+    assert_eq!(washed(&mut cx), None, "the pick draws no ground at rest");
+    keys(&mut cx, "enter");
     // The card fades in before its frame paints.
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(400));
-    draw(cx);
-    let row = drawn(&pane, cx, &format!("row:{PRESET}")).expect("the row is drawn");
+    cx.advance_clock(std::time::Duration::from_millis(400));
+    draw(&mut cx);
+    let row = drawn(&pane, &mut cx, &format!("row:{PRESET}")).expect("the row is drawn");
     for radius in [0., 8.] {
         cx.update(|_, cx| pane.update(cx, |pane, cx| pane.set_tokens(pane.tokens(), radius, cx)));
-        draw(cx);
+        draw(&mut cx);
         let frame = pane
-            .read_with(cx, |pane, _| pane.menu_frame())
+            .read_with(&cx, |pane, _| pane.menu_frame())
             .expect("the card stays open");
         assert!(
             (frame.x + frame.w - f32::from(trigger.right())).abs() < 1.,
@@ -66,9 +65,13 @@ fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppCont
             (quad.corner_radii.top_left, px(radius).scale(factor))
         });
         assert_eq!(corner.0, corner.1, "the card's corners at radius {radius}");
-        assert_eq!(washed(cx), None, "the open pick draws no separate wash");
         assert_eq!(
-            drawn(&pane, cx, &format!("trigger:{index}")),
+            washed(&mut cx),
+            None,
+            "the open pick draws no separate wash"
+        );
+        assert_eq!(
+            drawn(&pane, &mut cx, &format!("trigger:{index}")),
             Some(trigger),
             "the trigger stays on the rail"
         );
@@ -78,29 +81,29 @@ fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppCont
 #[gpui::test]
 fn the_card_uses_the_available_gap_below_the_row(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(Typeface::omarchy_default()));
-    let (pane, _, cx) = focused(cx, saved("auto"), 1400.);
+    let (pane, _, mut cx) = focused(cx, saved("auto"), 1400.);
     let id = format!("row:{PRESET}");
-    let row = drawn(&pane, cx, &id).expect("the row is drawn");
-    keys(cx, "enter");
+    let row = drawn(&pane, &mut cx, &id).expect("the row is drawn");
+    keys(&mut cx, "enter");
     let full = pane
-        .read_with(cx, |pane, _| pane.menu_frame())
+        .read_with(&cx, |pane, _| pane.menu_frame())
         .expect("the card is open");
-    keys(cx, "escape");
+    keys(&mut cx, "escape");
     for spare in [0., 1., 2.] {
         let height = f32::from(row.bottom()) + full.h + INSET_AT_14 + spare;
         cx.simulate_resize(size(px(462.), px(height)));
-        draw(cx);
-        let row = drawn(&pane, cx, &id).expect("the row is drawn after resize");
+        draw(&mut cx);
+        let row = drawn(&pane, &mut cx, &id).expect("the row is drawn after resize");
         assert!(f32::from(row.top()) - full.h < INSET_AT_14);
-        keys(cx, "enter");
+        keys(&mut cx, "enter");
         let frame = pane
-            .read_with(cx, |pane, _| pane.menu_frame())
+            .read_with(&cx, |pane, _| pane.menu_frame())
             .expect("the card is open at the lower boundary");
         assert_eq!(frame.h, full.h);
         assert!(frame.y >= f32::from(row.bottom()));
         assert_eq!(frame.y - f32::from(row.bottom()), spare);
         assert!(frame.y >= INSET_AT_14 && frame.y + frame.h <= height - INSET_AT_14);
-        keys(cx, "escape");
+        keys(&mut cx, "escape");
     }
 }
 
@@ -121,11 +124,11 @@ fn the_card_rises_above_a_row_near_the_window_bottom(cx: &mut TestAppContext) {
         1,
     );
     assert_ne!(text, EXAMPLE);
-    let (pane, _, cx) = focused(cx, plugin_from(&text, None), 760.);
-    keys(cx, "enter");
-    let row = drawn(&pane, cx, &format!("row:{PRESET}")).expect("the row is drawn");
+    let (pane, _, mut cx) = focused(cx, plugin_from(&text, None), 760.);
+    keys(&mut cx, "enter");
+    let row = drawn(&pane, &mut cx, &format!("row:{PRESET}")).expect("the row is drawn");
     let frame = pane
-        .read_with(cx, |pane, _| pane.menu_frame())
+        .read_with(&cx, |pane, _| pane.menu_frame())
         .expect("the card is open");
     assert!(
         f32::from(row.bottom()) + frame.h > 760.,
@@ -135,30 +138,30 @@ fn the_card_rises_above_a_row_near_the_window_bottom(cx: &mut TestAppContext) {
         (frame.y + frame.h + ANCHOR_GAP - f32::from(row.top())).abs() < 1.,
         "the card {frame:?} rises to the row {row:?}"
     );
-    keys(cx, "escape");
+    keys(&mut cx, "escape");
     let height = frame.h + INSET_AT_14 + f32::from(row.size.height) + 24.;
     cx.simulate_resize(size(px(462.), px(height)));
-    draw(cx);
+    draw(&mut cx);
     let id = format!("row:{PRESET}");
     for spare in [0., 1., 2.] {
         let top = frame.h + INSET_AT_14 + spare;
-        let row = drawn(&pane, cx, &id).expect("the row is drawn after resize");
-        pane.update(cx, |pane, cx| {
+        let row = drawn(&pane, &mut cx, &id).expect("the row is drawn after resize");
+        pane.update(&mut cx, |pane, cx| {
             pane.scroll += f32::from(row.top()) - top;
             cx.notify();
         });
-        draw(cx);
-        let row = drawn(&pane, cx, &id).expect("the scrolled row is drawn");
+        draw(&mut cx);
+        let row = drawn(&pane, &mut cx, &id).expect("the scrolled row is drawn");
         assert_eq!(f32::from(row.top()), top);
         assert!(f32::from(row.bottom()) + frame.h > height - INSET_AT_14);
-        keys(cx, "enter");
+        keys(&mut cx, "enter");
         let fitted = pane
-            .read_with(cx, |pane, _| pane.menu_frame())
+            .read_with(&cx, |pane, _| pane.menu_frame())
             .expect("the card is open at the upper boundary");
         assert_eq!(fitted.h, frame.h);
         assert!(fitted.y + fitted.h <= f32::from(row.top()));
         assert_eq!(f32::from(row.top()) - (fitted.y + fitted.h), spare);
         assert!(fitted.y >= INSET_AT_14 && fitted.y + fitted.h <= height - INSET_AT_14);
-        keys(cx, "escape");
+        keys(&mut cx, "escape");
     }
 }

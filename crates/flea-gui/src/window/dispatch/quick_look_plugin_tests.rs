@@ -28,7 +28,7 @@ fn previewer() -> Plugin {
 
 #[gpui::test]
 fn quick_look_shows_a_previewer_plugin_text_for_an_unsupported_file(cx: &mut TestAppContext) {
-    let (shell, cx, _pane) = opened(cx);
+    let (shell, mut cx, _pane) = opened(cx);
     let (owner, mut lines) = Backend::test_lines();
     let output = owner.test_output();
     cx.update(|_, cx| {
@@ -40,18 +40,18 @@ fn quick_look_shows_a_previewer_plugin_text_for_an_unsupported_file(cx: &mut Tes
             plugins: vec![previewer()],
         })))
         .unwrap();
-    draw(cx);
+    draw(&mut cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("ubuntu.torrent", "application-x-bittorrent")],
         1,
     );
-    set_cursor(&shell, cx, 0);
-    press(cx, "space");
+    set_cursor(&shell, &mut cx, 0);
+    press(&mut cx, "space");
     assert!(
-        matches!(body(&shell, cx), Some(Body::Pending)),
+        matches!(body(&shell, &mut cx), Some(Body::Pending)),
         "the preview remains pending until the plugin answers"
     );
     let asked: Vec<Json> = std::iter::from_fn(&mut lines)
@@ -78,14 +78,14 @@ fn quick_look_shows_a_previewer_plugin_text_for_an_unsupported_file(cx: &mut Tes
             r#"{{"t":"pluginruntime","id":{id},"plugin":"example.torrent-preview","ok":true,"message":{{"op":"preview","text":"ubuntu.iso\n<i>4.7 GB</i>"}},"progress":[],"code":"","error":""}}"#
         )))
         .unwrap();
-    draw(cx);
-    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+    draw(&mut cx);
+    let Some(Body::Doc(doc)) = body(&shell, &mut cx) else {
         panic!("the plugin text replaces the refusal")
     };
     let crate::g2::quick_look_overlay::doc::View::Code(code) = &doc.view else {
         panic!("plain text view")
     };
-    let shown = code.read_with(cx, |code, _| code.lines.plain_lines());
+    let shown = code.read_with(&cx, |code, _| code.lines.plain_lines());
     assert_eq!(
         shown,
         vec!["ubuntu.iso".to_string(), "<i>4.7 GB</i>".to_string()],
@@ -107,7 +107,7 @@ fn preview_asks(lines: &mut dyn FnMut() -> Option<String>) -> Vec<Json> {
 
 #[gpui::test]
 fn quick_look_drops_the_plugin_ask_of_a_file_it_stepped_past(cx: &mut TestAppContext) {
-    let (shell, cx, _pane) = opened(cx);
+    let (shell, mut cx, _pane) = opened(cx);
     let (owner, mut lines) = Backend::test_lines();
     let output = owner.test_output();
     cx.update(|_, cx| {
@@ -120,15 +120,15 @@ fn quick_look_drops_the_plugin_ask_of_a_file_it_stepped_past(cx: &mut TestAppCon
         plugins: vec![previewer(), second],
     });
     output.try_send(BackendEvent::Plugins(listing)).unwrap();
-    draw(cx);
+    draw(&mut cx);
     let torrent = "application-x-bittorrent";
     let rows = vec![file("a.torrent", torrent), file("b.torrent", torrent)];
-    land(&shell, cx, "/files", rows, 2);
-    set_cursor(&shell, cx, 0);
-    press(cx, "space");
+    land(&shell, &mut cx, "/files", rows, 2);
+    set_cursor(&shell, &mut cx, 0);
+    press(&mut cx, "space");
     let _ = preview_asks(&mut lines);
-    press(cx, "escape");
-    press(cx, "space");
+    press(&mut cx, "escape");
+    press(&mut cx, "space");
     let first = preview_asks(&mut lines);
     assert_eq!(first.len(), 1);
     assert_eq!(
@@ -136,13 +136,13 @@ fn quick_look_drops_the_plugin_ask_of_a_file_it_stepped_past(cx: &mut TestAppCon
         Some("example.torrent-preview")
     );
     assert!(
-        shell.read_with(cx, |s, _| {
+        shell.read_with(&cx, |s, _| {
             s.quick_look.as_ref().is_some_and(|h| h.previewer_stored())
         }),
         "the ask is stored on the existing card"
     );
-    press(cx, "down");
-    draw(cx);
+    press(&mut cx, "down");
+    draw(&mut cx);
     let current = preview_asks(&mut lines);
     assert_eq!(current.len(), 1, "the new frame asks its first plugin");
     assert_eq!(
@@ -156,7 +156,7 @@ fn quick_look_drops_the_plugin_ask_of_a_file_it_stepped_past(cx: &mut TestAppCon
             r#"{{"t":"pluginruntime","id":{id},"plugin":"example.torrent-preview","ok":true,"message":{{"op":"done"}},"progress":[],"code":"","error":""}}"#
         )))
         .unwrap();
-    draw(cx);
+    draw(&mut cx);
     let stale = Json::Arr(vec![Json::Str("/files/a.torrent".into())]);
     let asks = preview_asks(&mut lines);
     assert!(
@@ -172,7 +172,7 @@ fn quick_look_drops_the_plugin_ask_of_a_file_it_stepped_past(cx: &mut TestAppCon
             r#"{{"t":"pluginruntime","id":{id},"plugin":"example.torrent-preview","ok":true,"message":{{"op":"done"}},"progress":[],"code":"","error":""}}"#
         )))
         .unwrap();
-    draw(cx);
+    draw(&mut cx);
     let next = preview_asks(&mut lines);
     assert_eq!(next.len(), 1, "the decline reaches the waiting frame");
     assert_eq!(
@@ -187,7 +187,7 @@ fn quick_look_drops_the_plugin_ask_of_a_file_it_stepped_past(cx: &mut TestAppCon
 
 #[gpui::test]
 fn full_plugin_host_falls_back_to_unsupported_instead_of_staying_pending(cx: &mut TestAppContext) {
-    let (shell, cx, _pane) = opened(cx);
+    let (shell, mut cx, _pane) = opened(cx);
     let (owner, _lines) = Backend::test_lines();
     let output = owner.test_output();
     let host = cx.update(|_, cx| {
@@ -201,8 +201,8 @@ fn full_plugin_host_falls_back_to_unsupported_instead_of_staying_pending(cx: &mu
             plugins: vec![previewer()],
         })))
         .unwrap();
-    draw(cx);
-    host.update(cx, |host, cx| {
+    draw(&mut cx);
+    host.update(&mut cx, |host, cx| {
         for _ in 0..16 {
             assert!(host
                 .request(
@@ -222,19 +222,19 @@ fn full_plugin_host_falls_back_to_unsupported_instead_of_staying_pending(cx: &mu
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("ubuntu.torrent", "application-x-bittorrent")],
         1,
     );
-    set_cursor(&shell, cx, 0);
-    press(cx, "space");
-    draw(cx);
+    set_cursor(&shell, &mut cx, 0);
+    press(&mut cx, "space");
+    draw(&mut cx);
     assert!(
-        matches!(body(&shell, cx), Some(Body::CannotShow { .. })),
+        matches!(body(&shell, &mut cx), Some(Body::CannotShow { .. })),
         "rejected plugin preview falls back to the unsupported card instead of staying pending"
     );
-    let revealed = shell.read_with(cx, |shell, cx| {
+    let revealed = shell.read_with(&cx, |shell, cx| {
         shell
             .quick_look
             .as_ref()

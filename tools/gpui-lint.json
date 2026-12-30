@@ -1,7 +1,11 @@
 {
   "fork": {
     "url": "https://github.com/thisisgm/gpui-omarchy",
-    "rev": "1f6cb747ecbb12137d1b2b4ed061105572431e88"
+    "rev": "5658efd29a29232e9c16e992c8375c6ed83fa6ef"
+  },
+  "scheduler_async_task": {
+    "url": "https://github.com/Veykril/async-task",
+    "rev": "e91a66cfe9fbdbebe189d86a30d7957cececdc71"
   },
   "ui_callbacks": [
     "flea_gui::window::open",

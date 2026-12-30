@@ -50,7 +50,7 @@ fn list_accessibility_exposes_only_drawn_rows_of_a_large_listing(cx: &mut TestAp
     let face = Typeface::omarchy_default();
     let row = Metrics::for_typeface(&face).row;
     let state = Rc::new(RefCell::new(ListState::new(face)));
-    let (listing, cx) = cx.add_window_view(|_, _| Listing {
+    let (listing, mut cx) = cx.add_window_view(|_, _| Listing {
         held: Rc::new(Held {
             listing: 1,
             total,
@@ -73,9 +73,9 @@ fn list_accessibility_exposes_only_drawn_rows_of_a_large_listing(cx: &mut TestAp
     cx.simulate_resize(size(px(600.), px(row * 3.)));
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    listing.read_with(cx, |listing, _| {
+    listing.read_with(&cx, |listing, _| {
         let element = listing.element();
         assert!(element.id().is_some());
         assert_eq!(element.a11y_role(), Some(Role::List));
@@ -101,10 +101,10 @@ fn list_accessibility_exposes_only_drawn_rows_of_a_large_listing(cx: &mut TestAp
 
 #[gpui::test]
 fn list_accessibility_open_checks_filtered_position_and_stale_targets(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             RowFacts {
@@ -163,10 +163,10 @@ fn list_accessibility_refuses_saved_click_during_edit(cx: &mut TestAppContext) {
 }
 
 fn saved_click_while_blocked(cx: &mut TestAppContext, drag: bool) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             RowFacts {
@@ -220,10 +220,10 @@ fn saved_click_while_blocked(cx: &mut TestAppContext, drag: bool) {
 
 #[gpui::test]
 fn list_accessibility_click_can_focus_the_other_dual_pane(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"dual","keys":"default""#, None);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"dual","keys":"default""#, None);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![RowFacts {
             name: "child".into(),

@@ -96,7 +96,7 @@ fn capture(window: &gpui::Window, cx: &gpui::App) -> Vec<Painted> {
 fn paint(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> Vec<Painted> {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         capture(window, cx)
     })
     .unwrap()
@@ -171,7 +171,7 @@ fn g70_header_shrink_first_mounted_frame_clamps_current_extent() {
                             });
                         });
                         window.refresh();
-                        window.draw(cx).clear(cx);
+                        window.draw(cx);
                         capture(window, cx)
                     })
                     .unwrap();

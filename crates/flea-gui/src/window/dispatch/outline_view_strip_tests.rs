@@ -23,10 +23,10 @@ fn searching(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
 }
 
 /// A opened and settled at "/", the setting off, then Grid.
-fn flat_in_grid(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Served) {
-    let (shell, cx, mut served) = settled_then_off(cx);
-    served.press(&shell, cx, "ctrl-3");
-    stands(&shell, cx, &["A"], &[]);
+fn flat_in_grid(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Served) {
+    let (shell, mut cx, mut served) = settled_then_off(cx);
+    served.press(&shell, &mut cx, "ctrl-3");
+    stands(&shell, &mut cx, &["A"], &[]);
     (shell, cx, served)
 }
 
@@ -51,65 +51,65 @@ fn tops(shell: &Entity<Shell>, cx: &mut VisualTestContext, names: &[&str], open:
 // The strip opens over the folder's own rows, so a mode sent there would list them again and end the session.
 #[gpui::test]
 fn outline_kinds_turned_in_an_empty_strip_keep_its_session(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = flat_in_grid(cx);
-    key(cx, "f");
-    key(cx, "ctrl-g");
-    assert_eq!(view(&shell, cx), View::List);
-    key(cx, "ctrl-g");
-    assert_eq!(view(&shell, cx), View::Grid);
-    key(cx, "i");
+    let (shell, mut cx, mut served) = flat_in_grid(cx);
+    key(&mut cx, "f");
+    key(&mut cx, "ctrl-g");
+    assert_eq!(view(&shell, &mut cx), View::List);
+    key(&mut cx, "ctrl-g");
+    assert_eq!(view(&shell, &mut cx), View::Grid);
+    key(&mut cx, "i");
     let lines = sent();
     assert_eq!(asks(&lines), ["searchopen", "searchquery"], "{lines:?}");
-    served.serve(&shell, cx, &lines);
-    stands(&shell, cx, &["A/inside.txt"], &[]);
+    served.serve(&shell, &mut cx, &lines);
+    stands(&shell, &mut cx, &["A/inside.txt"], &[]);
 
-    key(cx, "escape");
+    key(&mut cx, "escape");
     let lines = sent();
     asked_once(&lines, "list");
-    let later = serve_behind_mark(&mut served, &shell, cx, &lines);
+    let later = serve_behind_mark(&mut served, &shell, &mut cx, &lines);
     assert!(undo_then_list(&later).is_empty(), "{later:?}");
-    assert!(!searching(&shell, cx) && view(&shell, cx) == View::Grid);
-    stands(&shell, cx, &["A"], &[]);
-    list_restores_the_child(&shell, cx, &mut served);
+    assert!(!searching(&shell, &mut cx) && view(&shell, &mut cx) == View::Grid);
+    stands(&shell, &mut cx, &["A"], &[]);
+    list_restores_the_child(&shell, &mut cx, &mut served);
 }
 
 #[gpui::test]
 fn outline_contents_opened_and_left_empty_lists_nothing(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = flat_in_grid(cx);
-    let landed = at(&shell, cx);
-    key(cx, "ctrl-g");
-    assert_eq!(view(&shell, cx), View::List);
-    key(cx, "escape");
-    assert!(!searching(&shell, cx) && view(&shell, cx) == View::Grid);
+    let (shell, mut cx, mut served) = flat_in_grid(cx);
+    let landed = at(&shell, &mut cx);
+    key(&mut cx, "ctrl-g");
+    assert_eq!(view(&shell, &mut cx), View::List);
+    key(&mut cx, "escape");
+    assert!(!searching(&shell, &mut cx) && view(&shell, &mut cx) == View::Grid);
     let lines = sent();
     assert!(undo_then_list(&lines).is_empty(), "{lines:?}");
-    assert!(served.serve(&shell, cx, &lines).is_empty());
-    assert_eq!(at(&shell, cx), landed);
-    stands(&shell, cx, &["A"], &[]);
-    list_restores_the_child(&shell, cx, &mut served);
+    assert!(served.serve(&shell, &mut cx, &lines).is_empty());
+    assert_eq!(at(&shell, &mut cx), landed);
+    stands(&shell, &mut cx, &["A"], &[]);
+    list_restores_the_child(&shell, &mut cx, &mut served);
 }
 
 #[gpui::test]
 fn outline_a_view_chosen_over_an_empty_strip_goes_once_it_closes(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = settled_then_off(cx);
-    key(cx, "f");
-    set_view(&shell, cx, View::Grid);
+    let (shell, mut cx, mut served) = settled_then_off(cx);
+    key(&mut cx, "f");
+    set_view(&shell, &mut cx, View::Grid);
     let lines = sent();
     assert_eq!(asks(&lines), ["searchopen"], "{lines:?}");
-    key(cx, "escape");
+    key(&mut cx, "escape");
     let lines = sent();
     assert!(asked_once(&lines, "outline").0.starts_with(GRID));
-    let later = serve_behind_mark(&mut served, &shell, cx, &lines);
+    let later = serve_behind_mark(&mut served, &shell, &mut cx, &lines);
     assert!(undo_then_list(&later).is_empty(), "{later:?}");
-    stands(&shell, cx, &["A"], &[]);
+    stands(&shell, &mut cx, &["A"], &[]);
 }
 
 // The strip gives way to a step that has nowhere to go, so no listing lands to send the mode.
 #[gpui::test]
 fn outline_a_view_chosen_over_a_strip_survives_a_step_that_lists_nothing(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = settled_then_off(cx);
-    key(cx, "f");
-    set_view(&shell, cx, View::Grid);
+    let (shell, mut cx, mut served) = settled_then_off(cx);
+    key(&mut cx, "f");
+    set_view(&shell, &mut cx, View::Grid);
     sent();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -117,42 +117,40 @@ fn outline_a_view_chosen_over_a_strip_survives_a_step_that_lists_nothing(cx: &mu
             assert!(!shell.step(0, step, window, cx).unwrap());
         })
     });
-    assert!(!searching(&shell, cx));
+    assert!(!searching(&shell, &mut cx));
     let lines = sent();
     assert!(asked_once(&lines, "outline").0.starts_with(GRID));
-    served.serve(&shell, cx, &lines);
-    stands(&shell, cx, &["A"], &[]);
+    served.serve(&shell, &mut cx, &lines);
+    stands(&shell, &mut cx, &["A"], &[]);
 }
 
 #[gpui::test]
 fn outline_a_view_chosen_over_results_follows_the_folder_they_leave_for(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = settled_then_off(cx);
-    key(cx, "f");
-    key(cx, "i");
+    let (shell, mut cx, mut served) = settled_then_off(cx);
+    key(&mut cx, "f");
+    key(&mut cx, "i");
     let lines = sent();
-    served.serve(&shell, cx, &lines);
-    stands(&shell, cx, &["A/inside.txt"], &[]);
-    set_view(&shell, cx, View::Grid);
+    served.serve(&shell, &mut cx, &lines);
+    stands(&shell, &mut cx, &["A/inside.txt"], &[]);
+    set_view(&shell, &mut cx, View::Grid);
     let lines = sent();
     assert!(undo_then_list(&lines).is_empty(), "{lines:?}");
-    key(cx, "escape");
+    key(&mut cx, "escape");
     let lines = sent();
     asked_once(&lines, "list");
-    let later = serve_behind_mark(&mut served, &shell, cx, &lines);
+    let later = serve_behind_mark(&mut served, &shell, &mut cx, &lines);
     assert!(asked_once(&later, "outline").0.starts_with(GRID));
-    assert_eq!(at(&shell, cx), ("/".into(), served.listing, false));
-    stands(&shell, cx, &["A"], &[]);
+    assert_eq!(at(&shell, &mut cx), ("/".into(), served.listing, false));
+    stands(&shell, &mut cx, &["A"], &[]);
 }
 
 /// A long root with A open and a row marked past the window, so any re-list first waits for that row's name.
-fn marked_past_the_window(
-    cx: &mut TestAppContext,
-) -> (Entity<Shell>, &mut VisualTestContext, Served) {
-    let (shell, cx, mut served) = settled_then_off(cx);
+fn marked_past_the_window(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Served) {
+    let (shell, mut cx, mut served) = settled_then_off(cx);
     served.more = 900;
-    served.visit(&shell, cx, "/files");
-    served.visit(&shell, cx, "/");
-    shell.update(cx, |shell, _| {
+    served.visit(&shell, &mut cx, "/files");
+    served.visit(&shell, &mut cx, "/");
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![800];
     });
     sent();
@@ -166,24 +164,22 @@ fn asked_for_names() {
     assert!(undo_then_list(&lines).is_empty(), "{lines:?}");
 }
 
-fn grid_waits_for_a_name(
-    cx: &mut TestAppContext,
-) -> (Entity<Shell>, &mut VisualTestContext, Served) {
-    let (shell, cx, served) = marked_past_the_window(cx);
-    key(cx, "ctrl-3");
+fn grid_waits_for_a_name(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Served) {
+    let (shell, mut cx, served) = marked_past_the_window(cx);
+    key(&mut cx, "ctrl-3");
     asked_for_names();
     (shell, cx, served)
 }
 
 #[gpui::test]
 fn outline_back_from_a_pending_recent_lists_its_folder(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = grid_waits_for_a_name(cx);
+    let (shell, mut cx, mut served) = grid_waits_for_a_name(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.recent_open(0, Vec::new(), window, cx))
     });
     let recent = sent();
     assert_eq!(asks(&recent), ["listpaths"], "{recent:?}");
-    wire(&shell, cx, &[PATHS.into()]);
+    wire(&shell, &mut cx, &[PATHS.into()]);
     let lines = sent();
     assert!(undo_then_list(&lines).is_empty(), "{lines:?}");
 
@@ -196,48 +192,48 @@ fn outline_back_from_a_pending_recent_lists_its_folder(cx: &mut TestAppContext) 
     let back = sent();
     // Recent's own pair is late, and nothing asks for it any more.
     let late = served.answers(&recent);
-    wire(&shell, cx, &late);
-    let later = served.serve(&shell, cx, &back);
-    assert_eq!(at(&shell, cx), ("/".into(), served.listing, false));
+    wire(&shell, &mut cx, &late);
+    let later = served.serve(&shell, &mut cx, &back);
+    assert_eq!(at(&shell, &mut cx), ("/".into(), served.listing, false));
     asked_once(&back, "list");
     assert!(asked_once(&later, "outline").0.starts_with(GRID));
-    tops(&shell, cx, &["A"], &[]);
-    list_restores_the_child(&shell, cx, &mut served);
+    tops(&shell, &mut cx, &["A"], &[]);
+    list_restores_the_child(&shell, &mut cx, &mut served);
 }
 
 #[gpui::test]
 fn outline_a_view_still_waiting_for_a_name_yields_to_a_strip(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = grid_waits_for_a_name(cx);
-    key(cx, "f");
-    wire(&shell, cx, &[PATHS.into()]);
-    key(cx, "i");
+    let (shell, mut cx, mut served) = grid_waits_for_a_name(cx);
+    key(&mut cx, "f");
+    wire(&shell, &mut cx, &[PATHS.into()]);
+    key(&mut cx, "i");
     let lines = sent();
     assert_eq!(asks(&lines), ["searchopen", "searchquery"], "{lines:?}");
-    served.serve(&shell, cx, &lines);
-    stands(&shell, cx, &["A/inside.txt"], &[]);
-    key(cx, "escape");
+    served.serve(&shell, &mut cx, &lines);
+    stands(&shell, &mut cx, &["A/inside.txt"], &[]);
+    key(&mut cx, "escape");
     let lines = sent();
-    let later = served.serve(&shell, cx, &lines);
+    let later = served.serve(&shell, &mut cx, &lines);
     assert!(asked_once(&later, "outline").0.starts_with(GRID));
-    tops(&shell, cx, &["A"], &[]);
+    tops(&shell, &mut cx, &["A"], &[]);
 }
 
 // A refused sort answers no pair, so no landing follows it.
 #[gpui::test]
 fn outline_a_view_chosen_behind_a_sort_goes_once_the_sort_is_refused(cx: &mut TestAppContext) {
-    let (shell, cx, mut served) = settled_then_off(cx);
-    sort_reverse(&shell, cx);
-    key(cx, "ctrl-3");
+    let (shell, mut cx, mut served) = settled_then_off(cx);
+    sort_reverse(&shell, &mut cx);
+    key(&mut cx, "ctrl-3");
     let lines = sent();
     assert!(undo_then_list(&lines).is_empty(), "{lines:?}");
     let refused = r#"{"t":"error","where":"sort","path":"/","msg":"Input/output error"}"#;
-    wire(&shell, cx, &[refused.into()]);
+    wire(&shell, &mut cx, &[refused.into()]);
     let lines = sent();
     assert!(asked_once(&lines, "outline").0.starts_with(GRID));
-    served.serve(&shell, cx, &lines);
-    assert_eq!(at(&shell, cx), ("/".into(), served.listing, false));
-    stands(&shell, cx, &["A"], &[]);
-    list_restores_the_child(&shell, cx, &mut served);
+    served.serve(&shell, &mut cx, &lines);
+    assert_eq!(at(&shell, &mut cx), ("/".into(), served.listing, false));
+    stands(&shell, &mut cx, &["A"], &[]);
+    list_restores_the_child(&shell, &mut cx, &mut served);
 }
 
 #[path = "outline_view_names_tests.rs"]

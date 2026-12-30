@@ -11,8 +11,8 @@ use gpui::{
 #[path = "trash_rail_menu_tests.rs"]
 mod trash;
 
-pub(super) fn open(cx: &mut TestAppContext, full: bool) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root_with(
+pub(super) fn open(cx: &mut TestAppContext, full: bool) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root_with(
         cx,
         if full {
             r#""keys":"default","view":"list","menu":{"hidden":[]}"#
@@ -21,7 +21,7 @@ pub(super) fn open(cx: &mut TestAppContext, full: bool) -> (Entity<Shell>, &mut 
         },
         None,
     );
-    land(&shell, cx, "/files", home(), 1);
+    land(&shell, &mut cx, "/files", home(), 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let mut state = shell.launch.settings.data.clone();
@@ -41,7 +41,7 @@ pub(super) fn open(cx: &mut TestAppContext, full: bool) -> (Entity<Shell>, &mut 
             shell.panes[0].as_mut().unwrap().selected.push(2);
         })
     });
-    settle(cx);
+    settle(&mut cx);
     (shell, cx)
 }
 
@@ -93,34 +93,38 @@ fn unchanged(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn pb_rail_2_ey165_right_click_reads_favourite_menu_without_navigation(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, true);
-    let (_, at) = row(&shell, cx, Kind::Favourite);
-    click(cx, at, MouseButton::Right);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "true");
+    let (shell, mut cx) = open(cx, true);
+    let (_, at) = row(&shell, &mut cx, Kind::Favourite);
+    click(&mut cx, at, MouseButton::Right);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "true");
     assert_eq!(
-        read(&shell, cx, "contextMenuEntries", &[]),
+        read(&shell, &mut cx, "contextMenuEntries", &[]),
         "Open|Open in New Tab|-|Open in Terminal|Copy Path|Rename|Remove from Favorites"
     );
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         assert!(
             shell.rail.as_ref().unwrap().host.read(cx).rail.wants().menu,
             "the rail stays up under its own menu"
         )
     });
-    unchanged(&shell, cx);
-    choose(&shell, cx, "copypath");
+    unchanged(&shell, &mut cx);
+    choose(&shell, &mut cx, "copypath");
     assert_eq!(
-        cx.update(|_, cx| cx.read_from_clipboard().unwrap().text().unwrap()),
+        cx.update(|_, cx| cx
+            .read_clipboard(gpui::ClipboardKind::Standard)
+            .unwrap()
+            .text()
+            .unwrap()),
         "/docs"
     );
-    unchanged(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    unchanged(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rail_2_ey176_m_reads_menu_and_opens_docs_in_a_new_tab(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, true);
-    let (index, _) = row(&shell, cx, Kind::Favourite);
+    let (shell, mut cx) = open(cx, true);
+    let (index, _) = row(&shell, &mut cx, Kind::Favourite);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.rail_focus(true, cx);
@@ -133,51 +137,51 @@ fn pb_rail_2_ey176_m_reads_menu_and_opens_docs_in_a_new_tab(cx: &mut TestAppCont
             window.focus(&shell.dual_focus.rail, cx);
         })
     });
-    settle(cx);
+    settle(&mut cx);
     cx.simulate_keystrokes("m");
-    settle(cx);
+    settle(&mut cx);
     assert_eq!(
-        read(&shell, cx, "contextMenuEntries", &[]),
+        read(&shell, &mut cx, "contextMenuEntries", &[]),
         "Open|Open in New Tab|-|Open in Terminal|Copy Path|Rename|Remove from Favorites"
     );
-    unchanged(&shell, cx);
-    choose(&shell, cx, "openTab");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "tabCount", &[]), "2");
+    unchanged(&shell, &mut cx);
+    choose(&shell, &mut cx, "openTab");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "tabCount", &[]), "2");
     assert!(super::test_shell::sent()
         .iter()
         .any(|line| line.contains("/docs")));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rail_2_ey176_right_click_trash_reads_restore_all(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, true);
-    let (_, at) = row(&shell, cx, Kind::Trash);
-    click(cx, at, MouseButton::Right);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "true");
+    let (shell, mut cx) = open(cx, true);
+    let (_, at) = row(&shell, &mut cx, Kind::Trash);
+    click(&mut cx, at, MouseButton::Right);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "true");
     assert_eq!(
-        read(&shell, cx, "contextMenuEntries", &[]),
+        read(&shell, &mut cx, "contextMenuEntries", &[]),
         "Open|-|Restore All|-|Empty Trash"
     );
-    unchanged(&shell, cx);
+    unchanged(&shell, &mut cx);
     cx.simulate_keystrokes("escape");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "false");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rail_2_quiet_default_keeps_only_favourite_edits(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, false);
-    let (_, at) = row(&shell, cx, Kind::Favourite);
-    click(cx, at, MouseButton::Right);
+    let (shell, mut cx) = open(cx, false);
+    let (_, at) = row(&shell, &mut cx, Kind::Favourite);
+    click(&mut cx, at, MouseButton::Right);
     assert_eq!(
-        read(&shell, cx, "contextMenuEntries", &[]),
+        read(&shell, &mut cx, "contextMenuEntries", &[]),
         "Rename|Remove from Favorites"
     );
-    unchanged(&shell, cx);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    unchanged(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // BLOCKED-LEASE g2/rail_places (I50-16 owns g2/rail_places/**): the favourite inspection needs producer.rs and service.rs. Draft: .superpowers/PB-RAIL-2/producer-inspect.rs.pending.
@@ -199,7 +203,7 @@ fn pb_rail_2_visible_favourite_is_inspected_and_carries_the_diagnostic(cx: &mut 
 printf '%s\n' '{"statuses":[{"index":0,"record":{"label":"Missing","path":"/gone"},"error":"Not mounted"}]}'
 "###).unwrap();
     flea::executable_file::write(&exe, &std::fs::read(&exe).unwrap(), 0o700).unwrap();
-    let (shell, cx) = open(cx, true);
+    let (shell, mut cx) = open(cx, true);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let mut state = shell.launch.settings.data.clone();
@@ -216,8 +220,8 @@ printf '%s\n' '{"statuses":[{"index":0,"record":{"label":"Missing","path":"/gone
             places.update(cx, |places, _| places.exe = exe.clone());
         })
     });
-    settle(cx);
-    shell.read_with(cx, |shell, cx| {
+    settle(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let producer = shell.rail.as_ref().unwrap().places.read(cx);
         assert_eq!(
             producer
@@ -242,20 +246,20 @@ printf '%s\n' '{"statuses":[{"index":0,"record":{"label":"Missing","path":"/gone
             Some("Not mounted")
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rail_2_places_menu_adds_the_row_folder_to_favourites(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, true);
-    let (_, at) = row(&shell, cx, Kind::Home);
-    click(cx, at, MouseButton::Right);
-    assert!(!super::menus_tests::actions(&shell, cx)
+    let (shell, mut cx) = open(cx, true);
+    let (_, at) = row(&shell, &mut cx, Kind::Home);
+    click(&mut cx, at, MouseButton::Right);
+    assert!(!super::menus_tests::actions(&shell, &mut cx)
         .iter()
         .any(|action| action == "renameFavourite"));
-    choose(&shell, cx, "addFavourite");
-    settle(cx);
-    shell.read_with(cx, |shell, _| {
+    choose(&shell, &mut cx, "addFavourite");
+    settle(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let records = shell
             .launch
             .settings
@@ -271,14 +275,14 @@ fn pb_rail_2_places_menu_adds_the_row_folder_to_favourites(cx: &mut TestAppConte
             .and_then(flea::jsondoc::Json::as_str)
             == Some("/fixture")));
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_rail_2_changed_favourite_refuses_remove_from_an_old_menu(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, true);
-    let (_, at) = row(&shell, cx, Kind::Favourite);
-    click(cx, at, MouseButton::Right);
+    let (shell, mut cx) = open(cx, true);
+    let (_, at) = row(&shell, &mut cx, Kind::Favourite);
+    click(&mut cx, at, MouseButton::Right);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let mut state = shell.launch.settings.data.clone();
@@ -290,13 +294,13 @@ fn pb_rail_2_changed_favourite_refuses_remove_from_an_old_menu(cx: &mut TestAppC
             shell.apply_settings(state, window, cx);
         })
     });
-    settle(cx);
-    choose(&shell, cx, "removeFavourite");
+    settle(&mut cx);
+    choose(&shell, &mut cx, "removeFavourite");
     assert_eq!(
-        super::test_shell::status(&shell, cx),
+        super::test_shell::status(&shell, &mut cx),
         "Favorites changed; reopen the menu before removing this row."
     );
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let producer = shell.rail.as_ref().unwrap().places.read(cx);
         assert!(!producer.places.read(cx).favourites.busy);
         assert_eq!(
@@ -306,13 +310,13 @@ fn pb_rail_2_changed_favourite_refuses_remove_from_an_old_menu(cx: &mut TestAppC
             Some("/other")
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // EY-358: with the rail on auto-hide, Escape on a favourite's menu returns the keyboard to that row and the rail stays up.
 #[gpui::test]
 fn ey358_escape_on_an_auto_hidden_favourite_menu_returns_to_the_rail_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, true);
+    let (shell, mut cx) = open(cx, true);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let mut state = shell.launch.settings.data.clone();
@@ -323,8 +327,8 @@ fn ey358_escape_on_an_auto_hidden_favourite_menu_returns_to_the_rail_row(cx: &mu
             shell.apply_settings(state, window, cx);
         })
     });
-    settle(cx);
-    let index = shell.read_with(cx, |shell, cx| {
+    settle(&mut cx);
+    let index = shell.read_with(&cx, |shell, cx| {
         let producer = shell.rail.as_ref().unwrap().places.read(cx);
         assert_eq!(
             shell.rail.as_ref().unwrap().host.read(cx).rail.mode(),
@@ -348,13 +352,13 @@ fn ey358_escape_on_an_auto_hidden_favourite_menu_returns_to_the_rail_row(cx: &mu
             window.focus(&shell.dual_focus.rail, cx);
         })
     });
-    settle(cx);
+    settle(&mut cx);
     cx.simulate_keystrokes("m");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "true");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "true");
     cx.simulate_keystrokes("escape");
-    settle(cx);
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
+    settle(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "contextMenuVisible", &[]), "false");
     cx.update(|window, cx| {
         let shell = shell.read(cx);
         assert!(
@@ -373,7 +377,7 @@ fn ey358_escape_on_an_auto_hidden_favourite_menu_returns_to_the_rail_row(cx: &mu
             "the cursor is on the row the menu opened from"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[path = "rail_overlay_focus_tests.rs"]

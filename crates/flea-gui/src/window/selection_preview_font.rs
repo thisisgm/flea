@@ -66,7 +66,8 @@ impl SelectionPreview {
         }
     }
 
-    pub(super) fn sync_font(&self, palette: Theme, muted: Hsla, scale: f32, cx: &mut App) {
+    pub(super) fn sync_font(&self, palette: Theme, muted: Hsla, scale: f32, cx: &mut App) -> bool {
+        let mut asked = false;
         let exposed = self.visible
             && !self.loading()
             && !matches!(
@@ -105,9 +106,11 @@ impl SelectionPreview {
                     view.refresh(scale);
                 }
                 if view.page.pending != pending {
+                    asked = true;
                     cx.notify();
                 }
             });
         }
+        asked
     }
 }

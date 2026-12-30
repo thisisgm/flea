@@ -39,7 +39,7 @@ fn custom_selection_plates_paint_in_all_views(cx: &mut TestAppContext) {
                     .update_window(handle.into(), |_, window, cx| {
                         glass::mount(window, WindowBackgroundAppearance::Opaque, cx);
                         window.refresh();
-                        window.draw(cx).clear(cx);
+                        window.draw(cx);
                         let selected = selection(theme, window, cx);
                         let painted = window
                             .painted_quads()

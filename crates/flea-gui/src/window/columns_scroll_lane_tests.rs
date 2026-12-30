@@ -240,7 +240,7 @@ fn pb_scroll_column_lane_is_empty_until_hover_or_motion_and_snaps_hidden() {
     host::frame(&mut cx, handle);
     assert!(scrolls(&mut cx, handle)[slot.index()] > 0.);
     assert_eq!(visibility(&mut cx, handle, slot), (true, 1.));
-    cx.executor().advance_clock(Duration::from_millis(1000));
+    cx.advance_clock(Duration::from_millis(1000));
     host::frame(&mut cx, handle);
     assert_eq!(visibility(&mut cx, handle, slot), (false, 0.));
 }

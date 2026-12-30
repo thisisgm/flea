@@ -241,7 +241,7 @@ fn compact_hit_floor_compress_format_and_dialog_buttons(cx: &mut TestAppContext)
             .unwrap();
         visual.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let frame = visual.debug_bounds("op2-card").unwrap();
         let count = chips(&card_of(cx, handle)).0;
@@ -271,7 +271,7 @@ fn focused_compress_format_paints_a_wash_around_the_track(cx: &mut TestAppContex
     let handle = compress_card(cx);
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     visual.update(|window, _| window.activate_window());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     keys(cx, handle, "shift-tab shift-tab");
     let chip = visual.debug_bounds("op2-chip-0").unwrap();
     let focus = visual.debug_bounds("control-focus-bleed").unwrap();

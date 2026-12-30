@@ -7,6 +7,10 @@ use super::{
     SettingsView,
 };
 use flea::jsondoc::{parse, Json};
+use futures_lite::{
+    future::{block_on, poll_once},
+    StreamExt as _,
+};
 use gpui::{
     point, px, size, Context, Modifiers, MouseButton, Pixels, Point, TestAppContext,
     VisualTestContext, Window,
@@ -104,7 +108,7 @@ fn row_grip(
 
 #[gpui::test]
 fn a_dragged_grip_drops_its_column_on_the_row_under_the_pointer(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         let view = SettingsView::new(columns_page(), cx);
         window.activate_window();
         window.focus(&view.focus, cx);
@@ -113,11 +117,11 @@ fn a_dragged_grip_drops_its_column_on_the_row_under_the_pointer(cx: &mut TestApp
     cx.simulate_resize(size(px(1100.), px(700.)));
     let none = Modifiers::none();
     let mut drag = |from: &str, to: &str, off: Point<Pixels>| {
-        let (from, to) = (grip(cx, &view, from), grip(cx, &view, to) + off);
+        let (from, to) = (grip(&mut cx, &view, from), grip(&mut cx, &view, to) + off);
         cx.simulate_mouse_down(from, MouseButton::Left, none);
         cx.simulate_mouse_move(to, Some(MouseButton::Left), none);
         cx.simulate_mouse_up(to, MouseButton::Left, none);
-        view.read_with(cx, |view, _| {
+        view.read_with(&cx, |view, _| {
             assert_eq!(view.panel.grip, None);
             let shown = view.panel.document().get("columns").unwrap();
             assert_eq!(
@@ -145,14 +149,14 @@ fn a_dragged_grip_drops_its_column_on_the_row_under_the_pointer(cx: &mut TestApp
 
 #[gpui::test]
 fn every_column_row_draws_one_grip_beside_its_box(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(columns_page(), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(columns_page(), cx));
     cx.simulate_resize(size(px(1100.), px(700.)));
-    let grips = SHIPPED.map(|id| grip(cx, &view, id));
+    let grips = SHIPPED.map(|id| grip(&mut cx, &view, id));
     assert!(
         grips.iter().all(|at| at.x == grips[0].x),
         "one straight line of grips"
     );
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         for (id, at) in SHIPPED.iter().zip(grips) {
             let row = view.probe.bounds(&format!("row:column:{id}")).unwrap();
             assert_eq!(at.y, row.center().y, "{id}");
@@ -190,10 +194,10 @@ fn drag_across_a_scroll(
 
 #[gpui::test]
 fn a_grip_held_across_a_scroll_drops_its_column_under_the_pointer(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(columns_page(), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(columns_page(), cx));
     cx.simulate_resize(size(px(1100.), px(260.)));
-    drag_across_a_scroll(cx, &view, "column:mode", "column:size", "column:date");
-    view.read_with(cx, |view, _| {
+    drag_across_a_scroll(&mut cx, &view, "column:mode", "column:size", "column:date");
+    view.read_with(&cx, |view, _| {
         let moved = ["size", "date", "mode", "created", "kind"];
         assert_eq!(stored(&view.panel).unwrap(), moved);
         assert_eq!(listed(&view.panel), moved);
@@ -211,12 +215,12 @@ fn a_grip_held_across_a_scroll_drops_its_favourite_under_the_pointer(cx: &mut Te
     let document = format!(r#"{{"places":{{"favourites":[{}]}}}}"#, rows.join(","));
     let mut places = panel(&document);
     places.show_section("places");
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(places, cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(places, cx));
     cx.simulate_resize(size(px(1100.), px(260.)));
     let mut sent = cx.events::<Request, _>(&view);
-    drag_across_a_scroll(cx, &view, "favourite:0", "favourite:1", "favourite:2");
+    drag_across_a_scroll(&mut cx, &view, "favourite:0", "favourite:1", "favourite:2");
     assert_eq!(
-        sent.try_recv().ok(),
+        block_on(poll_once(sent.next())).flatten(),
         Some(Request::MoveFavourite { from: 0, to: 2 })
     );
 }
@@ -225,30 +229,30 @@ fn a_grip_held_across_a_scroll_drops_its_favourite_under_the_pointer(cx: &mut Te
 fn a_grip_drops_under_the_pointer_after_its_column_moved_or_the_window_shrank(
     cx: &mut TestAppContext,
 ) {
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(columns_page(), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(columns_page(), cx));
     let none = Modifiers::none();
     cx.simulate_resize(size(px(1100.), px(700.)));
-    let start = grip(cx, &view, "mode");
+    let start = grip(&mut cx, &view, "mode");
     cx.simulate_mouse_down(start, MouseButton::Left, none);
     // The held column moves two rows down, as another window's write moves it.
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         let index = at(&view.panel, "column:mode");
         view.panel.press(index, Press::Drag(2));
         cx.notify();
     });
-    let end = grip(cx, &view, "created");
+    let end = grip(&mut cx, &view, "created");
     cx.simulate_mouse_up(end, MouseButton::Left, none);
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         let moved = ["size", "date", "created", "mode", "kind"];
         assert_eq!(stored(&view.panel).unwrap(), moved);
     });
-    let start = grip(cx, &view, "size");
+    let start = grip(&mut cx, &view, "size");
     cx.simulate_mouse_down(start, MouseButton::Left, none);
     // A shorter window centers its card elsewhere, so every row is drawn at another height.
     cx.simulate_resize(size(px(1100.), px(500.)));
-    let end = grip(cx, &view, "date");
+    let end = grip(&mut cx, &view, "date");
     cx.simulate_mouse_up(end, MouseButton::Left, none);
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         let moved = ["date", "size", "created", "mode", "kind"];
         assert_eq!(stored(&view.panel).unwrap(), moved);
     });
@@ -298,9 +302,9 @@ fn focused(panel: Panel, window: &mut Window, cx: &mut Context<SettingsView>) ->
 
 #[gpui::test]
 fn a_query_typed_under_a_held_grip_moves_no_hidden_column(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|window, cx| focused(columns_page(), window, cx));
-    drag_into_a_search(cx, &view, "column:mode", "column:date");
-    view.read_with(cx, |view, _| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| focused(columns_page(), window, cx));
+    drag_into_a_search(&mut cx, &view, "column:mode", "column:date");
+    view.read_with(&cx, |view, _| {
         assert_eq!(stored(&view.panel), None);
         assert_eq!(listed(&view.panel), SHIPPED);
     });
@@ -323,10 +327,10 @@ fn places_page(paths: &[&str]) -> Panel {
 #[gpui::test]
 fn a_query_typed_under_a_held_grip_moves_no_hidden_favourite(cx: &mut TestAppContext) {
     let places = places_page(&["/a", "/b", "/c"]);
-    let (view, cx) = cx.add_window_view(|window, cx| focused(places, window, cx));
+    let (view, mut cx) = cx.add_window_view(|window, cx| focused(places, window, cx));
     let mut sent = cx.events::<Request, _>(&view);
-    drag_into_a_search(cx, &view, "favourite:0", "favourite:2");
-    assert_eq!(sent.try_recv().ok(), None);
+    drag_into_a_search(&mut cx, &view, "favourite:0", "favourite:2");
+    assert_eq!(block_on(poll_once(sent.next())).flatten(), None);
 }
 
 // Holds the first of `before` a little below its middle, stores `after`, and lets go as far below the last row's middle.
@@ -336,26 +340,26 @@ fn drag_across_a_write(
     after: &[&str],
 ) -> (Option<usize>, Option<Request>) {
     let places = places_page(before);
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(places, cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(places, cx));
     cx.simulate_resize(size(px(1100.), px(700.)));
     let mut sent = cx.events::<Request, _>(&view);
     let (none, off) = (Modifiers::none(), point(px(0.), px(6.)));
-    let start = row_grip(cx, &view, "favourite:0") + off;
+    let start = row_grip(&mut cx, &view, "favourite:0") + off;
     cx.simulate_mouse_down(start, MouseButton::Left, none);
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         assert!(view.panel.grip.is_some());
         let store = MemoryStore::new(parse(&favourites(after)).unwrap());
         view.panel.replace_store(Box::new(store));
         cx.notify();
     });
-    let held = view.read_with(cx, |view, _| {
+    let held = view.read_with(&cx, |view, _| {
         let (index, _) = view.panel.grip?;
         view.panel.rows[index].favourite
     });
     let last = format!("favourite:{}", after.len() - 1);
-    let end = row_grip(cx, &view, &last) + off;
+    let end = row_grip(&mut cx, &view, &last) + off;
     cx.simulate_mouse_up(end, MouseButton::Left, none);
-    (held, sent.try_recv().ok())
+    (held, block_on(poll_once(sent.next())).flatten())
 }
 
 #[gpui::test]

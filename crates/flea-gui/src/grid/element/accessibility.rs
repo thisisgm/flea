@@ -97,10 +97,10 @@ fn grid_accessibility_refuses_a_saved_click_after_focus_or_identity_changes(
     use crate::window::dispatch::test_shell::{land, open_root_with};
     use flea::protocol::RowFacts;
 
-    let (shell, cx) = open_root_with(cx, r#""view":"grid","keys":"default""#, None);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"grid","keys":"default""#, None);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![RowFacts {
             name: "child".into(),
@@ -146,8 +146,8 @@ fn grid_accessibility_click_reveals_a_visible_search_result(cx: &mut gpui::TestA
     };
     use flea::protocol::{Reply, RowFacts};
 
-    let (shell, cx) = open_root_with(cx, r#""view":"grid","keys":"default""#, None);
-    land(&shell, cx, "/files", Vec::new(), 1);
+    let (shell, mut cx) = open_root_with(cx, r#""view":"grid","keys":"default""#, None);
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.search_update(0, None, |search, host| search.open_query("hit", host), window, cx);
@@ -171,7 +171,7 @@ fn grid_accessibility_click_reveals_a_visible_search_result(cx: &mut gpui::TestA
             shell.receive(0, Backend::test_reply_line(&searched), window, cx);
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
     cx.update(|window, cx| {

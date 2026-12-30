@@ -14,7 +14,7 @@ const BOARD: f32 = 12. * 15. / 11.;
 
 fn with_tile(name: &str, per_line: usize, check: impl FnOnce(&Tile, f32)) {
     let mut cx = crate::list::bench::real_cx();
-    let handle = cx.add_empty_window();
+    let mut handle = cx.add_empty_window();
     handle.update(|window, _| {
         let shaping = Shaping {
             listing: 1,
@@ -154,7 +154,7 @@ fn issue_805_drawn_khmer_tiles_grow_inside_their_cell_and_tagged_ones_keep_the_b
         });
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let state = state.borrow();
@@ -187,7 +187,7 @@ fn a_descender_on_the_second_caption_line_is_not_cut() {
         });
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let state = state.borrow();

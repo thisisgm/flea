@@ -17,14 +17,14 @@ use harness::{ask, bytes, document, draw, drawn, open, root, unrelated, Drawn};
 fn sol_gh374_375_f4_fits_enabled_columns_dropped_at_a_narrow_width() {
     let mut cx = bench::real_cx();
     let data = jsondoc::parse(&document(r#"{"mode":"system"}"#)).unwrap();
-    let (shell, vcx, _done) = open(&mut cx, data, 440.);
-    let before = drawn(&shell, vcx);
+    let (shell, mut vcx, _done) = open(&mut cx, data, 440.);
+    let before = drawn(&shell, &mut vcx);
     assert!(!before.row_names.split(',').any(|key| key == "kind"));
     assert_eq!(before.stored[Column::Kind.slot()], Some(295));
     vcx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     vcx.simulate_keystrokes("f4");
-    draw(vcx);
-    let fitted = drawn(&shell, vcx);
+    draw(&mut vcx);
+    let fitted = drawn(&shell, &mut vcx);
     assert!(
         fitted.stored[Column::Kind.slot()].is_some_and(|width| width < 295),
         "F4 left an enabled but dropped Kind column unfitted: {:?}",
@@ -38,8 +38,8 @@ fn sol_gh374_375_f4_fits_enabled_columns_dropped_at_a_narrow_width() {
     assert_eq!(fitted.sent, 1, "one F4 must write one widths patch");
     vcx.simulate_resize(size(px(1580.), px(900.)));
     vcx.run_until_parked();
-    draw(vcx);
-    assert_eq!(drawn(&shell, vcx).row_names, "name,size,date,kind");
+    draw(&mut vcx);
+    assert_eq!(drawn(&shell, &mut vcx).row_names, "name,size,date,kind");
     vcx.update(|window, cx| {
         shell.update(cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
@@ -178,13 +178,13 @@ fn gh333_reported_widths_on_the_mounted_list_shrink_drop_restore_and_never_rewri
         let before = unrelated(&data);
 
         let mut cx = bench::real_cx();
-        let (shell, vcx, done) = open(&mut cx, data.clone(), 1580.);
+        let (shell, mut vcx, done) = open(&mut cx, data.clone(), 1580.);
         assert_eq!(
-            ask(&shell, vcx, "listAreaRect", &[]).split(' ').next(),
+            ask(&shell, &mut vcx, "listAreaRect", &[]).split(' ').next(),
             Some("192"),
             "{face}: the 192 px sidebar is not where the list starts"
         );
-        let wide = check(&shell, vcx, 1580., face);
+        let wide = check(&shell, &mut vcx, 1580., face);
         assert_eq!(wide.base_size, base, "{face}: wrong face");
         assert_eq!(
             wide.row_names, "name,size,date,kind",
@@ -198,7 +198,7 @@ fn gh333_reported_widths_on_the_mounted_list_shrink_drop_restore_and_never_rewri
         // column drop order by the actual available width, including that jump.
         let mut sizes = vec![(wide.row, wide.row_names)];
         for width in [1100., 900., 760., 680., 620., 560., 520., 480., 440., 350.] {
-            let d = check(&shell, vcx, width, face);
+            let d = check(&shell, &mut vcx, width, face);
             sizes.push((d.row, d.row_names));
         }
         sizes.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -210,9 +210,9 @@ fn gh333_reported_widths_on_the_mounted_list_shrink_drop_restore_and_never_rewri
             "{face}: drops out of the oracle's order or too few reached: {order:?}"
         );
         for width in [620., 1100., 1580.] {
-            check(&shell, vcx, width, face);
+            check(&shell, &mut vcx, width, face);
         }
-        let back = check(&shell, vcx, 3200., face);
+        let back = check(&shell, &mut vcx, 3200., face);
         assert_eq!(
             back.cells.map(|cell| cell.map(|(_, w)| w)),
             [None, Some(480.), Some(480.), None, Some(295.)],
@@ -225,8 +225,8 @@ fn gh333_reported_widths_on_the_mounted_list_shrink_drop_restore_and_never_rewri
         assert_eq!(unrelated(&again), before);
         drop(shell);
         let mut cx2 = bench::real_cx();
-        let (shell2, vcx2, done2) = open(&mut cx2, again, 1580.);
-        let reopened = check(&shell2, vcx2, 1580., face);
+        let (shell2, mut vcx2, done2) = open(&mut cx2, again, 1580.);
+        let reopened = check(&shell2, &mut vcx2, 1580., face);
         assert_eq!(
             reopened.cells, wide.cells,
             "{face}: reopen drew different cells"
@@ -239,7 +239,7 @@ fn gh333_reported_widths_on_the_mounted_list_shrink_drop_restore_and_never_rewri
 
         // A remembered edge writes one columnWidths key; merged by the real store, every other key stays.
         let size = reopened.cells[Column::Size.slot()].unwrap();
-        let start = shell2.read_with(vcx2, |shell, _| {
+        let start = shell2.read_with(&vcx2, |shell, _| {
             let list = shell.panes[0].as_ref().unwrap().list.borrow();
             let header = list.header.drawn.bounds;
             gpui::point(header.left() + px(size.0), header.center().y)
@@ -253,8 +253,8 @@ fn gh333_reported_widths_on_the_mounted_list_shrink_drop_restore_and_never_rewri
             gpui::Modifiers::default(),
         );
         vcx2.simulate_mouse_up(finish, gpui::MouseButton::Left, gpui::Modifiers::default());
-        draw(vcx2);
-        let patches = shell2.update(vcx2, |shell, _| {
+        draw(&mut vcx2);
+        let patches = shell2.update(&mut vcx2, |shell, _| {
             shell.panes[0]
                 .as_ref()
                 .unwrap()

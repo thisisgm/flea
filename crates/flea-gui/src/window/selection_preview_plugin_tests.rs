@@ -49,7 +49,7 @@ struct Rig {
     lines: Box<dyn FnMut() -> Option<String>>,
 }
 
-fn rig(cx: &mut TestAppContext, plugin: Plugin) -> (Rig, &mut VisualTestContext) {
+fn rig(cx: &mut TestAppContext, plugin: Plugin) -> (Rig, VisualTestContext) {
     let (backend, lines) = Backend::test_lines();
     let output = backend.test_output();
     let (preview, cx) = cx.add_window_view(|_, cx| {
@@ -114,8 +114,11 @@ impl Rig {
 
 #[gpui::test]
 fn plugin_preview_column_draws_the_plugin_text_as_plain_lines(cx: &mut TestAppContext) {
-    let (mut rig, cx) = rig(cx, previewer(true));
-    rig.follow(subject("ubuntu.torrent", "application-x-bittorrent"), cx);
+    let (mut rig, mut cx) = rig(cx, previewer(true));
+    rig.follow(
+        subject("ubuntu.torrent", "application-x-bittorrent"),
+        &mut cx,
+    );
     let asked = rig.previews();
     assert_eq!(asked.len(), 1, "one preview ask for the selected file");
     let request = asked[0].get("request").unwrap();
@@ -131,16 +134,16 @@ fn plugin_preview_column_draws_the_plugin_text_as_plain_lines(cx: &mut TestAppCo
         request.get("folder").is_none(),
         "a preview receives only the selected file"
     );
-    let held = rig.preview.read_with(cx, |v, _| {
+    let held = rig.preview.read_with(&cx, |v, _| {
         v.pending.as_ref().is_some_and(|f| !f.thumb_answered)
     });
     assert!(held, "the frame waits for the plugin's answer");
     rig.answer(
         &asked[0],
         r#"{"op":"preview","text":"Name: ubuntu.iso\n<b>Files</b>: 1"}"#,
-        cx,
+        &mut cx,
     );
-    let lines = rig.preview.read_with(cx, |v, cx| {
+    let lines = rig.preview.read_with(&cx, |v, cx| {
         let frame = v.pending.as_ref().or(v.drawn.as_ref()).unwrap();
         assert!(frame.thumb_answered);
         match &frame.mounted {
@@ -160,17 +163,20 @@ fn plugin_preview_column_draws_the_plugin_text_as_plain_lines(cx: &mut TestAppCo
 
 #[gpui::test]
 fn plugin_preview_column_shows_the_returned_picture(cx: &mut TestAppContext) {
-    let (mut rig, cx) = rig(cx, previewer(true));
-    rig.follow(subject("ubuntu.torrent", "application-x-bittorrent"), cx);
+    let (mut rig, mut cx) = rig(cx, previewer(true));
+    rig.follow(
+        subject("ubuntu.torrent", "application-x-bittorrent"),
+        &mut cx,
+    );
     let asked = rig.previews();
     // A real picture, because drawing clears a source that fails to load.
     let png = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/images/empty.png");
     rig.answer(
         &asked[0],
         &format!(r#"{{"op":"preview","png":"{png}","width":4,"height":3}}"#),
-        cx,
+        &mut cx,
     );
-    let (source, failed) = rig.preview.read_with(cx, |v, _| {
+    let (source, failed) = rig.preview.read_with(&cx, |v, _| {
         let frame = v.pending.as_ref().or(v.drawn.as_ref()).unwrap();
         assert!(frame.thumb_answered);
         (frame.source.clone(), frame.failed)
@@ -183,8 +189,8 @@ fn plugin_preview_column_shows_the_returned_picture(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn plugin_preview_column_never_asks_for_builtin_kinds(cx: &mut TestAppContext) {
-    let (mut rig, cx) = rig(cx, previewer(true));
-    rig.follow(subject("notes.txt", "text-plain"), cx);
+    let (mut rig, mut cx) = rig(cx, previewer(true));
+    rig.follow(subject("notes.txt", "text-plain"), &mut cx);
     assert!(
         rig.previews().is_empty(),
         "a built-in text preview stays the column's own"
@@ -193,8 +199,11 @@ fn plugin_preview_column_never_asks_for_builtin_kinds(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn plugin_preview_column_never_asks_a_disabled_previewer(cx: &mut TestAppContext) {
-    let (mut rig, cx) = rig(cx, previewer(false));
-    rig.follow(subject("ubuntu.torrent", "application-x-bittorrent"), cx);
+    let (mut rig, mut cx) = rig(cx, previewer(false));
+    rig.follow(
+        subject("ubuntu.torrent", "application-x-bittorrent"),
+        &mut cx,
+    );
     assert!(
         rig.previews().is_empty(),
         "a disabled previewer is never asked"
@@ -203,8 +212,11 @@ fn plugin_preview_column_never_asks_a_disabled_previewer(cx: &mut TestAppContext
 
 #[gpui::test]
 fn plugin_preview_column_refusal_releases_the_frame_without_a_view(cx: &mut TestAppContext) {
-    let (mut rig, cx) = rig(cx, previewer(true));
-    rig.follow(subject("ubuntu.torrent", "application-x-bittorrent"), cx);
+    let (mut rig, mut cx) = rig(cx, previewer(true));
+    rig.follow(
+        subject("ubuntu.torrent", "application-x-bittorrent"),
+        &mut cx,
+    );
     let asked = rig.previews();
     let id = asked[0].get("id").and_then(Json::as_f64).unwrap();
     let line = format!(
@@ -212,7 +224,7 @@ fn plugin_preview_column_refusal_releases_the_frame_without_a_view(cx: &mut Test
     );
     rig.output.try_send(BackendEvent::Plugins(line)).unwrap();
     cx.run_until_parked();
-    rig.preview.read_with(cx, |v, _| {
+    rig.preview.read_with(&cx, |v, _| {
         let frame = v.pending.as_ref().or(v.drawn.as_ref()).unwrap();
         assert!(
             frame.thumb_answered,
@@ -226,7 +238,7 @@ fn plugin_preview_column_refusal_releases_the_frame_without_a_view(cx: &mut Test
 fn plugin_preview_column_asks_when_the_listing_lands_after_the_frame(cx: &mut TestAppContext) {
     let (backend, lines) = Backend::test_lines();
     let output = backend.test_output();
-    let (preview, cx) = cx.add_window_view(|_, cx| {
+    let (preview, mut cx) = cx.add_window_view(|_, cx| {
         crate::g2::plugins::service(cx).update(cx, |host, cx| host.test_attach(backend, cx));
         let mut view = SelectionPreview::new(
             Port::default(),
@@ -242,7 +254,10 @@ fn plugin_preview_column_asks_when_the_listing_lands_after_the_frame(cx: &mut Te
         output,
         lines: Box::new(lines),
     };
-    rig.follow(subject("ubuntu.torrent", "application-x-bittorrent"), cx);
+    rig.follow(
+        subject("ubuntu.torrent", "application-x-bittorrent"),
+        &mut cx,
+    );
     assert!(rig.previews().is_empty(), "no previewer is listed yet");
     let listing = wire::listing_line(&Listing {
         id: 0,
@@ -259,9 +274,9 @@ fn plugin_preview_column_asks_when_the_listing_lands_after_the_frame(cx: &mut Te
     rig.answer(
         &asked[0],
         r#"{"op":"preview","text":"Name: ubuntu.iso"}"#,
-        cx,
+        &mut cx,
     );
-    let mounted = rig.preview.read_with(cx, |v, _| {
+    let mounted = rig.preview.read_with(&cx, |v, _| {
         let frame = v.pending.as_ref().or(v.drawn.as_ref()).unwrap();
         matches!(frame.mounted, Mounted::Doc(_))
     });
@@ -283,30 +298,36 @@ fn plugin_preview_column_asks_when_the_listing_lands_after_the_frame(cx: &mut Te
 fn plugin_preview_column_drops_the_ask_of_a_superseded_frame(cx: &mut TestAppContext) {
     let mut second = previewer(true);
     second.manifest.id = "example.torrent-second".into();
-    let (mut rig, cx) = rig(cx, previewer(true));
+    let (mut rig, mut cx) = rig(cx, previewer(true));
     let listing = wire::listing_line(&Listing {
         id: 0,
         plugins: vec![previewer(true), second],
     });
     rig.output.try_send(BackendEvent::Plugins(listing)).unwrap();
     cx.run_until_parked();
-    rig.follow(subject("first.torrent", "application-x-bittorrent"), cx);
+    rig.follow(
+        subject("first.torrent", "application-x-bittorrent"),
+        &mut cx,
+    );
     let first = rig.previews();
     assert_eq!(first.len(), 1);
-    rig.follow(subject("second.torrent", "application-x-bittorrent"), cx);
+    rig.follow(
+        subject("second.torrent", "application-x-bittorrent"),
+        &mut cx,
+    );
     assert_eq!(
         rig.previews().len(),
         1,
         "the new frame asks its first plugin"
     );
     assert!(
-        rig.preview.read_with(cx, |v, _| {
+        rig.preview.read_with(&cx, |v, _| {
             v.previewer.2.as_ref().is_some_and(|task| !task.is_ready())
         }),
         "the new frame's task replaced the old one"
     );
     // The superseded frame's first plugin declines; its second plugin is never asked.
-    rig.answer(&first[0], r#"{"op":"done"}"#, cx);
+    rig.answer(&first[0], r#"{"op":"done"}"#, &mut cx);
     let paths: Vec<_> = rig
         .previews()
         .iter()
@@ -327,46 +348,27 @@ fn plugin_preview_column_drops_the_ask_of_a_superseded_frame(cx: &mut TestAppCon
 fn plugin_preview_column_latest_generation_guard_skips_an_old_ask(cx: &mut TestAppContext) {
     let mut second = previewer(true);
     second.manifest.id = "example.torrent-second".into();
-    let (mut rig, cx) = rig(cx, previewer(true));
+    let (mut rig, mut cx) = rig(cx, previewer(true));
     let listing = wire::listing_line(&Listing {
         id: 0,
         plugins: vec![previewer(true), second],
     });
     rig.output.try_send(BackendEvent::Plugins(listing)).unwrap();
     cx.run_until_parked();
-    rig.follow(subject("first.torrent", "application-x-bittorrent"), cx);
+    rig.follow(
+        subject("first.torrent", "application-x-bittorrent"),
+        &mut cx,
+    );
     let first = rig.previews();
     assert_eq!(first.len(), 1);
     // A built-in subject leaves the stored ask alive, so only is_latest stops a stale second ask.
-    rig.follow(subject("notes.txt", "text-plain"), cx);
-    rig.answer(&first[0], r#"{"op":"done"}"#, cx);
+    rig.follow(subject("notes.txt", "text-plain"), &mut cx);
+    rig.answer(&first[0], r#"{"op":"done"}"#, &mut cx);
     assert!(
         rig.previews().is_empty(),
         "a superseded frame's surviving task asks nothing more"
     );
 }
 
-#[gpui::test]
-fn plugin_preview_column_reshows_a_hidden_frame_and_asks_again(cx: &mut TestAppContext) {
-    let (mut rig, cx) = rig(cx, previewer(true));
-    rig.follow(subject("ubuntu.torrent", "application-x-bittorrent"), cx);
-    assert_eq!(rig.previews().len(), 1);
-    let preview = rig.preview.clone();
-    cx.update(|window, cx| {
-        preview.update(cx, |view, cx| view.hide(window, cx));
-    });
-    cx.run_until_parked();
-    rig.follow(subject("ubuntu.torrent", "application-x-bittorrent"), cx);
-    let again = rig.previews();
-    assert_eq!(again.len(), 1, "a hidden then reshown frame asks afresh");
-    rig.answer(
-        &again[0],
-        r#"{"op":"preview","text":"Name: ubuntu.iso"}"#,
-        cx,
-    );
-    let mounted = rig.preview.read_with(cx, |v, _| {
-        let frame = v.pending.as_ref().or(v.drawn.as_ref()).unwrap();
-        matches!(frame.mounted, Mounted::Doc(_))
-    });
-    assert!(mounted, "the fresh answer reaches the frame");
-}
+#[path = "selection_preview_plugin_tests_reshow.rs"]
+mod reshow;

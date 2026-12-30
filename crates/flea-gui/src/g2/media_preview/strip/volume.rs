@@ -376,7 +376,7 @@ fn mirrored_strip_play_a11y_bounds_match_painted_rectangle(cx: &mut gpui::TestAp
     }
 
     let checked = Rc::new(Cell::new(false));
-    let (_, cx) = cx.add_window_view(|window, _| {
+    let (_, mut cx) = cx.add_window_view(|window, _| {
         window.set_layout_mirrored(true);
         MirroredStrip {
             checked: checked.clone(),
@@ -386,7 +386,7 @@ fn mirrored_strip_play_a11y_bounds_match_painted_rectangle(cx: &mut gpui::TestAp
     cx.simulate_accessibility_activation();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     assert!(checked.get(), "mirrored strip check must run");
 }

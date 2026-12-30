@@ -1,7 +1,7 @@
 //! The Jobs card, its progress bars and the folded activity strip.
 use super::feedback::{label, runs};
 use super::geometry::Metrics;
-use super::glyph::{self, Glyph, Paint};
+use super::glyph::{self, Glyph, Paint, SpiralFrame};
 use super::model::Operations;
 use super::palette::CardPalette;
 use super::press::Press;
@@ -12,6 +12,7 @@ use flea::ui_logic_file_ops::{
     jobs::{Action, Block, State},
 };
 use gpui::{div, prelude::*, px, Div, Hsla};
+use std::rc::Rc;
 
 fn bar(palette: &CardPalette, track: f32, share: f64) -> Div {
     let (remaining, played) =
@@ -43,6 +44,17 @@ pub(super) fn small(text: String, ink: Hsla) -> Div {
 }
 
 pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode, can_cancel: bool) -> Div {
+    job_block(scene, track, block, mode, can_cancel, &Rc::default())
+}
+
+fn job_block(
+    scene: &Scene,
+    track: f32,
+    block: &Block,
+    mode: Mode,
+    can_cancel: bool,
+    frame: &Rc<SpiralFrame>,
+) -> Div {
     let (palette, id) = (scene.palette, block.id);
     let paint = scene
         .feedback
@@ -51,11 +63,11 @@ pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode, can_cancel: b
     let still = (block.state == State::Waiting)
         .then(|| spinner::spiral_seconds(WAITING_PHASE))
         .or(scene.pinned);
-    let (head_ink, mark): (Hsla, Glyph) = match block.state {
+    let (head_ink, mark) = match block.state {
         // A failed head and its alert take the error role as text on the card's surface.
         State::Failed => (
             palette.error_on_surface,
-            Glyph::svg(glyph::ALERT, card::JOBS_MARK, palette.error_on_surface),
+            Glyph::svg(glyph::ALERT, card::JOBS_MARK, palette.error_on_surface).into_any_element(),
         ),
         // Waiting stops the spiral without dimming its strokes.
         _ => {
@@ -64,7 +76,17 @@ pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode, can_cancel: b
             } else {
                 palette.muted_frame
             };
-            (palette.foreground, spiral(still, block.id, mode, ink))
+            let mark = Glyph {
+                paint: Paint::Spiral {
+                    id,
+                    mode,
+                    still,
+                    frame: frame.clone(),
+                },
+                side: card::JOBS_MARK,
+                ink,
+            };
+            (palette.foreground, mark.into_any_element())
         }
     };
     let head = div()
@@ -153,28 +175,18 @@ pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode, can_cancel: b
 // The jobs board's still frame: the dash on the inner turns, units 46 to 96 of the spiral.
 const WAITING_PHASE: f32 = 23.;
 
-fn spiral(still: Option<f32>, id: u64, mode: Mode, ink: Hsla) -> Glyph {
-    Glyph {
-        paint: Paint::Spiral { id, mode, still },
-        side: card::JOBS_MARK,
-        ink,
-    }
-}
-
 // The Jobs card: every unfinished or failed job as its own block, newest on top, full-width hairlines between.
 pub fn jobs_card(model: &Operations, scene: &Scene, window: (f32, f32)) -> Option<Div> {
-    jobs_snapshot(&model.jobs, model, scene, window)
+    (!model.jobs.folded && model.jobs.visible())
+        .then(|| jobs_snapshot(model, scene, window, SpiralFrame::default()))
 }
 
 pub(super) fn jobs_snapshot(
-    jobs: &flea::ui_logic_file_ops::jobs::Jobs,
     model: &Operations,
     scene: &Scene,
     window: (f32, f32),
-) -> Option<Div> {
-    if jobs.folded || !jobs.visible() {
-        return None;
-    }
+    frame: SpiralFrame,
+) -> Div {
     let palette = scene.palette;
     let track = card::jobs_track(window.0);
     let mut out = div()
@@ -191,6 +203,8 @@ pub(super) fn jobs_snapshot(
         .border_color(palette.muted_frame)
         .rounded(px(palette.radius))
         .text_color(palette.foreground);
+    // The card shares one redraw request while each job keeps its own spiral state.
+    let frame = Rc::new(frame);
     for (at, (row, built)) in model.blocks.iter().enumerate() {
         if at > 0 {
             out = out.child(
@@ -202,13 +216,14 @@ pub(super) fn jobs_snapshot(
         }
         let can_cancel =
             built.buttons.contains(&Action::Cancel) && model.cancellable_job(row.id).is_some();
-        out = out.child(block(
+        out = out.child(job_block(
             scene,
             track,
             built,
             Mode::for_job(&row.kind),
             can_cancel,
+            &frame,
         ));
     }
-    Some(out)
+    out
 }

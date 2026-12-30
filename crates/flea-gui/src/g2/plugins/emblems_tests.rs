@@ -196,7 +196,7 @@ fn error_response_honors_pending_viewport_and_invalidation_reruns(cx: &mut TestA
         lines().is_none(),
         "invalidation rerun must obey 100ms floor"
     );
-    cx.executor().advance_clock(Duration::from_millis(150));
+    cx.advance_clock(Duration::from_millis(150));
     cx.run_until_parked();
     let (id4, _) = id_op(&lines().expect("throttled invalidation rerun after error"));
     answer_ok(
@@ -217,7 +217,7 @@ fn error_response_honors_pending_viewport_and_invalidation_reruns(cx: &mut TestA
     cx.update(|cx| set_viewport(handle, &["/outside/c"], cx));
     let (id5, _) = id_op(&lines().expect("third folder request"));
     answer_err(&out, id5, "operation", "not a sync folder", cx);
-    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.advance_clock(Duration::from_secs(5));
     cx.run_until_parked();
     assert!(lines().is_none(), "error with Rerun::No must not retry");
 }

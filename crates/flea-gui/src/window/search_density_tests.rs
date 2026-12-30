@@ -201,8 +201,7 @@ fn exit(cx: &mut TestAppContext, handle: Handle, side: usize, origin: View) {
     });
     frame(cx, handle);
     // Let the real mounted swap and presentation deadlines retire before checking the landing.
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(Duration::from_millis(crate::pane::swap::HOLD_MS));
     cx.run_until_parked();
     frame(cx, handle);
     edit(cx, handle, |shell, _, _| {

@@ -31,23 +31,35 @@ fn preset(name: &str) -> String {
 }
 
 fn headings_take_the_cursor_keys(name: &str, cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(&preset(name), cx);
-    ready(&service, cx);
-    let producer = producer(&shell, cx);
+    let (shell, service, mut cx) = open(&preset(name), cx);
+    ready(&service, &mut cx);
+    let producer = producer(&shell, &mut cx);
     let (favorites, devices) = (
-        heading(&producer, "FAVORITES", cx),
-        heading(&producer, "DEVICES", cx),
+        heading(&producer, "FAVORITES", &mut cx),
+        heading(&producer, "DEVICES", &mut cx),
     );
-    shell.update(cx, |shell, cx| shell.rail_focus(true, cx));
-    let last = labels(&shell, cx).len() - 1;
+    shell.update(&mut cx, |shell, cx| shell.rail_focus(true, cx));
+    let last = labels(&shell, &mut cx).len() - 1;
     for (up, down) in [("up", "down"), ("k", "j")] {
-        producer.update(cx, |producer, cx| producer.set_cursor(last, cx));
-        press("left", cx);
-        assert_eq!(held(&producer, cx), (Some(devices), None), "{name}: left");
-        press(up, cx);
-        assert_eq!(held(&producer, cx), (Some(favorites), None), "{name}: {up}");
-        press(down, cx);
-        assert_eq!(held(&producer, cx), (Some(devices), None), "{name}: {down}");
+        producer.update(&mut cx, |producer, cx| producer.set_cursor(last, cx));
+        press("left", &mut cx);
+        assert_eq!(
+            held(&producer, &mut cx),
+            (Some(devices), None),
+            "{name}: left"
+        );
+        press(up, &mut cx);
+        assert_eq!(
+            held(&producer, &mut cx),
+            (Some(favorites), None),
+            "{name}: {up}"
+        );
+        press(down, &mut cx);
+        assert_eq!(
+            held(&producer, &mut cx),
+            (Some(devices), None),
+            "{name}: {down}"
+        );
     }
 }
 
@@ -67,39 +79,39 @@ fn commander_keys_walk_the_headings(cx: &mut TestAppContext) {
 }
 
 fn keys_outlive_the_last_drive(name: &str, cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(&preset(name), cx);
-    ready(&service, cx);
-    let producer = producer(&shell, cx);
-    shell.update(cx, |shell, cx| shell.rail_focus(true, cx));
-    producer.update(cx, |producer, cx| {
+    let (shell, service, mut cx) = open(&preset(name), cx);
+    ready(&service, &mut cx);
+    let producer = producer(&shell, &mut cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_focus(true, cx));
+    producer.update(&mut cx, |producer, cx| {
         for index in 0..producer.sections.len() {
             producer.toggle_heading(index, cx);
         }
         assert_eq!(producer.count(), 0);
     });
     for _ in 0..4 {
-        press("down", cx);
+        press("down", &mut cx);
     }
-    let devices = heading(&producer, "DEVICES", cx);
-    assert_eq!(held(&producer, cx), (Some(devices), None), "{name}");
-    source(&shell, cx).update(cx, |source, cx| {
+    let devices = heading(&producer, "DEVICES", &mut cx);
+    assert_eq!(held(&producer, &mut cx), (Some(devices), None), "{name}");
+    source(&shell, &mut cx).update(&mut cx, |source, cx| {
         source.on_watch_wake(crate::g2::device_rail::watch::WakeKind::ALL, cx);
     });
     cx.run_until_parked();
     service.answer("lsblk", 1, NO_DRIVES);
     service.answer("gio", 1, "");
-    frame(cx);
+    frame(&mut cx);
     for key in ["down", "up", "left", "j", "k"] {
-        press(key, cx);
-        let (heading, row) = held(&producer, cx);
+        press(key, &mut cx);
+        let (heading, row) = held(&producer, &mut cx);
         let at = heading.unwrap_or_else(|| panic!("{name}: {key} reaches a heading"));
         assert!(row.is_none(), "{name}: {key}");
         assert!(
-            producer.read_with(cx, |p, _| p.expandable(at)),
+            producer.read_with(&cx, |p, _| p.expandable(at)),
             "{name}: {key}"
         );
         // Every key has to recover on its own.
-        producer.update(cx, |producer, _| {
+        producer.update(&mut cx, |producer, _| {
             producer.model.borrow_mut().heading_cursor = None;
             producer.model.borrow_mut().cursor = Some(3);
         });
@@ -138,12 +150,12 @@ fn shares() -> Vec<SourceRow> {
 }
 
 /// The fixture rail with two shares, NETWORK folded and the drives drawn below it.
-fn folded_network<'a>(
+fn folded_network(
     state: &str,
-    cx: &'a mut TestAppContext,
-) -> (Entity<Shell>, Entity<Producer>, &'a mut VisualTestContext) {
-    let (shell, service, cx) = open(state, cx);
-    ready(&service, cx);
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, Entity<Producer>, VisualTestContext) {
+    let (shell, service, mut cx) = open(state, cx);
+    ready(&service, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.ensure_network(window, cx);
@@ -151,10 +163,10 @@ fn folded_network<'a>(
             window.focus(&shell.focus, cx);
         })
     });
-    frame(cx);
-    let producer = producer(&shell, cx);
-    let network = heading(&producer, "NETWORK", cx);
-    producer.update(cx, |producer, cx| {
+    frame(&mut cx);
+    let producer = producer(&shell, &mut cx);
+    let network = heading(&producer, "NETWORK", &mut cx);
+    producer.update(&mut cx, |producer, cx| {
         let share = |p: &Producer| {
             let mut rows = p.entries().into_iter();
             rows.position(|row| row.label == "ArchiveNAS")
@@ -167,36 +179,40 @@ fn folded_network<'a>(
             .expect("another row sits at its index");
         assert_ne!(instead.path, "/mnt/ArchiveNAS");
     });
-    frame(cx);
+    frame(&mut cx);
     (shell, producer, cx)
 }
 
 #[gpui::test]
 fn the_palette_opens_a_share_folded_away(cx: &mut TestAppContext) {
-    let (shell, producer, cx) = folded_network("{}", cx);
+    let (shell, producer, mut cx) = folded_network("{}", cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     cx.simulate_input("ArchiveNAS");
     cx.run_until_parked();
-    let before = held(&producer, cx);
-    let found = shell.read_with(cx, |shell, cx| {
+    let before = held(&producer, &mut cx);
+    let found = shell.read_with(&cx, |shell, cx| {
         let sheet = shell.settings.sheet.as_ref().expect("the palette opened");
         let ranked = &sheet.read(cx).sheet.ranked;
         ranked.first().map(|row| row.name.clone())
     });
     assert_eq!(found.as_deref(), Some("ArchiveNAS"));
-    press("enter", cx);
-    shell.read_with(cx, |shell, _| {
+    press("enter", &mut cx);
+    shell.read_with(&cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         assert_eq!(pane.place(), "/mnt/ArchiveNAS");
     });
-    assert_eq!(held(&producer, cx), before, "no drawn row stands for it");
+    assert_eq!(
+        held(&producer, &mut cx),
+        before,
+        "no drawn row stands for it"
+    );
 }
 
 #[gpui::test]
 fn an_icon_tab_keeps_the_mark_of_a_share_folded_away(cx: &mut TestAppContext) {
-    let (shell, _, cx) = folded_network(r#"{"tabsAsIcons":true}"#, cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, _, mut cx) = folded_network(r#"{"tabsAsIcons":true}"#, cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         let tabs = ["/files", "/mnt/ArchiveNAS"].map(Tab::at).into();
         shell.strip.tabs[0].tabs = Some(pack(tabs, 0, None));
         shell.sync_tabs(window, cx);
@@ -213,21 +229,21 @@ fn unlock_lands_beside_a_held_heading(plugin: bool, folded: bool, cx: &mut TestA
         r#""label":"Backup","mountpoints":[null],"fstype":"crypto_LUKS","fsver":"2""#,
     );
     assert_ne!(locked, BLOCKS);
-    let (shell, service, cx) = open(SETTINGS, cx);
+    let (shell, service, mut cx) = open(SETTINGS, cx);
     service.answer("lsblk", 0, &locked);
     service.answer("gio", 0, "");
-    frame(cx);
+    frame(&mut cx);
     if plugin {
-        publish_tailnet(&shell, cx);
-        assert!(labels(&shell, cx).iter().any(|label| label == "nas"));
+        publish_tailnet(&shell, &mut cx);
+        assert!(labels(&shell, &mut cx).iter().any(|label| label == "nas"));
     }
-    let producer = producer(&shell, cx);
-    let row = labels(&shell, cx)
+    let producer = producer(&shell, &mut cx);
+    let row = labels(&shell, &mut cx)
         .iter()
         .position(|label| label == "Backup")
         .unwrap();
-    producer.update(cx, |producer, cx| producer.set_cursor(row, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    producer.update(&mut cx, |producer, cx| producer.set_cursor(row, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.open_unlock(
             0,
             "/dev/sdb1",
@@ -238,10 +254,10 @@ fn unlock_lands_beside_a_held_heading(plugin: bool, folded: bool, cx: &mut TestA
             cx,
         )
     });
-    frame(cx);
-    press("s e c r e t enter", cx);
-    let devices = heading(&producer, "DEVICES", cx);
-    producer.update(cx, |producer, cx| {
+    frame(&mut cx);
+    press("s e c r e t enter", &mut cx);
+    let devices = heading(&producer, "DEVICES", &mut cx);
+    producer.update(&mut cx, |producer, cx| {
         assert!(producer.heading_key("left", cx));
         assert!(producer.heading_key("enter", cx));
         if !folded {
@@ -249,28 +265,28 @@ fn unlock_lands_beside_a_held_heading(plugin: bool, folded: bool, cx: &mut TestA
         }
         assert_eq!(producer.sections[devices].rows.is_empty(), folded);
     });
-    assert_eq!(held(&producer, cx), (Some(devices), None));
+    assert_eq!(held(&producer, &mut cx), (Some(devices), None));
     service.answer("udisksctl", 0, "Unlocked /dev/sdb1 as /dev/dm-0.\n");
-    frame(cx);
+    frame(&mut cx);
     service.answer(
         "udisksctl",
         1,
         "Mounted /dev/dm-0 at /run/media/gm/Backup.\n",
     );
-    frame(cx);
+    frame(&mut cx);
     let mounted = locked.replace(
         r#""label":"Backup","mountpoints":[null],"#,
         r#""label":"Backup","mountpoints":[null],"children":[{"name":"dm-0","path":"/dev/dm-0","type":"crypt","label":"Backup","mountpoints":["/run/media/gm/Backup"],"fstype":"ext4","size":2000000}],"#,
     );
     service.answer("lsblk", 1, &mounted);
-    frame(cx);
-    let listed = source(&shell, cx).read_with(cx, |source, _| {
+    frame(&mut cx);
+    let listed = source(&shell, &mut cx).read_with(&cx, |source, _| {
         let mut drives = source.drawn_devices();
         drives.any(|drive| drive.path == "/run/media/gm/Backup")
     });
     assert!(listed, "the unlocked drive is listed");
     assert_eq!(
-        held(&producer, cx),
+        held(&producer, &mut cx),
         (Some(devices), None),
         "the DEVICES heading keeps the cursor"
     );

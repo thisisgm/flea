@@ -7,9 +7,10 @@ const LINE_TRAVEL: f32 = 24. * 4.;
 const TOUCH_TRAVEL: f32 = 2.5 / 3.;
 
 /// A platform scroll as downward travel, a wheel line and a touchpad pixel each as far as the pane moves them.
-pub(crate) fn travel(delta: ScrollDelta) -> f32 {
+pub(crate) fn travel(delta: ScrollDelta, viewport_height: f32) -> f32 {
     match delta {
         ScrollDelta::Lines(lines) => -lines.y * LINE_TRAVEL,
+        ScrollDelta::Pages(pages) => -pages.y * viewport_height,
         ScrollDelta::Pixels(pixels) => -f32::from(pixels.y) * TOUCH_TRAVEL,
     }
 }

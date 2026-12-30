@@ -194,7 +194,7 @@ fn the_keyboard_cursor_marks_the_rows_and_fills_the_focused_flash_action() {
             cx.notify();
         })
         .unwrap();
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds(SEL_CURSOR_EDGE).is_none(),
         "live step delegates focus to its action"
@@ -256,7 +256,7 @@ pub(super) fn painted(
     visual.run_until_parked();
     let (quads, palette, scale) = visual.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let palette = Palette::inherited(&window.text_style(), theme);
         (window.painted_quads(), palette, window.scale_factor())
     });

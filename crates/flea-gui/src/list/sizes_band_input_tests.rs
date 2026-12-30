@@ -90,7 +90,7 @@ fn with_pending_mark(
     test: impl FnOnce(&mut Shell, u64, &mut Window, &mut Context<Shell>),
 ) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -235,7 +235,7 @@ fn shift_ground_tap_keeps_pending_marks_in_either_reply_order(cx: &mut TestAppCo
 #[gpui::test]
 fn replacement_band_does_not_promote_a_located_lone_mark(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {

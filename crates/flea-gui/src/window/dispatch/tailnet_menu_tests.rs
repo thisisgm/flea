@@ -18,24 +18,21 @@ fn index(shell: &Entity<Shell>, label: &str, cx: &mut VisualTestContext) -> usiz
 }
 
 // A window with the menu of the machine named `label` open.
-fn menu<'a>(
-    label: &str,
-    cx: &'a mut TestAppContext,
-) -> (Tailnet, Entity<Shell>, &'a mut VisualTestContext) {
-    let (tailnet, shell, cx) = Tailnet::open(MACHINES, cx);
-    shell.update(cx, |shell, _| {
+fn menu(label: &str, cx: &mut TestAppContext) -> (Tailnet, Entity<Shell>, VisualTestContext) {
+    let (tailnet, shell, mut cx) = Tailnet::open(MACHINES, cx);
+    shell.update(&mut cx, |shell, _| {
         LAUNCHED.with(|calls| calls.borrow_mut().clear());
         shell.opener[0].launch = |argv| {
             LAUNCHED.with(|calls| calls.borrow_mut().push(argv.to_vec()));
             (Some(0), String::new())
         };
     });
-    settle(cx);
-    let at = index(&shell, label, cx).to_string();
-    let at = read(&shell, cx, "railRowCentre", &[&at]);
+    settle(&mut cx);
+    let at = index(&shell, label, &mut cx).to_string();
+    let at = read(&shell, &mut cx, "railRowCentre", &[&at]);
     let xy: Vec<f32> = at.split_whitespace().map(|v| v.parse().unwrap()).collect();
-    right_click(cx, xy[0], xy[1]);
-    settle(cx);
+    right_click(&mut cx, xy[0], xy[1]);
+    settle(&mut cx);
     (tailnet, shell, cx)
 }
 
@@ -44,7 +41,7 @@ fn status(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 }
 
 fn copied(cx: &mut VisualTestContext) -> String {
-    let item = cx.update(|_, cx| cx.read_from_clipboard());
+    let item = cx.update(|_, cx| cx.read_clipboard(gpui::ClipboardKind::Standard));
     item.and_then(|item| item.text()).unwrap_or_default()
 }
 
@@ -63,29 +60,29 @@ const ONLINE: [&str; 10] = [
 
 #[gpui::test]
 fn tailnet_menu_offers_an_online_machine_every_row(cx: &mut TestAppContext) {
-    let (_tailnet, shell, cx) = menu("nas", cx);
-    assert_eq!(actions(&shell, cx), ONLINE);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (_tailnet, shell, mut cx) = menu("nas", cx);
+    assert_eq!(actions(&shell, &mut cx), ONLINE);
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tailnet_menu_opens_from_the_keyboard_and_escape_closes_it(cx: &mut TestAppContext) {
     for key in ["shift-f10", "menu"] {
-        let (_tailnet, shell, cx) = Tailnet::open(MACHINES, cx);
-        shell.update(cx, |shell, cx| shell.rail_focus(true, cx));
-        let at = index(&shell, "nas", cx);
-        shell.update(cx, |shell, cx| {
+        let (_tailnet, shell, mut cx) = Tailnet::open(MACHINES, cx);
+        shell.update(&mut cx, |shell, cx| shell.rail_focus(true, cx));
+        let at = index(&shell, "nas", &mut cx);
+        shell.update(&mut cx, |shell, cx| {
             let places = shell.rail.as_ref().unwrap().places.clone();
             places.update(cx, |places, cx| places.set_cursor(at, cx));
         });
-        settle(cx);
+        settle(&mut cx);
         cx.simulate_keystrokes(key);
-        settle(cx);
-        assert_eq!(actions(&shell, cx), ONLINE, "{key}");
+        settle(&mut cx);
+        assert_eq!(actions(&shell, &mut cx), ONLINE, "{key}");
         cx.simulate_keystrokes("escape");
-        settle(cx);
-        assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        settle(&mut cx);
+        assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
@@ -121,27 +118,27 @@ fn tailnet_menu_open_rows_mount_the_address_they_name(cx: &mut TestAppContext) {
             vec![None, None],
         ),
     ] {
-        let (mut tailnet, shell, cx) = menu(label, cx);
-        choose(&shell, cx, action);
-        tailnet.pump(cx);
+        let (mut tailnet, shell, mut cx) = menu(label, cx);
+        choose(&shell, &mut cx, action);
+        tailnet.pump(&mut cx);
         assert_eq!(tailnet.asked_opening, opening, "{label} {action}");
         let started = tailnet.mounting();
         let line = started.last().expect("a mount started");
         assert_eq!(line.last().unwrap(), uri, "{action}");
         let named = line.iter().any(|arg| arg == "--tailnet-identity");
         assert_eq!(named, vouched, "{action}: {line:?}");
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn tailnet_menu_terminal_passes_the_target_as_one_argument(cx: &mut TestAppContext) {
-    let (_tailnet, shell, cx) = menu("nas", cx);
-    choose(&shell, cx, "tailnet.ssh");
+    let (_tailnet, shell, mut cx) = menu("nas", cx);
+    choose(&shell, &mut cx, "tailnet.ssh");
     let calls = LAUNCHED.with(|calls| calls.take());
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0][1..], ["--terminal-ssh", "gm@nas.tail.ts.net"]);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -150,17 +147,17 @@ fn tailnet_menu_copies_the_address_and_the_host(cx: &mut TestAppContext) {
         ("tailnet.copyIp", "100.64.0.7"),
         ("tailnet.copyHost", "nas.tail.ts.net"),
     ] {
-        let (_tailnet, shell, cx) = menu("nas", cx);
-        choose(&shell, cx, action);
-        assert_eq!(copied(cx), text);
-        assert!(status(&shell, cx).contains(text), "{action}");
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        let (_tailnet, shell, mut cx) = menu("nas", cx);
+        choose(&shell, &mut cx, action);
+        assert_eq!(copied(&mut cx), text);
+        assert!(status(&shell, &mut cx).contains(text), "{action}");
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn tailnet_menu_offline_machine_offers_no_connection_and_open_says_why(cx: &mut TestAppContext) {
-    let (tailnet, shell, cx) = menu("laptop", cx);
+    let (tailnet, shell, mut cx) = menu("laptop", cx);
     let rows = [
         "tailnet.open",
         "",
@@ -170,56 +167,65 @@ fn tailnet_menu_offline_machine_offers_no_connection_and_open_says_why(cx: &mut 
         "",
         "tailnet.refresh",
     ];
-    assert_eq!(actions(&shell, cx), rows);
-    choose(&shell, cx, "tailnet.open");
-    assert_eq!(status(&shell, cx), "laptop is offline on your Tailnet.");
+    assert_eq!(actions(&shell, &mut cx), rows);
+    choose(&shell, &mut cx, "tailnet.open");
+    assert_eq!(
+        status(&shell, &mut cx),
+        "laptop is offline on your Tailnet."
+    );
     assert!(tailnet.mounting().is_empty());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tailnet_menu_refresh_asks_the_section_at_once(cx: &mut TestAppContext) {
-    let (mut tailnet, shell, cx) = menu("nas", cx);
-    tailnet.pump(cx);
+    let (mut tailnet, shell, mut cx) = menu("nas", cx);
+    tailnet.pump(&mut cx);
     let before = tailnet.asked.len();
-    choose(&shell, cx, "tailnet.refresh");
-    tailnet.pump(cx);
+    choose(&shell, &mut cx, "tailnet.refresh");
+    tailnet.pump(&mut cx);
     assert_eq!(tailnet.asked.len(), before + 1);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tailnet_menu_offline_open_cancels_a_waiting_sftp_open(cx: &mut TestAppContext) {
-    let (mut tailnet, shell, cx) = menu("nas", cx);
+    let (mut tailnet, shell, mut cx) = menu("nas", cx);
     tailnet.hold = true;
-    choose(&shell, cx, "tailnet.open");
-    tailnet.pump(cx);
+    choose(&shell, &mut cx, "tailnet.open");
+    tailnet.pump(&mut cx);
     let asked = *tailnet.asked.last().unwrap();
     assert!(tailnet.mounting().is_empty());
 
-    let at = index(&shell, "laptop", cx).to_string();
-    let at = read(&shell, cx, "railRowCentre", &[&at]);
+    let at = index(&shell, "laptop", &mut cx).to_string();
+    let at = read(&shell, &mut cx, "railRowCentre", &[&at]);
     let xy: Vec<f32> = at.split_whitespace().map(|v| v.parse().unwrap()).collect();
-    right_click(cx, xy[0], xy[1]);
-    settle(cx);
-    choose(&shell, cx, "tailnet.open");
-    assert_eq!(status(&shell, cx), "laptop is offline on your Tailnet.");
+    right_click(&mut cx, xy[0], xy[1]);
+    settle(&mut cx);
+    choose(&shell, &mut cx, "tailnet.open");
+    assert_eq!(
+        status(&shell, &mut cx),
+        "laptop is offline on your Tailnet."
+    );
 
     tailnet.reply(asked, MACHINES);
-    tailnet.pump(cx);
-    settle(cx);
+    tailnet.pump(&mut cx);
+    settle(&mut cx);
     assert!(tailnet.mounting().is_empty(), "{:?}", tailnet.mounting());
-    assert_eq!(status(&shell, cx), "laptop is offline on your Tailnet.");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(
+        status(&shell, &mut cx),
+        "laptop is offline on your Tailnet."
+    );
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn tailnet_menu_adds_the_row_address_to_favorites(cx: &mut TestAppContext) {
-    let (_tailnet, shell, cx) = menu("nas", cx);
-    choose(&shell, cx, "tailnet.favourite");
-    let places = shell.read_with(cx, |shell, _| {
+    let (_tailnet, shell, mut cx) = menu("nas", cx);
+    choose(&shell, &mut cx, "tailnet.favourite");
+    let places = shell.read_with(&cx, |shell, _| {
         flea::jsondoc::render(shell.launch.settings.data.get("places").unwrap())
     });
     assert!(places.contains("sftp://gm@nas.tail.ts.net/"), "{places}");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

@@ -18,11 +18,11 @@ pub(super) fn opened(
     cx: &mut TestAppContext,
 ) -> (
     gpui::Entity<crate::state::Shell>,
-    &mut gpui::VisualTestContext,
+    gpui::VisualTestContext,
     Lines,
 ) {
-    let (shell, cx, requests) = super::preview_tests::opened(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, requests) = super::preview_tests::opened(cx);
+    shell.update(&mut cx, |shell, _| {
         shell.launch.settings.data =
             flea::uistate::patched(&shell.launch.settings.data, &Json::Obj(Vec::new())).unwrap();
     });
@@ -31,17 +31,17 @@ pub(super) fn opened(
 
 #[gpui::test]
 fn vf5_grid_ctrl_wheel_uses_production_route_and_persists(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = opened(cx);
+    let (shell, mut cx, _requests) = opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("notes.txt", "text-plain")],
         1,
     );
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Grid, window, cx)));
-    draw(cx);
-    let bounds = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let bounds = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -61,8 +61,8 @@ fn vf5_grid_ctrl_wheel_uses_production_route_and_persists(cx: &mut TestAppContex
         delta: ScrollDelta::Lines(point(0., 3.)),
         ..Default::default()
     });
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0]
                 .as_ref()
@@ -86,15 +86,15 @@ fn vf5_grid_ctrl_wheel_uses_production_route_and_persists(cx: &mut TestAppContex
             Some("large")
         );
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn vf5_tab_secondary_click_opens_shared_menu(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = opened(cx);
+    let (shell, mut cx, _requests) = opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("notes.txt", "text-plain")],
         1,
@@ -106,13 +106,13 @@ fn vf5_tab_secondary_click_opens_shared_menu(cx: &mut TestAppContext) {
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files/Docs",
         vec![file("notes.txt", "text-plain")],
         2,
     );
-    draw(cx);
-    let center = read(&shell, cx, "tabCentre", &["1"]);
+    draw(&mut cx);
+    let center = read(&shell, &mut cx, "tabCentre", &["1"]);
     let values: Vec<f32> = center
         .split_whitespace()
         .map(|v| v.parse().unwrap())
@@ -123,47 +123,47 @@ fn vf5_tab_secondary_click_opens_shared_menu(cx: &mut TestAppContext) {
         position: point(px(values[0]), px(values[1])),
         ..Default::default()
     });
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell.menu.menu.borrow().opened(),
             "tab opens the shared menu"
         )
     });
     cx.simulate_keystrokes("down enter");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "tabCount", &[]),
+        read(&shell, &mut cx, "tabCount", &[]),
         "3",
         "Duplicate Tab uses the existing tab model"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn vf5_binary_refusal_resizes_mounted_quick_look(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("blob.rs", "text-x-rust")],
         1,
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
     let asks = sent(&mut requests, "code");
     assert!(!asks.is_empty(), "binary starts through code reader");
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"code","token":{},"slot":"look","state":"binary","first":1,"total":0,"lines":[]}}"#,
             token(&asks[0])
         ),
     );
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let subject = shell
             .quick_look
             .as_ref()
@@ -174,23 +174,23 @@ fn vf5_binary_refusal_resizes_mounted_quick_look(cx: &mut TestAppContext) {
             .unwrap();
         assert_eq!(subject.shape.kind, State::Unsupported);
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn vf5_model_fact_labels_take_the_3mf_board_column(cx: &mut TestAppContext) {
-    let (shell, cx) = super::previewtypes_tests::open_at(cx, "/files", Some(14.));
+    let (shell, mut cx) = super::previewtypes_tests::open_at(cx, "/files", Some(14.));
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("bracket.3mf", "application-octet-stream")],
         1,
     );
     use super::previewtypes_fixture_tests::{answer, ask, field, local, meta, pump};
-    let mut lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, "");
-    lines.extend(pump(cx));
+    let mut lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, "");
+    lines.extend(pump(&mut cx));
     let model = ask(&lines, "model3d");
     let slot = flea::jsondoc::parse(model).unwrap();
     let slot = slot
@@ -201,13 +201,13 @@ fn vf5_model_fact_labels_take_the_3mf_board_column(cx: &mut TestAppContext) {
     let token = field(model, "token");
     answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"model3d","slot":"{slot}","token":{token},"state":"failed","reason":"test"}}"#
         ),
     );
-    pump(cx);
-    draw(cx);
+    pump(&mut cx);
+    draw(&mut cx);
     let fact = cx
         .debug_bounds("column-preview-fact-0")
         .expect("facts are mounted");
@@ -219,14 +219,14 @@ fn vf5_model_fact_labels_take_the_3mf_board_column(cx: &mut TestAppContext) {
         crate::g2::model_preview::parts::LABEL_COLUMN,
         "cols-preview-3mf.html: values start after the Layer height column"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn vf5_git_setting_requests_existing_background_producer(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = opened(cx);
+    let (shell, mut cx, _requests) = opened(cx);
     let (backend, mut lines) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     cx.update(|window, cx| {
@@ -240,15 +240,15 @@ fn vf5_git_setting_requests_existing_background_producer(cx: &mut TestAppContext
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("notes.txt", "text-plain")],
         1,
     );
-    draw(cx);
+    draw(&mut cx);
     assert!(
         std::iter::from_fn(&mut lines).any(|line| line.contains("\"c\":\"gitstatus\"")),
         "enabled Git status reaches the existing worker"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

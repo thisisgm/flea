@@ -5,11 +5,11 @@ use super::*;
 fn gcomp39_real_rail_focus_handoff_preserves_queued_origins_invalid_targets_and_left_tab(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(false, cx);
+    let (shell, mut cx) = open(false, cx);
     rows(
         &shell,
         vec![flea::ui_logic_rail_places::order::trash_entry()],
-        cx,
+        &mut cx,
     );
     let heard = Rc::new(RefCell::new(Vec::<Request>::new()));
     let sink = heard.clone();
@@ -18,7 +18,7 @@ fn gcomp39_real_rail_focus_handoff_preserves_queued_origins_invalid_targets_and_
             sink.borrow_mut().push(request.clone());
         })
     });
-    let producer = producer(&shell, cx);
+    let producer = producer(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.view = crate::window::startup::View::Dual;
@@ -49,7 +49,7 @@ fn gcomp39_real_rail_focus_handoff_preserves_queued_origins_invalid_targets_and_
         });
     });
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     let requests = heard.borrow();
     assert_eq!(
         requests
@@ -67,11 +67,11 @@ fn gcomp39_real_rail_focus_handoff_preserves_queued_origins_invalid_targets_and_
 
 #[gpui::test]
 fn uish_misc_l_on_a_rail_row_opens_it_as_enter_does(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
+    let (shell, mut cx) = open(false, cx);
     rows(
         &shell,
         vec![flea::ui_logic_rail_places::order::trash_entry()],
-        cx,
+        &mut cx,
     );
     let heard = Rc::new(RefCell::new(Vec::<Request>::new()));
     let sink = heard.clone();
@@ -80,7 +80,7 @@ fn uish_misc_l_on_a_rail_row_opens_it_as_enter_does(cx: &mut TestAppContext) {
             sink.borrow_mut().push(request.clone());
         })
     });
-    let producer = producer(&shell, cx);
+    let producer = producer(&shell, &mut cx);
     cx.update(|_, cx| {
         producer.update(cx, |producer, cx| {
             producer.key_action("cursorFirst", cx);
@@ -88,7 +88,7 @@ fn uish_misc_l_on_a_rail_row_opens_it_as_enter_does(cx: &mut TestAppContext) {
         });
     });
     cx.run_until_parked();
-    frame(cx);
+    frame(&mut cx);
     let requests = heard.borrow();
     assert_eq!(
         requests

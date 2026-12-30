@@ -11,7 +11,7 @@ pub(super) fn draw_without_identity_reads(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         let before = IDENTITY_READS.get();
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         assert_eq!(
             IDENTITY_READS.get(),
             before,
@@ -84,7 +84,7 @@ fn open(
     });
 }
 
-fn start(cx: &mut TestAppContext, w: f32, h: f32) -> (Entity<QuickLook>, &mut VisualTestContext) {
+fn start(cx: &mut TestAppContext, w: f32, h: f32) -> (Entity<QuickLook>, VisualTestContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (look, cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
@@ -108,7 +108,7 @@ fn prefetch(cx: &mut VisualTestContext, look: &Entity<QuickLook>, paths: Vec<Pat
         });
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(PREFETCH_TIMER_MARGIN);
+    cx.advance_clock(PREFETCH_TIMER_MARGIN);
 }
 
 fn await_key(
@@ -133,18 +133,18 @@ fn quick_look_session_reuses_current_rasters_and_rejects_stale_files_without_sta
     let b = root.0.join("small.png");
     image::RgbImage::new(1920, 1200).save(&a).unwrap();
     image::RgbImage::new(16, 16).save(&b).unwrap();
-    let (look, cx) = start(cx, 2700., 1600.);
-    open(cx, &look, &a, (1920., 1200.), false);
-    let first = await_raster(cx, &look);
+    let (look, mut cx) = start(cx, 2700., 1600.);
+    open(&mut cx, &look, &a, (1920., 1200.), false);
+    let first = await_raster(&mut cx, &look);
     assert!(first.as_bytes(0).unwrap().len() > 8 << 20);
     let decodes = crate::preview_quality::reuse::decodes(&a);
 
-    prefetch(cx, &look, vec![b.clone()]);
-    let prefetched = await_key(cx, &look, &b);
-    open(cx, &look, &b, (16., 16.), false);
-    assert!(Arc::ptr_eq(&prefetched, &await_raster(cx, &look)));
-    open(cx, &look, &a, (1920., 1200.), false);
-    assert!(Arc::ptr_eq(&first, &await_raster(cx, &look)));
+    prefetch(&mut cx, &look, vec![b.clone()]);
+    let prefetched = await_key(&mut cx, &look, &b);
+    open(&mut cx, &look, &b, (16., 16.), false);
+    assert!(Arc::ptr_eq(&prefetched, &await_raster(&mut cx, &look)));
+    open(&mut cx, &look, &a, (1920., 1200.), false);
+    assert!(Arc::ptr_eq(&first, &await_raster(&mut cx, &look)));
     assert_eq!(crate::preview_quality::reuse::decodes(&a), decodes);
 
     let replacement = root.0.join("replacement.png");
@@ -152,17 +152,17 @@ fn quick_look_session_reuses_current_rasters_and_rejects_stale_files_without_sta
         .save(&replacement)
         .unwrap();
     std::fs::rename(replacement, &b).unwrap();
-    open(cx, &look, &b, (16., 16.), false);
-    let fresh = await_raster(cx, &look);
+    open(&mut cx, &look, &b, (16., 16.), false);
+    let fresh = await_raster(&mut cx, &look);
     assert!(!Arc::ptr_eq(&fresh, &prefetched));
     assert_eq!(&fresh.as_bytes(0).unwrap()[..4], &[79, 21, 188, 255]);
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         assert!(look.revealed && look.held.is_none());
         look.close(cx);
         assert!(!look.raster_cache.keys().is_empty());
     });
-    open(cx, &look, &b, (0., 0.), false);
-    assert!(Arc::ptr_eq(&fresh, &await_raster(cx, &look)));
+    open(&mut cx, &look, &b, (0., 0.), false);
+    assert!(Arc::ptr_eq(&fresh, &await_raster(&mut cx, &look)));
     cx.update(|window, _| window.remove_window());
 }
 
@@ -182,26 +182,26 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
     std::os::unix::fs::symlink(&wide, &wide_link).unwrap();
     std::os::unix::fs::symlink(&tall, &tall_link).unwrap();
     for scale in [1., 2.] {
-        let (look, cx) = start(cx, 1200., 760.);
+        let (look, mut cx) = start(cx, 1200., 760.);
         cx.simulate_scale_factor_change(scale);
         let minimum = px(scale.recip());
-        open(cx, &look, &from, (16., 16.), false);
-        let mut previous = await_raster(cx, &look);
+        open(&mut cx, &look, &from, (16., 16.), false);
+        let mut previous = await_raster(&mut cx, &look);
         for (path, dims, linked) in [
             (&wide, (4096., 1.), false),
             (&tall, (1., 4096.), false),
             (&wide_link, (4096., 1.), true),
             (&tall_link, (1., 4096.), true),
         ] {
-            look.update(cx, |look, _| look.manual_raster = true);
-            open(cx, &look, path, dims, linked);
-            draw_without_identity_reads(cx);
+            look.update(&mut cx, |look, _| look.manual_raster = true);
+            open(&mut cx, &look, path, dims, linked);
+            draw_without_identity_reads(&mut cx);
             cx.run_until_parked();
-            cx.executor().advance_clock(Duration::from_millis(
+            cx.advance_clock(Duration::from_millis(
                 crate::feedback::delay::SHOW_AFTER_MS + 1,
             ));
-            draw_without_identity_reads(cx);
-            look.read_with(cx, |look, cx| {
+            draw_without_identity_reads(&mut cx);
+            look.read_with(&cx, |look, cx| {
                 assert!(look.waiting_due && look.waiting(cx));
                 assert!(look.raster_in_flight, "thin picture must request a raster");
                 assert!(
@@ -209,11 +209,11 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
                     "the waiting ground retires the held picture"
                 );
             });
-            look.update(cx, |look, cx| {
+            look.update(&mut cx, |look, cx| {
                 look.manual_raster = false;
                 look.retire_svg(cx);
             });
-            let next = await_raster(cx, &look);
+            let next = await_raster(&mut cx, &look);
             let size = next.size(0);
             if dims.0 < dims.1 {
                 assert_eq!(size.width.0, 1);
@@ -223,10 +223,9 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
                 assert!(size.width.0 > 1);
             }
             // The waiting card just drew, so the picture takes its place once the card's minimum is over.
-            cx.executor()
-                .advance_clock(Duration::from_millis(crate::pane::swap::MIN_SHOW_MS));
-            cx.run_until_parked();
-            draw_without_identity_reads(cx);
+            cx.advance_clock(Duration::from_millis(crate::pane::swap::MIN_SHOW_MS));
+            cx.run_until_parked_with_frame();
+            draw_without_identity_reads(&mut cx);
             assert!(cx.debug_bounds("pv1-card-held").is_none());
             assert!(cx.debug_bounds("pv1-card").is_some());
             let picture = cx.debug_bounds("pv1-picture").unwrap();
@@ -293,23 +292,23 @@ fn quick_look_prefetch_refuses_an_oversized_animation_even_with_a_still_suffix(
     }
     assert!(super::super::prefetch_name("neighbor.png"));
 
-    let (look, cx) = start(cx, 2700., 1600.);
-    open(cx, &look, &anchor, (16., 16.), false);
-    await_raster(cx, &look);
-    prefetch(cx, &look, vec![animation.clone(), still.clone()]);
-    await_key(cx, &look, &still);
+    let (look, mut cx) = start(cx, 2700., 1600.);
+    open(&mut cx, &look, &anchor, (16., 16.), false);
+    await_raster(&mut cx, &look);
+    prefetch(&mut cx, &look, vec![animation.clone(), still.clone()]);
+    await_key(&mut cx, &look, &still);
     assert_eq!(crate::preview_quality::reuse::decodes(&animation), 0);
     let key = cache::Key::read(&animation, (1024, 1024)).unwrap();
     assert!(look
-        .update(cx, |look, _| look
+        .update(&mut cx, |look, _| look
             .raster_cache
             .get(&key)
             .map(|(image, _)| image))
         .is_none());
 
     cx.simulate_resize(size(px(160.), px(120.)));
-    open(cx, &look, &animation, (1024., 1024.), false);
-    let pixels = await_raster(cx, &look);
+    open(&mut cx, &look, &animation, (1024., 1024.), false);
+    let pixels = await_raster(&mut cx, &look);
     assert_eq!(pixels.frame_count(), frames);
     cx.update(|window, _| window.remove_window());
 }
@@ -334,21 +333,21 @@ fn quick_look_backdrop_reprofiles_a_same_path_svg_replacement(cx: &mut TestAppCo
         )
     };
     std::fs::write(&path, svg("black")).unwrap();
-    let (view, cx) = start(cx, 900., 700.);
-    open(cx, &view, &path, (400., 300.), false);
-    let first = await_raster(cx, &view);
+    let (view, mut cx) = start(cx, 900., 700.);
+    open(&mut cx, &view, &path, (400., 300.), false);
+    let first = await_raster(&mut cx, &view);
     let theme = dark_theme();
     let matte = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| view.resolved_backdrop_for_test(&theme))
     };
-    assert_eq!(matte(cx), ResolvedBackdrop::Light);
+    assert_eq!(matte(&mut cx), ResolvedBackdrop::Light);
 
     std::fs::write(&replacement, svg("white")).unwrap();
     std::fs::rename(replacement, &path).unwrap();
-    view.update(cx, |look, cx| {
+    view.update(&mut cx, |look, cx| {
         look.action("zoomIn", cx);
     });
-    let next = await_value(cx, |cx| {
+    let next = await_value(&mut cx, |cx| {
         view.read_with(cx, |look, _| look.svg_raster())
             .filter(|image| image.id != first.id)
     });
@@ -359,7 +358,7 @@ fn quick_look_backdrop_reprofiles_a_same_path_svg_replacement(cx: &mut TestAppCo
         .as_chunks::<4>()
         .0
         .contains(&[255; 4]));
-    assert_eq!(matte(cx), ResolvedBackdrop::Theme);
+    assert_eq!(matte(&mut cx), ResolvedBackdrop::Theme);
     cx.update(|window, _| window.remove_window());
 }
 
@@ -371,22 +370,22 @@ fn warm_reopen_refits_the_raster_after_a_window_resize(cx: &mut TestAppContext) 
     let root = Root::new();
     let path = root.0.join("wide.png");
     image::RgbImage::new(1920, 1200).save(&path).unwrap();
-    let (look, cx) = start(cx, 600., 450.);
-    open(cx, &look, &path, (1920., 1200.), false);
-    let small = await_raster(cx, &look);
+    let (look, mut cx) = start(cx, 600., 450.);
+    open(&mut cx, &look, &path, (1920., 1200.), false);
+    let small = await_raster(&mut cx, &look);
     let small_bytes = small.as_bytes(0).unwrap().len();
-    look.update(cx, |look, cx| look.close(cx));
+    look.update(&mut cx, |look, cx| look.close(cx));
     cx.simulate_scale_factor_change(1.5);
     cx.simulate_resize(size(px(1700.), px(1200.)));
-    open(cx, &look, &path, (0., 0.), false);
-    let large = await_value(cx, |cx| {
+    open(&mut cx, &look, &path, (0., 0.), false);
+    let large = await_value(&mut cx, |cx| {
         look.read_with(cx, |look, _| {
             look.svg_raster()
                 .filter(|image| image.as_bytes(0).unwrap().len() > small_bytes)
         })
     });
     assert!(!Arc::ptr_eq(&small, &large));
-    assert_eq!(look.read_with(cx, |look, _| look.device_scale), 1.5);
+    assert_eq!(look.read_with(&cx, |look, _| look.device_scale), 1.5);
     cx.update(|window, _| window.remove_window());
 }
 

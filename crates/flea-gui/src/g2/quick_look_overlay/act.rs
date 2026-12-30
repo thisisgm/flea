@@ -228,19 +228,19 @@ mod name_bar_tests {
         jsondoc,
         ui_logic_preview_core::{kinds::State, rect::Shape},
     };
-    use gpui::{px, RenderImage, TestAppContext, VisualTestContext};
+    use gpui::{px, TestAppContext, VisualTestContext};
     use std::sync::Arc;
 
     fn draw(cx: &mut VisualTestContext) {
         cx.run_until_parked();
         cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     #[gpui::test]
     fn name_bar_too_large_picture_skips_hidden_close_focus(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_reduce_motion(true));
-        let (look, cx) =
+        let (look, mut cx) =
             cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
         let on = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
         for body in [
@@ -256,7 +256,7 @@ mod name_bar_tests {
                 target: "→ huge.png".into(),
             },
         ] {
-            look.update(cx, |look, cx| {
+            look.update(&mut cx, |look, cx| {
                 look.manual_raster = true;
                 look.apply_preview_settings(&on, cx);
                 look.open(
@@ -273,18 +273,18 @@ mod name_bar_tests {
                     cx,
                 );
             });
-            draw(cx);
-            look.update(cx, |look, cx| {
+            draw(&mut cx);
+            look.update(&mut cx, |look, cx| {
                 look.svg.as_mut().expect("raster slot").refusal = Some(RasterRefusal::TooLarge);
                 cx.notify();
             });
-            draw(cx);
+            draw(&mut cx);
             assert!(cx.debug_bounds("pv1-bar").is_none(), "calm card has no bar");
             assert!(
                 cx.debug_bounds("pv1-close").is_none(),
                 "calm card draws no Close"
             );
-            look.update(cx, |look, cx| {
+            look.update(&mut cx, |look, cx| {
                 look.action("focusNext", cx);
                 assert_ne!(look.focused, Some(Hit::Close));
                 assert_eq!(look.focused, Some(Hit::OpenWith));
@@ -301,11 +301,11 @@ mod name_bar_tests {
     #[gpui::test]
     fn name_bar_raw_and_zoom_layout_sit_between_top_bar_and_bottom_strip(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_reduce_motion(true));
-        let (look, cx) =
+        let (look, mut cx) =
             cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
         let on = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
         let off = jsondoc::parse(r#"{"preview":{"nameBar":false}}"#).unwrap();
-        look.update(cx, |look, cx| {
+        look.update(&mut cx, |look, cx| {
             look.manual_raster = true;
             look.apply_preview_settings(&on, cx);
             look.open(
@@ -327,13 +327,13 @@ mod name_bar_tests {
                 cx,
             );
         });
-        draw(cx);
-        look.update(cx, |look, cx| {
-            let image = RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(30, 20))]);
+        draw(&mut cx);
+        look.update(&mut cx, |look, cx| {
+            let image = crate::image_frame::still(image::RgbaImage::new(30, 20));
             let profile = super::super::backdrop::analyze(&image);
             look.land_raster(Arc::new(image), profile, true, None, cx);
         });
-        draw(cx);
+        draw(&mut cx);
         let card = cx.debug_bounds("pv1-card").expect("raw card draws");
         let bar = cx.debug_bounds("pv1-bar").expect("raw name bar draws");
         let caption = cx.debug_bounds("pv1-caption").expect("raw caption draws");
@@ -351,12 +351,12 @@ mod name_bar_tests {
         assert_eq!(picture.origin.y + picture.size.height, caption.origin.y);
 
         // Zoom in with nameBar on: scroll viewport matches painted surface between bar and zoom strip.
-        look.update(cx, |look, cx| {
+        look.update(&mut cx, |look, cx| {
             look.action("zoomIn", cx);
         });
-        draw(cx);
+        draw(&mut cx);
         let surface_on = cx.debug_bounds("pv1-surface").expect("zoomed surface");
-        let view_on = look.read_with(cx, |look, _| look.scroll.view.expect("scroll viewport"));
+        let view_on = look.read_with(&cx, |look, _| look.scroll.view.expect("scroll viewport"));
         assert_eq!(view_on.bounds, surface_on);
         assert_eq!(
             surface_on.origin.y,
@@ -368,12 +368,14 @@ mod name_bar_tests {
         );
 
         // Live toggle off while zoomed: bar and frame leave and viewport rises to the unframed card top.
-        look.update(cx, |look, cx| look.apply_preview_settings(&off, cx));
-        draw(cx);
+        look.update(&mut cx, |look, cx| look.apply_preview_settings(&off, cx));
+        draw(&mut cx);
         assert!(cx.debug_bounds("pv1-bar").is_none());
         let card_off = cx.debug_bounds("pv1-card").expect("unframed card off");
         let surface_off = cx.debug_bounds("pv1-surface").expect("zoomed surface off");
-        let view_off = look.read_with(cx, |look, _| look.scroll.view.expect("scroll viewport off"));
+        let view_off = look.read_with(&cx, |look, _| {
+            look.scroll.view.expect("scroll viewport off")
+        });
         assert_eq!(view_off.bounds, surface_off);
         assert_eq!(surface_off.origin.y, card_off.origin.y);
         assert_eq!(

@@ -15,9 +15,7 @@ pub(super) fn review(token: &str) -> trash::Review {
     }
 }
 
-pub(super) fn overlay(
-    cx: &mut TestAppContext,
-) -> (gpui::Entity<Overlay>, &mut gpui::VisualTestContext) {
+pub(super) fn overlay(cx: &mut TestAppContext) -> (gpui::Entity<Overlay>, gpui::VisualTestContext) {
     let (overlay, vcx) = cx.add_window_view(|window, cx| {
         window.set_rem_size(gpui::px(14.));
         let theme = cx
@@ -167,8 +165,8 @@ fn an_open_card_checks_its_review_every_2500_ms_and_a_changed_one_is_reviewed_ag
 // r1-3: the held items land on the host's own timer; nothing calls tick by hand.
 #[gpui::test]
 fn held_items_land_on_the_hosts_own_beat(cx: &mut TestAppContext) {
-    let (overlay, vcx) = overlay(cx);
-    overlay.update(vcx, |o, cx| {
+    let (overlay, mut vcx) = overlay(cx);
+    overlay.update(&mut vcx, |o, cx| {
         o.line(r#"{"t":"transferstarted","id":5,"n":3,"moving":false}"#, cx);
         for i in 0..3 {
             o.line(
@@ -180,10 +178,13 @@ fn held_items_land_on_the_hosts_own_beat(cx: &mut TestAppContext) {
         }
     });
     vcx.run_until_parked();
-    assert_eq!(overlay.read_with(vcx, |o, _| o.model.wire.transfer.done), 0);
-    vcx.executor().advance_clock(Duration::from_millis(100));
+    assert_eq!(
+        overlay.read_with(&vcx, |o, _| o.model.wire.transfer.done),
+        0
+    );
+    vcx.advance_clock(Duration::from_millis(100));
     vcx.run_until_parked();
-    let (done, held, sticky) = overlay.read_with(vcx, |o, _| {
+    let (done, held, sticky) = overlay.read_with(&vcx, |o, _| {
         (
             o.model.wire.transfer.done,
             o.model.wire.held.len(),
@@ -196,16 +197,16 @@ fn held_items_land_on_the_hosts_own_beat(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_check_goes_out_on_the_hosts_own_timer(cx: &mut TestAppContext) {
-    let (overlay, vcx) = overlay(cx);
-    overlay.update(vcx, |o, cx| {
+    let (overlay, mut vcx) = overlay(cx);
+    overlay.update(&mut vcx, |o, cx| {
         let now = o.now(cx);
         o.model
             .confirm_delete(review("4"), trash::Scope::TrashItems, trash_source(), now);
         o.schedule(cx);
     });
-    vcx.executor().advance_clock(Duration::from_millis(2500));
+    vcx.advance_clock(Duration::from_millis(2500));
     vcx.run_until_parked();
-    let out = overlay.read_with(vcx, |o, _| o.model.outbox.clone());
+    let out = overlay.read_with(&vcx, |o, _| o.model.outbox.clone());
     assert_eq!(
         out,
         vec![r#"{"c":"trashbrowse","op":"check","id":1,"token":4}"#]
@@ -230,9 +231,9 @@ fn frames(
     let _keep = vcx.update(|_, cx| cx.observe(overlay, move |_, _| seen.set(seen.get() + 1)));
     let mut asked = Vec::new();
     for _ in 0..4 {
-        vcx.executor().advance_clock(Duration::from_millis(16));
-        asked.push(vcx.update(|window, cx| window.simulate_next_frame(cx)));
-        vcx.run_until_parked();
+        vcx.advance_clock(Duration::from_millis(16));
+        asked.push(vcx.update(|window, cx| window.run_next_frame_callbacks(cx)));
+        vcx.run_until_parked_with_frame();
     }
     (asked, notified.get())
 }
@@ -240,25 +241,25 @@ fn frames(
 // r1-4: six crawling spirals ask one frame between them, and their blocks are built once per change, not per frame.
 #[gpui::test]
 fn six_spirals_ask_one_frame_and_blocks_build_once_per_change(cx: &mut TestAppContext) {
-    let (overlay, vcx) = overlay(cx);
-    six_jobs(&overlay, vcx);
-    let (asked, _) = frames(&overlay, vcx);
+    let (overlay, mut vcx) = overlay(cx);
+    six_jobs(&overlay, &mut vcx);
+    let (asked, _) = frames(&overlay, &mut vcx);
     assert_eq!(asked, vec![1; 4]);
-    assert_eq!(overlay.read_with(vcx, |o, _| o.model.blocks_built), 6);
-    overlay.update(vcx, |o, cx| {
+    assert_eq!(overlay.read_with(&vcx, |o, _| o.model.blocks_built), 6);
+    overlay.update(&mut vcx, |o, cx| {
         o.line(&job(3, 2), cx);
     });
     vcx.run_until_parked();
-    frames(&overlay, vcx);
-    assert_eq!(overlay.read_with(vcx, |o, _| o.model.blocks_built), 7);
+    frames(&overlay, &mut vcx);
+    assert_eq!(overlay.read_with(&vcx, |o, _| o.model.blocks_built), 7);
 }
 
 #[gpui::test]
 fn reduced_motion_asks_no_frame_for_six_spirals(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (overlay, vcx) = overlay(cx);
-    six_jobs(&overlay, vcx);
-    assert_eq!(frames(&overlay, vcx), (vec![0; 4], 0));
+    let (overlay, mut vcx) = overlay(cx);
+    six_jobs(&overlay, &mut vcx);
+    assert_eq!(frames(&overlay, &mut vcx), (vec![0; 4], 0));
 }
 
 // r1-5: Copy To validates through the menu snapshot and asks collisions about it; a relative path is refused out loud.
@@ -358,8 +359,8 @@ fn the_whole_trash_review_names_its_button_empty_trash() {
 // r1-8
 #[gpui::test]
 fn control_alt_and_super_combinations_do_nothing_on_a_card(cx: &mut TestAppContext) {
-    let (overlay, vcx) = overlay(cx);
-    overlay.update(vcx, |o, _| {
+    let (overlay, mut vcx) = overlay(cx);
+    overlay.update(&mut vcx, |o, _| {
         o.model
             .confirm_delete(review("2"), trash::Scope::TrashItems, trash_source(), 0)
     });
@@ -369,9 +370,9 @@ fn control_alt_and_super_combinations_do_nothing_on_a_card(cx: &mut TestAppConte
             is_held: false,
             prefer_character_input: false,
         };
-        overlay.update_in(vcx, |o, window, cx| o.key(&event, window, cx));
+        overlay.update_in(&mut vcx, |o, window, cx| o.key(&event, window, cx));
     }
-    let (out, open) = overlay.read_with(vcx, |o, _| (o.model.outbox.clone(), o.model.open()));
+    let (out, open) = overlay.read_with(&vcx, |o, _| (o.model.outbox.clone(), o.model.open()));
     assert!(out.is_empty() && open, "{out:?}");
 }
 

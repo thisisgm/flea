@@ -175,7 +175,7 @@ fn a_newer_save_ends_the_one_still_waiting_and_shutdown_ends_the_last(cx: &mut T
 
 #[gpui::test]
 async fn overlapping_saves_leave_no_process_for_shutdown_to_wait_on(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let service = service(Rc::new(ThreadRunner), cx);
     let closing = service.update(cx, |v, cx| {
         for origin in 0..3 {

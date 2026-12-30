@@ -176,12 +176,16 @@ impl Line {
             return 0;
         };
         let (line, index) = (run.line(), run.line().closest_index_for_x(x));
-        // closest_index_for_x answers the end for any x past the last glyph's left edge; the nearer edge wins there too.
         match glyphs(run).max_by(|a, b| f32::from(a.1).total_cmp(&f32::from(b.1))) {
-            Some((at, left))
-                if index == line.len && x - left < line.width - x && !self.leftward(at) =>
-            {
-                at
+            Some((at, left)) if x > left => {
+                // Keep the field's existing RTL hit target at the right edge of the shaped line.
+                if self.leftward(at) {
+                    line.len
+                } else if index == line.len && x - left < line.width - x {
+                    at
+                } else {
+                    index
+                }
             }
             _ => index,
         }

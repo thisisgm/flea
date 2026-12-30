@@ -176,7 +176,10 @@ fn each_surface_takes_its_boards_geometry_and_repaints_once_on_a_switch(cx: &mut
 fn laid_out(cx: &mut TestAppContext, grid: bool) -> (Vec<(Pixels, Pixels)>, f32) {
     let catalog = english();
     let handle = open(cx);
-    cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     handle
         .update(cx, |view, _, cx| {
             view.set(

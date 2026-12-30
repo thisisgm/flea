@@ -122,6 +122,18 @@ pub(super) fn repeat(sheet: &mut Open, key: &'static str) {
     draw(&mut sheet.cx);
 }
 
+fn hold(sheet: &mut Open, key: &'static str) {
+    let mut keystroke = Keystroke::parse(key).expect("a key");
+    if key.len() == 1 {
+        keystroke.key_char = Some(key.into());
+    }
+    sheet.cx.simulate_event(KeyDownEvent {
+        keystroke,
+        is_held: false,
+        prefer_character_input: false,
+    });
+}
+
 fn release(sheet: &mut Open, key: &'static str) {
     let keystroke = Keystroke::parse(key).expect("a key");
     sheet.cx.simulate_event(KeyUpEvent { keystroke });
@@ -132,7 +144,7 @@ fn release(sheet: &mut Open, key: &'static str) {
 fn a_key_let_go_under_shift_ends_its_look_up() {
     // Hold 1, press Shift, let 1 go: GPUI names the key let go by its shifted symbol.
     let mut sheet = opened(2560., 1400.);
-    sheet.cx.simulate_keystrokes("1");
+    hold(&mut sheet, "1");
     draw(&mut sheet.cx);
     let pressed = sheet
         .view
@@ -151,7 +163,7 @@ fn a_key_let_go_under_shift_ends_its_look_up() {
 #[test]
 fn a_key_that_types_nothing_looks_itself_up_until_it_is_let_go() {
     let mut sheet = opened(2560., 1400.);
-    sheet.cx.simulate_keystrokes("f2");
+    hold(&mut sheet, "f2");
     draw(&mut sheet.cx);
     assert_eq!(shown(&sheet), (Some("F2".into()), String::new()));
     release(&mut sheet, "f2");
@@ -163,7 +175,7 @@ fn a_key_that_types_nothing_looks_itself_up_until_it_is_let_go() {
 #[test]
 fn a_letter_looks_itself_up_and_types_only_once_the_search_is_open() {
     let mut sheet = opened(2560., 1400.);
-    sheet.cx.simulate_keystrokes("h");
+    hold(&mut sheet, "h");
     draw(&mut sheet.cx);
     assert_eq!(shown(&sheet), (Some("H".into()), String::new()));
     repeat(&mut sheet, "h");
@@ -185,7 +197,7 @@ fn a_letter_looks_itself_up_and_types_only_once_the_search_is_open() {
         "escape leaves the search"
     );
     assert!(open(&mut sheet), "and keeps the sheet");
-    sheet.cx.simulate_keystrokes("h");
+    hold(&mut sheet, "h");
     draw(&mut sheet.cx);
     assert_eq!(
         shown(&sheet),

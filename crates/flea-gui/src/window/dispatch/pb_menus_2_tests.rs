@@ -46,9 +46,9 @@ fn link() -> flea::protocol::RowFacts {
 
 #[gpui::test]
 fn pb_menus_2_show_original_reveals_the_target_and_selects_it(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![link()], 1);
-    let request = show_original(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![link()], 1);
+    let request = show_original(&shell, &mut cx);
     let id = request.get("id").and_then(Json::as_f64).unwrap() as u64;
     assert_eq!(
         request.get("path").and_then(Json::as_str),
@@ -56,77 +56,83 @@ fn pb_menus_2_show_original_reveals_the_target_and_selects_it(cx: &mut TestAppCo
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"linktarget","id":{id},"path":"/files/link","directory":"/target","name":"report.txt"}}"#
         ),
     );
-    assert_eq!(asked(&shell, cx), "/target");
+    assert_eq!(asked(&shell, &mut cx), "/target");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/target",
         vec![entry("alpha.txt", FILE), entry("report.txt", FILE)],
         2,
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+        shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
         1
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_menus_2_show_original_ignores_foreign_and_late_replies_and_reports_missing(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![link()], 1);
-    let request = show_original(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![link()], 1);
+    let request = show_original(&shell, &mut cx);
     let id = request.get("id").and_then(Json::as_f64).unwrap() as u64;
     for (token, path) in [(id + 1, "/files/link"), (id, "/files/other")] {
         reply(
             &shell,
-            cx,
+            &mut cx,
             &format!(
                 r#"{{"t":"linktarget","id":{token},"path":"{path}","directory":"/wrong","name":"wrong"}}"#
             ),
         );
-        assert_eq!(asked(&shell, cx), "/files");
+        assert_eq!(asked(&shell, &mut cx), "/files");
     }
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"linktarget","id":{id},"path":"/files/link","directory":"","name":""}}"#),
     );
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "That link points to an item that no longer exists."
     );
-    assert_eq!(asked(&shell, cx), "/files");
-    let request = show_original(&shell, cx);
+    assert_eq!(asked(&shell, &mut cx), "/files");
+    let request = show_original(&shell, &mut cx);
     let id = request.get("id").and_then(Json::as_f64).unwrap() as u64;
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let _ = shell.step(0, Step::Open("/elsewhere".into()), window, cx);
         })
     });
-    land(&shell, cx, "/elsewhere", vec![entry("next.txt", FILE)], 2);
+    land(
+        &shell,
+        &mut cx,
+        "/elsewhere",
+        vec![entry("next.txt", FILE)],
+        2,
+    );
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"linktarget","id":{id},"path":"/files/link","directory":"/wrong","name":"wrong"}}"#
         ),
     );
-    assert_eq!(drawn(&shell, cx), "/elsewhere");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(drawn(&shell, &mut cx), "/elsewhere");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_menus_2_show_original_action_asks_for_the_cursor_link_target(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![entry("notes.txt", FILE)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![entry("notes.txt", FILE)], 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.dispatch(
@@ -137,10 +143,10 @@ fn pb_menus_2_show_original_action_asks_for_the_cursor_link_target(cx: &mut Test
         })
     });
     assert_eq!(
-        footer(&shell, cx),
+        footer(&shell, &mut cx),
         "Show original needs the cursor on a link"
     );
-    land(&shell, cx, "/files", vec![link()], 2);
+    land(&shell, &mut cx, "/files", vec![link()], 2);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.dispatch(
@@ -159,13 +165,13 @@ fn pb_menus_2_show_original_action_asks_for_the_cursor_link_target(cx: &mut Test
         request.get("path").and_then(Json::as_str),
         Some("/files/link")
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_menus_2_standalone_code_icons_action_writes_the_shared_setting(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![entry("notes.txt", FILE)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![entry("notes.txt", FILE)], 1);
     for shown in [false, true] {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
@@ -177,7 +183,7 @@ fn pb_menus_2_standalone_code_icons_action_writes_the_shared_setting(cx: &mut Te
             })
         });
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell
+            shell.read_with(&cx, |shell, _| shell
                 .launch
                 .settings
                 .data
@@ -186,19 +192,19 @@ fn pb_menus_2_standalone_code_icons_action_writes_the_shared_setting(cx: &mut Te
             Some(shown)
         );
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // EY-363: v0.3.12 Nav.js applyPendingSelect lands through setCursor, so the revealed target keeps three rows of context under it.
 #[gpui::test]
 fn show_original_keeps_three_rows_of_context_under_the_revealed_target(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![link()], 1);
-    let request = show_original(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![link()], 1);
+    let request = show_original(&shell, &mut cx);
     let id = request.get("id").and_then(Json::as_f64).unwrap() as u64;
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"linktarget","id":{id},"path":"/files/link","directory":"/target","name":"item-40"}}"#
         ),
@@ -206,8 +212,8 @@ fn show_original_keeps_three_rows_of_context_under_the_revealed_target(cx: &mut 
     let rows = (0..80)
         .map(|at| entry(&format!("item-{at:02}"), FILE))
         .collect();
-    land(&shell, cx, "/target", rows, 2);
-    let (cursor, scroll, row, height) = shell.read_with(cx, |shell, _| {
+    land(&shell, &mut cx, "/target", rows, 2);
+    let (cursor, scroll, row, height) = shell.read_with(&cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         (
             pane.cursor,
@@ -229,5 +235,5 @@ fn show_original_keeps_three_rows_of_context_under_the_revealed_target(cx: &mut 
         cursor as f32 * row >= scroll + 3. * row - 0.01,
         "the target keeps its context above as well"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

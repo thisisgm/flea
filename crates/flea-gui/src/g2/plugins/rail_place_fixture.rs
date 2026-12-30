@@ -38,10 +38,7 @@ pub(super) struct Fixture {
     token: String,
 }
 impl Fixture {
-    pub fn open<'a>(
-        kind: &str,
-        cx: &'a mut TestAppContext,
-    ) -> (Self, Entity<Shell>, &'a mut VisualTestContext) {
+    pub fn open(kind: &str, cx: &mut TestAppContext) -> (Self, Entity<Shell>, VisualTestContext) {
         let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/plugins")
             .join(kind)
@@ -89,7 +86,7 @@ impl Fixture {
         let (backend, pane_requests) = Backend::test_lines();
         let pane_incoming = backend.test_output();
         let pane_replies = backend.replies.clone();
-        let (shell, cx) = cx.add_window_view(|window, cx| {
+        let (shell, mut cx) = cx.add_window_view(|window, cx| {
             let mut shell = crate::state::tests::shell_with(backend, cx);
             window.focus(&shell.focus, cx);
             shell.panes[0].as_mut().unwrap().reader =
@@ -144,8 +141,8 @@ impl Fixture {
             clipboard: ("none".into(), Vec::new()),
             token: String::new(),
         };
-        fixture.pump(cx);
-        frame(cx);
+        fixture.pump(&mut cx);
+        frame(&mut cx);
         (fixture, shell, cx)
     }
     pub fn publish(&self) {
@@ -315,7 +312,7 @@ impl Drop for Fixture {
 pub(super) fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }

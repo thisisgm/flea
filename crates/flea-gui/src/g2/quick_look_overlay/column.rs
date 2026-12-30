@@ -284,7 +284,7 @@ mod tests {
         for (w, h) in [(4096, 1), (1, 4096)] {
             let path = root.0.join(format!("{w}x{h}.png"));
             image::RgbImage::new(w, h).save(&path).unwrap();
-            let (_, cx) = cx.add_window_view(|_, _| ThinPicture {
+            let (_, mut cx) = cx.add_window_view(|_, _| ThinPicture {
                 path,
                 w: f64::from(w),
                 h: f64::from(h),
@@ -294,7 +294,7 @@ mod tests {
                 cx.simulate_scale_factor_change(scale);
                 cx.update(|window, cx| {
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 });
                 let picture = cx.debug_bounds("pv1-column-picture").unwrap();
                 let frame = cx.debug_bounds("pv1-column-frame").unwrap();
@@ -336,11 +336,11 @@ mod tests {
             "\u{c4}nderungsdatum",
             "A label far wider than half of the whole table",
         ] {
-            let (_, cx) = cx.add_window_view(|_, _| Labels(label));
+            let (_, mut cx) = cx.add_window_view(|_, _| Labels(label));
             cx.simulate_resize(size(px(300.), px(400.)));
             cx.update(|window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
             let name = cx.debug_bounds("pv1-column-label").unwrap();
             let value = cx.debug_bounds("pv1-column-value").unwrap();

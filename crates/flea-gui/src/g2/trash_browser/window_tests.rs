@@ -86,7 +86,7 @@ fn a_window_round_trip_keeps_the_total_and_the_drawn_lines() {
         start < top && start + sent > end,
         "the window holds a margin past each edge of the new viewport"
     );
-    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.advance_clock(Duration::from_millis(400));
     cx.run_until_parked();
     draw(&mut cx, window);
     shell(&mut cx, window, |shell, _, cx| {
@@ -200,7 +200,7 @@ fn a_relist_whose_rows_cover_the_view_publishes_while_the_next_window_reads() {
     // The re-list holds just the shown rows, so the summary's answer sends the next window at once.
     answer(&mut cx, window, "list", &fields(0, shown + 1));
     answer(&mut cx, window, "summary", r#", "bytes":0,"partial":false"#);
-    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.advance_clock(Duration::from_millis(400));
     cx.run_until_parked();
     draw(&mut cx, window);
     shell(&mut cx, window, |shell, _, cx| {

@@ -57,9 +57,9 @@ fn eye_at_trailing_edge(cx: &mut TestAppContext, value: &str) {
     }
     let eye = EyeProbe::default();
     let probe = eye.clone();
-    let (_, cx) = cx.add_window_view(|_, _| EyeCard { card, eye: probe });
+    let (_, mut cx) = cx.add_window_view(|_, _| EyeCard { card, eye: probe });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let frame = cx.debug_bounds("op2-card").expect("the card draws");
     let eye = eye.get().expect("the eye paints");
     let gap = frame.right() - eye.right();

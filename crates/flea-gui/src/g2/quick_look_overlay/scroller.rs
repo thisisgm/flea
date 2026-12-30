@@ -147,20 +147,25 @@ impl Scroll {
         let Some(view) = self.view.filter(|v| v.bounds.contains(&at)) else {
             return Vec::new();
         };
+        let pan_step = scroll::NOTCH_PX * scroll::MULTIPLIER;
+        let line_step = row.unwrap_or(pan_step);
         let (dx, dy) = match delta {
-            ScrollDelta::Lines(p) => (Delta::Lines(f64::from(p.x)), Delta::Lines(f64::from(p.y))),
+            ScrollDelta::Lines(p) => (
+                scroll::distance(Delta::Lines(f64::from(p.x)), pan_step),
+                scroll::distance(Delta::Lines(f64::from(p.y)), line_step),
+            ),
+            ScrollDelta::Pages(_) => {
+                let pixels = delta.pixel_delta(gpui::px(0.), view.bounds.size);
+                (f(pixels.x), f(pixels.y))
+            }
             ScrollDelta::Pixels(p) => (
-                Delta::Pixels(f(p.x) / GPUI_TOUCHPAD_SCALE),
-                Delta::Pixels(f(p.y) / GPUI_TOUCHPAD_SCALE),
+                scroll::distance(Delta::Pixels(f(p.x) / GPUI_TOUCHPAD_SCALE), pan_step),
+                scroll::distance(Delta::Pixels(f(p.y) / GPUI_TOUCHPAD_SCALE), line_step),
             ),
         };
         let mut moved = Vec::new();
-        let pan_step = scroll::NOTCH_PX * scroll::MULTIPLIER;
-        for (axis, delta, step) in [
-            (Axis::Vertical, dy, row.unwrap_or(pan_step)),
-            (Axis::Horizontal, dx, pan_step),
-        ] {
-            if view.scrolls(axis) && self.set(axis, self.at(axis) - scroll::distance(delta, step)) {
+        for (axis, distance) in [(Axis::Vertical, dy), (Axis::Horizontal, dx)] {
+            if view.scrolls(axis) && self.set(axis, self.at(axis) - distance) {
                 moved.push(axis);
             }
         }

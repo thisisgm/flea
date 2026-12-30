@@ -5,6 +5,7 @@ use super::{
     tests::selected,
 };
 use flea::ui_logic_print_convert::{composition::Layout, output::Kind};
+use gpui::Platform as _;
 use gpui::{EntityInputHandler, TestAppContext};
 use std::sync::Arc;
 
@@ -17,7 +18,7 @@ fn i50_dialog_field_composition_matrix_output(cx: &mut TestAppContext) {
         (Action::Combine, Kind::Image, Focus::Name),
         (Action::Combine, Kind::Image, Focus::Columns),
     ] {
-        let (view, cx) = cx.add_window_view(|w, cx| {
+        let (view, mut cx) = cx.add_window_view(|w, cx| {
             let palette =
                 crate::list::Palette::inherited(&w.text_style(), crate::palette::Theme::default());
             OutputView::new(
@@ -27,7 +28,7 @@ fn i50_dialog_field_composition_matrix_output(cx: &mut TestAppContext) {
             )
         });
         cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-        view.update_in(cx,|v,w,cx| {
+        view.update_in(&mut cx,|v,w,cx| {
             assert!(v.open(action,selected(kind, if action == Action::Convert { &["a.pdf"] } else { &["a.pdf", "b.pdf"] }),w,cx));
             if let Some(Card::Print(p))=&v.model.card {
                 let id=p.pending.unwrap().request;
@@ -40,11 +41,11 @@ fn i50_dialog_field_composition_matrix_output(cx: &mut TestAppContext) {
         cx.run_until_parked();
         cx.update(|w, cx| {
             w.refresh();
-            w.draw(cx).clear(cx);
+            w.draw(cx);
         });
         // COPIES and COLUMNS are numbers: the input method stays off and only digits enter.
         let composes = !matches!(focus, Focus::Copies | Focus::Columns);
-        view.update_in(cx, |v, w, cx| {
+        view.update_in(&mut cx, |v, w, cx| {
             assert_eq!(v.accepts_text_input(w, cx), composes);
             let before = v.editor.entry.text.clone();
             v.replace_and_mark_text_in_range(None, "\u{1d11e}猫", Some(2..3), w, cx);
@@ -60,9 +61,9 @@ fn i50_dialog_field_composition_matrix_output(cx: &mut TestAppContext) {
         if composes {
             cx.update(|w, cx| {
                 w.refresh();
-                w.draw(cx).clear(cx);
+                w.draw(cx);
             });
-            view.update_in(cx, |v, w, cx| {
+            view.update_in(&mut cx, |v, w, cx| {
                 let bounds = v.editor.drawn.borrow().bounds.expect("field is painted");
                 assert!(v.bounds_for_range(0..3, bounds, w, cx).unwrap().size.width > gpui::px(0.));
                 assert!(v
@@ -76,20 +77,29 @@ fn i50_dialog_field_composition_matrix_output(cx: &mut TestAppContext) {
                     .is_some());
             });
             cx.simulate_keystrokes("enter");
-            assert!(view.read_with(cx, |v, _| !v.model.busy && v.model.run.is_none()));
+            assert!(view.read_with(&cx, |v, _| !v.model.busy && v.model.run.is_none()));
         }
-        view.update_in(cx, |v, w, cx| {
+        view.update_in(&mut cx, |v, w, cx| {
             v.replace_text_in_range(None, "12", w, cx);
             assert_eq!(v.marked_text_range(w, cx), None);
         });
-        assert_eq!(view.read_with(cx, |v, _| v.editor.entry.text.clone()), "12");
+        assert_eq!(
+            view.read_with(&cx, |v, _| v.editor.entry.text.clone()),
+            "12"
+        );
         cx.simulate_keystrokes("ctrl-a");
         cx.simulate_input("34");
-        assert_eq!(view.read_with(cx, |v, _| v.editor.entry.text.clone()), "34");
+        assert_eq!(
+            view.read_with(&cx, |v, _| v.editor.entry.text.clone()),
+            "34"
+        );
         if !composes {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string("3x".into()));
+            cx.platform().write_clipboard(
+                gpui::ClipboardKind::Standard,
+                gpui::ClipboardItem::new_string("3x".into()),
+            );
             cx.simulate_keystrokes("ctrl-a super-v");
-            view.read_with(cx, |view, _| {
+            view.read_with(&cx, |view, _| {
                 assert_eq!(view.editor.entry.text, "34");
                 assert_eq!(view.editor.entry.selected, 0..2);
             });
@@ -99,7 +109,7 @@ fn i50_dialog_field_composition_matrix_output(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_dialog_closed_callback_refused_output(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|w, cx| {
+    let (view, mut cx) = cx.add_window_view(|w, cx| {
         let p = crate::list::Palette::inherited(&w.text_style(), crate::palette::Theme::default());
         OutputView::new(
             Arc::new(crate::test_catalogs::english()),
@@ -107,7 +117,7 @@ fn i50_dialog_closed_callback_refused_output(cx: &mut TestAppContext) {
             cx,
         )
     });
-    view.update_in(cx, |v, w, cx| {
+    view.update_in(&mut cx, |v, w, cx| {
         v.open(
             Action::Combine,
             selected(Kind::Image, &["a.png", "b.png"]),
@@ -121,9 +131,9 @@ fn i50_dialog_closed_callback_refused_output(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|w, cx| {
         w.refresh();
-        w.draw(cx).clear(cx);
+        w.draw(cx);
     });
-    view.update_in(cx, |v, w, cx| {
+    view.update_in(&mut cx, |v, w, cx| {
         v.model.close();
         v.flush(cx);
         v.replace_text_in_range(None, "late", w, cx);
@@ -145,7 +155,7 @@ fn i50_dialog_closed_callback_refused_output(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn output_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         let palette =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -154,7 +164,7 @@ fn output_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppContext) 
             cx,
         )
     });
-    view.update_in(cx, |view, window, cx| {
+    view.update_in(&mut cx, |view, window, cx| {
         assert!(view.open(
             Action::Combine,
             selected(Kind::Image, &["a.png", "b.png"]),
@@ -168,7 +178,7 @@ fn output_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppContext) 
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let name = |cx: &mut gpui::VisualTestContext| {
         view.read_with(cx, |view, _| {
@@ -178,27 +188,37 @@ fn output_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppContext) 
             card.name.clone()
         })
     };
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-        "new\u{85} name\r\nignored".into(),
-    ));
+    cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        gpui::ClipboardItem::new_string("new\u{85} name\r\nignored".into()),
+    );
     cx.simulate_keystrokes("ctrl-a super-v ctrl-a");
-    assert_eq!(name(cx), "new name");
+    assert_eq!(name(&mut cx), "new name");
     for text in ["", "\u{85}", "\nfoo"] {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.into()));
+        cx.platform().write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem::new_string(text.into()),
+        );
         cx.simulate_keystrokes("super-v");
-        assert_eq!(name(cx), "new name");
-        view.read_with(cx, |view, _| assert_eq!(view.editor.entry.selected, 0..8));
+        assert_eq!(name(&mut cx), "new name");
+        view.read_with(&cx, |view, _| assert_eq!(view.editor.entry.selected, 0..8));
     }
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string("x".repeat(4097)));
+    cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        gpui::ClipboardItem::new_string("x".repeat(4097)),
+    );
     cx.simulate_keystrokes("super-v");
-    assert_eq!(name(cx), "new name");
-    view.read_with(cx, |view, _| assert_eq!(view.editor.entry.selected, 0..8));
+    assert_eq!(name(&mut cx), "new name");
+    view.read_with(&cx, |view, _| assert_eq!(view.editor.entry.selected, 0..8));
 
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string("clipboard".into()));
-    view.update_in(cx, |view, window, cx| {
+    cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        gpui::ClipboardItem::new_string("clipboard".into()),
+    );
+    view.update_in(&mut cx, |view, window, cx| {
         view.replace_and_mark_text_in_range(None, "draft", Some(1..3), window, cx);
     });
-    assert_eq!(name(cx), "draft");
+    assert_eq!(name(&mut cx), "draft");
     for chord in [
         "shift-insert",
         "super-v",
@@ -208,15 +228,16 @@ fn output_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppContext) 
         "ctrl-x",
     ] {
         cx.simulate_keystrokes(chord);
-        assert_eq!(name(cx), "draft", "{chord}");
-        view.read_with(cx, |view, _| {
+        assert_eq!(name(&mut cx), "draft", "{chord}");
+        view.read_with(&cx, |view, _| {
             let entry = &view.editor.entry;
             assert_eq!(entry.text, "draft", "{chord}");
             assert_eq!(entry.marked, Some(0..5), "{chord}");
             assert_eq!(entry.selected, 1..3, "{chord}");
         });
         assert_eq!(
-            cx.read_from_clipboard()
+            cx.platform()
+                .read_clipboard(gpui::ClipboardKind::Standard)
                 .and_then(|item| item.text())
                 .as_deref(),
             Some("clipboard")

@@ -15,9 +15,8 @@ use flea_gui::{
         startup::{Arguments, Launch, Settings},
     },
 };
-use gpui::{
-    px, size, AppContext, Keystroke, Pixels, Size, TestAppContext, TestDispatcher, WindowHandle,
-};
+use gpui::TestForegroundExecutorExt as _;
+use gpui::{px, size, AppContext, Keystroke, Pixels, Size, TestAppContext, WindowHandle};
 use std::{
     collections::BTreeMap,
     fs::{self, File},
@@ -82,8 +81,10 @@ impl Host {
         assert_eq!(metadata.uid(), flea::ipc::endpoint::uid());
         assert_eq!(metadata.mode() & 0o777, 0o700);
         let text_system = gpui_platform::current_platform(true).text_system();
-        let mut cx =
-            TestAppContext::build_with_text_system(TestDispatcher::new(0), None, text_system);
+        let mut cx = TestAppContext::builder()
+            .with_seed(0)
+            .with_text_system(text_system)
+            .build();
         cx.set_global(Theme::default());
         Self {
             cx,
@@ -95,14 +96,14 @@ impl Host {
     }
 
     pub(super) fn pump(&mut self) {
-        self.cx.executor().advance_clock(STEP);
+        self.cx.advance_clock(STEP);
         self.cx.run_until_parked();
         for mounted in self.windows.values_mut() {
             if self
                 .cx
                 .update_window(mounted.window.into(), |_, window, cx| {
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 })
                 .is_ok()
             {
@@ -155,7 +156,11 @@ impl Host {
             window.window_id().as_u64()
         );
         let socket = runtime.join(format!("flea-ipc/{}.sock", std::process::id()));
-        self.cx.simulate_window_resize(window.into(), WINDOW_SIZE);
+        self.cx
+            .platform()
+            .window(window.into())
+            .unwrap()
+            .simulate_resize(WINDOW_SIZE);
         window
             .update(&mut self.cx, |_, window, _| window.activate_window())
             .map_err(|e| e.to_string())?;

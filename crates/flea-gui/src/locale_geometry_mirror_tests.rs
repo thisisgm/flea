@@ -41,7 +41,7 @@ impl Render for Row {
 fn clicked(cx: &mut TestAppContext, kept: bool) -> Vec<&'static str> {
     let log = Log::default();
     let shared = log.clone();
-    let (_, cx) = cx.add_window_view(move |_, _| Row(shared, kept));
+    let (_, mut cx) = cx.add_window_view(move |_, _| Row(shared, kept));
     let width = cx.update(|window, _| {
         window.set_layout_mirrored(true);
         window.viewport_size().width

@@ -28,8 +28,8 @@ fn read(shell: &Entity<Shell>, name: &str, cx: &mut VisualTestContext) -> String
 #[gpui::test]
 fn a_ticked_password_the_open_mount_made_moot_is_said_in_the_footer(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
-    shell.update(cx, |shell, cx| {
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
+    shell.update(&mut cx, |shell, cx| {
         let request = crate::g2::network_shares::mount::Request {
             id: 0,
             uri: "smb://gm@nas.test/media".into(),
@@ -45,23 +45,23 @@ fn a_ticked_password_the_open_mount_made_moot_is_said_in_the_footer(cx: &mut Tes
     });
     let helper = recorder.jobs.borrow().len() - 1;
     recorder.answer(helper, 2, "");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let info = *recorder.find("info").last().expect("exit 2 asks gio info");
     recorder.answer(info, 0, "local path: /fixture/mnt\n");
-    frame(cx);
-    let words = shell.read_with(cx, |shell, _| {
+    frame(&mut cx);
+    let words = shell.read_with(&cx, |shell, _| {
         shell.locale.catalog.tr("network.not_remembered")
     });
-    assert_eq!(read(&shell, "statusPrimary", cx), words);
-    assert_eq!(read(&shell, "statusError", cx), "true");
+    assert_eq!(read(&shell, "statusPrimary", &mut cx), words);
+    assert_eq!(read(&shell, "statusError", &mut cx), "true");
     assert!(recorder.find("secret-tool").is_empty());
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn fix_fileops_2_refused_saved_connection_keeps_the_footer_line(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
     let card = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.network().unwrap().bookmarks =
@@ -81,9 +81,9 @@ fn fix_fileops_2_refused_saved_connection_keeps_the_footer_line(cx: &mut TestApp
             card
         })
     });
-    frame(cx);
+    frame(&mut cx);
     cx.simulate_keystrokes("enter");
-    frame(cx);
+    frame(&mut cx);
     let mount = *recorder.mounts().last().expect("Retry runs gio mount");
     recorder.answer(mount, 1, "");
     cx.run_until_parked();
@@ -92,27 +92,27 @@ fn fix_fileops_2_refused_saved_connection_keeps_the_footer_line(cx: &mut TestApp
         .last()
         .expect("a failed mount asks gio info");
     recorder.answer(info, 1, "");
-    frame(cx);
-    let refused = shell.read_with(cx, |shell, _| shell.locale.catalog.tr("network.refused"));
+    frame(&mut cx);
+    let refused = shell.read_with(&cx, |shell, _| shell.locale.catalog.tr("network.refused"));
     assert_eq!(
-        read(&shell, "networkStatus", cx),
+        read(&shell, "networkStatus", &mut cx),
         refused,
         "the card says it"
     );
     assert_eq!(
-        read(&shell, "lastMessage", cx),
+        read(&shell, "lastMessage", &mut cx),
         "",
         "the footer waits while the card owns Escape"
     );
-    assert_eq!(read(&shell, "statusError", cx), "false");
+    assert_eq!(read(&shell, "statusError", &mut cx), "false");
     cx.update(|_, cx| card.update(cx, |card, cx| card.close(cx)));
-    frame(cx);
+    frame(&mut cx);
     assert!(!cx.update(|_, cx| card.read(cx).model.opened));
     assert_eq!(
-        read(&shell, "statusPrimary", cx),
+        read(&shell, "statusPrimary", &mut cx),
         refused,
         "the deferred error appears after the card closes"
     );
-    assert_eq!(read(&shell, "statusError", cx), "true");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, "statusError", &mut cx), "true");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

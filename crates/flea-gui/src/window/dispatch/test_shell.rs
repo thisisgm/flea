@@ -23,10 +23,7 @@ use gpui::{
 };
 use std::{sync::Arc, time::Duration};
 
-pub(super) fn open<'a>(
-    cx: &'a mut TestAppContext,
-    keys: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext, keys: &str) -> (Entity<Shell>, VisualTestContext) {
     build(
         cx,
         &format!(r#""keys":"{keys}","view":"list""#),
@@ -37,19 +34,16 @@ pub(super) fn open<'a>(
 }
 
 // The same launch with its own settings fields and a --select path.
-pub(super) fn open_with<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn open_with(
+    cx: &mut TestAppContext,
     settings: &str,
     select: Option<&str>,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     build(cx, settings, select, false, "")
 }
 
 // The native window's own root, which mounts the menu layer and the deferred cards and takes the right click before the panes.
-pub(crate) fn open_root<'a>(
-    cx: &'a mut TestAppContext,
-    keys: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+pub(crate) fn open_root(cx: &mut TestAppContext, keys: &str) -> (Entity<Shell>, VisualTestContext) {
     build(
         cx,
         &format!(r#""keys":"{keys}","view":"list""#),
@@ -60,30 +54,30 @@ pub(crate) fn open_root<'a>(
 }
 
 // The native root with its own settings fields and a --select path.
-pub(crate) fn open_root_with<'a>(
-    cx: &'a mut TestAppContext,
+pub(crate) fn open_root_with(
+    cx: &mut TestAppContext,
     settings: &str,
     select: Option<&str>,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     build(cx, settings, select, true, "")
 }
 
 // The same launch in a named view.
-pub(super) fn open_in<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn open_in(
+    cx: &mut TestAppContext,
     keys: &str,
     view: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     open_places(cx, keys, view, "")
 }
 
 // The same launch with more places members, written as `,"name":value`.
-pub(super) fn open_places<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn open_places(
+    cx: &mut TestAppContext,
     keys: &str,
     view: &str,
     places: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     build(
         cx,
         &format!(r#""keys":"{keys}","view":"{view}""#),
@@ -93,20 +87,20 @@ pub(super) fn open_places<'a>(
     )
 }
 
-fn build<'a>(
-    cx: &'a mut TestAppContext,
+fn build(
+    cx: &mut TestAppContext,
     settings: &str,
     select: Option<&str>,
     root: bool,
     places: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     build_at(cx, settings, select, root, places, "/files")
 }
 
-pub(super) fn open_root_at<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn open_root_at(
+    cx: &mut TestAppContext,
     path: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     build_at(
         cx,
         r#""keys":"default","view":"list""#,
@@ -117,14 +111,14 @@ pub(super) fn open_root_at<'a>(
     )
 }
 
-fn build_at<'a>(
-    cx: &'a mut TestAppContext,
+fn build_at(
+    cx: &mut TestAppContext,
     settings: &str,
     select: Option<&str>,
     root: bool,
     places: &str,
     path: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     let document = flea::jsondoc::parse(&format!(
         r#"{{{settings},"places":{{"rail":"shown","showHome":true,"showTrash":true{places}}}}}"#
     ))
@@ -160,18 +154,18 @@ fn build_at<'a>(
             monitor: None,
         })
     });
-    let (shell, cx) = if root {
-        let (root, cx) = cx.add_window_view(|window, cx| crate::window::root::Root {
+    let (shell, mut cx) = if root {
+        let (root, mut cx) = cx.add_window_view(|window, cx| crate::window::root::Root {
             shell: cx.new(|cx| Shell::new(launch, locale, events, window, cx)),
         });
-        let shell = root.read_with(cx, |root, _| root.shell.clone());
+        let shell = root.read_with(&cx, |root, _| root.shell.clone());
         cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
         (shell, cx)
     } else {
         cx.add_window_view(|window, cx| Shell::new(launch, locale, events, window, cx))
     };
     // The folder memory writer only counts here, so no step reaches the real state file.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let writer = &shell.panes[0].as_ref().unwrap().nav.writer;
         assert_eq!(
             writer.borrow().sent,
@@ -181,7 +175,7 @@ fn build_at<'a>(
         *writer.borrow_mut() = Writer::default();
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     (shell, cx)
 }
 
@@ -267,10 +261,10 @@ pub(super) fn land_window(
         })
     });
     for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(400));
+        cx.advance_clock(Duration::from_millis(400));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }

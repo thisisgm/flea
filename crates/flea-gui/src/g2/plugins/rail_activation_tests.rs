@@ -181,48 +181,54 @@ fn refuse_opens(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn plugin_rail_local_row_keyboard_open_moves_the_keyboard_to_the_list(cx: &mut TestAppContext) {
     for key in ["enter", "l"] {
-        let (mut fixture, shell, cx) = Fixture::open("syncthing", cx);
-        fixture.pump(cx);
-        frame(cx);
-        press_key(&shell, "Photos", key, cx);
-        assert_eq!(place(&shell, 0, cx), PHOTOS, "{key} opens the row");
-        assert!(!on_rail(&shell, cx), "{key} hands the keyboard to the list");
+        let (mut fixture, shell, mut cx) = Fixture::open("syncthing", cx);
+        fixture.pump(&mut cx);
+        frame(&mut cx);
+        press_key(&shell, "Photos", key, &mut cx);
+        assert_eq!(place(&shell, 0, &mut cx), PHOTOS, "{key} opens the row");
+        assert!(
+            !on_rail(&shell, &mut cx),
+            "{key} hands the keyboard to the list"
+        );
     }
 }
 
 #[gpui::test]
 fn plugin_rail_place_row_keyboard_open_moves_the_keyboard_to_the_list(cx: &mut TestAppContext) {
     for key in ["enter", "l"] {
-        let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-        fixture.pump(cx);
-        frame(cx);
-        press_key(&shell, "Example Files", key, cx);
-        fixture.pump(cx);
-        frame(cx);
-        assert_eq!(place(&shell, 0, cx), FILES, "{key} opens the place");
-        assert!(!on_rail(&shell, cx), "{key} hands the keyboard to the list");
+        let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+        fixture.pump(&mut cx);
+        frame(&mut cx);
+        press_key(&shell, "Example Files", key, &mut cx);
+        fixture.pump(&mut cx);
+        frame(&mut cx);
+        assert_eq!(place(&shell, 0, &mut cx), FILES, "{key} opens the place");
+        assert!(
+            !on_rail(&shell, &mut cx),
+            "{key} hands the keyboard to the list"
+        );
     }
 }
 
 #[gpui::test]
 fn plugin_rail_keyboard_open_follows_the_focused_dual_pane(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("syncthing", cx);
+    let (mut fixture, shell, mut cx) = Fixture::open("syncthing", cx);
     let (right, _requests) = crate::backend::Backend::test_lines();
-    shell.update(cx, |s, cx| {
+    shell.update(&mut cx, |s, cx| {
         s.panes[1] = shell_with(right, cx).panes[0].take();
         s.view = View::Dual;
         s.focus_side = 1;
     });
-    fixture.pump(cx);
-    frame(cx);
-    let left = place(&shell, 0, cx);
-    press_key(&shell, "Photos", "enter", cx);
-    assert_eq!(place(&shell, 1, cx), PHOTOS);
-    assert_eq!(place(&shell, 0, cx), left, "the other pane stays");
-    assert!(!on_rail(&shell, cx));
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    let left = place(&shell, 0, &mut cx);
+    press_key(&shell, "Photos", "enter", &mut cx);
+    assert_eq!(place(&shell, 1, &mut cx), PHOTOS);
+    assert_eq!(place(&shell, 0, &mut cx), left, "the other pane stays");
+    assert!(!on_rail(&shell, &mut cx));
 
     // An open that belongs to the other pane never takes the keyboard from this pane's rail.
-    let notes = index(&shell, "Notes", cx);
+    let notes = index(&shell, "Notes", &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |s, cx| {
             s.rail_focus(true, cx);
@@ -232,31 +238,31 @@ fn plugin_rail_keyboard_open_follows_the_focused_dual_pane(cx: &mut TestAppConte
             s.plugin_rail_activate(0, &row, Choice::default(), window, cx);
         })
     });
-    frame(cx);
-    assert!(place(&shell, 0, cx).ends_with("/Notes"));
-    assert!(on_rail(&shell, cx));
+    frame(&mut cx);
+    assert!(place(&shell, 0, &mut cx).ends_with("/Notes"));
+    assert!(on_rail(&shell, &mut cx));
 }
 
 #[gpui::test]
 fn plugin_rail_refused_keyboard_open_keeps_the_keyboard_on_the_rail(cx: &mut TestAppContext) {
     for (kind, label) in [("syncthing", "Photos"), ("virtual-place", "Example Files")] {
-        let (mut fixture, shell, cx) = Fixture::open(kind, cx);
-        fixture.pump(cx);
-        frame(cx);
-        let before = place(&shell, 0, cx);
-        refuse_opens(&shell, cx);
-        press_key(&shell, label, "enter", cx);
-        assert_eq!(place(&shell, 0, cx), before, "{label} opened nothing");
-        assert!(on_rail(&shell, cx), "{label} keeps the rail");
+        let (mut fixture, shell, mut cx) = Fixture::open(kind, cx);
+        fixture.pump(&mut cx);
+        frame(&mut cx);
+        let before = place(&shell, 0, &mut cx);
+        refuse_opens(&shell, &mut cx);
+        press_key(&shell, label, "enter", &mut cx);
+        assert_eq!(place(&shell, 0, &mut cx), before, "{label} opened nothing");
+        assert!(on_rail(&shell, &mut cx), "{label} keeps the rail");
     }
 }
 
 #[gpui::test]
 fn plugin_rail_row_that_no_longer_exists_opens_nothing_and_keeps_the_rail(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("syncthing", cx);
-    fixture.pump(cx);
-    frame(cx);
-    let before = place(&shell, 0, cx);
+    let (mut fixture, shell, mut cx) = Fixture::open("syncthing", cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
+    let before = place(&shell, 0, &mut cx);
     let row = RailEntry {
         kind: Kind::PluginRow,
         path: PHOTOS.into(),
@@ -272,9 +278,9 @@ fn plugin_rail_row_that_no_longer_exists_opens_nothing_and_keeps_the_rail(cx: &m
             s.plugin_rail_activate(0, &row, Choice::default(), window, cx);
         })
     });
-    frame(cx);
-    assert_eq!(place(&shell, 0, cx), before);
-    assert!(on_rail(&shell, cx));
+    frame(&mut cx);
+    assert_eq!(place(&shell, 0, &mut cx), before);
+    assert!(on_rail(&shell, &mut cx));
 }
 
 /// Adds a built-in place row that opens the same folder as the plugin's Photos row.
@@ -310,12 +316,12 @@ fn plugin_rail_rows_treat_the_pointer_and_an_open_folder_as_built_in_rows_do(
 ) {
     let mut seen = Vec::new();
     for label in ["Photos", "Built in"] {
-        let (mut fixture, shell, cx) = Fixture::open("syncthing", cx);
-        fixture.pump(cx);
-        add_built_in(&shell, cx);
-        click(&shell, label, cx);
-        assert_eq!(place(&shell, 0, cx), PHOTOS, "a click opens {label}");
-        let from_list = on_rail(&shell, cx);
+        let (mut fixture, shell, mut cx) = Fixture::open("syncthing", cx);
+        fixture.pump(&mut cx);
+        add_built_in(&shell, &mut cx);
+        click(&shell, label, &mut cx);
+        assert_eq!(place(&shell, 0, &mut cx), PHOTOS, "a click opens {label}");
+        let from_list = on_rail(&shell, &mut cx);
         // Focus the rail, then click: a pointer open leaves the keyboard where it was.
         cx.update(|window, cx| {
             shell.update(cx, |s, cx| {
@@ -326,18 +332,18 @@ fn plugin_rail_rows_treat_the_pointer_and_an_open_folder_as_built_in_rows_do(
                 s.keyboard.context = Context::Rail;
             })
         });
-        frame(cx);
-        click(&shell, label, cx);
-        assert_eq!(place(&shell, 0, cx), PHOTOS);
-        let from_rail = on_rail(&shell, cx);
-        let listing = shell.read_with(cx, |s, _| {
+        frame(&mut cx);
+        click(&shell, label, &mut cx);
+        assert_eq!(place(&shell, 0, &mut cx), PHOTOS);
+        let from_rail = on_rail(&shell, &mut cx);
+        let listing = shell.read_with(&cx, |s, _| {
             s.panes[0].as_ref().unwrap().pane.greatest_listing + 1
         });
-        land(&shell, cx, PHOTOS, Vec::new(), listing);
+        land(&shell, &mut cx, PHOTOS, Vec::new(), listing);
         // Landing runs the clock, and the device source's own poll drops the row it did not list.
-        add_built_in(&shell, cx);
-        press_key(&shell, label, "enter", cx);
-        seen.push([from_list, from_rail, on_rail(&shell, cx)]);
+        add_built_in(&shell, &mut cx);
+        press_key(&shell, label, "enter", &mut cx);
+        seen.push([from_list, from_rail, on_rail(&shell, &mut cx)]);
     }
     assert_eq!(seen[0], seen[1], "plugin row against built-in row");
     assert_eq!(seen[0][..2], [false, true], "a click moves no keyboard");
@@ -346,17 +352,17 @@ fn plugin_rail_rows_treat_the_pointer_and_an_open_folder_as_built_in_rows_do(
 #[gpui::test]
 fn plugin_rail_remote_row_moves_the_keyboard_only_when_its_mount_lands(cx: &mut TestAppContext) {
     for keyboard in [true, false] {
-        let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
+        let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
         let mounts = Rc::new(Mounts::default());
-        shell.update(cx, |s, _| {
+        shell.update(&mut cx, |s, _| {
             let join = s.rail.as_mut().unwrap();
             join.network = None;
             join.network_runner = mounts.clone();
         });
-        opens(&mut fixture, "sftp://fixture/share", cx);
-        let before = place(&shell, 0, cx);
+        opens(&mut fixture, "sftp://fixture/share", &mut cx);
+        let before = place(&shell, 0, &mut cx);
         if keyboard {
-            press_key(&shell, "Example Files", "enter", cx);
+            press_key(&shell, "Example Files", "enter", &mut cx);
         } else {
             cx.update(|window, cx| {
                 shell.update(cx, |s, cx| {
@@ -365,15 +371,22 @@ fn plugin_rail_remote_row_moves_the_keyboard_only_when_its_mount_lands(cx: &mut 
                     s.keyboard.context = Context::Rail;
                 })
             });
-            frame(cx);
-            click(&shell, "Example Files", cx);
+            frame(&mut cx);
+            click(&shell, "Example Files", &mut cx);
         }
-        assert_eq!(place(&shell, 0, cx), before, "the mount has not answered");
-        assert!(on_rail(&shell, cx), "the rail keeps the keyboard meanwhile");
-        mounts.answer("mount", "", cx);
-        mounts.answer("info", &format!("local path: {REMOTE}\n"), cx);
-        frame(cx);
-        assert_eq!(place(&shell, 0, cx), REMOTE);
-        assert_eq!(on_rail(&shell, cx), !keyboard, "keyboard: {keyboard}");
+        assert_eq!(
+            place(&shell, 0, &mut cx),
+            before,
+            "the mount has not answered"
+        );
+        assert!(
+            on_rail(&shell, &mut cx),
+            "the rail keeps the keyboard meanwhile"
+        );
+        mounts.answer("mount", "", &mut cx);
+        mounts.answer("info", &format!("local path: {REMOTE}\n"), &mut cx);
+        frame(&mut cx);
+        assert_eq!(place(&shell, 0, &mut cx), REMOTE);
+        assert_eq!(on_rail(&shell, &mut cx), !keyboard, "keyboard: {keyboard}");
     }
 }

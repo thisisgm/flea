@@ -40,30 +40,30 @@ fn phone_mounted(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<bo
 }
 
 /// Clicks the unmounted phone, lets gio mount succeed, then answers gio info; returns the re-lists before and after the info exit.
-fn info_exit<'a>(
+fn info_exit(
     code: i32,
     stdout: &str,
-    cx: &'a mut TestAppContext,
+    cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,
     Rc<FakeDevices>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
     usize,
     usize,
 ) {
-    let (shell, service, cx) = open("{}", cx);
+    let (shell, service, mut cx) = open("{}", cx);
     service.answer("lsblk", 0, BLOCKS);
     service.answer("gio", 0, UNMOUNTED);
-    frame(cx);
-    assert_eq!(phone_mounted(&shell, cx), Some(false));
+    frame(&mut cx);
+    assert_eq!(phone_mounted(&shell, &mut cx), Some(false));
     let network = Rc::new(FakeDevices::default());
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let join = shell.rail.as_mut().unwrap();
         join.network = None;
         join.network_runner = network.clone();
     });
-    let producer = producer(&shell, cx);
-    let phone = producer.read_with(cx, |producer, _| {
+    let producer = producer(&shell, &mut cx);
+    let phone = producer.read_with(&cx, |producer, _| {
         producer
             .entries()
             .iter()
@@ -71,13 +71,13 @@ fn info_exit<'a>(
             .unwrap()
     });
     let clicked = relists(&service);
-    producer.update(cx, |producer, cx| {
+    producer.update(&mut cx, |producer, cx| {
         producer.side = 0;
         producer.activate(phone, cx)
     });
-    frame(cx);
+    frame(&mut cx);
     exit(&network, "gio mount -- mtp://pixel/", 0, "");
-    frame(cx);
+    frame(&mut cx);
     let before = relists(&service);
     assert_eq!(
         before, clicked,
@@ -85,14 +85,14 @@ fn info_exit<'a>(
     );
     exit(&network, "gio info -- mtp://pixel/", code, stdout);
     // No clock advance: only the info exit can ask, never the five second poll.
-    frame(cx);
+    frame(&mut cx);
     let after = relists(&service);
     (shell, service, cx, before, after)
 }
 
 #[gpui::test]
 fn fixlogic2_phone_mount_relists_the_rail_at_its_info_exit(cx: &mut TestAppContext) {
-    let (shell, service, cx, before, after) =
+    let (shell, service, mut cx, before, after) =
         info_exit(0, "local path: /run/user/1000/gvfs/mtp:host=pixel\n", cx);
     assert_eq!(
         after,
@@ -100,9 +100,9 @@ fn fixlogic2_phone_mount_relists_the_rail_at_its_info_exit(cx: &mut TestAppConte
         "the info exit re-lists the rail's phone rows once, and the open after it adds none"
     );
     service.answer("gio", 1, PHONE);
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        phone_mounted(&shell, cx),
+        phone_mounted(&shell, &mut cx),
         Some(true),
         "the re-list flips the phone row to mounted"
     );
@@ -135,11 +135,11 @@ fn devices_tail(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> RailEntry 
 }
 
 fn phone_row(listing: &str, cx: &mut TestAppContext) -> RailEntry {
-    let (shell, service, cx) = open("{}", cx);
+    let (shell, service, mut cx) = open("{}", cx);
     service.answer("lsblk", 0, BLOCKS);
     service.answer("gio", 0, listing);
-    frame(cx);
-    devices_tail(&shell, cx)
+    frame(&mut cx);
+    devices_tail(&shell, &mut cx)
 }
 
 #[gpui::test]

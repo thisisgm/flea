@@ -135,7 +135,7 @@ fn m9_consumed_release_runs_the_capture_fallback_without_pointer_motion() {
     });
     visual.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     visual.simulate_mouse_up(
         gpui::point(gpui::px(200.), gpui::px(200.)),

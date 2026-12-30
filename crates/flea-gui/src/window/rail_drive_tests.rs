@@ -19,26 +19,26 @@ const BLOCKS: &str = r#"{"blockdevices":[
 {"name":"sda1","path":"/dev/sda1","type":"part","label":"128GB","mountpoints":["/run/media/gm/128GB"],"fstype":"exfat","rm":true,"size":128000000000}
 ]}"#;
 
-fn root_at(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<FakeDevices>, &mut VisualTestContext) {
+fn root_at(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<FakeDevices>, VisualTestContext) {
     root_with(cx, r#"{"rail":"shown","sidebarWidth":192}"#, BLOCKS)
 }
 
 // The window over a places object and an lsblk answer of the test's own.
-fn root_with<'a>(
-    cx: &'a mut TestAppContext,
+fn root_with(
+    cx: &mut TestAppContext,
     places: &str,
     blocks: &str,
-) -> (Entity<Shell>, Rc<FakeDevices>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, Rc<FakeDevices>, VisualTestContext) {
     root_devices(cx, places, blocks, "")
 }
 
 // The window over a places object, an lsblk answer and a gio volume answer of the test's own.
-fn root_devices<'a>(
-    cx: &'a mut TestAppContext,
+fn root_devices(
+    cx: &mut TestAppContext,
     places: &str,
     blocks: &str,
     phone: &str,
-) -> (Entity<Shell>, Rc<FakeDevices>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, Rc<FakeDevices>, VisualTestContext) {
     let service = Rc::new(FakeDevices::default());
     let runner = service.clone();
     cx.update(|cx| {
@@ -73,10 +73,10 @@ fn root_devices<'a>(
         catalog: Arc::new(crate::test_catalogs::english()),
     };
     let (_sender, events) = async_channel::unbounded();
-    let (root, cx) = cx.add_window_view(|window, cx| crate::window::root::Root {
+    let (root, mut cx) = cx.add_window_view(|window, cx| crate::window::root::Root {
         shell: cx.new(|cx| Shell::new(launch, locale, events, window, cx)),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     cx.update(|window, _| window.activate_window());
     cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     cx.run_until_parked();
@@ -86,16 +86,16 @@ fn root_devices<'a>(
     );
     service.answer("lsblk", 0, blocks);
     service.answer("gio", 0, phone);
-    frame(cx);
-    cx.executor().advance_clock(Duration::from_millis(900));
-    frame(cx);
+    frame(&mut cx);
+    cx.advance_clock(Duration::from_millis(900));
+    frame(&mut cx);
     // The fixture backend never answers its first List, so the pane is free for the next open.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         if let Some(host) = &mut shell.panes[0] {
             host.pane.swap.pending = None;
         }
     });
-    frame(cx);
+    frame(&mut cx);
     (shell, service, cx)
 }
 
@@ -105,7 +105,8 @@ const NATIVE_FRAMES: u64 = 3;
 fn native_frames(cx: &mut VisualTestContext) {
     for _ in 0..NATIVE_FRAMES {
         cx.run_until_parked();
-        cx.simulate_frame_request(RequestFrameOptions::default());
+        cx.platform_window()
+            .simulate_frame_request(RequestFrameOptions::default());
     }
     cx.run_until_parked();
 }
@@ -180,27 +181,27 @@ fn argv_lines(service: &FakeDevices) -> Vec<String> {
 
 #[gpui::test]
 fn raildrive_return_on_a_mounted_stick_opens_its_mount(cx: &mut TestAppContext) {
-    let (shell, _service, cx) = root_at(cx);
-    walk_to_stick(&shell, cx);
+    let (shell, _service, mut cx) = root_at(cx);
+    walk_to_stick(&shell, &mut cx);
     cx.simulate_keystrokes("enter");
-    native_frames(cx);
-    let asked = shell.read_with(cx, |shell, _| {
+    native_frames(&mut cx);
+    let asked = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.place().to_owned()
     });
     assert_eq!(asked, "/run/media/gm/128GB", "Return opens the stick");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn raildrive_menu_key_on_a_mounted_stick_paints_the_device_menu(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (shell, _service, cx) = root_at(cx);
-    let stick = walk_to_stick(&shell, cx);
+    let (shell, _service, mut cx) = root_at(cx);
+    let stick = walk_to_stick(&shell, &mut cx);
     crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
     cx.simulate_keystrokes("m");
-    native_frames(cx);
+    native_frames(&mut cx);
     assert_eq!(
-        menu_rows(&shell, cx),
+        menu_rows(&shell, &mut cx),
         ["open", "unmountVolume", "eject", "flashImage"],
         "rail-menu-device rows"
     );
@@ -215,19 +216,19 @@ fn raildrive_menu_key_on_a_mounted_stick_paints_the_device_menu(cx: &mut TestApp
         (top - bottom).abs() < 12.,
         "the menu opens under the stick: top {top}, row bottom {bottom}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn raildrive_device_menu_eject_runs_on_the_stick(cx: &mut TestAppContext) {
-    let (shell, service, cx) = root_at(cx);
-    walk_to_stick(&shell, cx);
+    let (shell, service, mut cx) = root_at(cx);
+    walk_to_stick(&shell, &mut cx);
     cx.simulate_keystrokes("m");
-    native_frames(cx);
+    native_frames(&mut cx);
     // Open, then Unmount, then Eject: the cursor walks the live rows only.
     cx.simulate_keystrokes("down down enter");
     for _ in 0..3 {
-        frame(cx);
+        frame(&mut cx);
     }
     let jobs = argv_lines(&service);
     assert!(
@@ -236,10 +237,10 @@ fn raildrive_device_menu_eject_runs_on_the_stick(cx: &mut TestAppContext) {
         "Eject releases the stick: {jobs:?}"
     );
     assert!(
-        !shell.read_with(cx, |shell, _| shell.menu_opened()),
+        !shell.read_with(&cx, |shell, _| shell.menu_opened()),
         "the choice closes the menu"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[path = "rail_drive_menu_tests.rs"]
@@ -296,8 +297,8 @@ fn raildrive_rail_entries_carry_locked_fstype_and_size(cx: &mut TestAppContext) 
 {"name":"sda1","path":"/dev/sda1","type":"part","label":"128GB","mountpoints":["/run/media/gm/128GB"],"fstype":"exfat","rm":true,"size":128000000000},
 {"name":"sdb1","path":"/dev/sdb1","type":"part","label":"FLEALUKS","mountpoints":[null],"fstype":"crypto_LUKS","fsver":"2","rm":true,"size":64000000}
 ]}"#;
-    let (shell, _service, cx) = root_with(cx, r#"{"rail":"shown","sidebarWidth":192}"#, LOCKED);
-    let reply = ipc(&shell, "railEntries", &[], cx);
+    let (shell, _service, mut cx) = root_with(cx, r#"{"rail":"shown","sidebarWidth":192}"#, LOCKED);
+    let reply = ipc(&shell, "railEntries", &[], &mut cx);
     assert_eq!(reply.code, 0, "{reply:?}");
     let entries = jsondoc::parse(reply.stdout.trim()).unwrap();
     let row = |label: &str| {
@@ -342,7 +343,7 @@ fn raildrive_rail_entries_carry_locked_fstype_and_size(cx: &mut TestAppContext) 
 // EY-338: railIconSize answers the rail icon slot, the value tokens already names railIconSize.
 #[gpui::test]
 fn raildrive_rail_icon_size_answers_the_token(cx: &mut TestAppContext) {
-    let (shell, _service, cx) = root_at(cx);
+    let (shell, _service, mut cx) = root_at(cx);
     let (theme, parsed) =
         crate::palette::Theme::from_text_observed("background='#101315'\nforeground='#eeeeee'");
     assert!(parsed.0);
@@ -357,12 +358,12 @@ fn raildrive_rail_icon_size_answers_the_token(cx: &mut TestAppContext) {
             shell.apply_presentation(snapshot, window, cx)
         });
     });
-    frame(cx);
-    let reply = ipc(&shell, "railIconSize", &[], cx);
+    frame(&mut cx);
+    let reply = ipc(&shell, "railIconSize", &[], &mut cx);
     assert_eq!(reply.code, 0, "{reply:?}");
     let size: f64 = reply.stdout.trim().parse().unwrap();
     assert!(size > 0., "{size}");
-    let tokens = ipc(&shell, "tokens", &[], cx);
+    let tokens = ipc(&shell, "tokens", &[], &mut cx);
     assert_eq!(tokens.code, 0, "{tokens:?}");
     // Sample token line: railIconSize=16
     let token_size = tokens

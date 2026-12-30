@@ -53,7 +53,7 @@ fn key(shell: &mut Shell, text: &str, window: &mut Window, cx: &mut Context<Shel
 #[gpui::test]
 fn review_a_chrome_click_keeps_the_dual_list_keys(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell));
         shell.view = View::Dual;
@@ -84,7 +84,7 @@ fn review_a_chrome_click_keeps_the_dual_list_keys(cx: &mut TestAppContext) {
 
 fn nonleft_chrome(cx: &mut TestAppContext, button: MouseButton) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell));
         shell.panes[1].as_mut().unwrap().pane.cursor = 0;
@@ -127,7 +127,7 @@ fn round2_middle_chrome_press_keeps_the_dual_list_keys(cx: &mut TestAppContext) 
 #[gpui::test]
 fn review_dual_activation_hands_the_keys_to_the_focused_list(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell));
         window.focus(&shell.focus, cx);
@@ -170,7 +170,7 @@ fn review_dual_activation_hands_the_keys_to_the_focused_list(cx: &mut TestAppCon
 #[gpui::test]
 fn review_an_auto_hidden_rail_never_takes_a_pane_header_press(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell));
         shell.path_labels[1] = "/right".into();
@@ -191,7 +191,7 @@ fn review_an_auto_hidden_rail_never_takes_a_pane_header_press(cx: &mut TestAppCo
         window.focus(&shell.focus, cx);
         shell
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let (x, y) = cx.update(|window, cx| {
         entity.update(cx, |shell, _| {
             let pane = shell.geometry(window).panes[1];
@@ -203,7 +203,7 @@ fn review_an_auto_hidden_rail_never_takes_a_pane_header_press(cx: &mut TestAppCo
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
             let stop = shell.focus_view(window, cx);
@@ -272,7 +272,7 @@ fn review_an_auto_hidden_rail_never_takes_a_pane_header_press(cx: &mut TestAppCo
 #[gpui::test]
 fn review_tab_past_a_hidden_rail_enters_the_chrome_on_the_right_side(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell));
         shell.view = View::Dual;
@@ -313,7 +313,7 @@ fn review_dual_state_reports_the_left_pane_focused_while_its_rail_has_the_keys(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[1] = Some(right(&shell));
         shell.view = View::Dual;

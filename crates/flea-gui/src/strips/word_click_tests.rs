@@ -30,7 +30,7 @@ fn edit<R>(
 fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -56,7 +56,7 @@ fn typed(
         _ => assert!(shell.search_action("search", window, cx)),
     });
     frame(cx, handle);
-    let mut native = cx.test_window(handle.into());
+    let mut native = cx.platform().window(handle.into()).unwrap();
     let mut input = native
         .take_input_handler()
         .expect("the query registers platform input");

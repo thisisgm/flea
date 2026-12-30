@@ -15,7 +15,7 @@ const TEST: &str =
     "window::gcomp_tests::live::gcomp_oem_delivery_scales_received_empty_locked_and_copy_surfaces";
 
 fn settle(cx: &mut TestAppContext, handle: Handle) {
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     frame(cx, handle);
 }

@@ -1,6 +1,6 @@
 //! What the window and the preview worker say to each other: one fixed request, and pixels in a sealed memfd.
-use gpui::RenderImage;
-use image::{Delay, Frame, RgbaImage};
+use gpui::{ImageFrame, RenderImage};
+use image::Delay;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::sync::Arc;
@@ -97,7 +97,7 @@ pub fn views(image: &RenderImage) -> Option<Vec<View<'_>>> {
             let size = image.size(index);
             Some(View {
                 size: (size.width.0 as u32, size.height.0 as u32),
-                delay: image.delay(index),
+                delay: Delay::from_saturating_duration(image.frame_duration(index)),
                 bytes: image.as_bytes(index)?,
             })
         })
@@ -105,13 +105,16 @@ pub fn views(image: &RenderImage) -> Option<Vec<View<'_>>> {
 }
 
 /// The frames of a chunk the worker holds as decoded.
-pub fn frame_views(frames: &[Frame]) -> Vec<View<'_>> {
+pub fn frame_views(frames: &[ImageFrame]) -> Vec<View<'_>> {
     frames
         .iter()
-        .map(|frame| View {
-            size: frame.buffer().dimensions(),
-            delay: frame.delay(),
-            bytes: frame.buffer().as_raw(),
+        .map(|frame| {
+            let size = frame.size();
+            View {
+                size: (size.width.0 as u32, size.height.0 as u32),
+                delay: Delay::from_saturating_duration(frame.delay),
+                bytes: frame.as_bytes(),
+            }
         })
         .collect()
 }
@@ -137,11 +140,11 @@ pub fn layout(frames: &[View]) -> Option<Vec<u8>> {
 // Sample: one 4x3 frame at 40 ms is "FLPX" 01000000, then 04000000 03000000 28000000 01000000, then 48 pixel bytes.
 /// Reads a sealed answer back into a picture, refusing any size the worker could not honestly have made for `target`.
 pub fn read(memfd: &File, target: (u32, u32)) -> Option<Arc<RenderImage>> {
-    read_frames(memfd, target).map(|frames| Arc::new(RenderImage::new(frames)))
+    read_frames(memfd, target).map(|frames| Arc::new(RenderImage::from_frames(frames)))
 }
 
 /// Reads a sealed answer or chunk back into its frames, with the checks `read` makes.
-pub fn read_frames(memfd: &File, target: (u32, u32)) -> Option<Vec<Frame>> {
+pub fn read_frames(memfd: &File, target: (u32, u32)) -> Option<Vec<ImageFrame>> {
     let total = memfd.metadata().ok()?.len();
     let mut head = [0; HEAD_BYTES];
     memfd.read_exact_at(&mut head, 0).ok()?;
@@ -180,12 +183,7 @@ pub fn read_frames(memfd: &File, target: (u32, u32)) -> Option<Vec<Frame>> {
         let mut bgra = vec![0; w as usize * h as usize * 4];
         memfd.read_exact_at(&mut bgra, at).ok()?;
         at += bgra.len() as u64;
-        frames.push(Frame::from_parts(
-            RgbaImage::from_raw(w, h, bgra)?,
-            0,
-            0,
-            delay,
-        ));
+        frames.push(ImageFrame::from_bgra(w, h, bgra, delay.into()).ok()?);
     }
     Some(frames)
 }
@@ -234,13 +232,14 @@ pub fn copy(image: &RenderImage) -> Option<Arc<RenderImage>> {
     let frames = (0..image.frame_count())
         .map(|index| {
             let size = image.size(index);
-            let pixels = RgbaImage::from_raw(
+            ImageFrame::from_bgra(
                 size.width.0 as u32,
                 size.height.0 as u32,
                 image.as_bytes(index)?.to_vec(),
-            )?;
-            Some(Frame::from_parts(pixels, 0, 0, image.delay(index)))
+                image.frame_duration(index),
+            )
+            .ok()
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(Arc::new(RenderImage::new(frames)))
+    Some(Arc::new(RenderImage::from_frames(frames)))
 }

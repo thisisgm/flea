@@ -36,7 +36,9 @@ fn gm_prevsel_a_rendered_table_copies_tab_separated_rows() {
     visual.simulate_keystrokes("ctrl-c");
     assert_eq!(
         visual
-            .update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()))
+            .update(|_, cx| cx
+                .read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|c| c.text()))
             .as_deref(),
         Some("Before\nKind\tValue\nalpha\tone\nbeta\ttwo"),
         "cells joined by a tab, one line per row"
@@ -134,7 +136,10 @@ fn rendered_list_markers_have_no_selection_spans_or_clipboard_text() {
         visual.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
         visual.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
         visual.simulate_keystrokes("ctrl-a ctrl-c");
-        let copied = visual.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+        let copied = visual.update(|_, cx| {
+            cx.read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|c| c.text())
+        });
         assert_eq!(
             copied.as_deref(),
             Some("Heading\nFirst item\nSecond item\n")
@@ -183,6 +188,9 @@ fn html_prose_list_marker_stays_out_of_selection_and_copy() {
     visual.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     visual.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     visual.simulate_keystrokes("ctrl-a ctrl-c");
-    let copied = visual.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    let copied = visual.update(|_, cx| {
+        cx.read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|c| c.text())
+    });
     assert_eq!(copied.as_deref(), Some("First item\nSecond item\n"));
 }

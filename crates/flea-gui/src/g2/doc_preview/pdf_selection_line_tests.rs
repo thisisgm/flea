@@ -44,7 +44,7 @@ fn triple_click_selects_pdf_line_with_cached_or_deferred_geometry() {
                     });
                     cx.update(|window, cx| {
                         window.refresh();
-                        window.draw(cx).clear(cx);
+                        window.draw(cx);
                     });
                 }
                 cx.simulate_keystrokes("ctrl-c");

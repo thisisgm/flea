@@ -13,7 +13,7 @@ fn hit(cx: &mut TestAppContext, handle: Handle, key: &str) {
 }
 
 fn advance(cx: &mut TestAppContext, handle: Handle, millis: u64) {
-    cx.executor().advance_clock(Duration::from_millis(millis));
+    cx.advance_clock(Duration::from_millis(millis));
     cx.run_until_parked();
     frame(cx, handle);
 }

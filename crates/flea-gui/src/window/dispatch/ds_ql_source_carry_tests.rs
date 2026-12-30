@@ -6,11 +6,11 @@ use super::{
 use crate::{state::Shell, window::u07_tests::read};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
-fn fixture(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Lines) {
-    let (shell, cx, requests) = opened(cx);
+fn fixture(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Lines) {
+    let (shell, mut cx, requests) = opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             file("a.md", "text-markdown"),
@@ -21,9 +21,9 @@ fn fixture(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, L
         ],
         1,
     );
-    set_cursor(&shell, cx, 0);
-    press(cx, "space");
-    assert_markdown(&shell, cx, "a.md", "rendered");
+    set_cursor(&shell, &mut cx, 0);
+    press(&mut cx, "space");
+    assert_markdown(&shell, &mut cx, "a.md", "rendered");
     (shell, cx, requests)
 }
 
@@ -39,51 +39,49 @@ fn assert_markdown(shell: &Entity<Shell>, cx: &mut VisualTestContext, name: &str
 #[gpui::test]
 fn ds_ql_source_carry_follows_the_next_markdown(cx: &mut TestAppContext) {
     crate::g2::doc_preview::render::without_markdown_threads(|| {
-        let (shell, cx, _requests) = fixture(cx);
-        press(cx, "r");
-        assert_markdown(&shell, cx, "a.md", "source");
-        press(cx, "down");
-        assert_markdown(&shell, cx, "b.md", "source");
-        press(cx, "r");
-        assert_markdown(&shell, cx, "b.md", "rendered");
-        press(cx, "up");
-        assert_markdown(&shell, cx, "a.md", "rendered");
-        close(&shell, cx);
+        let (shell, mut cx, _requests) = fixture(cx);
+        press(&mut cx, "r");
+        assert_markdown(&shell, &mut cx, "a.md", "source");
+        press(&mut cx, "down");
+        assert_markdown(&shell, &mut cx, "b.md", "source");
+        press(&mut cx, "r");
+        assert_markdown(&shell, &mut cx, "b.md", "rendered");
+        press(&mut cx, "up");
+        assert_markdown(&shell, &mut cx, "a.md", "rendered");
+        close(&shell, &mut cx);
     });
 }
 
 #[gpui::test]
 fn ds_ql_source_carry_survives_other_file_kinds(cx: &mut TestAppContext) {
     crate::g2::doc_preview::render::without_markdown_threads(|| {
-        let (shell, cx, _requests) = fixture(cx);
-        press(cx, "r");
+        let (shell, mut cx, _requests) = fixture(cx);
+        press(&mut cx, "r");
         for (cursor, kind) in [("1", "text"), ("2", "text"), ("3", "unsupported")] {
-            cx.executor()
-                .advance_clock(std::time::Duration::from_millis(100));
-            press(cx, "down");
-            assert_eq!(read(&shell, cx, "cursor", &[]), cursor);
-            assert_eq!(read(&shell, cx, "previewKind", &[]), kind);
+            cx.advance_clock(std::time::Duration::from_millis(100));
+            press(&mut cx, "down");
+            assert_eq!(read(&shell, &mut cx, "cursor", &[]), cursor);
+            assert_eq!(read(&shell, &mut cx, "previewKind", &[]), kind);
         }
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(100));
-        press(cx, "down");
-        assert_markdown(&shell, cx, "e.md", "source");
-        close(&shell, cx);
+        cx.advance_clock(std::time::Duration::from_millis(100));
+        press(&mut cx, "down");
+        assert_markdown(&shell, &mut cx, "e.md", "source");
+        close(&shell, &mut cx);
     });
 }
 
 #[gpui::test]
 fn ds_ql_source_carry_close_then_reopen_starts_rendered(cx: &mut TestAppContext) {
     crate::g2::doc_preview::render::without_markdown_threads(|| {
-        let (shell, cx, _requests) = fixture(cx);
+        let (shell, mut cx, _requests) = fixture(cx);
         for key in ["escape", "space"] {
-            press(cx, "r");
-            assert_markdown(&shell, cx, "a.md", "source");
-            press(cx, key);
-            assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
-            press(cx, "space");
-            assert_markdown(&shell, cx, "a.md", "rendered");
+            press(&mut cx, "r");
+            assert_markdown(&shell, &mut cx, "a.md", "source");
+            press(&mut cx, key);
+            assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
+            press(&mut cx, "space");
+            assert_markdown(&shell, &mut cx, "a.md", "rendered");
         }
-        close(&shell, cx);
+        close(&shell, &mut cx);
     });
 }

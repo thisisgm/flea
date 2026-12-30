@@ -71,7 +71,7 @@ fn ctrl_click_keeps_only_the_clicked_row_and_offscreen_mark_in_either_order(
 ) {
     for locate_first in [false, true] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -118,7 +118,7 @@ fn show_outside(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>)
 #[gpui::test]
 fn ctrl_click_consumes_the_pending_identity_when_it_becomes_visible(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -145,7 +145,7 @@ fn ctrl_click_consumes_the_pending_identity_when_it_becomes_visible(cx: &mut Tes
 fn right_click_keeps_a_newly_held_pending_mark_in_either_order(cx: &mut TestAppContext) {
     for locate_first in [false, true] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -189,7 +189,7 @@ fn pane_menu_arm_preserves_marks_with_queued_input_or_a_pending_clicked_mark(
 ) {
     for queued in [false, true] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -229,7 +229,7 @@ fn pane_menu_arm_preserves_marks_with_queued_input_or_a_pending_clicked_mark(
 fn selected_row_menu_and_drag_refuse_pending_targets(cx: &mut TestAppContext) {
     for waiting_on_locate in [true, false] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -306,7 +306,7 @@ fn assert_busy(shell: &Shell) {
 fn ended_list_and_window_failures_release_queued_input(cx: &mut TestAppContext) {
     for operation in ["list", "window"] {
         let (backend, _lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -342,7 +342,7 @@ fn ended_list_and_window_failures_release_queued_input(cx: &mut TestAppContext) 
 #[gpui::test]
 fn mark_sweeps_keep_earlier_rows_and_deduplicate_later_matches(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {

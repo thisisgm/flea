@@ -10,7 +10,7 @@ use gpui::{AppContext, TestAppContext};
 #[gpui::test]
 fn shell_routes_steps_watch_notices_and_landings_through_one_navigator(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -109,7 +109,7 @@ fn shell_routes_steps_watch_notices_and_landings_through_one_navigator(cx: &mut 
 #[gpui::test]
 fn a_resolved_anchor_pays_a_held_watch_debt(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -153,7 +153,7 @@ fn a_returning_window_rereads_a_fuse_folder_and_leaves_a_local_one_to_inotify(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {

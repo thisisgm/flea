@@ -117,7 +117,7 @@ impl NetworkView {
 
 #[gpui::test]
 fn server_status_wraps_and_truncates_in_logical_order(cx: &mut gpui::TestAppContext) {
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, _| {
         let text = "\u{05e9}\u{05dc}\u{05d5}\u{05dd} 42 ".repeat(15);
         let lines = status_lines(

@@ -69,7 +69,7 @@ fn session_refinement_leaves_a_matching_shared_raster_untouched(cx: &mut TestApp
         );
     };
     assert_cached();
-    let (view, cx) = cx.add_window_view(|_, _| Probe {
+    let (view, mut cx) = cx.add_window_view(|_, _| Probe {
         refinement: Refinement::session(),
         path: path.clone(),
         width: 80.,
@@ -80,8 +80,8 @@ fn session_refinement_leaves_a_matching_shared_raster_untouched(cx: &mut TestApp
         first: None,
     });
     cx.simulate_scale_factor_change(1.);
-    wait(&view, cx, size);
-    view.update(cx, |v, cx| {
+    wait(&view, &mut cx, size);
+    view.update(&mut cx, |v, cx| {
         let request = v.refinement.requested.as_ref().unwrap();
         assert_eq!((request.size, request.version), (size, version));
         assert!(

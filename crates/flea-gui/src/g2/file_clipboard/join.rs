@@ -227,7 +227,10 @@ impl Shell {
             });
         }
         for text in texts.0 {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(text),
+            );
         }
         for (ask, captured) in asks.0 {
             self.paste_asked(ask, captured, armed.take(), window, cx);

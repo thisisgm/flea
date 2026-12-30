@@ -1,6 +1,7 @@
 //! The address bar's single tap and its copy mark, through the mounted window's own pointer and keyboard paths.
 use crate::window::dispatch::test_shell::{asked, land, open_root, row, status};
 use crate::window::u07_tests::{press, read};
+use gpui::Platform as _;
 use gpui::{point, px, Entity, Modifiers, Point, TestAppContext, VisualTestContext};
 
 // Board 0401-address-copy-a at text size 14: path gap, hit box and clearance past the slot.
@@ -24,7 +25,7 @@ fn at(centre: &str) -> Point<gpui::Pixels> {
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -58,29 +59,31 @@ fn line(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) -> (f32
 }
 
 fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
-    cx.read_from_clipboard().and_then(|item| item.text())
+    cx.platform()
+        .read_clipboard(gpui::ClipboardKind::Standard)
+        .and_then(|item| item.text())
 }
 
 #[gpui::test]
 fn addrcopy_one_tap_on_the_leaf_or_the_ground_opens_the_field(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    alpha(&shell, cx);
-    let leaf = read(&shell, cx, "crumbCentre", &["2"]);
-    press(cx, &leaf, 1);
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "true");
+    let (shell, mut cx) = open_root(cx, "default");
+    alpha(&shell, &mut cx);
+    let leaf = read(&shell, &mut cx, "crumbCentre", &["2"]);
+    press(&mut cx, &leaf, 1);
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "true");
     cx.simulate_keystrokes("escape");
-    let (left, end, y) = line(&shell, cx);
+    let (left, end, y) = line(&shell, &mut cx);
     let ground = format!(
         "{} {y}",
         left + end + COPY_GAP + COPY_WIDTH + CLEARANCE_AFTER_COPY
     );
-    press(cx, &ground, 1);
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "true");
+    press(&mut cx, &ground, 1);
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "true");
     cx.simulate_keystrokes("escape");
     // A habitual double click keeps the whole path selected, as the double click did before.
-    press(cx, &leaf, 1);
-    press(cx, &leaf, 2);
-    let (text, selected) = shell.read_with(cx, |shell, cx| {
+    press(&mut cx, &leaf, 1);
+    press(&mut cx, &leaf, 2);
+    let (text, selected) = shell.read_with(&cx, |shell, cx| {
         let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
         let entry = &chrome.path.read(cx).entry;
         (entry.text.clone(), entry.selected.clone())
@@ -88,23 +91,23 @@ fn addrcopy_one_tap_on_the_leaf_or_the_ground_opens_the_field(cx: &mut TestAppCo
     assert_eq!(text, "/files/alpha/");
     assert_eq!(selected, 0..text.len());
     cx.simulate_keystrokes("escape");
-    let parent = read(&shell, cx, "crumbCentre", &["1"]);
-    press(cx, &parent, 1);
-    assert_eq!(asked(&shell, cx), "/files");
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "false");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let parent = read(&shell, &mut cx, "crumbCentre", &["1"]);
+    press(&mut cx, &parent, 1);
+    assert_eq!(asked(&shell, &mut cx), "/files");
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "false");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn addrcopy_the_mark_shows_only_while_the_pointer_is_over_the_address(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    alpha(&shell, cx);
-    assert!(!shown(&shell, cx), "nothing is added at rest");
-    let leaf = at(&read(&shell, cx, "crumbCentre", &["2"]));
-    hover(cx, leaf);
-    assert!(shown(&shell, cx));
-    let (left, end, _) = line(&shell, cx);
-    let rect = mark(&shell, cx)
+    let (shell, mut cx) = open_root(cx, "default");
+    alpha(&shell, &mut cx);
+    assert!(!shown(&shell, &mut cx), "nothing is added at rest");
+    let leaf = at(&read(&shell, &mut cx, "crumbCentre", &["2"]));
+    hover(&mut cx, leaf);
+    assert!(shown(&shell, &mut cx));
+    let (left, end, _) = line(&shell, &mut cx);
+    let rect = mark(&shell, &mut cx)
         .get("rect")
         .unwrap()
         .as_str()
@@ -115,7 +118,7 @@ fn addrcopy_the_mark_shows_only_while_the_pointer_is_over_the_address(cx: &mut T
         .split_whitespace()
         .map(|v| v.parse().unwrap())
         .collect();
-    let bounds = shell.read_with(cx, |shell, cx| {
+    let bounds = shell.read_with(&cx, |shell, cx| {
         let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
         let frame = chrome.frame.borrow();
         frame.controls[crate::path::chrome::COPY].bounds
@@ -133,76 +136,82 @@ fn addrcopy_the_mark_shows_only_while_the_pointer_is_over_the_address(cx: &mut T
         (COPY_WIDTH, COPY_HEIGHT),
         "the chrome's own hit box"
     );
-    hover(cx, point(leaf.x, px(300.)));
-    assert!(!shown(&shell, cx), "gone the moment the pointer leaves");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    hover(&mut cx, point(leaf.x, px(300.)));
+    assert!(
+        !shown(&shell, &mut cx),
+        "gone the moment the pointer leaves"
+    );
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn addrcopy_a_click_on_the_mark_copies_the_folder_and_never_opens_the_field(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
-    alpha(&shell, cx);
-    let leaf = at(&read(&shell, cx, "crumbCentre", &["2"]));
-    hover(cx, leaf);
-    let centre = read(&shell, cx, "chromeButtonCentre", &["copy"]);
-    hover(cx, at(&centre));
-    assert!(shown(&shell, cx), "the mark stays under the pointer");
-    press(cx, &centre, 1);
-    assert_eq!(clipboard(cx).as_deref(), Some("/files/alpha"));
-    assert_eq!(status(&shell, cx), "Copied /files/alpha");
-    assert_eq!(read(&shell, cx, "pathBarOpen", &[]), "false");
-    assert_eq!(asked(&shell, cx), "/files/alpha");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx) = open_root(cx, "default");
+    alpha(&shell, &mut cx);
+    let leaf = at(&read(&shell, &mut cx, "crumbCentre", &["2"]));
+    hover(&mut cx, leaf);
+    let centre = read(&shell, &mut cx, "chromeButtonCentre", &["copy"]);
+    hover(&mut cx, at(&centre));
+    assert!(shown(&shell, &mut cx), "the mark stays under the pointer");
+    press(&mut cx, &centre, 1);
+    assert_eq!(clipboard(&mut cx).as_deref(), Some("/files/alpha"));
+    assert_eq!(status(&shell, &mut cx), "Copied /files/alpha");
+    assert_eq!(read(&shell, &mut cx, "pathBarOpen", &[]), "false");
+    assert_eq!(asked(&shell, &mut cx), "/files/alpha");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn addrcopy_the_keyboard_reaches_the_mark_after_the_path(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    alpha(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    alpha(&shell, &mut cx);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.enter_chrome(true, window, cx)));
-    draw(cx);
-    let start = read(&shell, cx, "focusStop", &[]);
+    draw(&mut cx);
+    let start = read(&shell, &mut cx, "focusStop", &[]);
     assert_eq!(start, "chrome:arrow-left");
     cx.simulate_keystrokes("right right");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "focusStop", &[]), "chrome:copy");
-    assert!(shown(&shell, cx), "a focused mark draws with its ring");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "focusStop", &[]), "chrome:copy");
+    assert!(shown(&shell, &mut cx), "a focused mark draws with its ring");
     cx.simulate_keystrokes("enter");
-    draw(cx);
-    assert_eq!(clipboard(cx).as_deref(), Some("/files/alpha"));
-    assert_eq!(status(&shell, cx), "Copied /files/alpha");
-    assert_eq!(read(&shell, cx, "focusStop", &[]), "chrome:copy");
+    draw(&mut cx);
+    assert_eq!(clipboard(&mut cx).as_deref(), Some("/files/alpha"));
+    assert_eq!(status(&shell, &mut cx), "Copied /files/alpha");
+    assert_eq!(read(&shell, &mut cx, "focusStop", &[]), "chrome:copy");
     cx.simulate_keystrokes("right");
-    assert_eq!(read(&shell, cx, "focusStop", &[]), "chrome:search");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "focusStop", &[]), "chrome:search");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn addrcopy_a_folder_that_is_not_utf8_copies_its_exact_bytes(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let exact = "/files/col\u{fffd}\u{0}636f6cff";
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("col\u{fffd}\u{0}636f6cff", true)],
         1,
     );
     cx.simulate_keystrokes("enter");
-    land(&shell, cx, exact, vec![row("child", true)], 2);
+    land(&shell, &mut cx, exact, vec![row("child", true)], 2);
     let y = flea::keys::binding_rows("default", flea::keys::Frontend::Gui)
         .find(|b| b.action == "copydirpath" && b.mods == "text" && b.key == "Y")
         .expect("default binds Y to copydirpath");
     cx.simulate_event(crate::window::dispatch::test_shell::keystroke(y));
     cx.run_until_parked();
-    assert_eq!(clipboard(cx).as_deref(), Some("$'/files/col\\xff'"));
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
+    assert_eq!(clipboard(&mut cx).as_deref(), Some("$'/files/col\\xff'"));
+    cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        gpui::ClipboardItem::new_string(String::new()),
+    );
     cx.update(|_, cx| shell.update(cx, |shell, cx| shell.copy_address(cx)));
-    assert_eq!(clipboard(cx).as_deref(), Some("$'/files/col\\xff'"));
-    assert_eq!(status(&shell, cx), "Copied /files/col\u{fffd}");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(clipboard(&mut cx).as_deref(), Some("$'/files/col\\xff'"));
+    assert_eq!(status(&shell, &mut cx), "Copied /files/col\u{fffd}");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -210,17 +219,17 @@ fn narrow_toolbar_keeps_the_folder_copy_and_view_controls(cx: &mut TestAppContex
     use crate::window::dispatch::test_shell::open_root_at;
 
     let folder = "/files/Documents/Studio";
-    let (shell, cx) = open_root_at(cx, folder);
-    land(&shell, cx, folder, vec![row("child", true)], 1);
+    let (shell, mut cx) = open_root_at(cx, folder);
+    land(&shell, &mut cx, folder, vec![row("child", true)], 1);
     cx.simulate_resize(gpui::size(px(350.), px(700.)));
-    draw(cx);
-    let text = read(&shell, cx, "crumbText", &[]);
+    draw(&mut cx);
+    let text = read(&shell, &mut cx, "crumbText", &[]);
     assert!(text.contains('…') && text.ends_with("/Studio"), "{text}");
-    let (left, end, y) = line(&shell, cx);
-    hover(cx, point(px(left + end - 2.), px(y)));
-    assert!(shown(&shell, cx));
-    assert_eq!(line(&shell, cx), (left, end, y));
-    shell.read_with(cx, |shell, cx| {
+    let (left, end, y) = line(&shell, &mut cx);
+    hover(&mut cx, point(px(left + end - 2.), px(y)));
+    assert!(shown(&shell, &mut cx));
+    assert_eq!(line(&shell, &mut cx), (left, end, y));
+    shell.read_with(&cx, |shell, cx| {
         let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
         let frame = chrome.frame.borrow();
         let copy = frame.controls[crate::path::chrome::COPY].bounds.unwrap();
@@ -231,43 +240,49 @@ fn narrow_toolbar_keeps_the_folder_copy_and_view_controls(cx: &mut TestAppContex
             assert_eq!(control.bounds.unwrap().size, gpui::size(px(24.), px(30.)));
         }
     });
-    let centre = read(&shell, cx, "chromeButtonCentre", &["copy"]);
-    press(cx, &centre, 1);
-    assert_eq!(clipboard(cx).as_deref(), Some(folder));
+    let centre = read(&shell, &mut cx, "chromeButtonCentre", &["copy"]);
+    press(&mut cx, &centre, 1);
+    assert_eq!(clipboard(&mut cx).as_deref(), Some(folder));
     cx.simulate_keystrokes("ctrl-l");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "pathBarText", &[]), format!("{folder}/"));
+    draw(&mut cx);
+    assert_eq!(
+        read(&shell, &mut cx, "pathBarText", &[]),
+        format!("{folder}/")
+    );
     cx.simulate_keystrokes("escape");
     cx.simulate_resize(gpui::size(px(1280.), px(700.)));
-    draw(cx);
-    assert_eq!(read(&shell, cx, "crumbText", &[]), folder);
-    let parent = read(&shell, cx, "crumbCentre", &["2"]);
-    press(cx, &parent, 1);
-    assert_eq!(asked(&shell, cx), "/files/Documents");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "crumbText", &[]), folder);
+    let parent = read(&shell, &mut cx, "crumbCentre", &["2"]);
+    press(&mut cx, &parent, 1);
+    assert_eq!(asked(&shell, &mut cx), "/files/Documents");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn narrow_toolbar_plain_path_in_grid_keeps_the_tail_and_edits_the_full_path(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = crate::window::dispatch::test_shell::open_root_with(
+    let (shell, mut cx) = crate::window::dispatch::test_shell::open_root_with(
         cx,
         r#""view":"grid","addressBar":"path","keys":"default""#,
         None,
     );
     let name = "A very long directory ending in Studio";
-    land(&shell, cx, "/files", vec![row(name, true)], 1);
+    land(&shell, &mut cx, "/files", vec![row(name, true)], 1);
     cx.simulate_keystrokes("enter");
     let folder = format!("/files/{name}");
-    land(&shell, cx, &folder, vec![row("child", true)], 2);
+    land(&shell, &mut cx, &folder, vec![row("child", true)], 2);
     cx.simulate_resize(gpui::size(px(350.), px(700.)));
-    draw(cx);
-    let text = read(&shell, cx, "crumbText", &[]);
+    draw(&mut cx);
+    let text = read(&shell, &mut cx, "crumbText", &[]);
     assert!(text.starts_with('…') && text.ends_with("Studio"), "{text}");
-    assert_eq!(read(&shell, cx, "crumbCount", &[]), "1");
-    let centre = read(&shell, cx, "crumbCentre", &["0"]);
-    press(cx, &centre, 1);
-    assert_eq!(read(&shell, cx, "pathBarText", &[]), format!("{folder}/"));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "crumbCount", &[]), "1");
+    let centre = read(&shell, &mut cx, "crumbCentre", &["0"]);
+    press(&mut cx, &centre, 1);
+    assert_eq!(
+        read(&shell, &mut cx, "pathBarText", &[]),
+        format!("{folder}/")
+    );
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

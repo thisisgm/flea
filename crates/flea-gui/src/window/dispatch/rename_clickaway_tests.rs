@@ -27,32 +27,32 @@ fn centre(
 
 fn clickaway(cx: &mut TestAppContext, view: View, pending: bool) {
     for menu in [false, true] {
-        let (shell, cx, mut lines) = ready_root(cx, "default");
-        land(&shell, cx, "/files", menus_tests::home(), 2);
+        let (shell, mut cx, mut lines) = ready_root(cx, "default");
+        land(&shell, &mut cx, "/files", menus_tests::home(), 2);
         cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(view, window, cx)));
-        set_cursor(&shell, cx, 2);
-        menus_tests::settle(cx);
+        set_cursor(&shell, &mut cx, 2);
+        menus_tests::settle(&mut cx);
         if menu {
             cx.simulate_keystrokes("shift-f10");
-            menus_tests::answer(&shell, cx, &[0o100644]);
-            menus_tests::choose(&shell, cx, "rename");
+            menus_tests::answer(&shell, &mut cx, &[0o100644]);
+            menus_tests::choose(&shell, &mut cx, "rename");
         } else {
             cx.simulate_keystrokes("f2");
         }
-        draw(cx);
-        assert_eq!(editing(&shell, cx).unwrap().1, "notes.txt");
+        draw(&mut cx);
+        assert_eq!(editing(&shell, &mut cx).unwrap().1, "notes.txt");
         cx.simulate_input("draft");
-        draw(cx);
+        draw(&mut cx);
         sent(&mut lines);
         if pending {
             cx.simulate_keystrokes("enter");
             assert_eq!(sent(&mut lines).len(), 1);
-            draw(cx);
+            draw(&mut cx);
         }
-        let at = centre(&shell, cx, 3);
+        let at = centre(&shell, &mut cx, 3);
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-        cx.executor().advance_clock(Duration::from_millis(200));
-        draw(cx);
+        cx.advance_clock(Duration::from_millis(200));
+        draw(&mut cx);
         assert!(
             sent(&mut lines)
                 .iter()
@@ -62,7 +62,7 @@ fn clickaway(cx: &mut TestAppContext, view: View, pending: bool) {
         if pending {
             receive(
                 &shell,
-                cx,
+                &mut cx,
                 Event::Refused {
                     operation: "rename".into(),
                     path: "/files/notes.txt".into(),
@@ -70,7 +70,7 @@ fn clickaway(cx: &mut TestAppContext, view: View, pending: bool) {
                     mode: 0,
                 },
             );
-            draw(cx);
+            draw(&mut cx);
         }
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
         let requests = sent(&mut lines);
@@ -81,13 +81,13 @@ fn clickaway(cx: &mut TestAppContext, view: View, pending: bool) {
                     .all(|line| flea::json::field_str(line, "c").as_deref() != Some("rename")),
                 "{view:?}, menu={menu}: release must not retry an earlier refusal"
             );
-            shell.read_with(cx, |shell, _| {
+            shell.read_with(&cx, |shell, _| {
                 let edit = shell.rename.edit.as_ref().unwrap();
                 assert!(edit.pending.is_none());
                 assert!(!edit.error.is_empty());
                 assert_eq!(edit.entry.text, "draft.txt");
             });
-            close(&shell, cx);
+            close(&shell, &mut cx);
             continue;
         }
         assert_eq!(
@@ -98,19 +98,19 @@ fn clickaway(cx: &mut TestAppContext, view: View, pending: bool) {
             1
         );
         assert_eq!(
-            read(&shell, cx, "cursor", &[]),
+            read(&shell, &mut cx, "cursor", &[]),
             "3",
             "{view:?}, menu={menu}: the tap selects its neighbour"
         );
         receive(
             &shell,
-            cx,
+            &mut cx,
             Event::Producer(r#"{"t":"renamed","ok":true,"path":"/files/draft.txt"}"#.into()),
         );
-        assert!(editing(&shell, cx).is_none());
+        assert!(editing(&shell, &mut cx).is_none());
         land(
             &shell,
-            cx,
+            &mut cx,
             "/files",
             vec![
                 row("alpha", true),
@@ -121,12 +121,12 @@ fn clickaway(cx: &mut TestAppContext, view: View, pending: bool) {
             3,
         );
         assert_eq!(
-            read(&shell, cx, "cursor", &[]),
+            read(&shell, &mut cx, "cursor", &[]),
             "3",
             "{view:?}, menu={menu}: the reply keeps the clicked neighbour"
         );
-        assert_eq!(read(&shell, cx, "selectedIndices", &[]), "3");
-        close(&shell, cx);
+        assert_eq!(read(&shell, &mut cx, "selectedIndices", &[]), "3");
+        close(&shell, &mut cx);
     }
 }
 
@@ -158,27 +158,42 @@ fn rename_clickaway_dual_keeps_clicked_row(cx: &mut TestAppContext) {
 #[gpui::test]
 fn rename_clickaway_judges_the_tab_strip_at_the_press(cx: &mut TestAppContext) {
     for strip_pressed in [true, false] {
-        let (shell, cx, mut lines) = ready_root(cx, "default");
-        land(&shell, cx, "/files", menus_tests::home(), 2);
+        let (shell, mut cx, mut lines) = ready_root(cx, "default");
+        land(&shell, &mut cx, "/files", menus_tests::home(), 2);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| shell.set_view(View::List, window, cx))
         });
-        set_cursor(&shell, cx, 2);
-        menus_tests::settle(cx);
+        set_cursor(&shell, &mut cx, 2);
+        menus_tests::settle(&mut cx);
         cx.simulate_keystrokes("f2");
-        draw(cx);
+        draw(&mut cx);
         cx.simulate_input("draft");
-        draw(cx);
+        draw(&mut cx);
         sent(&mut lines);
-        let press = centre(&shell, cx, 3);
+        let press = centre(&shell, &mut cx, 3);
         let release = press + point(px(20.), px(0.));
         let on_strip = if strip_pressed { press } else { release };
         // A one-tab frame clears the strip band, so the band around one end of the gesture is set before each event.
         let strip = Bounds::new(on_strip - point(px(2.), px(2.)), size(px(4.), px(4.)));
-        shell.update(cx, |shell, _| shell.strip.bounds.set(Some(strip)));
-        cx.simulate_mouse_down(press, MouseButton::Left, Modifiers::none());
-        shell.update(cx, |shell, _| shell.strip.bounds.set(Some(strip)));
-        cx.simulate_mouse_up(release, MouseButton::Left, Modifiers::none());
+        shell.update(&mut cx, |shell, _| shell.strip.bounds.set(Some(strip)));
+        cx.platform_window()
+            .simulate_input(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                position: press,
+                button: MouseButton::Left,
+                click_count: 1,
+                modifiers: Modifiers::none(),
+                first_mouse: false,
+            }));
+        cx.run_until_parked();
+        shell.update(&mut cx, |shell, _| shell.strip.bounds.set(Some(strip)));
+        cx.platform_window()
+            .simulate_input(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                position: release,
+                button: MouseButton::Left,
+                click_count: 1,
+                modifiers: Modifiers::none(),
+            }));
+        cx.run_until_parked();
         let renames = sent(&mut lines)
             .iter()
             .filter(|line| flea::json::field_str(line, "c").as_deref() == Some("rename"))
@@ -188,6 +203,6 @@ fn rename_clickaway_judges_the_tab_strip_at_the_press(cx: &mut TestAppContext) {
             usize::from(!strip_pressed),
             "strip_pressed={strip_pressed}: only a press off the strip commits"
         );
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
 }

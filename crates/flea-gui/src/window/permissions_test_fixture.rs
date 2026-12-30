@@ -184,7 +184,7 @@ pub(super) fn inspect(
 pub(super) fn click(cx: &mut TestAppContext, handle: WindowHandle<Root>, selector: &'static str) {
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     visual.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let bounds = visual
         .debug_bounds(selector)
         .expect("the live card draws this control");

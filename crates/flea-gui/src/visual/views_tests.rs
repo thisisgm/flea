@@ -1,17 +1,16 @@
 //! Capture readers against the painters that drew: List, Columns and Grid.
 use super::*;
 use crate::{backend::Backend, state::tests::shell_with};
-use gpui::{TestAppContext, TestDispatcher};
+use gpui::TestAppContext;
 
 #[test]
 fn visual_capture_reads_the_grid_that_drew_instead_of_a_stale_list() {
-    let mut context = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let mut context = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = context.add_window_view(|window, cx| {
+    let (entity, mut cx) = context.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         let host = shell.panes[0].as_mut().unwrap();
         for row in &mut std::rc::Rc::get_mut(&mut host.pane.held).unwrap().rows {
@@ -24,7 +23,7 @@ fn visual_capture_reads_the_grid_that_drew_instead_of_a_stale_list() {
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         entity.update(cx, |shell, _| {
             let host = shell.panes[0].as_mut().unwrap();
             assert_eq!(host.drawn_view, Some(View::Grid));
@@ -62,7 +61,7 @@ fn visual_capture_reads_the_grid_that_drew_instead_of_a_stale_list() {
 #[gpui::test]
 fn visual_pending_includes_only_shown_columns_neighbour_requests(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, window) = cx.add_window_view(|window, cx| {
+    let (entity, mut window) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.set_view(View::Columns, window, cx);
         shell
@@ -145,11 +144,11 @@ const MAPPED: u64 = 3;
 /// Draws a frame, has the compositor number its present, then runs that frame's callbacks.
 fn commit_frame(entity: &gpui::Entity<Shell>, cx: &mut gpui::VisualTestContext) -> usize {
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         entity.update(cx, |shell, _| {
             shell.visual.compositor.as_mut().unwrap().committed += 1;
         });
-        window.simulate_next_frame(cx)
+        window.run_next_frame_callbacks(cx)
     })
 }
 
@@ -171,7 +170,7 @@ fn present_all(entity: &gpui::Entity<Shell>, cx: &mut gpui::VisualTestContext) -
 #[gpui::test]
 fn visual_receipt_waits_for_a_fresh_probe_after_a_newer_cached_submission(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|_, cx| {
+    let (entity, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         shell.panes[0].as_mut().unwrap().answered = true;
         shell.visual.compositor = Some(gpui::PresentedFrames {
@@ -203,27 +202,27 @@ fn visual_receipt_waits_for_a_fresh_probe_after_a_newer_cached_submission(cx: &m
                 .map(|awaiting| awaiting.committed)
         })
     };
-    assert!(commit_frame(&entity, cx) >= 1);
-    assert_eq!(awaited(cx), Some(MAPPED + 1));
+    assert!(commit_frame(&entity, &mut cx) >= 1);
+    assert_eq!(awaited(&mut cx), Some(MAPPED + 1));
     // A newer frame from the compositor's cache is submitted and shown in place of the awaited one.
-    entity.update(cx, |shell, _| {
+    entity.update(&mut cx, |shell, _| {
         shell.visual.compositor.as_mut().unwrap().committed += 1;
     });
     assert!(
-        present_all(&entity, cx),
+        present_all(&entity, &mut cx),
         "a cached frame needs a fresh scene probe"
     );
     assert!(receive.try_recv().is_err(), "the old probe is stale");
     assert!(
-        commit_frame(&entity, cx) >= 1,
+        commit_frame(&entity, &mut cx) >= 1,
         "the redraw queued scene work"
     );
     assert_eq!(
-        awaited(cx),
+        awaited(&mut cx),
         Some(MAPPED + 3),
         "the redraw probed the scene again"
     );
-    assert!(!present_all(&entity, cx));
+    assert!(!present_all(&entity, &mut cx));
     let reply = receive.try_recv().unwrap().reply;
     let receipt = flea::jsondoc::parse(&reply.stdout).unwrap();
     assert_eq!(

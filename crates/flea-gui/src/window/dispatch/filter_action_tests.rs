@@ -7,6 +7,7 @@ use flea::{
     keys::{sequence::Seat, Context},
     protocol::RowFacts,
 };
+use gpui::Platform as _;
 use gpui::{ClipboardItem, Entity, TestAppContext, VisualTestContext};
 
 fn filter_answer(shell: &Entity<Shell>, cx: &mut VisualTestContext, rows: &[usize], total: usize) {
@@ -60,17 +61,17 @@ fn destructive_requests() -> Vec<String> {
 
 #[gpui::test]
 fn zero_match_filter_refuses_listing_actions_on_the_held_file(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "windows");
+    let (shell, mut cx) = open_root(cx, "windows");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("report.pdf"), file("notes.txt")],
         1,
     );
-    start_filter(&shell, cx, &[], 2);
+    start_filter(&shell, &mut cx, &[], 2);
     cx.simulate_keystrokes("enter");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.filter.owner.typing());
         assert_eq!(
@@ -80,11 +81,11 @@ fn zero_match_filter_refuses_listing_actions_on_the_held_file(cx: &mut TestAppCo
     });
     for keys in ["alt-enter", "ctrl-p", "f2", "space", "ctrl-enter"] {
         sent();
-        shell.update(cx, |shell, cx| shell.status_note("Before action", cx));
+        shell.update(&mut cx, |shell, cx| shell.status_note("Before action", cx));
         cx.simulate_keystrokes(keys);
         cx.run_until_parked();
-        assert_hidden_notice(&shell, cx, keys);
-        shell.read_with(cx, |shell, cx| {
+        assert_hidden_notice(&shell, &mut cx, keys);
+        shell.read_with(&cx, |shell, cx| {
             assert!(shell.properties.is_none(), "{keys}");
             assert!(!shell.output_showing(cx), "{keys}");
             assert!(shell.rename.edit.is_none(), "{keys}");
@@ -101,13 +102,13 @@ fn zero_match_filter_refuses_listing_actions_on_the_held_file(cx: &mut TestAppCo
             "{keys} resolved a hidden target: {lines:?}"
         );
     }
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().status = "Before menu".into();
     });
     cx.simulate_keystrokes("shift-f10");
-    let hidden = shell.read_with(cx, |shell, _| shell.locale.catalog.tr("filter.row_hidden"));
-    assert_eq!(status(&shell, cx), hidden);
-    assert!(shell.read_with(cx, |shell, _| shell.menu.captured.is_none()));
+    let hidden = shell.read_with(&cx, |shell, _| shell.locale.catalog.tr("filter.row_hidden"));
+    assert_eq!(status(&shell, &mut cx), hidden);
+    assert!(shell.read_with(&cx, |shell, _| shell.menu.captured.is_none()));
 
     // Even a selection retained from the old listing has no visible action targets.
     sent();
@@ -118,7 +119,7 @@ fn zero_match_filter_refuses_listing_actions_on_the_held_file(cx: &mut TestAppCo
             assert!(!shell.open_compare(0, window, cx));
         })
     });
-    assert_hidden_notice(&shell, cx, "Compare");
+    assert_hidden_notice(&shell, &mut cx, "Compare");
     assert!(sent().is_empty());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -129,49 +130,49 @@ fn zero_match_filter_refuses_listing_actions_on_the_held_file(cx: &mut TestAppCo
     sent();
     cx.simulate_keystrokes("f2");
     assert!(sent().iter().all(|line| !line.contains(r#""c":"paths""#)));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.rename.edit.is_none());
         assert!(shell.rename.paths.is_none());
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn zero_match_filter_cannot_mark_or_delete_the_held_file(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![file("report.pdf")], 1);
-    start_filter(&shell, cx, &[], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![file("report.pdf")], 1);
+    start_filter(&shell, &mut cx, &[], 1);
     cx.simulate_keystrokes("enter");
     for keys in ["delete", "shift-delete"] {
-        shell.update(cx, |shell, cx| shell.status_note("Before action", cx));
+        shell.update(&mut cx, |shell, cx| shell.status_note("Before action", cx));
         sent();
         cx.simulate_keystrokes("v");
-        assert!(shell.read_with(cx, |shell, _| {
+        assert!(shell.read_with(&cx, |shell, _| {
             shell.panes[0].as_ref().unwrap().selected.is_empty()
         }));
         cx.simulate_keystrokes(keys);
-        assert_hidden_notice(&shell, cx, keys);
+        assert_hidden_notice(&shell, &mut cx, keys);
         assert!(destructive_requests().is_empty(), "{keys}");
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn destructive_actions_use_only_visible_marks_and_never_fall_back_to_the_cursor(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("za.txt"), file("hidden.txt"), file("zb.txt")],
         1,
     );
-    start_filter(&shell, cx, &[0, 2], 3);
+    start_filter(&shell, &mut cx, &[0, 2], 3);
     cx.simulate_keystrokes("enter");
     for (keys, request) in [("delete", "trash"), ("shift-delete", "menuaction")] {
-        shell.update(cx, |shell, cx| {
+        shell.update(&mut cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
             assert_eq!(host.pane.cursor, 0);
             *host.selected = vec![1];
@@ -179,10 +180,10 @@ fn destructive_actions_use_only_visible_marks_and_never_fall_back_to_the_cursor(
         });
         sent();
         cx.simulate_keystrokes(keys);
-        assert_hidden_notice(&shell, cx, keys);
+        assert_hidden_notice(&shell, &mut cx, keys);
         assert!(destructive_requests().is_empty(), "{keys}");
 
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             *shell.panes[0].as_mut().unwrap().selected = vec![1, 2];
         });
         cx.simulate_keystrokes(keys);
@@ -200,52 +201,52 @@ fn destructive_actions_use_only_visible_marks_and_never_fall_back_to_the_cursor(
         }
         assert!(lines[0].contains(r#""rows":[2]"#), "{keys}: {lines:?}");
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn zero_match_filter_refuses_mac_duplicate(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "mac");
-    land(&shell, cx, "/files", vec![file("report.pdf")], 1);
-    start_filter(&shell, cx, &[], 1);
+    let (shell, mut cx) = open_root(cx, "mac");
+    land(&shell, &mut cx, "/files", vec![file("report.pdf")], 1);
+    start_filter(&shell, &mut cx, &[], 1);
     cx.simulate_keystrokes("enter");
     sent();
     cx.simulate_keystrokes("super-d");
-    assert_hidden_notice(&shell, cx, "super-d");
+    assert_hidden_notice(&shell, &mut cx, "super-d");
     assert!(sent()
         .iter()
         .all(|line| !line.contains(r#""c":"duplicate""#)));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn zero_match_filter_refuses_open_tab_on_the_held_folder(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("docs", true)], 1);
-    start_filter(&shell, cx, &[], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("docs", true)], 1);
+    start_filter(&shell, &mut cx, &[], 1);
     cx.simulate_keystrokes("enter");
     sent();
     cx.simulate_keystrokes("ctrl-enter");
-    assert_hidden_notice(&shell, cx, "ctrl-enter");
+    assert_hidden_notice(&shell, &mut cx, "ctrl-enter");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.strip.tabs[0].count()),
+        shell.read_with(&cx, |shell, _| shell.strip.tabs[0].count()),
         1
     );
     assert!(sent().iter().all(|line| !line.contains(r#""c":"list""#)));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pointed_open_tab_refuses_the_hidden_row_beside_a_visible_cursor(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("z-folder", true), row("docs", true)],
         1,
     );
-    start_filter(&shell, cx, &[0], 2);
+    start_filter(&shell, &mut cx, &[0], 2);
     cx.simulate_keystrokes("enter");
     sent();
     cx.update(|window, cx| {
@@ -261,24 +262,24 @@ fn pointed_open_tab_refuses_the_hidden_row_beside_a_visible_cursor(cx: &mut Test
             assert!(shell.dispatch_claimed(Order::Action(event), window, cx));
         });
     });
-    assert_hidden_notice(&shell, cx, "pointed openTab");
+    assert_hidden_notice(&shell, &mut cx, "pointed openTab");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.strip.tabs[0].count()),
+        shell.read_with(&cx, |shell, _| shell.strip.tabs[0].count()),
         1
     );
     assert!(sent().iter().all(|line| !line.contains(r#""c":"list""#)));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn page_forward_does_not_enter_a_hidden_folder(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("docs", true)], 1);
-    start_filter(&shell, cx, &[], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("docs", true)], 1);
+    start_filter(&shell, &mut cx, &[], 1);
     cx.simulate_keystrokes("enter");
     sent();
     cx.simulate_keystrokes("right");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.place(), "/files");
         assert_eq!(
@@ -287,22 +288,22 @@ fn page_forward_does_not_enter_a_hidden_folder(cx: &mut TestAppContext) {
         );
     });
     assert!(sent().iter().all(|line| !line.contains(r#""c":"list""#)));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn menu_bulk_rename_and_compare_drop_hidden_marks(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("za.txt"), file("hidden.txt"), file("zb.txt")],
         1,
     );
-    start_filter(&shell, cx, &[0, 2], 3);
+    start_filter(&shell, &mut cx, &[0, 2], 3);
     cx.simulate_keystrokes("down");
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         assert_eq!(host.filter.shown.as_deref(), Some(&[0, 2][..]));
         *host.selected = vec![0, 1, 2];
@@ -317,21 +318,30 @@ fn menu_bulk_rename_and_compare_drop_hidden_marks(cx: &mut TestAppContext) {
     sent();
     cx.simulate_keystrokes("f2");
     assert!(sent().iter().any(|line| line.contains(r#""rows":[0,2]"#)));
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
     });
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| assert!(!shell.open_compare(0, window, cx)))
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn typing_filter_copy_path_resolves_the_visible_cursor(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![file("a.txt"), file("z.txt")], 1);
-    start_filter(&shell, cx, &[1], 2);
-    cx.write_to_clipboard(ClipboardItem::new_string("old".into()));
+    let (shell, mut cx) = open_root(cx, "default");
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![file("a.txt"), file("z.txt")],
+        1,
+    );
+    start_filter(&shell, &mut cx, &[1], 2);
+    cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        ClipboardItem::new_string("old".into()),
+    );
     sent();
     cx.simulate_keystrokes("ctrl-shift-c");
     let lines = sent();
@@ -345,10 +355,11 @@ fn typing_filter_copy_path_resolves_the_visible_cursor(cx: &mut TestAppContext) 
         })
     });
     assert_eq!(
-        cx.read_from_clipboard()
+        cx.platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|item| item.text())
             .as_deref(),
         Some("/files/z.txt")
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

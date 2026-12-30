@@ -113,7 +113,7 @@ fn r14_type_unheld_path_after_refusal(cx: &mut TestAppContext) {
     stale_route(cx, "file-900.txt", false);
 }
 
-fn drawn_after_refusal<'a>(cx: &'a mut TestAppContext, request: &str) -> Fixture<'a> {
+fn drawn_after_refusal(cx: &mut TestAppContext, request: &str) -> Fixture {
     let (mut f, names) = open_shifted_for(cx, Some(true), request);
     set_scroll(&mut f, 0.);
     draw(&mut f);

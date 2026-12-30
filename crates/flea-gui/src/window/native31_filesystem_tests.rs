@@ -134,8 +134,7 @@ fn system_volume_flag_survives_either_fsinfo_reply_order(cx: &mut TestAppContext
             }
             commit(shell, 0, "/system", 4, window, cx);
         });
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(1_200));
+        cx.advance_clock(std::time::Duration::from_millis(1_200));
         cx.run_until_parked();
         frame(cx, handle);
         edit(cx, handle, |shell, window, cx| {

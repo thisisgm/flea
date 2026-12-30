@@ -52,115 +52,112 @@ fn assert_rail(
 
 #[gpui::test]
 fn ctrl_b_hides_a_docked_rail_and_the_toolbar_restores_it(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
-    frame(cx);
-    let back = ipc(&shell, "chromeButtonCentre", &["arrow-left"], cx).stdout;
-    assert_rail(&shell, Mode::Docked, true, false, cx);
+    let (shell, mut cx) = open(false, cx);
+    frame(&mut cx);
+    let back = ipc(&shell, "chromeButtonCentre", &["arrow-left"], &mut cx).stdout;
+    assert_rail(&shell, Mode::Docked, true, false, &mut cx);
 
-    key(cx, "ctrl-b");
-    assert_rail(&shell, Mode::Hidden, false, false, cx);
-    click_sidebar(&shell, cx);
-    assert_rail(&shell, Mode::Docked, true, false, cx);
+    key(&mut cx, "ctrl-b");
+    assert_rail(&shell, Mode::Hidden, false, false, &mut cx);
+    click_sidebar(&shell, &mut cx);
+    assert_rail(&shell, Mode::Docked, true, false, &mut cx);
     assert_eq!(
-        ipc(&shell, "chromeButtonCentre", &["arrow-left"], cx).stdout,
+        ipc(&shell, "chromeButtonCentre", &["arrow-left"], &mut cx).stdout,
         back
     );
 }
 
 #[gpui::test]
 fn auto_hide_button_disappears_while_pinned_or_hover_revealed(cx: &mut TestAppContext) {
-    let (shell, cx) = open(true, cx);
+    let (shell, mut cx) = open(true, cx);
     change(
         &shell,
         r#"{"places":{"autoHide":true,"sidebarWidth":256}}"#,
-        cx,
+        &mut cx,
     );
-    assert_rail(&shell, Mode::Overlay, false, false, cx);
+    assert_rail(&shell, Mode::Overlay, false, false, &mut cx);
 
-    click_sidebar(&shell, cx);
-    assert_rail(&shell, Mode::Docked, true, true, cx);
-    let state = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
+    click_sidebar(&shell, &mut cx);
+    assert_rail(&shell, Mode::Docked, true, true, &mut cx);
+    let state = jsondoc::parse(&ipc(&shell, "railState", &[], &mut cx).stdout).unwrap();
     assert_eq!(
         state.get("inset").and_then(jsondoc::Json::as_f64),
         Some(256.)
     );
-    change(&shell, r#"{"hidden":true}"#, cx);
-    assert_rail(&shell, Mode::Docked, true, true, cx);
+    change(&shell, r#"{"hidden":true}"#, &mut cx);
+    assert_rail(&shell, Mode::Docked, true, true, &mut cx);
 
-    key(cx, "ctrl-b");
-    assert_rail(&shell, Mode::Overlay, false, false, cx);
+    key(&mut cx, "ctrl-b");
+    assert_rail(&shell, Mode::Overlay, false, false, &mut cx);
     cx.simulate_mouse_move(point(px(5.), px(100.)), None, Modifiers::none());
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::rail::DWELL_MS));
-    frame(cx);
-    assert_rail(&shell, Mode::Overlay, true, false, cx);
+    cx.advance_clock(Duration::from_millis(crate::rail::DWELL_MS));
+    frame(&mut cx);
+    assert_rail(&shell, Mode::Overlay, true, false, &mut cx);
     cx.simulate_mouse_move(point(px(500.), px(100.)), None, Modifiers::none());
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::rail::SETTLE_MS));
-    frame(cx);
-    assert_rail(&shell, Mode::Overlay, false, false, cx);
+    cx.advance_clock(Duration::from_millis(crate::rail::SETTLE_MS));
+    frame(&mut cx);
+    assert_rail(&shell, Mode::Overlay, false, false, &mut cx);
 
-    click_sidebar(&shell, cx);
-    change(&shell, r#"{"places":{"autoHide":false}}"#, cx);
-    assert_rail(&shell, Mode::Hidden, false, false, cx);
-    change(&shell, r#"{"places":{"autoHide":true}}"#, cx);
-    assert_rail(&shell, Mode::Overlay, false, false, cx);
+    click_sidebar(&shell, &mut cx);
+    change(&shell, r#"{"places":{"autoHide":false}}"#, &mut cx);
+    assert_rail(&shell, Mode::Hidden, false, false, &mut cx);
+    change(&shell, r#"{"places":{"autoHide":true}}"#, &mut cx);
+    assert_rail(&shell, Mode::Overlay, false, false, &mut cx);
 }
 
 #[gpui::test]
 fn narrow_auto_hide_click_and_ctrl_b_reveal_a_drawn_overlay(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
+    let (shell, mut cx) = open(false, cx);
     cx.simulate_resize(gpui::size(px(350.), px(600.)));
     change(
         &shell,
         r#"{"places":{"autoHide":true,"sidebarWidth":256}}"#,
-        cx,
+        &mut cx,
     );
-    assert_rail(&shell, Mode::Overlay, false, false, cx);
-    let places = shell.read_with(cx, |shell, _| {
+    assert_rail(&shell, Mode::Overlay, false, false, &mut cx);
+    let places = shell.read_with(&cx, |shell, _| {
         shell.launch.settings.data.get("places").cloned()
     });
 
     for pointer in [true, false] {
         if pointer {
-            click_sidebar(&shell, cx);
+            click_sidebar(&shell, &mut cx);
         } else {
-            key(cx, "ctrl-b");
+            key(&mut cx, "ctrl-b");
         }
-        cx.executor()
-            .advance_clock(Duration::from_millis(crate::rail::SETTLE_MS));
-        frame(cx);
-        assert_rail(&shell, Mode::Overlay, true, false, cx);
-        shell.read_with(cx, |shell, cx| {
+        cx.advance_clock(Duration::from_millis(crate::rail::SETTLE_MS));
+        frame(&mut cx);
+        assert_rail(&shell, Mode::Overlay, true, false, &mut cx);
+        shell.read_with(&cx, |shell, cx| {
             let host = shell.rail.as_ref().unwrap().host.read(cx);
             assert!(host.cover().is_some(), "the overlay actually draws");
             assert_eq!(shell.launch.settings.data.get("places"), places.as_ref());
         });
-        assert_eq!(ipc(&shell, "focusView", &[], cx).stdout.trim(), "rail");
-        key(cx, "ctrl-b");
-        assert_rail(&shell, Mode::Overlay, false, false, cx);
-        assert_eq!(ipc(&shell, "focusView", &[], cx).stdout.trim(), "list");
+        assert_eq!(ipc(&shell, "focusView", &[], &mut cx).stdout.trim(), "rail");
+        key(&mut cx, "ctrl-b");
+        assert_rail(&shell, Mode::Overlay, false, false, &mut cx);
+        assert_eq!(ipc(&shell, "focusView", &[], &mut cx).stdout.trim(), "list");
     }
 
     cx.simulate_resize(gpui::size(px(1000.), px(600.)));
-    frame(cx);
-    assert_rail(&shell, Mode::Overlay, false, false, cx);
-    click_sidebar(&shell, cx);
-    assert_rail(&shell, Mode::Docked, true, true, cx);
+    frame(&mut cx);
+    assert_rail(&shell, Mode::Overlay, false, false, &mut cx);
+    click_sidebar(&shell, &mut cx);
+    assert_rail(&shell, Mode::Docked, true, true, &mut cx);
     cx.simulate_resize(gpui::size(px(350.), px(600.)));
-    frame(cx);
-    assert_rail(&shell, Mode::Overlay, false, false, cx);
+    frame(&mut cx);
+    assert_rail(&shell, Mode::Overlay, false, false, &mut cx);
 }
 
 #[gpui::test]
 fn hidden_sidebar_is_first_in_chrome_and_activation_returns_to_the_right_pane(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(false, cx);
+    let (shell, mut cx) = open(false, cx);
     cx.simulate_resize(gpui::size(px(1000.), px(600.)));
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.view = crate::window::startup::View::Dual;
         shell.panes[1] = Some(crate::window::pane::PaneHost::new(
             "/right".into(),
@@ -169,18 +166,18 @@ fn hidden_sidebar_is_first_in_chrome_and_activation_returns_to_the_right_pane(
             &shell.locale,
         ));
     });
-    change(&shell, r#"{"places":{"rail":"hidden"}}"#, cx);
-    assert_rail(&shell, Mode::Hidden, false, false, cx);
-    key(cx, "tab");
-    shell.read_with(cx, |shell, _| assert_eq!(shell.focus_side, 1));
-    key(cx, "tab");
-    shell.read_with(cx, |shell, cx| {
+    change(&shell, r#"{"places":{"rail":"hidden"}}"#, &mut cx);
+    assert_rail(&shell, Mode::Hidden, false, false, &mut cx);
+    key(&mut cx, "tab");
+    shell.read_with(&cx, |shell, _| assert_eq!(shell.focus_side, 1));
+    key(&mut cx, "tab");
+    shell.read_with(&cx, |shell, cx| {
         let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
         assert!(chrome.frame.borrow().controls[SIDEBAR].focused);
     });
 
-    key(cx, "enter");
-    assert_rail(&shell, Mode::Docked, true, false, cx);
-    assert_eq!(ipc(&shell, "focusView", &[], cx).stdout.trim(), "list");
-    shell.read_with(cx, |shell, _| assert_eq!(shell.focus_side, 1));
+    key(&mut cx, "enter");
+    assert_rail(&shell, Mode::Docked, true, false, &mut cx);
+    assert_eq!(ipc(&shell, "focusView", &[], &mut cx).stdout.trim(), "list");
+    shell.read_with(&cx, |shell, _| assert_eq!(shell.focus_side, 1));
 }

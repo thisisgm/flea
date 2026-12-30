@@ -40,18 +40,18 @@ fn keyboard_reaches_and_saves_both_folder_size_modes() {
 fn clicking_folder_size_options_saves_both_modes_and_search_finds_the_row() {
     let mut app = bench::real_cx();
     app.update(|cx| cx.set_global(Theme::default()));
-    let (view, cx) = app.add_window_view(|window, cx| {
+    let (view, mut cx) = app.add_window_view(|window, cx| {
         window.activate_window();
         let view = SettingsView::new(panel("{}"), cx);
         window.focus(&view.focus, cx);
         view
     });
     cx.simulate_resize(size(px(1280.), px(800.)));
-    let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.draw(cx).clear(cx));
+    let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.draw(cx));
     cx.simulate_keystrokes("/ f o l d e r space s i z e");
-    draw(cx);
+    draw(&mut cx);
     for (index, mode) in [(1, FolderSize::Items), (0, FolderSize::Size)] {
-        let option = view.read_with(cx, |view, _| {
+        let option = view.read_with(&cx, |view, _| {
             assert_eq!(view.panel.query.as_deref(), Some("folder size"));
             view.probe
                 .bounds(&format!("choice:{ROW}:{index}"))
@@ -59,8 +59,8 @@ fn clicking_folder_size_options_saves_both_modes_and_search_finds_the_row() {
                 .center()
         });
         cx.simulate_click(option, Modifiers::none());
-        draw(cx);
-        view.read_with(cx, |view, _| assert_eq!(stored(&view.panel), mode));
+        draw(&mut cx);
+        view.read_with(&cx, |view, _| assert_eq!(stored(&view.panel), mode));
     }
 }
 
@@ -77,9 +77,9 @@ fn every_catalog_draws_folder_size_whole_at_text_12_and_14() {
         let catalog = crate::row::fit_tests::catalog(code);
         let store = Box::new(MemoryStore::new(Json::Null));
         let panel = Panel::new(store, Facts::default(), catalog);
-        let (view, cx) = app.add_window_view(|_, cx| SettingsView::new(panel, cx));
+        let (view, mut cx) = app.add_window_view(|_, cx| SettingsView::new(panel, cx));
         for body in [12, 14] {
-            view.update(cx, |view, _| {
+            view.update(&mut cx, |view, _| {
                 view.typeface = view.typeface.clone().at_base(body)
             });
             cx.simulate_resize(size(px(1100.), px(700.)));

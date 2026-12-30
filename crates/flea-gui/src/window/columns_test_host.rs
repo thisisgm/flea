@@ -8,15 +8,14 @@ use flea::{
     jsondoc::Json,
     protocol::{Reply, RowFacts},
 };
-use gpui::{px, size, AppContext, Context, TestAppContext, TestDispatcher, Window, WindowHandle};
+use gpui::{px, size, Context, TestAppContext, Window, WindowHandle};
 use std::time::Duration;
 
 pub fn context() -> TestAppContext {
-    TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    )
+    TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build()
 }
 
 pub fn open(
@@ -100,11 +99,9 @@ pub fn change(
 }
 
 pub fn frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.refresh();
-        window.draw(cx).clear(cx);
-    })
-    .unwrap();
+    cx.run_until_parked();
+    cx.platform().window(handle.into()).unwrap().force_frame();
+    cx.run_until_parked();
 }
 
 pub fn document(shell: &Shell, path: &str, rows: &[(&str, bool)], failed: bool) -> Json {

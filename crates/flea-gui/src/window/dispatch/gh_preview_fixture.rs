@@ -76,12 +76,12 @@ fn root() -> Root {
 }
 
 /// The test_shell constructor opened on a real folder, the pane's backend recording each request line.
-pub(super) fn opened_at<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn opened_at(
+    cx: &mut TestAppContext,
     dir: &Path,
 ) -> (
     Entity<Shell>,
-    &'a mut VisualTestContext,
+    VisualTestContext,
     super::preview_tests::Lines,
 ) {
     let document = flea::jsondoc::parse(
@@ -113,18 +113,18 @@ pub(super) fn opened_at<'a>(
             monitor: None,
         })
     });
-    let (root, cx) = cx.add_window_view(|window, cx| crate::window::root::Root {
+    let (root, mut cx) = cx.add_window_view(|window, cx| crate::window::root::Root {
         shell: cx.new(|cx| Shell::new(launch, locale, events, window, cx)),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
-    shell.update(cx, |shell, _| {
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
+    shell.update(&mut cx, |shell, _| {
         let writer = &shell.panes[0].as_ref().unwrap().nav.writer;
         *writer.borrow_mut() = crate::navigation::folder_state::Writer::default();
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
     cx.run_until_parked();
     let (backend, requests) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     (shell, cx, Box::new(requests))
@@ -184,7 +184,7 @@ fn wait<T>(
 ) -> T {
     let start = Instant::now();
     loop {
-        cx.executor().advance_clock(Duration::from_millis(50));
+        cx.advance_clock(Duration::from_millis(50));
         draw(cx);
         if let Some(value) = probe(cx) {
             return value;

@@ -57,19 +57,19 @@ pub(super) struct Bars {
     pub painted: Vec<(&'static str, Option<[f32; 4]>)>,
 }
 
-pub(super) struct Rig<'a> {
+pub(super) struct Rig {
     pub shell: Entity<Shell>,
-    pub cx: &'a mut VisualTestContext,
+    pub cx: VisualTestContext,
 }
 
-impl<'a> Rig<'a> {
-    pub fn new(cx: &'a mut TestAppContext, (width, height): (f32, f32)) -> Self {
-        let (shell, cx) = open_root_with(cx, r#""keys":"default","view":"list""#, None);
+impl Rig {
+    pub fn new(cx: &mut TestAppContext, (width, height): (f32, f32)) -> Self {
+        let (shell, mut cx) = open_root_with(cx, r#""keys":"default","view":"list""#, None);
         cx.update(|_, cx| cx.set_reduce_motion(true));
         let rows = (0..40)
             .map(|at| row(&format!("entry-{at:02}"), at % 4 == 0))
             .collect();
-        land(&shell, cx, "/files", rows, 2);
+        land(&shell, &mut cx, "/files", rows, 2);
         let mut rig = Self { shell, cx };
         rig.resize(width, height);
         rig
@@ -143,7 +143,7 @@ impl<'a> Rig<'a> {
     pub fn paint(&mut self) {
         self.cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
     }
 
@@ -390,8 +390,8 @@ impl<'a> Rig<'a> {
         }
     }
 
-    pub fn done(self) {
+    pub fn done(mut self) {
         self.shell
-            .update(self.cx, |shell, _| shell.stop_for_app_quit());
+            .update(&mut self.cx, |shell, _| shell.stop_for_app_quit());
     }
 }

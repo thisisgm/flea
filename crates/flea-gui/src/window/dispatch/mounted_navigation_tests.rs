@@ -8,27 +8,29 @@ const HOME: &str = "/fixture/home";
 const SHARE: &str = "/run/user/1000/gvfs/smb-share:server=host,share=docs";
 
 fn frame(cx: &mut VisualTestContext) {
-    cx.simulate_frame_request(gpui::RequestFrameOptions {
-        require_presentation: true,
-        ..Default::default()
-    });
+    cx.platform_window()
+        .simulate_frame_request(gpui::RequestFrameOptions {
+            require_presentation: true,
+            ..Default::default()
+        });
     cx.run_until_parked();
     let id = cx.update(|window, _| window.presented_frames().unwrap().committed);
     if id > 0 {
-        cx.simulate_frame_terminal(gpui::FrameTerminal {
-            frame_id: id,
-            outcome: gpui::FrameOutcome::Presented(gpui::PresentationTime {
-                timestamp: None,
-                clock_id: None,
-            }),
-        });
+        cx.platform_window()
+            .simulate_frame_terminal(gpui::FrameTerminal {
+                frame_id: id,
+                outcome: gpui::FrameOutcome::Presented(gpui::PresentationTime {
+                    timestamp: None,
+                    clock_id: None,
+                }),
+            });
         cx.run_until_parked();
     }
 }
 
-fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root_at(cx, HOME);
-    cx.enable_frame_feedback();
+fn open(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root_at(cx, HOME);
+    cx.platform_window().enable_frame_feedback();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.presentation.close();
@@ -37,7 +39,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
             cx.notify();
         })
     });
-    frame(cx);
+    frame(&mut cx);
     (shell, cx)
 }
 
@@ -67,8 +69,7 @@ fn land(
         })
     });
     for _ in 0..4 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+        cx.advance_clock(std::time::Duration::from_millis(400));
         cx.run_until_parked();
         frame(cx);
     }
@@ -146,19 +147,19 @@ fn assert_rows(shell: &Entity<Shell>, cx: &mut VisualTestContext, name: &str) {
 
 #[gpui::test]
 fn mounted_sidebar_navigation_replaces_rows_for_every_place(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, HOME, vec![row("home.txt", false)], 1);
-    click(&shell, cx, nas());
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, HOME, vec![row("home.txt", false)], 1);
+    click(&shell, &mut cx, nas());
     assert!(sent().iter().any(|line| line.contains(SHARE)));
-    land(&shell, cx, SHARE, vec![row("appdata", true)], 2);
+    land(&shell, &mut cx, SHARE, vec![row("appdata", true)], 2);
     super::fileops_tests::reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"fsinfo","path":"{SHARE}","fs":"fuse","free":100,"class":"network","tagable":false}}"#
         ),
     );
-    assert_rows(&shell, cx, "appdata");
+    assert_rows(&shell, &mut cx, "appdata");
     for (index, folder) in [
         "Pictures",
         "Music",
@@ -176,23 +177,23 @@ fn mounted_sidebar_navigation_replaces_rows_for_every_place(cx: &mut TestAppCont
         } else {
             format!("{HOME}/{folder}")
         };
-        click(&shell, cx, place(&path));
+        click(&shell, &mut cx, place(&path));
         let name = format!("local-{index}.txt");
-        land(&shell, cx, &path, vec![row(&name, false)], index + 3);
-        assert_rows(&shell, cx, &name);
+        land(&shell, &mut cx, &path, vec![row(&name, false)], index + 3);
+        assert_rows(&shell, &mut cx, &name);
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn mounted_navigation_keeps_folder_history_and_typed_paths_working(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, HOME, vec![row("home.txt", false)], 1);
-    click(&shell, cx, nas());
-    land(&shell, cx, SHARE, vec![row("appdata", true)], 2);
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, HOME, vec![row("home.txt", false)], 1);
+    click(&shell, &mut cx, nas());
+    land(&shell, &mut cx, SHARE, vec![row("appdata", true)], 2);
     super::fileops_tests::reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"fsinfo","path":"{SHARE}","fs":"fuse","free":100,"class":"network","tagable":false}}"#
         ),
@@ -201,13 +202,13 @@ fn mounted_navigation_keeps_folder_history_and_typed_paths_working(cx: &mut Test
     cx.simulate_keystrokes("enter");
     land(
         &shell,
-        cx,
+        &mut cx,
         &format!("{SHARE}/appdata"),
         vec![row("inside.txt", false)],
         3,
     );
     cx.simulate_keystrokes("backspace");
-    land(&shell, cx, SHARE, vec![row("appdata", true)], 4);
+    land(&shell, &mut cx, SHARE, vec![row("appdata", true)], 4);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.step(0, Step::Back, window, cx).unwrap();
@@ -215,7 +216,7 @@ fn mounted_navigation_keeps_folder_history_and_typed_paths_working(cx: &mut Test
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         &format!("{SHARE}/appdata"),
         vec![row("inside.txt", false)],
         5,
@@ -223,7 +224,7 @@ fn mounted_navigation_keeps_folder_history_and_typed_paths_working(cx: &mut Test
     cx.simulate_keystrokes("ctrl-l ctrl-a");
     cx.simulate_input(HOME);
     cx.simulate_keystrokes("enter");
-    land(&shell, cx, HOME, vec![row("home.txt", false)], 6);
-    assert_rows(&shell, cx, "home.txt");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    land(&shell, &mut cx, HOME, vec![row("home.txt", false)], 6);
+    assert_rows(&shell, &mut cx, "home.txt");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

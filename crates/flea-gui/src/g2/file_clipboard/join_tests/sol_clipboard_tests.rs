@@ -31,7 +31,7 @@ fn running(cx: &mut TestAppContext, handle: Handle) {
 // What the other application itself offers, which a paste made before the backend's answer is checked against.
 fn offered(cx: &mut TestAppContext, path: &str) {
     let item = super::paste_offer_tests::files(&[path], false);
-    cx.update(|cx| cx.write_to_clipboard(item));
+    cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, item));
 }
 
 fn answered(cx: &mut TestAppContext, handle: Handle, path: &str, token: &str) {

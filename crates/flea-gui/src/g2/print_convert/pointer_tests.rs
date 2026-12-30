@@ -20,7 +20,7 @@ const ROWS: [&str; 8] = [
 
 #[gpui::test]
 fn op4_pointer_hover_on_a_clipped_format_row_leaves_the_body_scroll_alone(cx: &mut TestAppContext) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -31,7 +31,7 @@ fn op4_pointer_hover_on_a_clipped_format_row_leaves_the_body_scroll_alone(cx: &m
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
     vcx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
             selected(Kind::Image, &["a.png"]),
@@ -39,21 +39,21 @@ fn op4_pointer_hover_on_a_clipped_format_row_leaves_the_body_scroll_alone(cx: &m
             cx
         ));
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let body = vcx.debug_bounds("op4-body").unwrap();
     let (index, row) = (0..8)
         .map(|i| (i, vcx.debug_bounds(ROWS[i]).unwrap()))
         .find(|(_, r)| r.top() < body.bottom() && r.bottom() > body.bottom())
         .expect("no format row straddles the clamped body bottom");
-    let before = view.read_with(vcx, |v, _| v.body_scroll.handle.offset());
+    let before = view.read_with(&vcx, |v, _| v.body_scroll.handle.offset());
     let at = gpui::point(
         row.origin.x + row.size.width / 2.,
         (row.top() + body.bottom()) / 2.,
     );
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     vcx.run_until_parked();
-    let after = view.read_with(vcx, |v, _| v.body_scroll.handle.offset());
-    let (focus, cursor, hovered) = view.read_with(vcx, |v, _| {
+    let after = view.read_with(&vcx, |v, _| v.body_scroll.handle.offset());
+    let (focus, cursor, hovered) = view.read_with(&vcx, |v, _| {
         (
             v.model.focus,
             match &v.model.card {
@@ -81,7 +81,7 @@ fn op4_pointer_hover_on_a_clipped_format_row_leaves_the_body_scroll_alone(cx: &m
 }
 
 fn tab_cycle(cx: &mut TestAppContext, action: Action, height: f32, tabs: usize) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -91,7 +91,7 @@ fn tab_cycle(cx: &mut TestAppContext, action: Action, height: f32, tabs: usize) 
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(height)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         let selection = match action {
             Action::Print => selected(Kind::Pdf, &["a.pdf", "b.pdf"]),
             _ => selected(Kind::Image, &["a.png", "b.png", "c.png"]),
@@ -107,21 +107,23 @@ fn tab_cycle(cx: &mut TestAppContext, action: Action, height: f32, tabs: usize) 
         }
     });
     vcx.run_until_parked();
-    view.read_with(vcx, |view, _| view.body_scroll.painted.borrow_mut().clear());
+    view.read_with(&vcx, |view, _| {
+        view.body_scroll.painted.borrow_mut().clear()
+    });
     let mut seen = vec![];
     for _ in 0..tabs {
         vcx.simulate_keystrokes("tab");
         vcx.run_until_parked();
         let (focus, offset) =
-            view.read_with(vcx, |v, _| (v.model.focus, v.body_scroll.handle.offset()));
-        let frames = view.read_with(vcx, |view, _| view.body_scroll.painted.borrow().clone());
+            view.read_with(&vcx, |v, _| (v.model.focus, v.body_scroll.handle.offset()));
+        let frames = view.read_with(&vcx, |view, _| view.body_scroll.painted.borrow().clone());
         let last = frames.last().cloned();
         eprintln!(
             "pointer tab {action:?} h={height}: focus={focus:?} offset={offset:?} last={last:?}"
         );
         seen.push(focus);
     }
-    let frames = view.read_with(vcx, |view, _| view.body_scroll.painted.borrow().clone());
+    let frames = view.read_with(&vcx, |view, _| view.body_scroll.painted.borrow().clone());
     let clipped: Vec<_> = frames
         .iter()
         .filter(|(target, viewport)| {
@@ -152,7 +154,7 @@ fn op4_pointer_combine_tab_targets_stay_inside_the_clamped_body(cx: &mut TestApp
 fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestAppContext) {
     // At the board size the scrolled preview still exposes its last tile.
     cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -162,16 +164,16 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Combine,
             selected(Kind::Image, &["a.png", "b.png"]),
             window,
             cx
         ));
-        let image = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
+        let image = Arc::new(crate::image_frame::still(
             image::RgbaImage::from_raw(1, 1, vec![255; 4]).unwrap(),
-        )]));
+        ));
         let thumbs = ["a.png", "b.png"]
             .iter()
             .map(|name| super::seam::Thumbnail {
@@ -187,10 +189,10 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
     vcx.run_until_parked();
     for _ in 0..5 {
         vcx.simulate_keystrokes("tab");
-        vcx.run_until_parked();
+        vcx.run_until_parked_with_frame();
     }
     let body = vcx.debug_bounds("op4-body").unwrap();
-    let (focus, offset, preview) = view.read_with(vcx, |v, _| {
+    let (focus, offset, preview) = view.read_with(&vcx, |v, _| {
         (
             v.model.focus,
             v.body_scroll.handle.offset(),
@@ -209,7 +211,7 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
                 .collect::<Vec<_>>()
         })
     };
-    let before = order(vcx);
+    let before = order(&mut vcx);
     let at = gpui::point(
         preview.origin.x + preview.size.width / 2.,
         (preview.bottom().min(body.bottom()) + preview.top().max(body.top())) / 2.,
@@ -220,12 +222,12 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
     assert!(at.y > body.top() && at.y > preview.top());
     vcx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
     vcx.run_until_parked();
-    let moved = view.read_with(vcx, |v, _| {
+    let moved = view.read_with(&vcx, |v, _| {
         (v.body_scroll.handle.offset(), v.preview.borrow().bounds)
     });
     vcx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
     vcx.run_until_parked();
-    let after = order(vcx);
+    let after = order(&mut vcx);
     eprintln!(
         "pointer click probe: after press offset/preview={moved:?}; order {before:?} -> {after:?}"
     );
@@ -238,7 +240,7 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
 // Hovering a format row paints its hover wash without stealing keyboard focus or format cursor.
 #[gpui::test]
 fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -248,7 +250,7 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(700.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
             selected(Kind::Image, &["a.png"]),
@@ -258,7 +260,7 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
         view.model.focus = Some(Focus::Cancel);
         cx.notify();
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let state = |vcx: &mut gpui::VisualTestContext| {
         view.read_with(vcx, |v, _| {
             (
@@ -270,7 +272,7 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             )
         })
     };
-    let before = state(vcx);
+    let before = state(&mut vcx);
     let index = (0..ROWS.len())
         .find(|&i| i != before.1 && i > 0)
         .expect("a format row away from the cursor");
@@ -282,22 +284,22 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             None,
             Modifiers::none(),
         );
-        vcx.run_until_parked();
+        vcx.run_until_parked_with_frame();
         assert_eq!(
-            state(vcx),
+            state(&mut vcx),
             before,
             "hover leaves the keyboard focus and format cursor on their current target"
         );
         assert_eq!(
-            view.read_with(vcx, |v, _| v.hovered),
+            view.read_with(&vcx, |v, _| v.hovered),
             Some(super::controls::Control::Choice(Focus::Formats, index)),
             "pointer hover tracks the hovered row for paint without stealing focus"
         );
-        let hover_fill = view.read_with(vcx, |view, _| {
+        let hover_fill = view.read_with(&vcx, |view, _| {
             crate::controls::row_wash(view.palette.controls, false, true)
         });
         let painted = vcx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let bounds = row.scale(window.scale_factor());
             window.painted_quads().iter().any(|quad| {
                 quad.bounds.contains(&bounds.center())
@@ -310,14 +312,14 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             "the format row wash follows Highlight on hover"
         );
         assert!(
-            view.read_with(vcx, |v, _| v.pointer_position).is_some(),
+            view.read_with(&vcx, |v, _| v.pointer_position).is_some(),
             "pointer probe coordinates keep updating on move"
         );
     }
     vcx.simulate_keystrokes("enter");
     vcx.run_until_parked();
     assert!(
-        view.read_with(vcx, |v, _| v.model.card.is_none()),
+        view.read_with(&vcx, |v, _| v.model.card.is_none()),
         "Enter still cancels after hovering a format row"
     );
 }

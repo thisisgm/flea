@@ -18,7 +18,7 @@ fn same(a: Hsla, b: Hsla) -> bool {
 fn draw(f: &mut Fixture) {
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     f.cx.run_until_parked();
 }
@@ -59,7 +59,7 @@ fn picker_c2_title_answer_status_and_filter_row_draw_on_the_surface(cx: &mut Tes
         )
     });
     let (quads, scale) = f.cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (window.painted_quads(), window.scale_factor())
     });
     let scaled = |bounds: Bounds<Pixels>| {
@@ -94,7 +94,7 @@ fn picker_c2_title_answer_status_and_filter_row_draw_on_the_surface(cx: &mut Tes
 // The start folder lands one file in List view, then Recent lists two history rows.
 const ONE_FILE: &str = r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"notes.txt","d":false,"s":3,"m":0,"p":33188,"i":"text-plain"}]}"#;
 
-fn folder_list(cx: &mut TestAppContext) -> Fixture<'_> {
+fn folder_list(cx: &mut TestAppContext) -> Fixture {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.listing.say(Line::Reply(
         r#"{"t":"listed","path":"/d","n":1,"v":1,"w":true}"#.into(),

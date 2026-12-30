@@ -3,7 +3,7 @@ use crate::input::scroll;
 use gpui::{point, Entity, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TouchPhase};
 use std::time::Duration;
 
-fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestContext) {
+fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, gpui::VisualTestContext) {
     let (backend, _) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
@@ -40,7 +40,7 @@ fn pixels(y: f32) -> ScrollDelta {
 /// Steps the motion as presented frames would, `ms` apart, without waiting on a real frame clock.
 fn frames(shell: &Entity<Shell>, cx: &mut gpui::VisualTestContext, count: usize, ms: u64) {
     for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(ms));
+        cx.advance_clock(Duration::from_millis(ms));
         shell.update(cx, |shell, cx| {
             let now = cx.background_executor().now();
             let host = shell.panes[0].as_mut().unwrap();
@@ -51,14 +51,14 @@ fn frames(shell: &Entity<Shell>, cx: &mut gpui::VisualTestContext, count: usize,
 
 #[gpui::test]
 fn g1_05_a_notch_writes_288_px_at_once_and_draws_an_outcubic_glide(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let at = inside(&shell, cx);
+    let (shell, mut cx) = mounted(cx);
+    let at = inside(&shell, &mut cx);
     cx.simulate_event(wheel(
         at,
         ScrollDelta::Lines(point(0., -3.)),
         TouchPhase::Moved,
     ));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             host.pane.scroll_y, 288.,
@@ -70,14 +70,14 @@ fn g1_05_a_notch_writes_288_px_at_once_and_draws_an_outcubic_glide(cx: &mut Test
             "the rows draw from where they stood"
         );
     });
-    frames(&shell, cx, 1, 90);
-    shell.read_with(cx, |shell, _| {
+    frames(&shell, &mut cx, 1, 90);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let expected = 288. * scroll::out_cubic(0.5) as f32;
         assert!((host.input.drawn(host.pane.scroll_y) - expected).abs() < 1.);
     });
-    frames(&shell, cx, 1, 100);
-    shell.read_with(cx, |shell, _| {
+    frames(&shell, &mut cx, 1, 100);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.glide.is_none() && !host.input.moving());
         assert_eq!(host.input.drawn(host.pane.scroll_y), 288.);
@@ -86,11 +86,11 @@ fn g1_05_a_notch_writes_288_px_at_once_and_draws_an_outcubic_glide(cx: &mut Test
 
 #[gpui::test]
 fn g1_05_a_trackpoint_frame_outside_a_stroke_moves_as_a_notch(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let at = inside(&shell, cx);
+    let (shell, mut cx) = mounted(cx);
+    let at = inside(&shell, &mut cx);
     // GPUI triples a raw -10 axis value; Qt's angle is 12 units per raw unit, so -120 is one notch.
     cx.simulate_event(wheel(at, pixels(-30.), TouchPhase::Moved));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.scroll_y, 288.);
         assert!(
@@ -104,17 +104,17 @@ fn g1_05_a_trackpoint_frame_outside_a_stroke_moves_as_a_notch(cx: &mut TestAppCo
 fn g1_05_a_stroke_drags_at_raw_gain_and_a_lift_coasts_until_a_foreign_write(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = mounted(cx);
-    let at = inside(&shell, cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let at = inside(&shell, &mut cx);
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().pane.scroll_to(4000.)
     });
     cx.simulate_event(wheel(at, pixels(0.), TouchPhase::Started));
     for _ in 0..6 {
-        cx.executor().advance_clock(Duration::from_millis(8));
+        cx.advance_clock(Duration::from_millis(8));
         cx.simulate_event(wheel(at, pixels(-24.), TouchPhase::Moved));
     }
-    let lifted = shell.read_with(cx, |shell, _| {
+    let lifted = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             host.pane.scroll_y,
@@ -124,11 +124,11 @@ fn g1_05_a_stroke_drags_at_raw_gain_and_a_lift_coasts_until_a_foreign_write(
         host.pane.scroll_y
     });
     cx.simulate_event(wheel(at, pixels(0.), TouchPhase::Ended));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.panes[0].as_ref().unwrap().input.kinetic.tail_active());
     });
-    frames(&shell, cx, 3, 16);
-    let coasted = shell.read_with(cx, |shell, _| {
+    frames(&shell, &mut cx, 3, 16);
+    let coasted = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(
             host.pane.scroll_y > lifted,
@@ -137,11 +137,11 @@ fn g1_05_a_stroke_drags_at_raw_gain_and_a_lift_coasts_until_a_foreign_write(
         assert!(host.input.kinetic.tail_active());
         host.pane.scroll_y
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().pane.scroll_to(100.)
     });
-    frames(&shell, cx, 2, 16);
-    shell.read_with(cx, |shell, _| {
+    frames(&shell, &mut cx, 2, 16);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(
             !host.input.moving(),
@@ -154,18 +154,18 @@ fn g1_05_a_stroke_drags_at_raw_gain_and_a_lift_coasts_until_a_foreign_write(
 
 #[gpui::test]
 fn g1_05_a_stroke_past_the_end_rubber_bands_and_returns_on_outcubic(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let at = inside(&shell, cx);
-    let max = shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let at = inside(&shell, &mut cx);
+    let max = shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let max = host.input.frame.unwrap().max_scroll();
         host.pane.scroll_to(max);
         max
     });
     cx.simulate_event(wheel(at, pixels(0.), TouchPhase::Started));
-    cx.executor().advance_clock(Duration::from_millis(8));
+    cx.advance_clock(Duration::from_millis(8));
     cx.simulate_event(wheel(at, pixels(-120.), TouchPhase::Moved));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             host.pane.scroll_y, max,
@@ -178,9 +178,9 @@ fn g1_05_a_stroke_past_the_end_rubber_bands_and_returns_on_outcubic(cx: &mut Tes
             "past the end the travel resists"
         );
     });
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     cx.simulate_event(wheel(at, pixels(0.), TouchPhase::Ended));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.panes[0]
             .as_ref()
             .unwrap()
@@ -188,8 +188,8 @@ fn g1_05_a_stroke_past_the_end_rubber_bands_and_returns_on_outcubic(cx: &mut Tes
             .kinetic
             .return_active());
     });
-    frames(&shell, cx, 12, 16);
-    shell.read_with(cx, |shell, _| {
+    frames(&shell, &mut cx, 12, 16);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.input.moving());
         assert_eq!(host.input.over, 0.);
@@ -199,10 +199,10 @@ fn g1_05_a_stroke_past_the_end_rubber_bands_and_returns_on_outcubic(cx: &mut Tes
 
 #[gpui::test]
 fn g1_05_a_lift_a_busy_pane_drops_still_closes_the_stroke(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let at = inside(&shell, cx);
+    let (shell, mut cx) = mounted(cx);
+    let at = inside(&shell, &mut cx);
     cx.simulate_event(wheel(at, pixels(0.), TouchPhase::Started));
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         assert!(host.input.stroke);
         let now = host.pane.now();
@@ -210,7 +210,7 @@ fn g1_05_a_lift_a_busy_pane_drops_still_closes_the_stroke(cx: &mut TestAppContex
         assert!(host.pane.busy());
     });
     cx.simulate_event(wheel(at, pixels(0.), TouchPhase::Ended));
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         assert!(
             !host.input.stroke,
@@ -221,7 +221,7 @@ fn g1_05_a_lift_a_busy_pane_drops_still_closes_the_stroke(cx: &mut TestAppContex
         assert!(!host.pane.busy());
     });
     cx.simulate_event(wheel(at, pixels(-30.), TouchPhase::Moved));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().pane.scroll_y,
             288.,
@@ -234,21 +234,21 @@ fn g1_05_a_lift_a_busy_pane_drops_still_closes_the_stroke(cx: &mut TestAppContex
 fn g1_05_a_press_mid_glide_lands_the_view_where_drawn_and_takes_the_row_under_it(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = mounted(cx);
-    let at = inside(&shell, cx);
+    let (shell, mut cx) = mounted(cx);
+    let at = inside(&shell, &mut cx);
     cx.simulate_event(wheel(
         at,
         ScrollDelta::Lines(point(0., -3.)),
         TouchPhase::Moved,
     ));
-    frames(&shell, cx, 1, 90);
-    let (target, drawn) = shell.read_with(cx, |shell, _| {
+    frames(&shell, &mut cx, 1, 90);
+    let (target, drawn) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.glide.is_some());
         (host.pane.scroll_y, host.input.drawn(host.pane.scroll_y))
     });
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let frame = host.input.frame.unwrap();
         assert!(host.input.glide.is_none(), "a press ends the glide");
@@ -284,9 +284,9 @@ fn held_past_end(
         max
     });
     cx.simulate_event(wheel(at, pixels(0.), TouchPhase::Started));
-    cx.executor().advance_clock(Duration::from_millis(8));
+    cx.advance_clock(Duration::from_millis(8));
     cx.simulate_event(wheel(at, pixels(-120.), TouchPhase::Moved));
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     cx.simulate_event(wheel(at, pixels(0.), TouchPhase::Ended));
     frames(shell, cx, 2, 16);
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
@@ -301,11 +301,11 @@ fn held_past_end(
 
 #[gpui::test]
 fn g1_05_a_release_returns_an_overscroll_a_press_held(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let at = inside(&shell, cx);
-    let max = held_past_end(&shell, cx, at);
+    let (shell, mut cx) = mounted(cx);
+    let at = inside(&shell, &mut cx);
+    let max = held_past_end(&shell, &mut cx, at);
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell.panes[0]
                 .as_ref()
@@ -316,8 +316,8 @@ fn g1_05_a_release_returns_an_overscroll_a_press_held(cx: &mut TestAppContext) {
             "the release starts the return"
         );
     });
-    frames(&shell, cx, 12, 16);
-    shell.read_with(cx, |shell, _| {
+    frames(&shell, &mut cx, 12, 16);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.input.moving());
         assert_eq!(host.input.over, 0.);
@@ -327,10 +327,10 @@ fn g1_05_a_release_returns_an_overscroll_a_press_held(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn g1_05_a_release_a_busy_pane_refuses_still_returns_the_overscroll(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let at = inside(&shell, cx);
-    held_past_end(&shell, cx, at);
-    let before = shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let at = inside(&shell, &mut cx);
+    held_past_end(&shell, &mut cx, at);
+    let before = shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let row = host.input.press.as_ref().unwrap().row;
         // A release would reduce this wider selection to the pressed row and move the cursor.
@@ -342,7 +342,7 @@ fn g1_05_a_release_a_busy_pane_refuses_still_returns_the_overscroll(cx: &mut Tes
         (host.pane.cursor, host.selected.clone())
     });
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             (host.pane.cursor, host.selected.clone()),
@@ -358,13 +358,13 @@ fn g1_05_a_release_a_busy_pane_refuses_still_returns_the_overscroll(cx: &mut Tes
 
 #[gpui::test]
 fn g1_05_a_busy_release_keeps_the_selection_from_an_unmarked_press(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let at = inside(&shell, cx);
-    shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let at = inside(&shell, &mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.panes[0].as_ref().unwrap().selected.is_empty());
     });
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let press = host.input.press.as_ref().unwrap();
         assert_eq!(press.row, 2);
@@ -375,7 +375,7 @@ fn g1_05_a_busy_release_keeps_the_selection_from_an_unmarked_press(cx: &mut Test
         assert!(host.pane.busy());
     });
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.press.is_none());
         assert_eq!(host.selected, [2]);

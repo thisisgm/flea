@@ -189,7 +189,7 @@ fn u01_scene_reload_pages_at_the_painted_row(cx: &mut TestAppContext) {
             shell
         }),
     });
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     let spec = crate::visual::contract::Spec::parse(
         &std::process::id().to_string(),
@@ -204,7 +204,7 @@ fn u01_scene_reload_pages_at_the_painted_row(cx: &mut TestAppContext) {
                 .update(cx, |shell, cx| shell.apply_scene(spec, answer, window, cx));
         })
         .unwrap();
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     handle
         .update(cx, |root, _, cx| {
@@ -236,7 +236,7 @@ fn u01_second_window_repaints_a_live_snapshot(cx: &mut TestAppContext) {
     };
     let windows = [open(), open()];
     for handle in windows {
-        cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+        cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
             .unwrap();
     }
     let (theme, parsed) = Theme::from_text_observed("foreground='#cacccc'\naccent='#654321'");
@@ -264,7 +264,7 @@ fn u01_second_window_repaints_a_live_snapshot(cx: &mut TestAppContext) {
             .unwrap();
     }
     for handle in windows {
-        cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+        cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
             .unwrap();
     }
     windows[1]

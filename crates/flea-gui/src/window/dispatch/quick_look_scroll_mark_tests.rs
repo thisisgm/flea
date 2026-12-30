@@ -33,7 +33,7 @@ fn reply(requests: &mut Lines) -> String {
 }
 
 fn wait(cx: &mut VisualTestContext, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     draw(cx);
 }
 
@@ -90,15 +90,15 @@ fn scroll_past_the_held_lines(cx: &mut VisualTestContext, code: &Entity<CodeView
 // Past the first hold: every wheel step inside an open file stays clear of the mark until the asked lines land.
 #[gpui::test]
 fn scrolling_an_open_text_never_draws_the_reading_mark(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    let code = open_long_text(&shell, cx, &mut requests);
-    wait(cx, SHOW_AFTER_MS + 50);
-    assert!(!mark(cx), "an answered text draws no mark");
-    scroll_past_the_held_lines(cx, &code);
-    assert!(!mark(cx), "the frame after the scroll draws no mark");
-    wait(cx, SHOW_AFTER_MS + 50);
+    let (shell, mut cx, mut requests) = opened(cx);
+    let code = open_long_text(&shell, &mut cx, &mut requests);
+    wait(&mut cx, SHOW_AFTER_MS + 50);
+    assert!(!mark(&mut cx), "an answered text draws no mark");
+    scroll_past_the_held_lines(&mut cx, &code);
+    assert!(!mark(&mut cx), "the frame after the scroll draws no mark");
+    wait(&mut cx, SHOW_AFTER_MS + 50);
     assert!(
-        !mark(cx),
+        !mark(&mut cx),
         "lines still out past a hold draw no mark over an open file"
     );
     // The ask out answers first; when the scroll left its window, the view asks again from where it is.
@@ -106,29 +106,29 @@ fn scrolling_an_open_text_never_draws_the_reading_mark(cx: &mut TestAppContext) 
         if cx.read(|cx| code.read(cx).first_screen()) {
             break;
         }
-        answer(&shell, cx, reply(&mut requests));
-        assert!(!mark(cx), "no mark while the answers land");
+        answer(&shell, &mut cx, reply(&mut requests));
+        assert!(!mark(&mut cx), "no mark while the answers land");
     }
     assert!(
         cx.read(|cx| code.read(cx).first_screen()),
         "the asked lines land"
     );
-    assert!(!mark(cx), "and no mark after they land");
-    close(&shell, cx);
+    assert!(!mark(&mut cx), "and no mark after they land");
+    close(&shell, &mut cx);
 }
 
 // end_waiting cancels the first hold on readiness, so an early scroll draws no mark past the original deadline.
 #[gpui::test]
 fn a_ready_document_cancels_the_first_loading_hold(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    let code = open_long_text(&shell, cx, &mut requests);
-    wait(cx, 100);
-    scroll_past_the_held_lines(cx, &code);
-    assert!(!mark(cx), "no mark inside the hold");
-    wait(cx, SHOW_AFTER_MS);
+    let (shell, mut cx, mut requests) = opened(cx);
+    let code = open_long_text(&shell, &mut cx, &mut requests);
+    wait(&mut cx, 100);
+    scroll_past_the_held_lines(&mut cx, &code);
+    assert!(!mark(&mut cx), "no mark inside the hold");
+    wait(&mut cx, SHOW_AFTER_MS);
     assert!(
-        !mark(cx),
+        !mark(&mut cx),
         "the cancelled first hold draws no mark while the scroll's answer is out"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

@@ -11,6 +11,7 @@ use flea::{
     keys::{user, Context as Keys},
     protocol::RowFacts,
 };
+use gpui::Platform as _;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 const DIR: u32 = 0o040755;
@@ -46,43 +47,43 @@ fn dispatch_action(
 fn extract_bound_key_runs_only_on_supported_archives_and_refuses_plain_files_and_iso(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let rows: Vec<RowFacts> = vec![
         entry("notes.txt", FILE),
         entry("disk.iso", FILE),
         entry("bundle.tar.gz", FILE),
     ];
-    land(&shell, cx, "/files", rows, 1);
+    land(&shell, &mut cx, "/files", rows, 1);
     reply(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"formats","archive":["zip","tar","7z"],"extract":{"archive":true,"sevenZip":true,"zip":true}}"#,
     );
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"E\"\naction = \"extract\"\n",
     );
 
     // 1. Plain text file: waits for snapshot, then refuses cleanly without sending extract.
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     let _ = sent();
     cx.simulate_keystrokes("ctrl-shift-e");
-    answer(&shell, cx, &[FILE]);
-    assert!(shell.read_with(cx, |s, _| s.menu.captured.is_none()));
+    answer(&shell, &mut cx, &[FILE]);
+    assert!(shell.read_with(&cx, |s, _| s.menu.captured.is_none()));
     let lines = sent();
     assert!(
         !lines.iter().any(|l| l.contains(r#""op":"extract""#)),
         "extract must refuse plain text files: {lines:?}"
     );
-    assert!(!status(&shell, cx).is_empty());
+    assert!(!status(&shell, &mut cx).is_empty());
 
     // 2. ISO disk image: waits for snapshot, then refuses cleanly without sending extract.
-    set_cursor(&shell, cx, 1);
+    set_cursor(&shell, &mut cx, 1);
     let _ = sent();
     cx.simulate_keystrokes("ctrl-shift-e");
-    answer(&shell, cx, &[FILE]);
-    assert!(shell.read_with(cx, |s, _| s.menu.captured.is_none()));
+    answer(&shell, &mut cx, &[FILE]);
+    assert!(shell.read_with(&cx, |s, _| s.menu.captured.is_none()));
     let lines = sent();
     assert!(
         !lines.iter().any(|l| l.contains(r#""op":"extract""#)),
@@ -90,16 +91,16 @@ fn extract_bound_key_runs_only_on_supported_archives_and_refuses_plain_files_and
     );
 
     // 3. Supported archive: captures snapshot, validates and sends extract request.
-    set_cursor(&shell, cx, 2);
+    set_cursor(&shell, &mut cx, 2);
     let _ = sent();
     cx.simulate_keystrokes("ctrl-shift-e");
-    answer(&shell, cx, &[FILE]);
-    let id = shell.read_with(cx, |s, _| {
+    answer(&shell, &mut cx, &[FILE]);
+    let id = shell.read_with(&cx, |s, _| {
         s.menu.captured.as_ref().map(|c| c.id).unwrap_or(0)
     });
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"validate","id":{id},"ok":true,"action":"extract","paths":["/files/bundle.tar.gz"]}}"#
         ),
@@ -109,16 +110,16 @@ fn extract_bound_key_runs_only_on_supported_archives_and_refuses_plain_files_and
         lines.iter().any(|l| l.contains(r#""op":"extract""#)),
         "expected extract request for bundle.tar.gz: lines={lines:?}"
     );
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_guards(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", home(), 1);
-    set_cursor(&shell, cx, 2); // notes.txt
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", home(), 1);
+    set_cursor(&shell, &mut cx, 2); // notes.txt
 
     // Direct Copy As keys copy formatted values to the clipboard.
     for (action, expected) in [
@@ -129,7 +130,7 @@ fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_gua
         ("copyQuoted", "'/files/notes.txt'"),
     ] {
         let _ = sent();
-        assert!(dispatch_action(&shell, cx, action), "{action}");
+        assert!(dispatch_action(&shell, &mut cx, action), "{action}");
         let lines = sent();
         assert!(
             lines.iter().any(|l| l.contains(r#""c":"paths""#)),
@@ -146,7 +147,10 @@ fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_gua
             })
         });
         cx.run_until_parked();
-        let clip = cx.read_from_clipboard().and_then(|item| item.text());
+        let clip = cx
+            .platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text());
         assert_eq!(clip.as_deref(), Some(expected), "clipboard for {action}");
     }
 
@@ -157,7 +161,7 @@ fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_gua
         });
     });
     assert_eq!(
-        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().selected.len()),
+        shell.read_with(&cx, |s, _| s.panes[0].as_ref().unwrap().selected.len()),
         4
     );
     cx.update(|window, cx| {
@@ -165,7 +169,7 @@ fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_gua
             assert!(s.input_action("clearSelection", window, cx));
         });
     });
-    assert!(shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().selected.is_empty()));
+    assert!(shell.read_with(&cx, |s, _| s.panes[0].as_ref().unwrap().selected.is_empty()));
 
     // Direct sort actions request the matching sort column.
     for (action, col) in [
@@ -176,7 +180,7 @@ fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_gua
         ("sortKind", "kind"),
     ] {
         let _ = sent();
-        assert!(dispatch_action(&shell, cx, action), "{action}");
+        assert!(dispatch_action(&shell, &mut cx, action), "{action}");
         let lines = sent();
         assert!(
             lines
@@ -185,26 +189,26 @@ fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_gua
             "{action} should sort by {col}: {lines:?}"
         );
     }
-    assert!(dispatch_action(&shell, cx, "sortDefault"));
-    land(&shell, cx, "/files", home(), 2);
+    assert!(dispatch_action(&shell, &mut cx, "sortDefault"));
+    land(&shell, &mut cx, "/files", home(), 2);
 
     // toggleFilterPin refuses when no filter is active, and toggles pin when one stands.
     assert!(
-        !dispatch_action(&shell, cx, "toggleFilterPin"),
+        !dispatch_action(&shell, &mut cx, "toggleFilterPin"),
         "toggleFilterPin must refuse when no filter is active"
     );
-    assert!(dispatch_action(&shell, cx, "filter"));
+    assert!(dispatch_action(&shell, &mut cx, "filter"));
     cx.simulate_keystrokes("n o t e");
-    settle(cx);
-    assert!(dispatch_action(&shell, cx, "toggleFilterPin"));
-    assert!(shell.read_with(cx, |s, _| s.panes[0]
+    settle(&mut cx);
+    assert!(dispatch_action(&shell, &mut cx, "toggleFilterPin"));
+    assert!(shell.read_with(&cx, |s, _| s.panes[0]
         .as_ref()
         .unwrap()
         .filter
         .owner
         .pinned()));
-    assert!(dispatch_action(&shell, cx, "toggleFilterPin"));
-    assert!(!shell.read_with(cx, |s, _| s.panes[0]
+    assert!(dispatch_action(&shell, &mut cx, "toggleFilterPin"));
+    assert!(!shell.read_with(&cx, |s, _| s.panes[0]
         .as_ref()
         .unwrap()
         .filter
@@ -212,19 +216,19 @@ fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_gua
         .pinned()));
 
     // extThumbs refuses on local storage class.
-    assert!(!dispatch_action(&shell, cx, "extThumbs"));
+    assert!(!dispatch_action(&shell, &mut cx, "extThumbs"));
 
     // compare refuses on 1 file once snapshot reports one kind.
-    set_cursor(&shell, cx, 2);
-    assert!(dispatch_action(&shell, cx, "compare"));
-    answer(&shell, cx, &[FILE]);
-    assert!(shell.read_with(cx, |s, _| s.menu.captured.is_none()));
-    assert_ne!(read(&shell, cx, "previewKind", &[]), "compare");
+    set_cursor(&shell, &mut cx, 2);
+    assert!(dispatch_action(&shell, &mut cx, "compare"));
+    answer(&shell, &mut cx, &[FILE]);
+    assert!(shell.read_with(&cx, |s, _| s.menu.captured.is_none()));
+    assert_ne!(read(&shell, &mut cx, "previewKind", &[]), "compare");
 
     // addFavourite adds selected folder row.
-    set_cursor(&shell, cx, 0); // alpha dir
-    assert!(dispatch_action(&shell, cx, "addFavourite"));
-    let favs = shell.read_with(cx, |s, _| {
+    set_cursor(&shell, &mut cx, 0); // alpha dir
+    assert!(dispatch_action(&shell, &mut cx, "addFavourite"));
+    let favs = shell.read_with(&cx, |s, _| {
         flea::ui_logic_settings_pages::pages::at(&s.launch.settings.data, &["places", "favourites"])
             .cloned()
     });
@@ -234,10 +238,10 @@ fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_gua
     );
 
     // sort flyout opens on the Sort By submenu.
-    assert!(dispatch_action(&shell, cx, "sort"));
-    settle(cx);
+    assert!(dispatch_action(&shell, &mut cx, "sort"));
+    settle(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |s, _| s
+        shell.read_with(&cx, |s, _| s
             .menu
             .menu
             .borrow()
@@ -246,42 +250,42 @@ fn copy_as_direct_keys_and_clear_selection_and_sort_and_filter_pin_work_with_gua
             .map(|f| f.action.clone())),
         Some("sort".into())
     );
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn move_to_and_copy_to_and_open_trash_dispatch_via_custom_bindings(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![entry("alpha", DIR), entry("notes.txt", FILE)],
         1,
     );
-    set_cursor(&shell, cx, 1);
+    set_cursor(&shell, &mut cx, 1);
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"M\"\naction = \"moveTo\"\n[[ctrlshift]]\nkey = \"T\"\naction = \"openTrash\"\n",
     );
 
     // Bound moveTo validates and opens the Move To operation overlay.
     cx.simulate_keystrokes("ctrl-shift-m");
-    answer(&shell, cx, &[FILE]);
-    let id = shell.read_with(cx, |s, _| {
+    answer(&shell, &mut cx, &[FILE]);
+    let id = shell.read_with(&cx, |s, _| {
         s.menu.captured.as_ref().map(|c| c.id).unwrap_or(0)
     });
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"validate","id":{id},"ok":true,"action":"moveTo","paths":["/files/notes.txt"]}}"#
         ),
     );
-    settle(cx);
+    settle(&mut cx);
     assert!(
-        shell.read_with(cx, |s, cx| s
+        shell.read_with(&cx, |s, cx| s
             .operation_view(0)
             .is_some_and(|v| v.read(cx).model.open())),
         "moveTo should open the Move To card"
@@ -289,9 +293,9 @@ fn move_to_and_copy_to_and_open_trash_dispatch_via_custom_bindings(cx: &mut Test
 
     // Close overlay, restore focus, and test bound openTrash.
     cx.simulate_keystrokes("escape");
-    settle(cx);
+    settle(&mut cx);
     assert!(
-        !shell.read_with(cx, |s, cx| s
+        !shell.read_with(&cx, |s, cx| s
             .operation_view(0)
             .is_some_and(|v| v.read(cx).model.open())),
         "escape should close the Move To card"
@@ -301,36 +305,36 @@ fn move_to_and_copy_to_and_open_trash_dispatch_via_custom_bindings(cx: &mut Test
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-shift-t");
-    settle(cx);
+    settle(&mut cx);
     assert!(
-        shell.read_with(cx, |s, cx| s.trash_opened(cx)),
+        shell.read_with(&cx, |s, cx| s.trash_opened(cx)),
         "openTrash should open the Trash view"
     );
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn hidden_sort_opens_flyout_and_sorts(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    shell.update(cx, |s, _| {
+    let (shell, mut cx) = open_root(cx, "default");
+    shell.update(&mut cx, |s, _| {
         s.launch.settings.data = flea::jsondoc::parse(r#"{"menu":{"hidden":["sort"]}}"#).unwrap();
     });
-    land(&shell, cx, "/files", home(), 1);
-    set_cursor(&shell, cx, 0);
+    land(&shell, &mut cx, "/files", home(), 1);
+    set_cursor(&shell, &mut cx, 0);
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"S\"\naction = \"sort\"\n",
     );
 
     cx.simulate_keystrokes("ctrl-shift-s");
-    settle(cx);
+    settle(&mut cx);
     assert!(
-        shell.read_with(cx, |s, _| s.menu_opened()),
+        shell.read_with(&cx, |s, _| s.menu_opened()),
         "bound sort must open even when sort is in menu.hidden"
     );
     assert_eq!(
-        shell.read_with(cx, |s, _| {
+        shell.read_with(&cx, |s, _| {
             s.menu
                 .menu
                 .borrow()
@@ -344,11 +348,11 @@ fn hidden_sort_opens_flyout_and_sorts(cx: &mut TestAppContext) {
 
     let _ = sent();
     cx.simulate_keystrokes("down enter");
-    settle(cx);
+    settle(&mut cx);
     let lines = sent();
     assert!(
         lines.iter().any(|l| l.contains(r#""c":"sort""#)),
         "choosing a leaf in hidden sort flyout must send a sort request: {lines:?}"
     );
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }

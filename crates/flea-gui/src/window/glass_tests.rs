@@ -110,7 +110,7 @@ fn stop(handle: WindowHandle<super::root::Root>, cx: &mut TestAppContext) {
 }
 
 fn draw(handle: WindowHandle<super::root::Root>, cx: &mut TestAppContext) {
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
 }
 
@@ -193,7 +193,7 @@ fn op_glass_startup_chooses_clear_before_mount_and_reads_actual_focus(cx: &mut T
 
 #[gpui::test]
 fn op_glass_unregistered_window_refuses_to_invent_surface_state(cx: &mut TestAppContext) {
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let (backend, _) = Backend::test_channel();
         let shell = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
@@ -243,7 +243,7 @@ fn op_glass_explicit_alpha_reaches_the_painted_chrome_without_an_opaque_canvas(
         crate::presentation::Snapshot::glass_fixture(&paths, fixture.path().join("font-cache"));
     cx.update(|cx| snapshot.install(cx));
     let handle = launch(cx);
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     handle
         .update(cx, |root, window, cx| {

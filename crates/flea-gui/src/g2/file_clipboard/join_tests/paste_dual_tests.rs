@@ -48,7 +48,7 @@ fn published(cx: &mut TestAppContext, handle: Handle, lines: &mut impl FnMut() -
             "{sent:?}"
         );
     }
-    cx.update(|cx| cx.write_to_clipboard(files(&["/files/1"], false)));
+    cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, files(&["/files/1"], false)));
 }
 
 // The left watcher names both before the copy is answered.
@@ -210,7 +210,7 @@ fn a_cut_offered_again_after_the_copy_is_moved_once_the_read_names_it(cx: &mut T
     held(cx, handle, &mut lines);
     reply(cx, handle, &set(&token("b")));
     answer(cx, handle, 1, &cut());
-    cx.update(|cx| cx.write_to_clipboard(files(&["/files/0"], true)));
+    cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, files(&["/files/0"], true)));
     key(cx, handle, "ctrl-v");
     assert!(lines().iter().any(|line| line.contains("clipGet")));
     let get = cut().replace(r#""op":"changed""#, r#""op":"get","ok":true"#);

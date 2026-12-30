@@ -5,7 +5,7 @@ fn u25_count_notice_withdrawal_preserves_a_newer_status_and_the_other_side(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.with_tabs(|_, panes| {
@@ -45,7 +45,7 @@ fn u25_count_notice_withdrawal_preserves_a_newer_status_and_the_other_side(
 #[gpui::test]
 fn u25_delayed_spawn_failure_retires_only_its_own_lift_and_is_visible(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);

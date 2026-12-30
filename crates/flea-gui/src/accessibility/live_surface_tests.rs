@@ -38,20 +38,20 @@ fn node_label(node: &Json) -> Option<&str> {
 #[gpui::test]
 fn status_message_line_exposes_live_announcements_and_undo_button(cx: &mut TestAppContext) {
     let catalog = Arc::new(crate::test_catalogs::english());
-    let (host, cx) = cx.add_window_view(|_, cx| {
+    let (host, mut cx) = cx.add_window_view(|_, cx| {
         Host(cx.new(|cx| MessageLine::new("default", catalog.clone(), cx)))
     });
-    let line = host.read_with(cx, |host, _| host.0.clone());
+    let line = host.read_with(&cx, |host, _| host.0.clone());
     cx.simulate_accessibility_activation();
 
-    line.update(cx, |line, cx| {
+    line.update(&mut cx, |line, cx| {
         line.update(cx, |messages, now| {
             messages.say("Copied 1 item", false, "", Hint::Undo, now);
         });
     });
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let nodes = a11y_nodes(window);
         assert!(
             nodes.iter().any(|(_, node)| {
@@ -69,7 +69,7 @@ fn status_message_line_exposes_live_announcements_and_undo_button(cx: &mut TestA
         );
     });
 
-    line.update(cx, |line, cx| {
+    line.update(&mut cx, |line, cx| {
         line.update(cx, |messages, now| {
             messages.say(
                 "Permission denied.",
@@ -82,7 +82,7 @@ fn status_message_line_exposes_live_announcements_and_undo_button(cx: &mut TestA
     });
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let nodes = a11y_nodes(window);
         assert!(
             nodes.iter().any(|(_, node)| {
@@ -100,10 +100,10 @@ fn status_message_line_exposes_live_announcements_and_undo_button(cx: &mut TestA
 
 #[gpui::test]
 fn state_reload_button_exposes_accessible_button_role_and_label(cx: &mut TestAppContext) {
-    let (host, cx) = cx.add_window_view(|_, cx| Host(cx.new(|_| StateMessage::new())));
-    let state = host.read_with(cx, |host, _| host.0.clone());
+    let (host, mut cx) = cx.add_window_view(|_, cx| Host(cx.new(|_| StateMessage::new())));
+    let state = host.read_with(&cx, |host, _| host.0.clone());
     cx.simulate_accessibility_activation();
-    state.update(cx, |view, cx| {
+    state.update(&mut cx, |view, cx| {
         view.set(
             Some(crate::g2::status_feedback::state::Facts {
                 kind: crate::g2::status_feedback::state::Kind::Waiting,
@@ -116,7 +116,7 @@ fn state_reload_button_exposes_accessible_button_role_and_label(cx: &mut TestApp
     });
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let nodes = a11y_nodes(window);
         assert!(
             nodes.iter().any(|(_, node)| {
@@ -132,15 +132,15 @@ fn status_live_region_stays_silent_for_searching_and_activity_progress_until_set
     cx: &mut TestAppContext,
 ) {
     let catalog = Arc::new(crate::test_catalogs::english());
-    let (host, cx) = cx.add_window_view(|_, cx| {
+    let (host, mut cx) = cx.add_window_view(|_, cx| {
         Host(cx.new(|cx| MessageLine::new("default", catalog.clone(), cx)))
     });
-    let line = host.read_with(cx, |host, _| host.0.clone());
+    let line = host.read_with(&cx, |host, _| host.0.clone());
     cx.simulate_accessibility_activation();
 
     let live_label = |window: &mut Window, cx: &mut gpui::App| -> Option<(String, String)> {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         a11y_nodes(window).into_iter().find_map(|(_, node)| {
             let role = node_role(&node)?;
             matches!(role, "Status" | "Alert")
@@ -153,7 +153,7 @@ fn status_live_region_stays_silent_for_searching_and_activity_progress_until_set
         "4 found · Searching, 88 scanned",
         "9 found · Searching, 240 scanned",
     ] {
-        line.update(cx, |line, cx| {
+        line.update(&mut cx, |line, cx| {
             line.update(cx, |messages, now| {
                 messages.set_search_status(progress, true, now);
                 messages.set_activity(1, "Copying 1/10", 1, true, false, now);
@@ -169,7 +169,7 @@ fn status_live_region_stays_silent_for_searching_and_activity_progress_until_set
         });
     }
 
-    line.update(cx, |line, cx| {
+    line.update(&mut cx, |line, cx| {
         line.update(cx, |messages, now| {
             messages.set_search_status("9 found in 0.6 s", false, now);
         });
@@ -182,14 +182,14 @@ fn status_live_region_stays_silent_for_searching_and_activity_progress_until_set
         );
     });
 
-    line.update(cx, |line, cx| {
+    line.update(&mut cx, |line, cx| {
         line.update(cx, |messages, now| {
             messages.say("Permission denied", true, "", Hint::None, now);
         });
     });
     let before = cx.update(live_label).expect("standing alert");
     assert_eq!(before.0, "Alert");
-    line.update(cx, |line, cx| {
+    line.update(&mut cx, |line, cx| {
         line.update(cx, |messages, now| {
             messages.set_activity(2, "Moving 15/20", 2, true, false, now);
         });

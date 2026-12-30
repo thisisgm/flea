@@ -30,8 +30,8 @@ impl Render for RailFixture {
     }
 }
 
-fn ready(cx: &mut TestAppContext) -> (Entity<RailFixture>, &mut VisualTestContext) {
-    let result = cx.add_window_view(|window, cx| {
+fn ready(cx: &mut TestAppContext) -> (Entity<RailFixture>, VisualTestContext) {
+    let mut result = cx.add_window_view(|window, cx| {
         let focus = cx.focus_handle();
         let other = cx.focus_handle();
         let producer = cx.new(|cx| {
@@ -61,15 +61,15 @@ fn ready(cx: &mut TestAppContext) -> (Entity<RailFixture>, &mut VisualTestContex
             other,
         }
     });
-    draw(result.1);
+    draw(&mut result.1);
     result
 }
 
 #[gpui::test]
 fn i50_rename_rail_handler_attachment(cx: &mut TestAppContext) {
-    let (fixture, cx) = ready(cx);
+    let (fixture, mut cx) = ready(cx);
     cx.simulate_input("倉庫");
-    fixture.read_with(cx, |f, cx| {
+    fixture.read_with(&cx, |f, cx| {
         let p = f.producer.read(cx);
         assert_eq!(p.rename_text(), "倉庫");
         assert!(p.laid.borrow().row(0).unwrap().editor.is_some());
@@ -79,7 +79,7 @@ fn i50_rename_rail_handler_attachment(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_rename_rail_blur(cx: &mut TestAppContext) {
-    let (fixture, cx) = ready(cx);
+    let (fixture, mut cx) = ready(cx);
     cx.simulate_input("draft");
     cx.update(|w, cx| {
         fixture.update(cx, |f, cx| {
@@ -88,9 +88,9 @@ fn i50_rename_rail_blur(cx: &mut TestAppContext) {
             w.focus(&f.other, cx);
         })
     });
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("stale");
-    fixture.read_with(cx, |f, cx| {
+    fixture.read_with(&cx, |f, cx| {
         assert_eq!(
             f.producer.read(cx).rename_text(),
             "draft",
@@ -102,11 +102,11 @@ fn i50_rename_rail_blur(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_rename_rail_offscreen_field_has_no_handler(cx: &mut TestAppContext) {
-    let (fixture, cx) = ready(cx);
+    let (fixture, mut cx) = ready(cx);
     cx.simulate_resize(gpui::size(gpui::px(192.), gpui::px(1.)));
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("hidden");
-    fixture.read_with(cx, |f, cx| {
+    fixture.read_with(&cx, |f, cx| {
         assert_eq!(
             f.producer.read(cx).rename_text(),
             "NAS",
@@ -118,13 +118,14 @@ fn i50_rename_rail_offscreen_field_has_no_handler(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn rail_rename_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
-    let (fixture, cx) = ready(cx);
-    let producer = fixture.read_with(cx, |fixture, _| fixture.producer.clone());
+    let (fixture, mut cx) = ready(cx);
+    let producer = fixture.read_with(&cx, |fixture, _| fixture.producer.clone());
     cx.update(|_, cx| {
         producer.update(cx, |producer, cx| {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                "N\u{1}A\u{85}S\nignored".into(),
-            ));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                gpui::ClipboardItem::new_string("N\u{1}A\u{85}S\nignored".into()),
+            );
             let mut press = |chord| {
                 assert!(producer.rename_key(
                     &gpui::KeyDownEvent {
@@ -151,13 +152,13 @@ fn rail_rename_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_rename_rail_selection_uses_the_focus_plate(cx: &mut TestAppContext) {
-    let (fixture, cx) = ready(cx);
+    let (fixture, mut cx) = ready(cx);
     let theme = crate::palette::Theme::from_text(
         "background='#1a1b26'\nforeground='#a9b1d6'\naccent='#7aa2f7'",
     );
     cx.update(|_, cx| cx.set_global(theme));
-    draw(cx);
-    fixture.read_with(cx, |fixture, cx| {
+    draw(&mut cx);
+    fixture.read_with(&cx, |fixture, cx| {
         assert!(!fixture
             .producer
             .read(cx)

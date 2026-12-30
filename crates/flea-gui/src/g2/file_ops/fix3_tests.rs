@@ -43,7 +43,7 @@ fn re_reviewing(cat: &I18n) -> Operations {
 // r3-1, review PROOF1 turned: busy over 1000..4000 ms sends nothing 1 ms after it clears and the check 2500 ms after.
 #[gpui::test]
 fn the_check_restarts_a_full_interval_when_the_trash_view_frees(cx: &mut TestAppContext) {
-    let (overlay, vcx) = cx.add_window_view(|window, cx| {
+    let (overlay, mut vcx) = cx.add_window_view(|window, cx| {
         window.set_rem_size(gpui::px(14.));
         let theme = cx
             .try_global::<crate::palette::Theme>()
@@ -56,22 +56,22 @@ fn the_check_restarts_a_full_interval_when_the_trash_view_frees(cx: &mut TestApp
             "default",
         )
     });
-    overlay.update(vcx, |o, cx| {
+    overlay.update(&mut vcx, |o, cx| {
         o.confirm_delete(review("4"), trash::Scope::TrashItems, trash_source(), cx)
     });
-    vcx.executor().advance_clock(Duration::from_millis(1000));
+    vcx.advance_clock(Duration::from_millis(1000));
     vcx.run_until_parked();
-    overlay.update(vcx, |o, cx| o.trash_busy(true, cx));
-    vcx.executor().advance_clock(Duration::from_millis(3000));
+    overlay.update(&mut vcx, |o, cx| o.trash_busy(true, cx));
+    vcx.advance_clock(Duration::from_millis(3000));
     vcx.run_until_parked();
-    overlay.update(vcx, |o, cx| o.trash_busy(false, cx));
-    vcx.executor().advance_clock(Duration::from_millis(1));
+    overlay.update(&mut vcx, |o, cx| o.trash_busy(false, cx));
+    vcx.advance_clock(Duration::from_millis(1));
     vcx.run_until_parked();
-    assert!(overlay.read_with(vcx, |o, _| o.model.outbox.is_empty()));
-    vcx.executor().advance_clock(Duration::from_millis(2499));
+    assert!(overlay.read_with(&vcx, |o, _| o.model.outbox.is_empty()));
+    vcx.advance_clock(Duration::from_millis(2499));
     vcx.run_until_parked();
     assert_eq!(
-        overlay.read_with(vcx, |o, _| o.model.outbox.clone()),
+        overlay.read_with(&vcx, |o, _| o.model.outbox.clone()),
         vec![CHECK]
     );
 }

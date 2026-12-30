@@ -35,5 +35,5 @@ tokio-rustls = { version = "=0.26.6", default-features = false, features = ["rin
 toml_edit = { version = "=0.25.17", default-features = false, features = ["parse", "display", "serde"] }
 tracing = "=0.1.44"
 unicode-normalization = "=0.1.25"
-zbus = { version = "=5.19.1", default-features = false, features = ["tokio"] }
+zbus = { version = "=5.19.2", default-features = false, features = ["tokio"] }
 zeroize = "=1.9.2"

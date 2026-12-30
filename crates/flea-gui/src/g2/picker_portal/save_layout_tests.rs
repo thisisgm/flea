@@ -20,7 +20,7 @@ fn narrow_save_keeps_the_filename_through_the_new_folder_shortcut(cx: &mut TestA
         None,
     );
     f.cx.simulate_resize(size(px(640.), px(440.)));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let [folder, field, filter, cancel, answer] = [
         "picker-new-folder",
         "pk1-filename",
@@ -34,7 +34,7 @@ fn narrow_save_keeps_the_filename_through_the_new_folder_shortcut(cx: &mut TestA
     assert!(cancel.right() < answer.left() && answer.right() <= px(626.));
     assert!(field.size.width > px(100.) && field.right() <= px(626.));
     f.cx.simulate_keystrokes("ctrl-shift-n");
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert!(f.cx.debug_bounds("picker-folder-card").is_some());
     f.cx.simulate_keystrokes("escape");
     f.cx.run_until_parked();
@@ -48,13 +48,13 @@ fn narrow_save_keeps_the_filename_through_the_new_folder_shortcut(cx: &mut TestA
 #[gpui::test]
 fn picker_gm_narrow_save_moves_the_filter_to_its_own_row(cx: &mut TestAppContext) {
     for width in [720., 1100.] {
-        let f = fixture(
+        let mut f = fixture(
             cx,
             &format!(r#"{{"mode":"save","folder":"/d","name":"sa-d3-new.txt"{TEXT_FILES}}}"#),
             None,
         );
         f.cx.simulate_resize(size(px(width), px(700.)));
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         let field =
             f.cx.debug_bounds("pk1-filename")
                 .expect("the mounted Save As field");
@@ -90,7 +90,7 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
         );
         f.cx.simulate_resize(size(px(width), px(700.)));
         f.cx.update(|window, _| window.activate_window());
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         let frame =
             f.cx.debug_bounds("pk1-filename")
                 .expect("the mounted Save As field");
@@ -153,7 +153,7 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
         let capture = |cx: &mut gpui::VisualTestContext| {
             cx.update(|window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 (
                     window.painted_quads(),
                     Palette::inherited(
@@ -172,7 +172,7 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
                 f.cx.deactivate_window();
             }
             f.cx.run_until_parked();
-            let (quads, palette, scale) = capture(f.cx);
+            let (quads, palette, scale) = capture(&mut f.cx);
             f.cx.update(|window, cx| {
                 let field = field.read(cx);
                 assert!(field.focus.is_focused(window));

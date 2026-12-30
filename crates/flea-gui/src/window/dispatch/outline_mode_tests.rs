@@ -10,22 +10,28 @@ fn key(cx: &mut VisualTestContext, key: &str) {
 
 #[gpui::test]
 fn tree_outline_leaving_list_sends_the_mode_in_place_of_the_list(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("A", true), row("end.txt", false)],
         1,
     );
     sent();
-    key(cx, "ctrl-right");
+    key(&mut cx, "ctrl-right");
     sent();
     let mut folder = row("A", true);
     folder.open = true;
-    land(&shell, cx, "/files", vec![folder, row("end.txt", false)], 2);
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![folder, row("end.txt", false)],
+        2,
+    );
     sent();
-    key(cx, "ctrl-3");
+    key(&mut cx, "ctrl-3");
     let commands = sent();
     assert!(
         commands
@@ -43,16 +49,16 @@ fn ride(
     line: &str,
     mode: bool,
 ) -> (Vec<String>, Option<usize>, Option<usize>) {
-    let (shell, cx) = open(cx, "default");
+    let (shell, mut cx) = open(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("A", true), row("B", true)],
         1,
     );
     sent();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().outline_request = Some(crate::window::outline::Request {
             folder: "/files".into(),
             line: line.into(),
@@ -60,9 +66,9 @@ fn ride(
             open: !mode,
         });
     });
-    key(cx, "enter");
+    key(&mut cx, "enter");
     let commands = sent();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.panes[0].as_ref().unwrap().outline_request.is_none());
     });
     let list = commands
@@ -144,45 +150,49 @@ fn selected(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<usize> {
 
 #[gpui::test]
 fn outline_off_a_closed_mark_is_plain_row_and_an_open_mark_still_closes(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, OFF, None);
-    land(&shell, cx, "/files", opened(), 1);
-    super::test_shell::set_cursor(&shell, cx, 3);
-    assert_ne!(read(&shell, cx, "rowGlyph", &["0"]), "folder-open");
-    assert_eq!(read(&shell, cx, "rowGlyph", &["1"]), "folder-open");
+    let (shell, mut cx) = open_root_with(cx, OFF, None);
+    land(&shell, &mut cx, "/files", opened(), 1);
+    super::test_shell::set_cursor(&shell, &mut cx, 3);
+    assert_ne!(read(&shell, &mut cx, "rowGlyph", &["0"]), "folder-open");
+    assert_eq!(read(&shell, &mut cx, "rowGlyph", &["1"]), "folder-open");
     sent();
-    click_mark(&shell, cx, 0);
+    click_mark(&shell, &mut cx, 0);
     let lines = sent();
     assert!(outlines(&lines).is_empty(), "{lines:?}");
     assert_eq!(
-        selected(&shell, cx),
+        selected(&shell, &mut cx),
         [0],
         "the mark selects as the name does"
     );
-    assert_eq!(read(&shell, cx, "cursor", &[]), "0");
-    click_mark(&shell, cx, 1);
+    assert_eq!(read(&shell, &mut cx, "cursor", &[]), "0");
+    click_mark(&shell, &mut cx, 1);
     let lines = sent();
     assert_eq!(outlines(&lines).len(), 1, "{lines:?}");
     assert!(
         outlines(&lines)[0].contains(r#""rows":[1],"open":false"#),
         "{lines:?}"
     );
-    assert_eq!(selected(&shell, cx), [0], "a closing mark selects nothing");
+    assert_eq!(
+        selected(&shell, &mut cx),
+        [0],
+        "a closing mark selects nothing"
+    );
 }
 
 #[gpui::test]
 fn outline_off_keys_close_but_never_open(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, OFF, None);
-    land(&shell, cx, "/files", opened(), 1);
-    super::test_shell::set_cursor(&shell, cx, 0);
+    let (shell, mut cx) = open_root_with(cx, OFF, None);
+    land(&shell, &mut cx, "/files", opened(), 1);
+    super::test_shell::set_cursor(&shell, &mut cx, 0);
     sent();
     for chord in ["ctrl-right", ">"] {
-        key(cx, chord);
+        key(&mut cx, chord);
         let lines = sent();
         assert!(lines.is_empty(), "{chord} asks for nothing: {lines:?}");
     }
-    super::test_shell::set_cursor(&shell, cx, 1);
+    super::test_shell::set_cursor(&shell, &mut cx, 1);
     sent();
-    key(cx, "ctrl-left");
+    key(&mut cx, "ctrl-left");
     let lines = sent();
     assert_eq!(outlines(&lines).len(), 1, "{lines:?}");
     assert!(
@@ -193,19 +203,19 @@ fn outline_off_keys_close_but_never_open(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn outline_switch_applies_to_the_open_window_both_ways(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let rows = || vec![row("A", true), row("B", true)];
-    land(&shell, cx, "/files", rows(), 1);
-    set_in_place(&shell, cx, false);
+    land(&shell, &mut cx, "/files", rows(), 1);
+    set_in_place(&shell, &mut cx, false);
     sent();
-    click_mark(&shell, cx, 1);
-    key(cx, "ctrl-right");
+    click_mark(&shell, &mut cx, 1);
+    key(&mut cx, "ctrl-right");
     let lines = sent();
     assert!(outlines(&lines).is_empty(), "{lines:?}");
-    assert_eq!(selected(&shell, cx), [1]);
-    set_in_place(&shell, cx, true);
+    assert_eq!(selected(&shell, &mut cx), [1]);
+    set_in_place(&shell, &mut cx, true);
     sent();
-    click_mark(&shell, cx, 0);
+    click_mark(&shell, &mut cx, 0);
     let lines = sent();
     assert_eq!(outlines(&lines).len(), 1, "{lines:?}");
     assert!(
@@ -216,10 +226,10 @@ fn outline_switch_applies_to_the_open_window_both_ways(cx: &mut TestAppContext) 
 
 /// A line waiting for the listing of its own folder when the setting is off, then Ctrl+Right and that listing.
 fn waited(cx: &mut TestAppContext, open: bool) -> Vec<String> {
-    let (shell, cx) = open_root_with(cx, OFF, None);
-    land(&shell, cx, "/files", opened(), 1);
+    let (shell, mut cx) = open_root_with(cx, OFF, None);
+    land(&shell, &mut cx, "/files", opened(), 1);
     sent();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().outline_request = Some(crate::window::outline::Request {
             folder: "/files".into(),
             line: format!(r#"{{"c":"outline","rows":[1],"open":{open},"listing":1}}"#),
@@ -227,10 +237,10 @@ fn waited(cx: &mut TestAppContext, open: bool) -> Vec<String> {
             open,
         });
     });
-    key(cx, "ctrl-right");
-    key(cx, "f5");
+    key(&mut cx, "ctrl-right");
+    key(&mut cx, "f5");
     let commands = sent();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.panes[0].as_ref().unwrap().outline_request.is_none());
     });
     commands

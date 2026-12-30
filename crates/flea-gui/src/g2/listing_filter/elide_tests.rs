@@ -5,10 +5,7 @@ use super::{
     strip::{StripElement, StripState, GAP, HEIGHT, PAD_X},
 };
 use crate::list::Typeface;
-use gpui::{
-    div, font, prelude::*, px, size, Context, IntoElement, Render, TestAppContext, TestDispatcher,
-    Window,
-};
+use gpui::{div, font, prelude::*, px, size, Context, IntoElement, Render, TestAppContext, Window};
 use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 struct Strip(Rc<RefCell<StripState>>, bool);
@@ -41,7 +38,10 @@ fn words(query: &str, pinned: bool) -> StripText {
 #[test]
 fn a_long_standing_or_pinned_query_ends_in_an_ellipsis_before_the_way_out() {
     let platform = gpui_platform::current_platform(true).text_system();
-    let mut app = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, platform);
+    let mut app = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform)
+        .build();
     app.update(|cx| {
         cx.text_system()
             .add_fonts(vec![Cow::Borrowed(
@@ -51,7 +51,7 @@ fn a_long_standing_or_pinned_query_ends_in_an_ellipsis_before_the_way_out() {
     });
     let state = Rc::new(RefCell::new(StripState::new(Typeface::omarchy_default())));
     let strip = Strip(Rc::clone(&state), false);
-    let (view, cx) = app.add_window_view(|_, _| strip);
+    let (view, mut cx) = app.add_window_view(|_, _| strip);
     let latin = "quarterly report 2026 north region ".repeat(6);
     let arabic = "\u{62a}\u{642}\u{631}\u{64a}\u{631} \u{627}\u{644}\u{645}\u{628}\u{64a}\u{639}\u{627}\u{62a} 2026 ".repeat(8);
     for (query, mirrored) in [
@@ -75,7 +75,7 @@ fn a_long_standing_or_pinned_query_ends_in_an_ellipsis_before_the_way_out() {
                 strip.text = words(query, pinned);
             }
             cx.simulate_resize(size(px(width), px(60.)));
-            view.update(cx, |strip, cx| {
+            view.update(&mut cx, |strip, cx| {
                 strip.1 = mirrored;
                 cx.notify();
             });
@@ -83,7 +83,7 @@ fn a_long_standing_or_pinned_query_ends_in_an_ellipsis_before_the_way_out() {
             for _ in 0..2 {
                 cx.update(|window, cx| {
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 });
             }
             assert_eq!(cx.update(|window, _| window.layout_mirrored()), mirrored);
@@ -125,21 +125,21 @@ fn a_long_standing_or_pinned_query_ends_in_an_ellipsis_before_the_way_out() {
 fn a_query_that_fits_stands_whole_and_a_resting_frame_cuts_nothing(cx: &mut TestAppContext) {
     let state = Rc::new(RefCell::new(StripState::new(Typeface::omarchy_default())));
     let strip = Strip(Rc::clone(&state), false);
-    let (_, cx) = cx.add_window_view(|_, _| strip);
+    let (_, mut cx) = cx.add_window_view(|_, _| strip);
     cx.simulate_resize(size(px(560.), px(60.)));
     let frame = |cx: &mut gpui::VisualTestContext| {
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
     };
     state.borrow_mut().text = words("report", true);
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(state.borrow().query.words().unwrap().as_ref(), "report");
     assert!(state.borrow().laid.unwrap().summary.is_some());
     state.borrow_mut().text = words(&"report ".repeat(40), true);
-    frame(cx);
+    frame(&mut cx);
     let shaped = state.borrow().shaped;
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(state.borrow().shaped, shaped);
 }

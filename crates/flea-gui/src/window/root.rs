@@ -3,7 +3,7 @@ use crate::{feedback::spinner::Arm, palette::Theme, state::Shell};
 use gpui::{
     deferred, div, point, prelude::*, relative, size, App, Bounds, ContentMask, Context, Element,
     ElementId, Entity, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels,
-    Position, Render, Style, StyleRefinement, Window,
+    Position, Render, Style, StyleRefinement, WeakEntity, Window,
 };
 
 pub struct Root {
@@ -41,6 +41,18 @@ impl Render for Root {
         });
         let below = |cx: &App| self.shell.read(cx).card_layer();
         let (motion, panes_only) = self.shell.update(cx, |shell, cx| shell.mount_motion(cx));
+        let [pane_marks, menu_mark] = self.shell.update(cx, |shell, cx| {
+            shell
+                .slots
+                .marks
+                .get_or_insert_with(|| {
+                    [false, true].map(|menu| {
+                        let shell = cx.entity().downgrade();
+                        cx.new(|_| MarkLayer(shell, menu))
+                    })
+                })
+                .clone()
+        });
         // Settings and its nested menus must see a changed work area before this frame paints.
         let body = if panes_only || title_band_changed {
             self.shell.clone().into_any_element()
@@ -167,9 +179,9 @@ impl Render for Root {
             .child(body)
             .child(crate::window::chrome_move::observer(self.shell.clone()))
             // Pane marks paint over the cached shell and below deferred surfaces.
-            .child(Overlay(self.shell.clone(), false))
+            .child(pane_marks)
             .children(menu)
-            .child(Overlay(self.shell.clone(), true))
+            .child(menu_mark)
             .children(look)
             .children(overlay)
             .children(output)
@@ -181,6 +193,18 @@ impl Render for Root {
             .children(permissions)
             .children(archive)
             .children(audit)
+    }
+}
+
+// Animation ticks invalidate the mark layer without notifying the whole Root.
+pub(super) struct MarkLayer(WeakEntity<Shell>, bool);
+
+impl Render for MarkLayer {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.0.upgrade().map_or_else(
+            || gpui::Empty.into_any_element(),
+            |shell| Overlay(shell, self.1).into_any_element(),
+        )
     }
 }
 

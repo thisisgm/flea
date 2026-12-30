@@ -33,7 +33,7 @@ fn painted_background(
     use gpui::AppContext;
     cx.update_window(window, |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let quads = window.painted_quads();
         assert_eq!(
             quads.len(),

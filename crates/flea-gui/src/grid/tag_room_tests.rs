@@ -158,7 +158,7 @@ fn a_first_tag_keeps_a_wheel_glide_on_its_curve(cx: &mut TestAppContext) {
             ScrollDelta::Lines(point(0., lines)),
             TouchPhase::Moved,
         );
-        cx.executor().advance_clock(step);
+        cx.advance_clock(step);
         frame(cx, handle);
         let (was, before, drawn) = seen(cx, handle);
         assert!(was.glide.is_some() && drawn != from && drawn != was.scroll);
@@ -185,7 +185,7 @@ fn a_first_tag_keeps_a_wheel_glide_on_its_curve(cx: &mut TestAppContext) {
             "{density} {from}: {at}"
         );
         // The next frame is as far along the curve as it would have been with no tag.
-        cx.executor().advance_clock(step);
+        cx.advance_clock(step);
         frame(cx, handle);
         let next = seen(cx, handle).2;
         let expected = to - (to - at) * left(2.) / left(1.);
@@ -193,7 +193,7 @@ fn a_first_tag_keeps_a_wheel_glide_on_its_curve(cx: &mut TestAppContext) {
             (next - expected).abs() < 0.5,
             "{density} {from}: {next} for {expected}"
         );
-        cx.executor().advance_clock(step * 4);
+        cx.advance_clock(step * 4);
         frame(cx, handle);
         assert_eq!(seen(cx, handle).2, now.scroll, "{density} {from}: lands");
     }
@@ -209,7 +209,7 @@ fn a_first_tag_leaves_a_touchpad_tail_running(cx: &mut TestAppContext) {
         };
         touch(cx, TouchPhase::Started, 0.);
         for _ in 0..4 {
-            cx.executor().advance_clock(Duration::from_millis(8));
+            cx.advance_clock(Duration::from_millis(8));
             touch(cx, TouchPhase::Moved, -8.);
         }
         touch(cx, TouchPhase::Ended, 0.);
@@ -221,7 +221,7 @@ fn a_first_tag_leaves_a_touchpad_tail_running(cx: &mut TestAppContext) {
         frame(cx, handle);
         let (_, after, at) = seen(cx, handle);
         assert!(near(at, kept(&before, &after, lifted)), "{density}: {at}");
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         frame(cx, handle);
         assert!(seen(cx, handle).2 > at, "{density}: the tail coasts on");
     }

@@ -104,7 +104,7 @@ fn folder_button_exposes_a_named_click_and_rechecks_it_after_disabling(cx: &mut 
             );
         });
         f.cx.update(|window, cx| click(None, window, cx));
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         assert_eq!(f.cx.debug_bounds(CARD).is_some(), enabled);
         if enabled {
             keys(&mut f, "enter escape");
@@ -120,7 +120,7 @@ fn watch_refresh_keeps_the_name_but_a_stale_parent_cannot_create(cx: &mut TestAp
     f.cx.simulate_input("Trip");
     f.listing
         .say(Line::Reply(r#"{"t":"changed","path":"/d"}"#.into()));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert!(f.cx.debug_bounds(CARD).is_some());
     landed(&mut f, "/d");
     f.update(|p, _| p.chrome.folder_parent = "/old".into());
@@ -170,8 +170,8 @@ fn accessibility_tracks_the_picker_new_folder_name(cx: &mut TestAppContext) {
     let mut fixture = empty(cx, DIRECTORY);
     fixture.cx.simulate_accessibility_activation();
     keys(&mut fixture, "ctrl-shift-n");
-    focused_entry(fixture.cx, Some("New Folder"));
+    focused_entry(&mut fixture.cx, Some("New Folder"));
     fixture.cx.simulate_input("Résumé");
-    focused_entry(fixture.cx, Some("Résumé"));
+    focused_entry(&mut fixture.cx, Some("Résumé"));
     assert!(fixture.checks.sent().is_empty());
 }

@@ -168,7 +168,7 @@ pub(super) fn call(cx: &mut TestAppContext, handle: Handle, function: &str) -> R
 pub(super) fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -281,7 +281,7 @@ fn mounted_old_held_rows_never_stamp_the_new_query(cx: &mut TestAppContext) {
             0
         )
     });
-    cx.executor().advance_clock(Duration::from_millis(10));
+    cx.advance_clock(Duration::from_millis(10));
     answer(cx, handle, 0, 2, Some("ab.txt"));
     frame(cx, handle);
     edit(cx, handle, |shell, _, _| {

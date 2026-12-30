@@ -19,7 +19,7 @@ fn jobs_r2_stop_titles_fit_in_every_catalog() {
     let language_file = fixture.path().join("language");
     let mut app = real_app();
     init(&mut app);
-    let (view, cx) = app.add_window_view(|window, _| {
+    let (view, mut cx) = app.add_window_view(|window, _| {
         let palette = CardPalette::from_theme(&window.text_style(), Theme::default(), 8.);
         Overlay::new(Arc::new(super::tests::catalog()), palette, "default")
     });
@@ -45,7 +45,7 @@ fn jobs_r2_stop_titles_fit_in_every_catalog() {
                 window.set_layout_mirrored(catalog.locale().right_to_left);
             });
             cx.simulate_resize(size(px(width), px(height)));
-            view.update(cx, |overlay, _| {
+            view.update(&mut cx, |overlay, _| {
                 overlay.catalog = catalog.clone();
                 overlay.model.line(
                     &catalog,
@@ -56,14 +56,14 @@ fn jobs_r2_stop_titles_fit_in_every_catalog() {
                     .model
                     .press(&catalog, Press::Job(13, Action::Cancel));
             });
-            let samples = redraw(cx);
+            let samples = redraw(&mut cx);
             let painted = samples.iter().find(|sample| sample.text == title);
             assert_eq!(
                 painted.map(|sample| sample.displayed.as_str()),
                 Some(title.as_str()),
                 "{code} title must paint whole at {width}x{height} text {base}"
             );
-            view.update(cx, |overlay, _| {
+            view.update(&mut cx, |overlay, _| {
                 overlay.model.key(&catalog, "escape", false)
             });
         }

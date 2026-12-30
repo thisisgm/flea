@@ -3,7 +3,7 @@ use super::{host::Overlay, palette::CardPalette};
 use crate::{list::bench::bench_typeface, palette::Theme};
 use gpui::{
     point, px, size, App, Bounds, Global, Pixels, RenderGlyphParams, ShapedLine, TestAppContext,
-    TestDispatcher, VisualTestContext, Window,
+    VisualTestContext, Window,
 };
 use std::{borrow::Cow, sync::Arc};
 #[path = "glyph_baseline26_tests.rs"]
@@ -28,7 +28,10 @@ impl Global for RasterFont {}
 
 pub(super) fn real_app() -> TestAppContext {
     let font = gpui_platform::current_platform(true).text_system();
-    let cx = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, font.clone());
+    let cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(font.clone())
+        .build();
     cx.update(|cx| cx.set_global(RasterFont(font)));
     cx
 }
@@ -117,22 +120,22 @@ pub(super) fn redraw(cx: &mut VisualTestContext) -> Vec<Sample> {
     cx.update(|window, cx| {
         cx.set_global(Samples::default());
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.read(|cx| cx.global::<Samples>().0.clone())
 }
 
-fn open<'a>(cx: &'a mut TestAppContext, base: f32, path: &str) -> &'a mut VisualTestContext {
+fn open(cx: &mut TestAppContext, base: f32, path: &str) -> VisualTestContext {
     init(cx);
     // A window without a Shell root takes the installed face, so the text size rides on it.
     cx.update(|cx| cx.set_global(bench_typeface().at_base(base as u32)));
-    let (view, cx) = cx.add_window_view(|window, _| {
+    let (view, mut cx) = cx.add_window_view(|window, _| {
         window.set_rem_size(px(base));
         let palette = CardPalette::from_theme(&window.text_style(), Theme::default(), 8.);
         Overlay::new(Arc::new(super::tests::catalog()), palette, "default")
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
-    view.update(cx, |view, cx| view.copy_to(0, false, path, cx));
+    view.update(&mut cx, |view, cx| view.copy_to(0, false, path, cx));
     cx.run_until_parked();
     cx
 }
@@ -141,9 +144,9 @@ fn open<'a>(cx: &'a mut TestAppContext, base: f32, path: &str) -> &'a mut Visual
 fn fix10_native_card_geometry_and_button_baseline() {
     for path in ["/fx/v/work", ""] {
         let mut app = real_app();
-        let cx = open(&mut app, 14., path);
+        let mut cx = open(&mut app, 14., path);
         cx.simulate_scale_factor_change(1.);
-        let samples = redraw(cx);
+        let samples = redraw(&mut cx);
         let cancel = samples.iter().find(|s| s.text == "Cancel").unwrap();
         let copy = samples.iter().find(|s| s.text == "Copy").unwrap();
         assert_eq!(cancel.baseline, copy.baseline, "same font baseline");
@@ -195,10 +198,10 @@ fn fix10_real_font_card_geometry_at_each_theme_stop() {
         (16., 630., 34., 204., 18., 16.),
     ] {
         let mut app = real_app();
-        let cx = open(&mut app, base, "/fx/v/work");
+        let mut cx = open(&mut app, base, "/fx/v/work");
         for scale in [1., 2.] {
             cx.simulate_scale_factor_change(scale);
-            let samples = redraw(cx);
+            let samples = redraw(&mut cx);
             let card = cx.debug_bounds("op1-card").unwrap();
             assert_eq!(card.size.width, px(width));
             if scale == 1. {

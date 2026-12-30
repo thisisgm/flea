@@ -264,7 +264,10 @@ impl Shell {
                 window,
                 cx,
             ),
-            PlaceChoice::CopyPath(path) => cx.write_to_clipboard(ClipboardItem::new_string(path)),
+            PlaceChoice::CopyPath(path) => cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(path),
+            ),
             PlaceChoice::AddFavourite { path, .. } => self.add_favourite(&path, window, cx),
             PlaceChoice::RenameFavourite(index) => {
                 self.open_favourite_rename(side, index, &place.entry, window, cx)

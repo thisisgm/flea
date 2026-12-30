@@ -38,7 +38,7 @@ fn name_tip_geometry_is_body_14_with_seven_pixel_padding_in_each_list_host() {
         );
         cx.update_window(window.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         for (side, state) in states.iter().enumerate() {
@@ -127,7 +127,7 @@ fn name_tip_list_rest_cursor_marked_picker_and_fitting_names_follow_painted_rows
             });
             cx.update_window(window.into(), |_, window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             })
             .unwrap();
             let state = state.borrow();

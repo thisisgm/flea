@@ -35,15 +35,15 @@ fn retitle(fixture: &mut Fixture, title: &str) {
 
 #[gpui::test]
 fn an_untitled_place_row_stands_under_plugins_and_paints_its_own_mark(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    fixture.pump(cx);
-    frame(cx);
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
     assert_eq!(
-        drawn(&shell, cx).last().map(String::as_str),
+        drawn(&shell, &mut cx).last().map(String::as_str),
         Some("PLUGINS:Example Files"),
         "0.4.1 stood the place row alone with no heading"
     );
-    shell.read_with(cx, |s, cx| {
+    shell.read_with(&cx, |s, cx| {
         let producer = s.rail.as_ref().unwrap().places.read(cx);
         let section = producer.sections.last().unwrap();
         assert_eq!(section.heading, Heading::Key(PLUGINS_HEADING));
@@ -73,20 +73,20 @@ fn an_untitled_place_row_stands_under_plugins_and_paints_its_own_mark(cx: &mut T
 
 #[gpui::test]
 fn a_place_title_names_its_heading_unless_it_reads_as_a_built_in_one(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    fixture.pump(cx);
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    fixture.pump(&mut cx);
     retitle(&mut fixture, "Cloud");
-    fixture.pump(cx);
-    frame(cx);
+    fixture.pump(&mut cx);
+    frame(&mut cx);
     assert_eq!(
-        drawn(&shell, cx).last().map(String::as_str),
+        drawn(&shell, &mut cx).last().map(String::as_str),
         Some("CLOUD:Example Files")
     );
     for clash in ["devices", "Plugins", "Favorites"] {
         retitle(&mut fixture, clash);
-        fixture.pump(cx);
-        frame(cx);
-        let drawn = drawn(&shell, cx);
+        fixture.pump(&mut cx);
+        frame(&mut cx);
+        let drawn = drawn(&shell, &mut cx);
         assert_eq!(
             drawn.last().map(String::as_str),
             Some("PLUGINS:Example Files"),

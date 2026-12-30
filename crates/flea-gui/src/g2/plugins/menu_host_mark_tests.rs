@@ -61,7 +61,7 @@ fn mark(fixture: &Fixture, cx: &mut TestAppContext) -> Option<PluginMark> {
 
 #[gpui::test]
 fn plugin_menu_runtime_host_send_row_draws_the_mark_its_manifest_declares(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, runtime) = plugin("send-target", &root);
     runtime.shutdown();

@@ -205,7 +205,10 @@ impl PathView {
                     cx.notify();
                 } else if !self.entry.selected.is_empty() {
                     let text = self.entry.text[self.entry.selected.clone()].to_owned();
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(text),
+                    );
                     if key == "x" {
                         self.entry.replace(None, "");
                         self.edited(cx);
@@ -337,8 +340,12 @@ impl PathView {
     // The popup steps its highlight like a menu: one row a notch, one row per row height of touchpad travel.
     fn menu_wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
-        let row = self.paint.borrow().scale().row;
-        self.wheel -= f32::from(event.delta.pixel_delta(px(row)).y) / row;
+        let Some(popup) = self.paint.borrow().popup else {
+            return;
+        };
+        let row = popup.scale.row;
+        let viewport = gpui::size(px(popup.width), px(popup.inner));
+        self.wheel -= f32::from(event.delta.pixel_delta(px(row), viewport).y) / row;
         let mut moved = false;
         while self.wheel.abs() >= 1. {
             let step = self.wheel.signum();

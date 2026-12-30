@@ -315,7 +315,7 @@ fn diff_wait_settlement_timeout_and_disconnect_trim_idle(cx: &mut TestAppContext
         ])),
     );
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(30));
+    cx.advance_clock(Duration::from_millis(30));
     cx.run_until_parked();
     let err = timeout_rx
         .try_recv()

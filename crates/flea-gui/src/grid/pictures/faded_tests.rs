@@ -1,7 +1,6 @@
 //! A cut row's faded copy lives exactly as long as the picture it was made from.
 use super::{image_key, Map, Pictures, Slot};
 use crate::grid::element::{Identity, PictureKind, Thumbnail};
-use gpui::RenderImage;
 use std::sync::Arc;
 
 fn picture(name: &str) -> Arc<Thumbnail> {
@@ -13,7 +12,7 @@ fn picture(name: &str) -> Arc<Thumbnail> {
             mtime: 1,
         },
         kind: PictureKind::Image,
-        image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
+        image: Arc::new(crate::image_frame::still(buffer)),
     })
 }
 
@@ -134,7 +133,7 @@ fn a_picture_larger_than_its_mark_slot_is_filtered_to_the_slot_device_side(
             mtime: 1,
         },
         kind: PictureKind::Image,
-        image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
+        image: Arc::new(crate::image_frame::still(buffer)),
     });
     let pictures = attached(cx);
     held(&pictures, 0, &wide);
@@ -192,7 +191,7 @@ fn slot_reduction_preserves_bgra_channels_and_cut_alpha(cx: &mut gpui::TestAppCo
             mtime: 1,
         },
         kind: PictureKind::Image,
-        image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
+        image: Arc::new(crate::image_frame::still(buffer)),
     });
     let pictures = attached(cx);
     held(&pictures, 0, &source);
@@ -241,9 +240,11 @@ fn cut_marks_never_flash_and_notify_the_owner_after_background_resize(
     let source = Arc::new(Thumbnail {
         identity: picture("async.png").identity.clone(),
         kind: PictureKind::Image,
-        image: Arc::new(RenderImage::new(vec![image::Frame::new(
-            image::RgbaImage::from_pixel(128, 64, image::Rgba([10, 20, 30, 255])),
-        )])),
+        image: Arc::new(crate::image_frame::still(image::RgbaImage::from_pixel(
+            128,
+            64,
+            image::Rgba([10, 20, 30, 255]),
+        ))),
     });
     held(&pictures, 0, &source);
     let window = cx.add_window(|_, _| MarkHost);

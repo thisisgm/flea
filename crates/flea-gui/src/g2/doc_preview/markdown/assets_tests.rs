@@ -2,7 +2,7 @@ use super::*;
 
 fn image_of(bytes: usize) -> RenderImage {
     let pixels = image::RgbaImage::from_raw((bytes / 4) as u32, 1, vec![0; bytes]).unwrap();
-    RenderImage::new(vec![image::Frame::new(pixels)])
+    crate::image_frame::still(pixels)
 }
 
 #[test]

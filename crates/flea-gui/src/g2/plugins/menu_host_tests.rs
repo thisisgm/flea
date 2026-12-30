@@ -154,7 +154,7 @@ pub(super) fn stop(cx: &mut TestAppContext, fixture: &Fixture) {
 fn plugin_menu_runtime_host_action_reaches_the_production_executable_and_disable_removes_its_row(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, runtime) = plugin("checksums", &root);
     runtime.shutdown();
@@ -292,7 +292,7 @@ fn plugin_menu_runtime_host_action_reaches_the_production_executable_and_disable
 fn plugin_menu_runtime_host_send_uses_real_target_discovery_and_failed_plugin_removal(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let (plugin, runtime) = plugin("send-target", &root);
     runtime.shutdown();

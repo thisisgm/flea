@@ -75,7 +75,7 @@ fn accessibility_rejects_private_composing_or_replaced_sessions() {
 /// The tree of a fresh frame, as GPUI delivers it to AccessKit.
 fn drawn_tree(window: &mut Window, cx: &mut App) -> (String, Json) {
     window.refresh();
-    window.draw(cx).clear(cx);
+    window.draw(cx);
     let source = window.debug_a11y_tree_json().unwrap();
     let tree = jsondoc::parse(&source).unwrap();
     (source, tree)

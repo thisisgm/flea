@@ -12,7 +12,7 @@ use std::sync::Arc;
 fn op4_printer_popup_uses_shared_menu_without_resizing_or_dismissing_the_card(
     cx: &mut TestAppContext,
 ) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -22,7 +22,7 @@ fn op4_printer_popup_uses_shared_menu_without_resizing_or_dismissing_the_card(
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         view.open(
             Action::Print,
             selected(Kind::Pdf, &["report.pdf"]),
@@ -44,15 +44,15 @@ fn op4_printer_popup_uses_shared_menu_without_resizing_or_dismissing_the_card(
             .collect();
         cx.notify();
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let before = vcx.debug_bounds("op4-card").unwrap();
     let printer = vcx.debug_bounds("op4-printer").unwrap();
     let at = printer.center();
     vcx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::default());
     vcx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::default());
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     assert_eq!(vcx.debug_bounds("op4-card").unwrap(), before);
-    view.read_with(vcx, |view, _| {
+    view.read_with(&vcx, |view, _| {
         assert!(view.printer_menu.opened());
         let menu = view.printer_menu.menu.borrow();
         let card = menu.card.as_ref().unwrap();
@@ -62,17 +62,17 @@ fn op4_printer_popup_uses_shared_menu_without_resizing_or_dismissing_the_card(
         assert_eq!(card.built.lines[0].word.as_ref().unwrap().text, "default");
     });
     vcx.simulate_keystrokes("escape");
-    assert!(view.read_with(vcx, |view, _| view.model.card.is_some()
+    assert!(view.read_with(&vcx, |view, _| view.model.card.is_some()
         && !view.printer_menu.opened()));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         view.activate(Control::Field(Focus::Printer), window, cx)
     });
     vcx.simulate_keystrokes("down enter");
-    assert!(view.read_with(vcx, |view, _| matches!(&view.model.card, Some(Card::Print(p)) if p.pending_printer == "Printer1" && p.pending.is_some())));
-    assert!(view.read_with(vcx, |view, _| !view.printer_menu.opened()
+    assert!(view.read_with(&vcx, |view, _| matches!(&view.model.card, Some(Card::Print(p)) if p.pending_printer == "Printer1" && p.pending.is_some())));
+    assert!(view.read_with(&vcx, |view, _| !view.printer_menu.opened()
         && view.model.run.is_none()));
     // A popup choice captured before the source generation moved cannot target another activation.
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         if let Some(Card::Print(p)) = &mut view.model.card {
             p.pending = None;
         }
@@ -81,14 +81,14 @@ fn op4_printer_popup_uses_shared_menu_without_resizing_or_dismissing_the_card(
     });
     vcx.simulate_keystrokes("down enter");
     assert!(view.read_with(
-        vcx,
+        &vcx,
         |view, _| matches!(&view.model.card, Some(Card::Print(p)) if p.pending.is_none())
     ));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         view.activate(Control::Field(Focus::Printer), window, cx);
     });
-    vcx.run_until_parked();
-    let second = view.read_with(vcx, |view, _| {
+    vcx.run_until_parked_with_frame();
+    let second = view.read_with(&vcx, |view, _| {
         let menu = view.printer_menu.menu.borrow();
         let card = menu.card.as_ref().unwrap();
         gpui::point(
@@ -98,8 +98,8 @@ fn op4_printer_popup_uses_shared_menu_without_resizing_or_dismissing_the_card(
     });
     vcx.simulate_mouse_down(second, gpui::MouseButton::Left, gpui::Modifiers::default());
     vcx.simulate_mouse_up(second, gpui::MouseButton::Left, gpui::Modifiers::default());
-    assert!(view.read_with(vcx, |view, _| matches!(&view.model.card, Some(Card::Print(p)) if p.pending_printer == "Printer1" && p.pending.is_some())));
-    view.update_in(vcx, |view, window, cx| {
+    assert!(view.read_with(&vcx, |view, _| matches!(&view.model.card, Some(Card::Print(p)) if p.pending_printer == "Printer1" && p.pending.is_some())));
+    view.update_in(&mut vcx, |view, window, cx| {
         if let Some(Card::Print(p)) = &mut view.model.card {
             p.pending = None;
         }
@@ -109,16 +109,16 @@ fn op4_printer_popup_uses_shared_menu_without_resizing_or_dismissing_the_card(
     let outside = gpui::point(gpui::px(1.), gpui::px(1.));
     vcx.simulate_mouse_down(outside, gpui::MouseButton::Left, gpui::Modifiers::default());
     vcx.simulate_mouse_up(outside, gpui::MouseButton::Left, gpui::Modifiers::default());
-    assert!(view.read_with(vcx, |view, _| view.model.card.is_some()
+    assert!(view.read_with(&vcx, |view, _| view.model.card.is_some()
         && !view.printer_menu.opened()));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         view.activate(Control::Field(Focus::Printer), window, cx);
         view.model.backend_died(&view.catalog);
         view.flush(cx);
         assert!(!view.printer_menu.opened());
     });
     vcx.simulate_keystrokes("escape");
-    assert!(view.read_with(vcx, |view, _| view.model.card.is_none()));
+    assert!(view.read_with(&vcx, |view, _| view.model.card.is_none()));
 }
 
 #[gpui::test]
@@ -129,7 +129,7 @@ fn op4_printer_menu_resolves_its_inherited_roles_once_across_frames(cx: &mut Tes
         theme.surface, theme.background,
         "the menu must stand on an inherited ground"
     );
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         OutputView::new(
             Arc::new(crate::test_catalogs::english()),
             crate::g2::file_ops::palette::CardPalette::from_theme(&window.text_style(), theme, 8.),
@@ -137,7 +137,7 @@ fn op4_printer_menu_resolves_its_inherited_roles_once_across_frames(cx: &mut Tes
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         view.open(
             Action::Print,
             selected(Kind::Pdf, &["report.pdf"]),
@@ -159,14 +159,14 @@ fn op4_printer_menu_resolves_its_inherited_roles_once_across_frames(cx: &mut Tes
             .collect();
         cx.notify();
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     crate::palette::forget_inherited();
     // Debug selectors are compiled out of release tests, so open through the control, as a key would.
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         view.activate(Control::Field(Focus::Printer), window, cx)
     });
-    vcx.run_until_parked();
-    assert!(view.read_with(vcx, |view, _| view.printer_menu.opened()));
+    vcx.run_until_parked_with_frame();
+    assert!(view.read_with(&vcx, |view, _| view.printer_menu.opened()));
     let resolves = || crate::palette::INHERITED_RESOLVES.get();
     assert_eq!(
         resolves(),
@@ -174,10 +174,8 @@ fn op4_printer_menu_resolves_its_inherited_roles_once_across_frames(cx: &mut Tes
         "opening the menu resolves its inherited roles exactly once"
     );
     for _ in 0..5 {
-        vcx.update(|window, cx| {
-            window.refresh();
-            window.simulate_next_frame(cx)
-        });
+        vcx.update(|window, _| window.refresh());
+        vcx.run_until_parked_with_frame();
     }
     assert_eq!(resolves(), 1, "a repaint resolved the theme again");
 }
@@ -187,7 +185,7 @@ fn trash_font_printer_menu_opens_in_the_window_face(cx: &mut TestAppContext) {
     let mut face = crate::list::Typeface::omarchy_default();
     face.font.family = "Noto Sans Mono".into();
     cx.update(|cx| cx.set_global(face));
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -197,7 +195,7 @@ fn trash_font_printer_menu_opens_in_the_window_face(cx: &mut TestAppContext) {
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         view.open(
             Action::Print,
             selected(Kind::Pdf, &["report.pdf"]),
@@ -219,12 +217,12 @@ fn trash_font_printer_menu_opens_in_the_window_face(cx: &mut TestAppContext) {
             .collect();
         cx.notify();
     });
-    vcx.run_until_parked();
-    view.update_in(vcx, |view, window, cx| {
+    vcx.run_until_parked_with_frame();
+    view.update_in(&mut vcx, |view, window, cx| {
         view.activate(Control::Field(Focus::Printer), window, cx)
     });
     vcx.run_until_parked();
-    view.read_with(vcx, |view, _| {
+    view.read_with(&vcx, |view, _| {
         let menu = view.printer_menu.menu.borrow();
         let card = menu.card.as_ref().expect("the printer menu opened");
         assert_eq!(
@@ -238,7 +236,7 @@ fn trash_font_printer_menu_opens_in_the_window_face(cx: &mut TestAppContext) {
 // A right press over a destination closes the popup without choosing it; one notch down steps one row down.
 #[gpui::test]
 fn printer_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppContext) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -248,7 +246,7 @@ fn printer_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppConte
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         view.open(Action::Print, selected(Kind::Pdf, &["a.pdf"]), window, cx);
         let Some(Card::Print(p)) = &mut view.model.card else {
             panic!()
@@ -267,7 +265,7 @@ fn printer_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppConte
         view.update_in(vcx, |view, window, cx| {
             view.activate(Control::Field(Focus::Printer), window, cx)
         });
-        vcx.run_until_parked();
+        vcx.run_until_parked_with_frame();
         view.read_with(vcx, |view, _| {
             let menu = view.printer_menu.menu.borrow();
             let card = menu.card.as_ref().expect("the printer menu opened");
@@ -275,16 +273,16 @@ fn printer_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppConte
             (gpui::point(gpui::px(at.0), gpui::px(at.1)), card.cursor)
         })
     };
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
-        let (row, _) = open(vcx);
+        let (row, _) = open(&mut vcx);
         vcx.simulate_mouse_move(row, None, gpui::Modifiers::default());
         vcx.simulate_mouse_down(row, button, gpui::Modifiers::default());
         vcx.simulate_mouse_up(row, button, gpui::Modifiers::default());
-        assert!(view.read_with(vcx, |view, _| !view.printer_menu.opened()
+        assert!(view.read_with(&vcx, |view, _| !view.printer_menu.opened()
             && matches!(&view.model.card, Some(Card::Print(p)) if p.pending.is_none())));
     }
-    let (row, before) = open(vcx);
+    let (row, before) = open(&mut vcx);
     let before = before.expect("the popup opens on a row");
     vcx.simulate_event(gpui::ScrollEvent {
         position: row,
@@ -293,7 +291,7 @@ fn printer_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppConte
         touch_phase: gpui::TouchPhase::Moved,
         source: gpui::ScrollSource::Pointer,
     });
-    let after = view.read_with(vcx, |view, _| {
+    let after = view.read_with(&vcx, |view, _| {
         view.printer_menu
             .menu
             .borrow()
@@ -306,7 +304,7 @@ fn printer_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppConte
 
 #[gpui::test]
 fn changing_printers_restores_printer_focus_after_reply(cx: &mut gpui::TestAppContext) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         OutputView::new(
@@ -315,7 +313,7 @@ fn changing_printers_restores_printer_focus_after_reply(cx: &mut gpui::TestAppCo
             cx,
         )
     });
-    let ticket = view.update_in(vcx, |view, window, cx| {
+    let ticket = view.update_in(&mut vcx, |view, window, cx| {
         view.open(Action::Print, selected(Kind::Pdf, &["a.pdf"]), window, cx);
         let Some(Card::Print(p)) = &mut view.model.card else {
             panic!()
@@ -342,7 +340,7 @@ fn changing_printers_restores_printer_focus_after_reply(cx: &mut gpui::TestAppCo
         r#"{{"t":"printers","id":{ticket},"ok":true,"printer":"Printer1","printerName":"Printer1","destinations":[{{"name":"Printer0","default":true}},{{"name":"Printer1","default":false}}],"duplex":false,"twoSided":false,"color":false,"grayscale":false,"setupArgv":[]}}"#
     ))
     .unwrap();
-    view.update_in(vcx, |view, _window, _cx| {
+    view.update_in(&mut vcx, |view, _window, _cx| {
         assert!(view
             .model
             .printer_reply(&reply, &crate::test_catalogs::english()));

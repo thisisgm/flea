@@ -66,8 +66,8 @@ impl Follow {
 }
 
 /// A touchpad event in ungained pixels, the way Columns and Grid move them; a wheel notch keeps its angle.
-pub(crate) fn ungained(event: &ScrollEvent, in_stroke: bool) -> Option<Wheel> {
-    let wheel = super::wheel_delivery(event, in_stroke)?;
+pub(crate) fn ungained(event: &ScrollEvent, in_stroke: bool, viewport: f64) -> Option<Wheel> {
+    let wheel = super::wheel_delivery(event, in_stroke, viewport)?;
     let ScrollDelta::Pixels(pixels) = event.delta else {
         return Some(wheel);
     };

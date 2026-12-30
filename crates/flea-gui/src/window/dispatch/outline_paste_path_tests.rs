@@ -32,7 +32,12 @@ fn settle(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
 
 #[track_caller]
 fn opens(shell: &Entity<Shell>, cx: &mut VisualTestContext, text: &str, folder: &str) {
-    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.into())));
+    cx.update(|_, cx| {
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(text.into()),
+        )
+    });
     cx.simulate_keystrokes("ctrl-v");
     opened(shell, cx, text, folder);
 }
@@ -41,7 +46,10 @@ fn opens(shell: &Entity<Shell>, cx: &mut VisualTestContext, text: &str, folder: 
 #[track_caller]
 fn picks(shell: &Entity<Shell>, cx: &mut VisualTestContext, text: &str, folder: &str) {
     cx.update(|window, cx| {
-        cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(text.into()),
+        );
         shell.update(cx, |shell, cx| {
             shell.open_menu(0, Some(CHILD), (40., 40.), window, cx);
             let entries = listing_entries(&shell.menu.context);
@@ -68,7 +76,7 @@ fn opened(shell: &Entity<Shell>, cx: &mut VisualTestContext, text: &str, folder:
 
 #[gpui::test]
 fn outline_paste_of_a_path_opens_it_and_never_writes_into_the_open_folder(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = scratch();
     let base = root.to_str().unwrap();
     let nested = format!("{base}/A");
@@ -78,26 +86,26 @@ fn outline_paste_of_a_path_opens_it_and_never_writes_into_the_open_folder(cx: &m
         for cursor in [0, NESTED, CHILD] {
             // Copy As Relative Path writes A/child.txt here, so it is read from the listed folder too.
             for text in [nested.as_str(), "A", "A/child.txt"] {
-                let (shell, cx) = open_root_at(cx, base);
-                outline_at(&shell, cx, base, 0);
-                told(&shell, cx, clip);
-                set_cursor(&shell, cx, cursor);
-                opens(&shell, cx, text, &nested);
+                let (shell, mut cx) = open_root_at(cx, base);
+                outline_at(&shell, &mut cx, base, 0);
+                told(&shell, &mut cx, clip);
+                set_cursor(&shell, &mut cx, cursor);
+                opens(&shell, &mut cx, text, &nested);
             }
         }
     }
     // A folder with no identity, and a row not read yet, take no file but keep no path from opening.
-    let (shell, vcx) = nameless(cx);
-    told(&shell, vcx, "text");
-    opens(&shell, vcx, &nested, &nested);
-    let (shell, vcx) = nameless(cx);
-    told(&shell, vcx, "text");
-    picks(&shell, vcx, &nested, &nested);
-    let (shell, vcx) = open(cx, "default");
-    outline(&shell, vcx, 5000);
-    told(&shell, vcx, "text");
-    set_cursor(&shell, vcx, 4000);
-    opens(&shell, vcx, &nested, &nested);
+    let (shell, mut vcx) = nameless(cx);
+    told(&shell, &mut vcx, "text");
+    opens(&shell, &mut vcx, &nested, &nested);
+    let (shell, mut vcx) = nameless(cx);
+    told(&shell, &mut vcx, "text");
+    picks(&shell, &mut vcx, &nested, &nested);
+    let (shell, mut vcx) = open(cx, "default");
+    outline(&shell, &mut vcx, 5000);
+    told(&shell, &mut vcx, "text");
+    set_cursor(&shell, &mut vcx, 4000);
+    opens(&shell, &mut vcx, &nested, &nested);
     cleanup(&root);
 }
 
@@ -105,26 +113,26 @@ fn outline_paste_of_a_path_opens_it_and_never_writes_into_the_open_folder(cx: &m
 fn outline_paste_of_an_image_names_the_open_folder_and_the_png(cx: &mut TestAppContext) {
     // Whether the watch had named the image or not, the offer's own bytes do.
     for clip in ["image", "none"] {
-        let (shell, vcx) = open(cx, "default");
-        outline(&shell, vcx, 0);
-        png(vcx);
-        told(&shell, vcx, clip);
-        set_cursor(&shell, vcx, CHILD);
+        let (shell, mut vcx) = open(cx, "default");
+        outline(&shell, &mut vcx, 0);
+        png(&mut vcx);
+        told(&shell, &mut vcx, clip);
+        set_cursor(&shell, &mut vcx, CHILD);
         vcx.simulate_keystrokes("ctrl-v");
-        let lines = settle(&shell, vcx);
+        let lines = settle(&shell, &mut vcx);
         let line = lines.iter().find(|line| names_a(line, "pasteimage"));
         let line = line.unwrap_or_else(|| panic!("{clip}: {lines:?}"));
         assert_eq!(field_str(line, "sha256"), Some(image_hash(PNG)), "{clip}");
-        stop(&shell, vcx);
+        stop(&shell, &mut vcx);
 
-        let (shell, vcx) = nameless(cx);
-        png(vcx);
-        told(&shell, vcx, clip);
+        let (shell, mut vcx) = nameless(cx);
+        png(&mut vcx);
+        told(&shell, &mut vcx, clip);
         vcx.simulate_keystrokes("ctrl-v");
-        let lines = settle(&shell, vcx);
+        let lines = settle(&shell, &mut vcx);
         assert!(!lines.iter().any(|line| line.contains("dest")), "{lines:?}");
-        let changed = shell.read_with(vcx, |shell, _| dest_changed(&shell.locale.catalog));
-        assert_eq!(status(&shell, vcx), changed, "{clip}");
-        stop(&shell, vcx);
+        let changed = shell.read_with(&vcx, |shell, _| dest_changed(&shell.locale.catalog));
+        assert_eq!(status(&shell, &mut vcx), changed, "{clip}");
+        stop(&shell, &mut vcx);
     }
 }

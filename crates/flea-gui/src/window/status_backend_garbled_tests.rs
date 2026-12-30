@@ -10,7 +10,7 @@ use gpui::{Context, Window};
 
 pub(super) fn advance(cx: &mut TestAppContext, ms: u64) {
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
 }
 

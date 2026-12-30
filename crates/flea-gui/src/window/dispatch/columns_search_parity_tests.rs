@@ -5,10 +5,10 @@ use gpui::{TestAppContext, TextRun};
 
 #[gpui::test]
 fn pb_columns2_ey173_search_rows_report_the_drawn_basename_and_location(cx: &mut TestAppContext) {
-    let (shell, cx) = host::open(cx, "/files");
+    let (shell, mut cx) = host::open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![host::file("notes.txt", "text-plain", "Text", 0)],
         1,
@@ -16,7 +16,7 @@ fn pb_columns2_ey173_search_rows_report_the_drawn_basename_and_location(cx: &mut
     cx.simulate_keystrokes("f n");
     search_open_tests::answer(
         &shell,
-        cx,
+        &mut cx,
         1,
         vec![
             host::file("notes.txt", "text-plain", "Text", 0),
@@ -24,7 +24,7 @@ fn pb_columns2_ey173_search_rows_report_the_drawn_basename_and_location(cx: &mut
         ],
     );
     cx.simulate_keystrokes("home");
-    host::pump(cx);
+    host::pump(&mut cx);
     cx.update(|window, cx| {
         shell.read_with(cx, |shell, _| {
             let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
@@ -76,10 +76,10 @@ fn pb_columns2_ey173_search_rows_report_the_drawn_basename_and_location(cx: &mut
 // A search row's typed run is found in the drawn basename, so its wash starts on the name, not past the folder.
 #[gpui::test]
 fn search_rows_wash_the_typed_run_inside_the_drawn_basename(cx: &mut TestAppContext) {
-    let (shell, cx) = host::open(cx, "/files");
+    let (shell, mut cx) = host::open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![host::file("notes.txt", "text-plain", "Text", 0)],
         1,
@@ -87,7 +87,7 @@ fn search_rows_wash_the_typed_run_inside_the_drawn_basename(cx: &mut TestAppCont
     cx.simulate_keystrokes("f n");
     search_open_tests::answer(
         &shell,
-        cx,
+        &mut cx,
         1,
         vec![
             host::file("notes.txt", "text-plain", "Text", 0),
@@ -95,8 +95,8 @@ fn search_rows_wash_the_typed_run_inside_the_drawn_basename(cx: &mut TestAppCont
         ],
     );
     cx.simulate_keystrokes("home");
-    host::pump(cx);
-    shell.read_with(cx, |shell, _| {
+    host::pump(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             host.pane.state.query, "n",

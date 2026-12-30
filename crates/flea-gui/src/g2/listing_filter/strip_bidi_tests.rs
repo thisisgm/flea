@@ -14,7 +14,7 @@ impl Render for Strip {
 #[gpui::test]
 fn filter_summary_elides_the_logical_end_of_rtl_text(cx: &mut gpui::TestAppContext) {
     let summary = "\u{05e9}\u{05dc}\u{05d5}\u{05dd} 42 ".repeat(20);
-    let (strip, cx) = cx.add_window_view(|_, _| {
+    let (strip, mut cx) = cx.add_window_view(|_, _| {
         let mut state = StripState::new(Typeface::omarchy_default());
         state.text.summary = summary.clone().into();
         state.text.way_out = "Escape".into();
@@ -22,7 +22,7 @@ fn filter_summary_elides_the_logical_end_of_rtl_text(cx: &mut gpui::TestAppConte
     });
     cx.simulate_resize(size(px(320.), px(100.)));
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let state = strip.read(cx).0.borrow();
         let shown = state.summary_drawn().unwrap();
         let kept = shown.strip_suffix('\u{2026}').unwrap();

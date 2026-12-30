@@ -172,7 +172,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) -> (
         gpui::Entity<Shell>,
-        &mut gpui::VisualTestContext,
+        gpui::VisualTestContext,
         async_channel::Sender<BackendEvent>,
     ) {
         let (backend, requests) = crate::backend::Backend::test_channel();
@@ -216,7 +216,7 @@ mod tests {
     fn a_burst_of_stale_answers_leaves_the_shell_still(cx: &mut gpui::TestAppContext) {
         use crate::list::sizes::Reply;
         use std::cell::Cell;
-        let (shell, cx, send) = installed_reader(cx);
+        let (shell, mut cx, send) = installed_reader(cx);
         let notifications = Rc::new(Cell::new(0));
         let heard = Rc::clone(&notifications);
         let _subscription =
@@ -246,7 +246,7 @@ mod tests {
     #[gpui::test]
     fn a_changed_folder_paints_nothing_before_its_rows_land(cx: &mut gpui::TestAppContext) {
         use std::{cell::Cell, time::Duration};
-        let (shell, cx, send) = installed_reader(cx);
+        let (shell, mut cx, send) = installed_reader(cx);
         let notifications = Rc::new(Cell::new(0));
         let heard = Rc::clone(&notifications);
         let _subscription =
@@ -254,12 +254,12 @@ mod tests {
         for _ in 0..5 {
             let path = "/files".into();
             send.try_send(BackendEvent::Changed { path }).unwrap();
-            cx.executor().advance_clock(Duration::from_millis(100));
+            cx.advance_clock(Duration::from_millis(100));
             cx.run_until_parked();
         }
         let lists = |shell: &Shell| shell.panes[0].as_ref().unwrap().nav.counters.lists;
-        assert_eq!(shell.read_with(cx, |shell, _| lists(shell)), 1);
-        let listed = shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.read_with(&cx, |shell, _| lists(shell)), 1);
+        let listed = shell.read_with(&cx, |shell, _| {
             let path = "/files".into();
             let reply = flea::protocol::Reply::Listed { path, total: 3 };
             let pane = &shell.panes[0].as_ref().unwrap().pane;
@@ -272,14 +272,14 @@ mod tests {
 
     #[gpui::test]
     fn a_ready_burst_notifies_the_mounted_shell_once(cx: &mut gpui::TestAppContext) {
-        let (shell, cx, send) = installed_reader(cx);
-        assert_one_notification(&shell, cx, send);
+        let (shell, mut cx, send) = installed_reader(cx);
+        assert_one_notification(&shell, &mut cx, send);
     }
 
     #[gpui::test]
     fn backend_recovery_batches_a_ready_burst_after_respawn(cx: &mut gpui::TestAppContext) {
         cx.update(isolated_services);
-        let (shell, cx, old) = installed_reader(cx);
+        let (shell, mut cx, old) = installed_reader(cx);
         old.try_send(failed()).unwrap();
         old.try_send(BackendEvent::Drained).unwrap();
         cx.run_until_parked();
@@ -297,7 +297,7 @@ mod tests {
             })
         });
         cx.run_until_parked();
-        assert_one_notification(&shell, cx, send);
+        assert_one_notification(&shell, &mut cx, send);
     }
 
     #[gpui::test]
@@ -307,8 +307,8 @@ mod tests {
             [failed(), BackendEvent::Drained],
             [BackendEvent::Drained, failed()],
         ] {
-            let (shell, cx, old) = installed_reader(cx);
-            let request = shell.update(cx, |shell, cx| {
+            let (shell, mut cx, old) = installed_reader(cx);
+            let request = shell.update(&mut cx, |shell, cx| {
                 // A creation in another folder opens its parent, respawning a stopped pane.
                 shell.panes[0].as_mut().unwrap().stopped = true;
                 shell
@@ -323,7 +323,7 @@ mod tests {
                 old.try_send(event).unwrap();
             }
             cx.run_until_parked();
-            shell.read_with(cx, |shell, _| {
+            shell.read_with(&cx, |shell, _| {
                 let host = shell.panes[0].as_ref().unwrap();
                 assert_eq!(host.restarts.len(), 1);
                 assert_eq!(host.pane.place(), "/next");
@@ -337,14 +337,14 @@ mod tests {
     #[gpui::test]
     fn the_installed_reader_reports_failure_and_later_closes(cx: &mut gpui::TestAppContext) {
         for (preceding, separate) in [(0, false), (0, true), (MAX_BATCH - 1, false)] {
-            let (shell, cx, send) = installed_reader(cx);
+            let (shell, mut cx, send) = installed_reader(cx);
             for _ in 0..preceding {
                 send.try_send(reply()).unwrap();
             }
             send.try_send(failed()).unwrap();
             if separate {
                 cx.run_until_parked();
-                assert!(shell.read_with(cx, |shell, _| shell.panes[0]
+                assert!(shell.read_with(&cx, |shell, _| shell.panes[0]
                     .as_ref()
                     .unwrap()
                     .error
@@ -362,7 +362,7 @@ mod tests {
             send.try_send(BackendEvent::Drained).unwrap();
             cx.run_until_parked();
             if separate {
-                assert!(shell.read_with(cx, |shell, _| shell.lifecycle.phase()
+                assert!(shell.read_with(&cx, |shell, _| shell.lifecycle.phase()
                     == crate::window::lifecycle::Phase::Closed));
                 continue;
             }

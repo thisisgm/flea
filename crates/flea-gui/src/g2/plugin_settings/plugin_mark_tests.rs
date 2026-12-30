@@ -51,7 +51,7 @@ fn a_plugin_with_no_drawable_mark_wears_the_plug(cx: &mut TestAppContext) {
         plugin.manifest.glyph = glyph.into();
         plugin.mark_path = path.into();
         let (pane, _, cx) = opened_from(cx, plugin, 462., 656.);
-        pane.read_with(cx, |pane, _| {
+        pane.read_with(&cx, |pane, _| {
             let mark = pane.head_mark(16., Hsla::default()).unwrap();
             assert_eq!(mark.key(), key, "{glyph:?} with {path:?}");
         });

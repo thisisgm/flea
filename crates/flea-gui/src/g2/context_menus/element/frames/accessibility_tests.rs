@@ -10,10 +10,10 @@ use flea::protocol::RowFacts;
 fn context_menu_accessibility_refuses_stale_disabled_and_occluded_choices(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![RowFacts {
             name: "child".into(),
@@ -103,7 +103,7 @@ fn context_menu_accessibility_refuses_stale_disabled_and_occluded_choices(
         })
     });
     assert_eq!(
-        shell.read_with(cx, |shell, _| place(shell).to_owned()),
+        shell.read_with(&cx, |shell, _| place(shell).to_owned()),
         "/files/child"
     );
 }

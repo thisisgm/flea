@@ -142,7 +142,7 @@ fn picker_recent_label_is_one_crumb_that_never_navigates(cx: &mut TestAppContext
     let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
     seed(&mut f);
     f.update(|picker, cx| picker.open_folder(flea::ui_logic_picker_portal::RECENT, cx));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let (crumbs, at) = strip(&mut f, 0);
     assert_eq!(crumbs, [flea::ui_logic_picker_portal::RECENT]);
     let history = f.read(|picker| picker.chrome.history.clone());

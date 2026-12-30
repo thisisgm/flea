@@ -103,7 +103,7 @@ fn review_u32_r3_a_settle_pump_withholds_a_drawn_centre() {
         })
     };
     let (committed, revision, lines, scroll) = snapshot(&mut cx);
-    cx.executor().advance_clock(Duration::from_millis(70));
+    cx.advance_clock(Duration::from_millis(70));
     cx.run_until_parked();
     let (committed_after, revision_after, lines_after, scroll_after) = snapshot(&mut cx);
     eprintln!(

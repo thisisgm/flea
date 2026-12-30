@@ -67,7 +67,7 @@ fn opens_flux_settings_and_dispatches_live_folder_and_daemon_controls(
         .iter()
         .position(|row| row.id() == flux::FOLDER_ID)
         .unwrap();
-    let (pane, cx) = cx.add_window_view(|window, cx| {
+    let (pane, mut cx) = cx.add_window_view(|window, cx| {
         use crate::g2::plugin_settings::{seam::Tokens, view::PluginsPane};
         let palette = crate::list::Palette::inherited(&window.text_style(), Default::default());
         let mut pane = PluginsPane::new(
@@ -82,7 +82,7 @@ fn opens_flux_settings_and_dispatches_live_folder_and_daemon_controls(
     });
     for width in [590., 340.] {
         cx.simulate_resize(size(px(width), px(700.)));
-        crate::g2::plugin_settings::choice_tests::draw(cx);
+        crate::g2::plugin_settings::choice_tests::draw(&mut cx);
         cx.update(|window, cx| {
             let pane = pane.read(cx);
             let label = pane.probe.bounds(&format!("fact-test:{index}:2")).unwrap();
@@ -139,8 +139,8 @@ fn flux_opens_the_received_folder_in_the_active_pane(cx: &mut gpui::TestAppConte
     std::fs::create_dir(&folder).unwrap();
     let path = folder.to_str().unwrap();
     let (backend, mut lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.open_settings(window, cx);
         let panel = shell.settings.panel.clone().unwrap();
         panel.update(cx, |view, _| view.panel.show_section("plugins"));
@@ -161,7 +161,7 @@ fn flux_opens_the_received_folder_in_the_active_pane(cx: &mut gpui::TestAppConte
         });
     });
     cx.run_until_parked();
-    assert!(!shell.read_with(cx, |shell, _| shell.settings.opened));
+    assert!(!shell.read_with(&cx, |shell, _| shell.settings.opened));
     assert!(std::iter::from_fn(&mut lines).any(|line| {
         field_str(&line, "c").as_deref() == Some("list")
             && field_str(&line, "path").as_deref() == Some(path)
@@ -180,7 +180,7 @@ fn flux_search_tracks_cold_and_warm_targets_through_refresh_and_enter(
 
     let wire = Rc::new(Recorder::default());
     let sent = wire.clone();
-    let (pane, cx) = cx.add_window_view(move |window, cx| {
+    let (pane, mut cx) = cx.add_window_view(move |window, cx| {
         let palette =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
         PluginsPane::new(english(), sent, Tokens::interim(&palette), 8., cx)
@@ -211,7 +211,7 @@ fn flux_search_tracks_cold_and_warm_targets_through_refresh_and_enter(
         )),
         ..live.clone()
     };
-    pane.update_in(cx, |view, _, cx| {
+    pane.update_in(&mut cx, |view, _, cx| {
         view.receive(&listing(1, builtins("{}")), cx)
     });
     for warm in [false, true] {
@@ -221,7 +221,7 @@ fn flux_search_tracks_cold_and_warm_targets_through_refresh_and_enter(
             (flux::SERVICE_ID, &off, Effect::Flux(Command::On)),
         ] {
             effects.borrow_mut().clear();
-            pane.update_in(cx, |view, _, cx| {
+            pane.update_in(&mut cx, |view, _, cx| {
                 view.set_flux(
                     if warm {
                         settled.clone()
@@ -244,7 +244,7 @@ fn flux_search_tracks_cold_and_warm_targets_through_refresh_and_enter(
             );
         }
     }
-    pane.update_in(cx, |view, _, cx| {
+    pane.update_in(&mut cx, |view, _, cx| {
         view.open_at(FLUX, flux::FOLDER_ID, cx);
         assert!(view.begin_flux(Command::Refresh, cx));
         view.key(Key::Down, cx);

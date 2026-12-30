@@ -62,7 +62,7 @@ fn ey477_invalidated_journal_is_not_revived_by_the_old_receipt(cx: &mut TestAppC
             Some(true),
             "both receipt formats expose the journal's undo target"
         );
-        cx.executor().advance_clock(Duration::from_millis(1000));
+        cx.advance_clock(Duration::from_millis(1000));
         line(
             cx,
             handle,
@@ -83,7 +83,7 @@ fn ey477_invalidated_journal_is_not_revived_by_the_old_receipt(cx: &mut TestAppC
                 .as_bool(),
             Some(false)
         );
-        cx.executor().advance_clock(Duration::from_millis(
+        cx.advance_clock(Duration::from_millis(
             flea::ui_logic_status_feedback::messages::MESSAGE_MS - 1000,
         ));
         cx.run_until_parked();

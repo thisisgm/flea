@@ -45,7 +45,10 @@ fn an_error_detail_is_drawn_wrapped_and_capped_at_a_third_of_the_window(cx: &mut
         Strip { line, _watch }
     });
     let line = handle.update(cx, |strip, _, _| strip.line.clone()).unwrap();
-    cx.simulate_window_resize(handle.into(), size(px(400.), px(300.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(400.), px(300.)));
     say_error(
         cx,
         &line,
@@ -99,12 +102,11 @@ pub(super) mod typography;
 
 #[test]
 fn shape_text_keeps_trailing_spaces_on_the_rtl_row() {
-    let mut cx = TestAppContext::build_with_text_system(
-        gpui::TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
-    let (shell, cx) = crate::window::dispatch::test_shell::open_root(&mut cx, "default");
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
+    let (shell, mut cx) = crate::window::dispatch::test_shell::open_root(&mut cx, "default");
     cx.update(|window, app| {
         let face = shell.read(app).active_typeface();
         let shaper = window.text_system();

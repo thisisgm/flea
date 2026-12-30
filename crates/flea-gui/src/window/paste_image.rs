@@ -66,7 +66,7 @@ pub(super) async fn bind(
 
 // The offer itself is compared, since the board's revision stands still once its watch has failed.
 fn still_held(own: &ClipboardItem, cx: &Context<Shell>) -> bool {
-    cx.read_from_clipboard()
+    cx.read_clipboard(gpui::ClipboardKind::Standard)
         .is_some_and(|now| pasted::same(own, &now))
 }
 

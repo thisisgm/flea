@@ -149,7 +149,7 @@ fn a_hidden_answer_leaves_the_shortcuts_over_trash_alone(cx: &mut TestAppContext
 /// Trash's strip count, and how many rows stand under it once they may be drawn.
 fn count(rig: &mut Rig) -> (Option<String>, usize) {
     let pane = rig.edit(|shell, _, _| shell.trash.as_ref().unwrap().pane.clone());
-    pane.update_in(rig.cx, |pane, window, _| {
+    pane.update_in(&mut rig.cx, |pane, window, _| {
         let rows = pane.paint.borrow().lines.len();
         let count = pane.strip_count(window).map(|text| text.to_string());
         (count, if pane.presentation_loading { 0 } else { rows })

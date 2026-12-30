@@ -65,7 +65,7 @@ fn open(cx: &mut TestAppContext) -> Parts {
 fn frame<V: Render>(cx: &mut TestAppContext, window: WindowHandle<V>) {
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .expect("the overlay window is open");
 }
@@ -73,7 +73,7 @@ fn frame<V: Render>(cx: &mut TestAppContext, window: WindowHandle<V>) {
 fn draw(visual: &mut VisualTestContext) {
     visual.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -147,7 +147,7 @@ fn highlight_hover_controls_send_rows_without_moving_the_pick() {
         visual.update(|window, cx| {
             cx.set_global(crate::list::hover_wash::HoverWash(on));
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let scale = window.scale_factor();
             let washed = window.painted_quads().iter().any(|quad| {
                 (quad.bounds.top().0 / scale - ROW as f32).abs() < 0.01

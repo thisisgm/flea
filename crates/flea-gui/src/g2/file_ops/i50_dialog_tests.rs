@@ -9,14 +9,14 @@ use gpui::{
 };
 
 type Lines = Box<dyn FnMut() -> Option<String>>;
-fn ready(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Lines) {
+fn ready(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Lines) {
     ready_with(cx, |_| {})
 }
 
 fn ready_with(
     cx: &mut TestAppContext,
     setup: fn(&mut Shell),
-) -> (Entity<Shell>, &mut VisualTestContext, Lines) {
+) -> (Entity<Shell>, VisualTestContext, Lines) {
     let (backend, lines) = Backend::test_operation_channel();
     let (root, cx) = cx.add_window_view(|window, cx| {
         let shell = cx.new(|cx| {
@@ -28,7 +28,7 @@ fn ready_with(
         window.focus(&focus, cx);
         Root { shell }
     });
-    let shell = root.read_with(cx, |r, _| r.shell.clone());
+    let shell = root.read_with(&cx, |r, _| r.shell.clone());
     cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     cx.run_until_parked();
     (shell, cx, Box::new(lines))
@@ -43,7 +43,7 @@ fn input<R>(
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|w, cx| {
         w.refresh();
-        w.draw(cx).clear(cx);
+        w.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -78,9 +78,9 @@ fn i50_dialog_field_composition_matrix(cx: &mut TestAppContext) {
         compress::{Compress, Stop},
         extract,
     };
-    let (shell, cx, _lines) = ready(cx);
+    let (shell, mut cx, _lines) = ready(cx);
     for index in 0..4 {
-        input(cx, &shell, |s, _, _| {
+        input(&mut cx, &shell, |s, _, _| {
             s.rename.ime.close();
             if index < 3 {
                 let (mut card, _) =
@@ -105,20 +105,20 @@ fn i50_dialog_field_composition_matrix(cx: &mut TestAppContext) {
                     .open("/files/a.7z", "/files", "", &s.locale.catalog);
             }
         });
-        draw(cx);
+        draw(&mut cx);
         // Every field but the archive name is a password, which keeps the input method off.
         let secret = index > 0;
-        input(cx, &shell, |s, w, cx| {
+        input(&mut cx, &shell, |s, w, cx| {
             assert_eq!(s.accepts_text_input(w, cx), !secret)
         });
-        mark(&shell, cx, "かな");
+        mark(&shell, &mut cx, "かな");
         if secret {
-            input(cx, &shell, |s, w, cx| {
+            input(&mut cx, &shell, |s, w, cx| {
                 assert_eq!(s.marked_text_range(w, cx), None);
                 assert!(s.dialog_value().is_some_and(|(_, value)| value.is_empty()));
             });
         } else {
-            input(cx, &shell, |s, w, cx| {
+            input(&mut cx, &shell, |s, w, cx| {
                 assert_eq!(s.marked_text_range(w, cx), Some(0..2));
                 let bounds = s.rename.ime.drawn.borrow().bounds.expect("field painted");
                 let rect = s.bounds_for_range(0..2, bounds, w, cx).unwrap();
@@ -126,11 +126,11 @@ fn i50_dialog_field_composition_matrix(cx: &mut TestAppContext) {
             });
             cx.simulate_keystrokes("enter");
             assert!(
-                shell.read_with(cx, |s, _| s.operations.archive.card_open()),
+                shell.read_with(&cx, |s, _| s.operations.archive.card_open()),
                 "candidate Enter closed the operation"
             );
         }
-        input(cx, &shell, |s, w, cx| {
+        input(&mut cx, &shell, |s, w, cx| {
             s.replace_text_in_range(None, "名前", w, cx);
             assert_eq!(s.marked_text_range(w, cx), None);
             assert!(s
@@ -151,31 +151,31 @@ fn i50_dialog_field_composition_matrix(cx: &mut TestAppContext) {
             }
             s.sync_dialog_editor();
         });
-        draw(cx);
+        draw(&mut cx);
     }
 }
 
 #[gpui::test]
 fn i50_dialog_batch_pattern_unicode(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx);
-    bulk(&shell, cx);
-    mark(&shell, cx, "猫");
+    let (shell, mut cx, mut lines) = ready(cx);
+    bulk(&shell, &mut cx);
+    mark(&shell, &mut cx, "猫");
     cx.simulate_keystrokes("enter");
     assert!(
         !std::iter::from_fn(&mut lines).any(|line| line.contains("\"c\":\"bulkrename\"")),
         "candidate Enter dispatched an operation"
     );
-    input(cx, &shell, |s, w, cx| {
+    input(&mut cx, &shell, |s, w, cx| {
         s.replace_text_in_range(None, "猫", w, cx)
     });
     cx.simulate_keystrokes("tab");
-    draw(cx);
-    mark(&shell, cx, "新");
-    input(cx, &shell, |s, w, cx| {
+    draw(&mut cx);
+    mark(&shell, &mut cx, "新");
+    input(&mut cx, &shell, |s, w, cx| {
         s.replace_text_in_range(None, "新", w, cx)
     });
     assert_eq!(
-        shell.read_with(cx, |s, _| s
+        shell.read_with(&cx, |s, _| s
             .rename
             .bulk
             .as_ref()
@@ -186,13 +186,13 @@ fn i50_dialog_batch_pattern_unicode(cx: &mut TestAppContext) {
         ["新.txt", "犬.txt"]
     );
     cx.simulate_keystrokes("tab");
-    draw(cx);
-    mark(&shell, cx, "個別.txt");
-    input(cx, &shell, |s, w, cx| {
+    draw(&mut cx);
+    mark(&shell, &mut cx, "個別.txt");
+    input(&mut cx, &shell, |s, w, cx| {
         s.replace_text_in_range(None, "個別.txt", w, cx)
     });
     assert_eq!(
-        shell.read_with(cx, |s, _| s.rename.bulk.as_ref().unwrap().card.names[0]
+        shell.read_with(&cx, |s, _| s.rename.bulk.as_ref().unwrap().card.names[0]
             .clone()),
         "個別.txt"
     );
@@ -200,11 +200,11 @@ fn i50_dialog_batch_pattern_unicode(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_dialog_tab_preedit_owner(cx: &mut TestAppContext) {
-    let (shell, cx, _) = ready(cx);
-    bulk(&shell, cx);
-    mark(&shell, cx, "猫");
-    let previous = shell.read_with(cx, |s, _| s.rename.ime.entry.session());
-    input(cx, &shell, |s, w, cx| {
+    let (shell, mut cx, _) = ready(cx);
+    bulk(&shell, &mut cx);
+    mark(&shell, &mut cx, "猫");
+    let previous = shell.read_with(&cx, |s, _| s.rename.ime.entry.session());
+    input(&mut cx, &shell, |s, w, cx| {
         s.bulk_rename_key(
             &gpui::KeyDownEvent {
                 keystroke: gpui::Keystroke::parse("tab").unwrap(),
@@ -219,12 +219,12 @@ fn i50_dialog_tab_preedit_owner(cx: &mut TestAppContext) {
         assert!(s.rename.bulk.as_ref().unwrap().card.replace.is_empty());
         assert!(s.selected_text_range(false, w, cx).is_none());
     });
-    draw(cx);
-    input(cx, &shell, |s, w, cx| {
+    draw(&mut cx);
+    input(&mut cx, &shell, |s, w, cx| {
         s.replace_text_in_range(None, "犬", w, cx)
     });
     assert_eq!(
-        shell.read_with(cx, |s, _| s
+        shell.read_with(&cx, |s, _| s
             .rename
             .bulk
             .as_ref()
@@ -238,10 +238,10 @@ fn i50_dialog_tab_preedit_owner(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_dialog_closed_callback_refused(cx: &mut TestAppContext) {
-    let (shell, cx, _) = ready(cx);
-    bulk(&shell, cx);
-    mark(&shell, cx, "猫");
-    input(cx, &shell, |s, w, cx| {
+    let (shell, mut cx, _) = ready(cx);
+    bulk(&shell, &mut cx);
+    mark(&shell, &mut cx, "猫");
+    input(&mut cx, &shell, |s, w, cx| {
         s.rename.bulk = None;
         s.sync_dialog_editor();
         s.replace_text_in_range(None, "late", w, cx);
@@ -253,15 +253,15 @@ fn i50_dialog_closed_callback_refused(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_dialog_new_name_commit_once(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx);
-    input(cx, &shell, |s, w, cx| {
+    let (shell, mut cx, mut lines) = ready(cx);
+    input(&mut cx, &shell, |s, w, cx| {
         s.rename_open(0, 0, w, cx);
     });
-    draw(cx);
-    mark(&shell, cx, "新規");
+    draw(&mut cx);
+    mark(&shell, &mut cx, "新規");
     cx.simulate_keystrokes("enter");
     assert!(!std::iter::from_fn(&mut lines).any(|line| line.contains("\"c\":\"rename\"")));
-    input(cx, &shell, |s, w, cx| {
+    input(&mut cx, &shell, |s, w, cx| {
         s.replace_text_in_range(None, "新規", w, cx)
     });
     cx.simulate_keystrokes("enter enter");
@@ -273,50 +273,50 @@ fn i50_dialog_new_name_commit_once(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_dialog_archive_printable_and_controls(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx);
-    input(cx, &shell, |s, _, _| {
+    let (shell, mut cx, mut lines) = ready(cx);
+    input(&mut cx, &shell, |s, _, _| {
         s.operations
             .archive
             .extract
             .open("/files/a.7z", "/files", "", &s.locale.catalog);
     });
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("pw");
     assert_eq!(
-        shell.read_with(cx, |s, _| s.rename.ime.entry.text.chars().count()),
+        shell.read_with(&cx, |s, _| s.rename.ime.entry.text.chars().count()),
         2,
         "the live platform handler receives printable text"
     );
     cx.simulate_keystrokes("left");
     assert_eq!(
-        shell.read_with(cx, |s, _| s.rename.ime.entry.cursor()),
+        shell.read_with(&cx, |s, _| s.rename.ime.entry.cursor()),
         1,
         "Left moves the caret without reaching listing navigation"
     );
-    mark(&shell, cx, "猫");
+    mark(&shell, &mut cx, "猫");
     assert_eq!(
-        shell.read_with(cx, |s, _| s.rename.ime.entry.text.chars().count()),
+        shell.read_with(&cx, |s, _| s.rename.ime.entry.text.chars().count()),
         2,
         "a password refuses composition"
     );
     assert!(!std::iter::from_fn(&mut lines).any(|line| line.contains("\"c\":\"archive\"")));
     cx.simulate_keystrokes("escape");
     assert!(
-        shell.read_with(cx, |s, _| !s.operations.archive.extract.opened()),
+        shell.read_with(&cx, |s, _| !s.operations.archive.extract.opened()),
         "Escape closes only the card"
     );
 }
 
 #[gpui::test]
 fn i50_dialog_batch_printable_text(cx: &mut TestAppContext) {
-    let (shell, cx, _) = ready(cx);
-    bulk(&shell, cx);
+    let (shell, mut cx, _) = ready(cx);
+    bulk(&shell, &mut cx);
     cx.simulate_input("猫");
     cx.simulate_keystrokes("tab");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("新");
     assert_eq!(
-        shell.read_with(cx, |s, _| s.rename.bulk.as_ref().unwrap().card.names[0]
+        shell.read_with(&cx, |s, _| s.rename.bulk.as_ref().unwrap().card.names[0]
             .clone()),
         "新.txt"
     );
@@ -325,20 +325,20 @@ fn i50_dialog_batch_printable_text(cx: &mut TestAppContext) {
 #[gpui::test]
 fn i50_dialog_password_reveal_and_retained_mask(cx: &mut TestAppContext) {
     use crate::g2::archive_flash::extract::Stop;
-    let (shell, cx, _) = ready(cx);
-    input(cx, &shell, |s, _, _| {
+    let (shell, mut cx, _) = ready(cx);
+    input(&mut cx, &shell, |s, _, _| {
         s.operations
             .archive
             .extract
             .open("/files/a.7z", "/files", "", &s.locale.catalog);
     });
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("pw");
-    input(cx, &shell, |s, _, _| {
+    input(&mut cx, &shell, |s, _, _| {
         s.operations.archive.extract.eye_press()
     });
-    draw(cx);
-    input(cx, &shell, |s, w, cx| {
+    draw(&mut cx);
+    input(&mut cx, &shell, |s, w, cx| {
         let drawn = s.rename.ime.drawn.borrow();
         assert!(drawn.shaped_text.as_bytes() == b"pw");
         drop(drawn);
@@ -357,8 +357,8 @@ fn i50_dialog_password_reveal_and_retained_mask(cx: &mut TestAppContext) {
         );
         s.sync_dialog_editor();
     });
-    draw(cx);
-    input(cx, &shell, |s, w, cx| {
+    draw(&mut cx);
+    input(&mut cx, &shell, |s, w, cx| {
         let drawn = s.rename.ime.drawn.borrow();
         assert_eq!(drawn.shaped_text.chars().count(), 2);
         assert!(drawn.shaped_text.chars().all(|c| c == '\u{2022}'));
@@ -371,7 +371,10 @@ fn i50_dialog_password_reveal_and_retained_mask(cx: &mut TestAppContext) {
         );
     });
     cx.simulate_input("x");
-    assert_eq!(shell.read_with(cx, |s, _| s.rename.ime.entry.text.len()), 1);
+    assert_eq!(
+        shell.read_with(&cx, |s, _| s.rename.ime.entry.text.len()),
+        1
+    );
 }
 
 #[path = "i50_owner_tests.rs"]

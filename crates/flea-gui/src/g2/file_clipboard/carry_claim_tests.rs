@@ -55,7 +55,7 @@ fn carry_claim_window_closed_mid_claim_frees_the_peer_carry(cx: &mut TestAppCont
     while !claiming(cx) {
         steps += 1;
         assert!(
-            steps < CLAIM_START_STEPS && cx.executor().tick(),
+            steps < CLAIM_START_STEPS && cx.tick(),
             "THE_CLICK_MUST_START_A_CLAIM"
         );
     }
@@ -88,7 +88,7 @@ fn carry_claim_peer_expiry_keeps_the_offer_so_escape_drops_the_lift(cx: &mut Tes
     });
     cx.run_until_parked();
     clock.advance(PAST_THE_PEER_LEASE);
-    cx.executor().advance_clock(PAST_THE_PEER_LEASE);
+    cx.advance_clock(PAST_THE_PEER_LEASE);
     cx.run_until_parked();
     let kept = cx.update(|cx| {
         cx.global::<Carrying>()

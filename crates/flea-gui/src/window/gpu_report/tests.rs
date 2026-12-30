@@ -85,11 +85,11 @@ fn nvidia_hooks_ready_scene_matches_the_real_submission_and_painted_scroll(
     cx: &mut TestAppContext,
 ) {
     let (backend, _) = Backend::test_lines();
-    let (root, cx) = cx.add_window_view(|_, cx| Root {
+    let (root, mut cx) = cx.add_window_view(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
-    cx.enable_frame_feedback();
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
+    cx.platform_window().enable_frame_feedback();
     let scenes = Rc::new(RefCell::new(Vec::new()));
     let captured = scenes.clone();
     let weak = shell.downgrade();
@@ -124,13 +124,14 @@ fn nvidia_hooks_ready_scene_matches_the_real_submission_and_painted_scroll(
     });
     let submit = |cx: &mut gpui::VisualTestContext| {
         cx.update(|window, _| window.refresh());
-        cx.simulate_frame_request(gpui::RequestFrameOptions {
-            require_presentation: true,
-            ..Default::default()
-        });
+        cx.platform_window()
+            .simulate_frame_request(gpui::RequestFrameOptions {
+                require_presentation: true,
+                ..Default::default()
+            });
         cx.run_until_parked();
     };
-    submit(cx);
+    submit(&mut cx);
     assert!(
         scenes.borrow().iter().any(Option::is_some),
         "real complete List scene is eligible"
@@ -142,7 +143,7 @@ fn nvidia_hooks_ready_scene_matches_the_real_submission_and_painted_scroll(
             cx.notify();
         })
     });
-    submit(cx);
+    submit(&mut cx);
     assert!(!scenes.borrow().is_empty());
     assert!(
         scenes.borrow().iter().all(Option::is_none),
@@ -157,7 +158,7 @@ fn nvidia_hooks_ready_scene_matches_the_real_submission_and_painted_scroll(
             cx.notify();
         })
     });
-    submit(cx);
+    submit(&mut cx);
     assert!(
         scenes.borrow().contains(&Some(300.)),
         "receipt reads the painted List scroll, not the requested driver offset"
@@ -312,11 +313,11 @@ fn nvidia_hooks_scroll_samples_are_scoped_to_submission_time_and_bounded() {
 fn nvidia_hooks_disabled_has_zero_report_state_and_zero_frame_work(cx: &mut TestAppContext) {
     WORK.with(|counter| counter.set([0; 3]));
     let (backend, _) = Backend::test_lines();
-    let (root, cx) = cx.add_window_view(|_, cx| Root {
+    let (root, mut cx) = cx.add_window_view(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),
     });
-    cx.enable_frame_feedback();
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    cx.platform_window().enable_frame_feedback();
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     assert!(
         !enabled(),
         "disabled-cost control runs with report disabled"
@@ -324,16 +325,16 @@ fn nvidia_hooks_disabled_has_zero_report_state_and_zero_frame_work(cx: &mut Test
     cx.update(|window, cx| start(&shell, window, cx));
     for _ in 0..30 {
         cx.update(|window, cx| {
-            window.simulate_next_frame(cx);
+            window.run_next_frame_callbacks(cx);
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
     assert_eq!(WORK.with(Cell::get), [0; 3]);
     cx.update(|window, cx| start_if(true, &shell, window, cx));
     cx.update(|window, cx| {
-        window.simulate_next_frame(cx);
+        window.run_next_frame_callbacks(cx);
     });
     let observed = WORK.with(Cell::get);
     assert_eq!(observed[0], 1, "positive control creates report state");

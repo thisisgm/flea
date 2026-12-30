@@ -124,8 +124,8 @@ fn every_language_switch_relabels_every_rail_row_kind(cx: &mut TestAppContext) {
     })
     .unwrap();
     assert_eq!(snapshot(&updates).catalog.language(), "en");
-    let (shell, cx) = open(false, "list", cx);
-    shell.update(cx, |shell, cx| {
+    let (shell, mut cx) = open(false, "list", cx);
+    shell.update(&mut cx, |shell, cx| {
         let mut state = shell.launch.settings.data.clone();
         crate::g2::settings_pages::seams::merge(
             &mut state,
@@ -175,8 +175,8 @@ fn every_language_switch_relabels_every_rail_row_kind(cx: &mut TestAppContext) {
             );
         });
     });
-    frame(cx);
-    let producer = shell.read_with(cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
+    frame(&mut cx);
+    let producer = shell.read_with(&cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
     let languages = codes(roster);
     assert_eq!(languages.len(), 50, "every language Omarchy ships");
     let mut translated_projects = 0;
@@ -195,9 +195,9 @@ fn every_language_switch_relabels_every_rail_row_kind(cx: &mut TestAppContext) {
             step as u64 + 2,
             "{language}: one snapshot per switch"
         );
-        shell.update(cx, |shell, cx| shell.apply_locale(translated, cx));
-        frame(cx);
-        producer.read_with(cx, |producer, _| {
+        shell.update(&mut cx, |shell, cx| shell.apply_locale(translated, cx));
+        frame(&mut cx);
+        producer.read_with(&cx, |producer, _| {
             let labels = producer.shown_entries();
             let rows = expected();
             assert_eq!(labels.len(), rows.len(), "{language}: {labels:?}");
@@ -284,5 +284,5 @@ fn every_language_switch_relabels_every_rail_row_kind(cx: &mut TestAppContext) {
     }
     // Every catalog but English translates Projects: 42 from xdg-user-dirs 0.20, the seven above from their own desktop sources.
     assert_eq!(translated_projects, 49);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

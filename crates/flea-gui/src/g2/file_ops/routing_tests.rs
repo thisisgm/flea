@@ -55,9 +55,7 @@ fn u13_confirmation_enter_cancels_and_a_timer_uses_the_real_backend(cx: &mut Tes
         shell.confirm_operation(0, review(), Scope::Items, Source::Menu(8), window, cx)
     });
     let visual = gpui::VisualTestContext::from_window(handle.into(), cx);
-    visual
-        .executor()
-        .advance_clock(std::time::Duration::from_millis(2500));
+    visual.advance_clock(std::time::Duration::from_millis(2500));
     visual.run_until_parked();
     let line = received().expect("the confirmation timer reaches its originating backend");
     assert!(line.contains("\"op\":\"checkDelete\"") && line.contains("\"id\":8"));
@@ -304,7 +302,7 @@ fn jobs_stop_click_reaches_only_the_chosen_backend_job(cx: &mut TestAppContext) 
             .update(cx, |overlay, _| overlay.pinned = Some(0.));
     });
     super::draw_fixture::settle_progress(&gpui::VisualTestContext::from_window(handle.into(), cx));
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     let mut visual = gpui::VisualTestContext::from_window(handle.into(), cx);
     let job = visual
@@ -318,7 +316,7 @@ fn jobs_stop_click_reaches_only_the_chosen_backend_job(cx: &mut TestAppContext) 
     visual.simulate_mouse_move(cancel, None, gpui::Modifiers::default());
     visual.simulate_mouse_down(cancel, gpui::MouseButton::Left, gpui::Modifiers::default());
     visual.simulate_mouse_up(cancel, gpui::MouseButton::Left, gpui::Modifiers::default());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(lines().is_none(), "Cancel only asks for confirmation");
     let stop = visual.debug_bounds("op1-button-1").unwrap().center();
     visual.simulate_mouse_move(stop, None, gpui::Modifiers::default());

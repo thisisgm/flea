@@ -16,31 +16,31 @@ fn names(n: usize) -> Vec<String> {
 }
 
 // A listing taller than the list, marked with v on its first row, its last row and the row above it, the first one scrolled out.
-fn marked(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Lines, Vec<String>) {
+fn marked(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext, Lines, Vec<String>) {
     let (shell, cx) = open(cx, "default");
     marks(shell, cx)
 }
 
 fn marks(
     shell: Entity<Shell>,
-    cx: &mut VisualTestContext,
-) -> (Entity<Shell>, &mut VisualTestContext, Lines, Vec<String>) {
-    let first = shell.read_with(cx, |shell, _| {
+    mut cx: VisualTestContext,
+) -> (Entity<Shell>, VisualTestContext, Lines, Vec<String>) {
+    let first = shell.read_with(&cx, |shell, _| {
         let pending = shell.panes[0].as_ref().unwrap().pane.swap.pending.as_ref();
         pending.unwrap().first
     });
     let all = names(first);
     let rows = all.iter().map(|name| row(name, false)).collect();
-    land_on(&shell, cx, 0, "/files", rows, first, 1);
+    land_on(&shell, &mut cx, 0, "/files", rows, first, 1);
     let (backend, lines) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     for keys in ["v", "G", "v", "k", "v"] {
         cx.simulate_keystrokes(keys);
-        draw(cx);
+        draw(&mut cx);
     }
-    let (selected, scroll, pitch) = shell.read_with(cx, |shell, _| {
+    let (selected, scroll, pitch) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let mut selected = host.selected.clone();
         selected.sort_unstable();
@@ -110,13 +110,13 @@ fn leaves(paths: &[String]) -> Vec<String> {
 #[gpui::test]
 fn gh305_enter_on_edit_in_terminal_hands_the_editor_the_shown_names(cx: &mut TestAppContext) {
     let lane = Lane::new();
-    let (shell, cx, mut lines, paths) = marked(cx);
-    f2_card(&shell, cx, &mut lines, &paths);
+    let (shell, mut cx, mut lines, paths) = marked(cx);
+    f2_card(&shell, &mut cx, &mut lines, &paths);
     // Find "note", replace with "memo": the card shows the replaced names before Edit in Terminal.
     cx.simulate_input("note");
     cx.simulate_keystrokes("tab");
     cx.simulate_input("memo");
-    let shown = card_names(&shell, cx).unwrap();
+    let shown = card_names(&shell, &mut cx).unwrap();
     assert!(
         shown.iter().all(|name| name.starts_with("memo")),
         "{shown:?}"
@@ -127,7 +127,7 @@ fn gh305_enter_on_edit_in_terminal_hands_the_editor_the_shown_names(cx: &mut Tes
         cx.simulate_keystrokes("tab");
     }
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell
+        shell.read_with(&cx, |shell, _| shell
             .rename
             .bulk
             .as_ref()
@@ -145,7 +145,7 @@ fn gh305_enter_on_edit_in_terminal_hands_the_editor_the_shown_names(cx: &mut Tes
         "the editor got the names the card showed"
     );
     assert_eq!(
-        card_names(&shell, cx).unwrap(),
+        card_names(&shell, &mut cx).unwrap(),
         ["one.txt", "two.txt", "three.txt"],
         "the editor's lines became the new names"
     );
@@ -159,28 +159,28 @@ fn gh305_enter_on_edit_in_terminal_hands_the_editor_the_shown_names(cx: &mut Tes
     )
     .unwrap();
     assert_eq!(out, [request], "the rename carries the editor's names");
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh305_cancel_and_reopen_hands_the_editor_fresh_names(cx: &mut TestAppContext) {
     let lane = Lane::new();
-    let (shell, cx, mut lines, paths) = marked(cx);
-    f2_card(&shell, cx, &mut lines, &paths);
+    let (shell, mut cx, mut lines, paths) = marked(cx);
+    f2_card(&shell, &mut cx, &mut lines, &paths);
     cx.simulate_input("note");
     cx.simulate_keystrokes("tab");
     cx.simulate_input("draft");
     cx.simulate_keystrokes("escape");
-    assert!(!card_open(&shell, cx), "Escape cancels the card");
+    assert!(!card_open(&shell, &mut cx), "Escape cancels the card");
     assert_eq!(
         sent(&mut lines),
         Vec::<String>::new(),
         "cancel sends nothing"
     );
     assert_eq!(lane.launches(), 0);
-    f2_card(&shell, cx, &mut lines, &paths);
+    f2_card(&shell, &mut cx, &mut lines, &paths);
     assert_eq!(
-        card_names(&shell, cx).unwrap(),
+        card_names(&shell, &mut cx).unwrap(),
         leaves(&paths),
         "the reopened card starts from the old names"
     );
@@ -196,23 +196,23 @@ fn gh305_cancel_and_reopen_hands_the_editor_fresh_names(cx: &mut TestAppContext)
         "the editor gets the reopened card's names, not the cancelled draft"
     );
     // No reply file: the editor left the names as they were.
-    assert_eq!(card_names(&shell, cx).unwrap(), leaves(&paths));
-    close(&shell, cx);
+    assert_eq!(card_names(&shell, &mut cx).unwrap(), leaves(&paths));
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh305_a_press_on_edit_in_terminal_hands_the_editor_the_shown_names(cx: &mut TestAppContext) {
     let lane = Lane::new();
     let (shell, cx) = rooted(cx);
-    let (shell, cx, mut lines, paths) = marks(shell, cx);
-    f2_card(&shell, cx, &mut lines, &paths);
+    let (shell, mut cx, mut lines, paths) = marks(shell, cx);
+    f2_card(&shell, &mut cx, &mut lines, &paths);
     cx.simulate_input("note");
     cx.simulate_keystrokes("tab");
     cx.simulate_input("memo");
-    let shown = card_names(&shell, cx).unwrap();
+    let shown = card_names(&shell, &mut cx).unwrap();
     // A presented frame, which is the one debug_bounds reads.
     cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     eprintln!(
         "GH305 POINTER card={:?} scrim={:?}",
         cx.debug_bounds("op3-card"),
@@ -223,7 +223,7 @@ fn gh305_a_press_on_edit_in_terminal_hands_the_editor_the_shown_names(cx: &mut T
         .expect("the card drew its Edit in Terminal button");
     let centre = bounds.center();
     press(
-        cx,
+        &mut cx,
         &format!("{} {}", f32::from(centre.x), f32::from(centre.y)),
         1,
     );
@@ -234,8 +234,11 @@ fn gh305_a_press_on_edit_in_terminal_hands_the_editor_the_shown_names(cx: &mut T
         "a press on Edit in Terminal launched the editor"
     );
     assert_eq!(lane.captured(0).unwrap(), shown);
-    assert!(card_open(&shell, cx), "the card stays up over the editor");
-    close(&shell, cx);
+    assert!(
+        card_open(&shell, &mut cx),
+        "the card stays up over the editor"
+    );
+    close(&shell, &mut cx);
 }
 
 // A press beside the card closes it as Delete, Properties, Run and Open With close, and renames nothing.
@@ -243,28 +246,39 @@ fn gh305_a_press_on_edit_in_terminal_hands_the_editor_the_shown_names(cx: &mut T
 fn a_press_on_the_scrim_cancels_the_bulk_card(cx: &mut TestAppContext) {
     let _lane = Lane::new();
     let (shell, cx) = rooted(cx);
-    let (shell, cx, mut lines, paths) = marks(shell, cx);
-    f2_card(&shell, cx, &mut lines, &paths);
+    let (shell, mut cx, mut lines, paths) = marks(shell, cx);
+    f2_card(&shell, &mut cx, &mut lines, &paths);
     cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let scrim = cx
         .debug_bounds("op3-bulkrename-scrim")
         .expect("the scrim is drawn");
     let card = cx.debug_bounds("op3-card").expect("the card is drawn");
-    press_at(cx, card.origin + gpui::point(gpui::px(4.), gpui::px(4.)));
-    assert!(card_open(&shell, cx), "a press on the card keeps it");
+    press_at(
+        &mut cx,
+        card.origin + gpui::point(gpui::px(4.), gpui::px(4.)),
+    );
+    assert!(card_open(&shell, &mut cx), "a press on the card keeps it");
     // S12C-2's point, low on the left, where the listing's rows lie under the scrim.
     let at = scrim.origin + gpui::point(scrim.size.width * 0.06, scrim.size.height * 0.9);
     assert!(!card.contains(&at), "the press lands beside the card");
-    let before = cursor(&shell, cx);
-    press_at(cx, at);
-    assert!(!card_open(&shell, cx), "the scrim press cancels");
-    assert_eq!(card_names(&shell, cx), None, "the card is gone");
+    let before = cursor(&shell, &mut cx);
+    press_at(&mut cx, at);
+    assert!(!card_open(&shell, &mut cx), "the scrim press cancels");
+    assert_eq!(card_names(&shell, &mut cx), None, "the card is gone");
     assert_eq!(sent(&mut lines), Vec::<String>::new(), "renames nothing");
-    assert_eq!(cursor(&shell, cx), before, "the press does nothing else");
+    assert_eq!(
+        cursor(&shell, &mut cx),
+        before,
+        "the press does nothing else"
+    );
     cx.simulate_keystrokes("k");
     cx.run_until_parked();
-    assert_ne!(cursor(&shell, cx), before, "keys go back to the listing");
+    assert_ne!(
+        cursor(&shell, &mut cx),
+        before,
+        "keys go back to the listing"
+    );
 }
 
 fn press_at(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
@@ -280,32 +294,32 @@ fn cursor(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
 fn gh305_a_click_on_a_disabled_rename_leaves_the_focus_put(cx: &mut TestAppContext) {
     let lane = Lane::new();
     let (shell, cx) = rooted(cx);
-    let (shell, cx, mut lines, paths) = marks(shell, cx);
-    f2_card(&shell, cx, &mut lines, &paths);
+    let (shell, mut cx, mut lines, paths) = marks(shell, cx);
+    f2_card(&shell, &mut cx, &mut lines, &paths);
     let focus = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             shell.rename.bulk.as_ref().unwrap().card.focus
         })
     };
     assert_eq!(
-        focus(&shell, cx),
+        focus(&shell, &mut cx),
         flea::ui_logic_open_with_properties::bulkrename::Stop::Find
     );
     // A presented frame, which is the one debug_bounds reads.
     cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let bounds = cx
         .debug_bounds("op3-button-2")
         .expect("the card drew its Rename button");
     let centre = bounds.center();
     press(
-        cx,
+        &mut cx,
         &format!("{} {}", f32::from(centre.x), f32::from(centre.y)),
         1,
     );
     cx.run_until_parked();
     assert_eq!(
-        focus(&shell, cx),
+        focus(&shell, &mut cx),
         flea::ui_logic_open_with_properties::bulkrename::Stop::Find,
         "a click on the disabled Rename moved the focus"
     );
@@ -315,8 +329,8 @@ fn gh305_a_click_on_a_disabled_rename_leaves_the_focus_put(cx: &mut TestAppConte
         "no rename request went out"
     );
     assert_eq!(lane.launches(), 0);
-    assert!(card_open(&shell, cx), "the card stays up");
-    close(&shell, cx);
+    assert!(card_open(&shell, &mut cx), "the card stays up");
+    close(&shell, &mut cx);
 }
 
 #[path = "gh_rename_navigation_tests.rs"]

@@ -7,7 +7,7 @@ use crate::{
 };
 use gpui::{
     point, px, AppContext, Bounds, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent,
-    TestAppContext, TestDispatcher, VisualTestContext, WindowHandle,
+    TestAppContext, VisualTestContext, WindowHandle,
 };
 
 type Handle = WindowHandle<Root>;
@@ -15,7 +15,7 @@ type Handle = WindowHandle<Root>;
 fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -27,11 +27,10 @@ fn bounds(cx: &mut TestAppContext, handle: Handle, name: &'static str) -> Bounds
 }
 
 fn open(view: View) -> (TestAppContext, Handle, impl FnMut() -> Option<String>) {
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     let (backend, mut received) = Backend::test_lines();
     let handle = super::super::atomic_tests::open_with(&mut cx, backend);
     VisualTestContext::from_window(handle.into(), &cx)

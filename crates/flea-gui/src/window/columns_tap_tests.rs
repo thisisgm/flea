@@ -63,11 +63,11 @@ fn tap(cx: &mut VisualTestContext, at: Point<Pixels>, count: usize) {
 }
 
 fn wait(cx: &mut VisualTestContext, millis: u64) {
-    cx.executor().advance_clock(Duration::from_millis(millis));
+    cx.advance_clock(Duration::from_millis(millis));
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 

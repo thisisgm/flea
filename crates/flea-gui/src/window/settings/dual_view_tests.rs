@@ -13,14 +13,14 @@ fn s2_10_choosing_dual_writes_the_standing_view_a_relaunch_reads(cx: &mut TestAp
     cx.update(crate::state::constructor_fixture::isolated_services);
     for per_folder in [false, true] {
         let (backend, _requests) = Backend::test_channel();
-        let (entity, cx) = cx.add_window_view(|_, cx| {
+        let (entity, mut cx) = cx.add_window_view(|_, cx| {
             let mut shell = crate::state::tests::shell_with(backend, cx);
             shell.launch.settings.data = flea::uistate::from_file(&format!(
                 r#"{{"view":"list","rememberViewPerFolder":{per_folder},"folderViews":{{}}}}"#
             ));
             shell
         });
-        entity.update_in(cx, |shell, window, cx| {
+        entity.update_in(&mut cx, |shell, window, cx| {
             shell.choose_settings_view(View::Dual, window, cx);
             let data = &shell.launch.settings.data;
             assert_eq!(standing(data), Some("dual"), "per folder {per_folder}");
@@ -39,7 +39,7 @@ fn s2_10_choosing_dual_writes_the_standing_view_a_relaunch_reads(cx: &mut TestAp
 fn s2_10_leaving_dual_sets_the_standing_view_even_per_folder(cx: &mut TestAppContext) {
     cx.update(crate::state::constructor_fixture::isolated_services);
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|_, cx| {
+    let (entity, mut cx) = cx.add_window_view(|_, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.launch.settings.data = flea::uistate::from_file(
             r#"{"view":"dual","rememberViewPerFolder":true,"folderViews":{}}"#,
@@ -47,7 +47,7 @@ fn s2_10_leaving_dual_sets_the_standing_view_even_per_folder(cx: &mut TestAppCon
         shell.view = View::Dual;
         shell
     });
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         shell.choose_settings_view(View::Columns, window, cx);
         let data = &shell.launch.settings.data;
         assert_eq!(standing(data), Some("columns"), "Dual no longer stands");

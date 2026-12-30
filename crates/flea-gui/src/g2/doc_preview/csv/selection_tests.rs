@@ -226,7 +226,7 @@ fn csv_owned_copy_limit_is_withdrawn_on_clear_and_subject_change(app: &mut gpui:
     source
         .set_len(8 * BYTES_PER_MIB + 1)
         .expect("sparse large CSV");
-    let (shell, cx) = test_shell::open_root(app, "omarchy");
+    let (shell, mut cx) = test_shell::open_root(app, "omarchy");
     let table = cx.update(|window, cx| {
         cx.new(|cx| {
             let mut view = table_view(true);
@@ -247,7 +247,7 @@ fn csv_owned_copy_limit_is_withdrawn_on_clear_and_subject_change(app: &mut gpui:
         })
     };
     for reset in 0..5 {
-        table.update(cx, |view, cx| {
+        table.update(&mut cx, |view, cx| {
             view.set_text("large.csv", TEXT, cx);
             view.path = path.clone();
         });
@@ -260,9 +260,12 @@ fn csv_owned_copy_limit_is_withdrawn_on_clear_and_subject_change(app: &mut gpui:
         });
         cx.simulate_keystrokes("ctrl-c");
         cx.run_until_parked();
-        assert_eq!(clipboard(cx).as_deref(), Some("Name\tOther\nalpha\t1\n"));
         assert_eq!(
-            footer(cx),
+            clipboard(&mut cx).as_deref(),
+            Some("Name\tOther\nalpha\t1\n")
+        );
+        assert_eq!(
+            footer(&mut cx),
             format!(
                 "Copied available rows only. Full copy limit: {} MiB.",
                 csv_limit()
@@ -271,19 +274,19 @@ fn csv_owned_copy_limit_is_withdrawn_on_clear_and_subject_change(app: &mut gpui:
         match reset {
             0 => cx.simulate_keystrokes("escape"),
             1 => cx.update(selection::blur),
-            2 => table.update(cx, |view, cx| view.set_path("/next.csv", cx)),
-            3 => table.update(cx, |view, cx| view.set_text("next.csv", "other\n", cx)),
+            2 => table.update(&mut cx, |view, cx| view.set_path("/next.csv", cx)),
+            3 => table.update(&mut cx, |view, cx| view.set_text("next.csv", "other\n", cx)),
             _ => {
-                table.update(cx, |view, _| view.feed.records = 2);
+                table.update(&mut cx, |view, _| view.feed.records = 2);
                 cx.simulate_keystrokes("ctrl-a");
             }
         }
         cx.run_until_parked();
-        assert!(footer(cx).is_empty());
-        table.read_with(cx, |view, _| {
+        assert!(footer(&mut cx).is_empty());
+        table.read_with(&cx, |view, _| {
             assert!(view.copy_notice.is_none());
             assert_eq!(view.selection.range().is_some(), reset == 4);
         });
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

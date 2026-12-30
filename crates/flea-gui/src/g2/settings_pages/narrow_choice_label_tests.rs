@@ -10,7 +10,7 @@ use gpui::{px, size, Entity, VisualTestContext};
 use std::{borrow::Cow, collections::HashMap};
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn check_label(
@@ -69,7 +69,7 @@ fn narrow_settings_choice_labels_stay_inside_their_rows() {
             Facts::default(),
             catalog,
         );
-        let (view, cx) = app.add_window_view(|window, cx| {
+        let (view, mut cx) = app.add_window_view(|window, cx| {
             window.activate_window();
             window.set_layout_mirrored(rtl);
             SettingsView::new(panel, cx)
@@ -78,15 +78,15 @@ fn narrow_settings_choice_labels_stay_inside_their_rows() {
             cx.simulate_resize(size(px(width), px(720.)));
             let mut choices = Vec::new();
             for (index, section) in SECTIONS.iter().enumerate() {
-                view.update(cx, |view, cx| {
+                view.update(&mut cx, |view, cx| {
                     view.typeface = bench::bench_typeface().at_base(text);
                     view.panel.query = None;
                     view.panel.show_section(section.id);
                     cx.notify();
                 });
-                draw(cx);
+                draw(&mut cx);
                 let first = choices.len();
-                view.read_with(cx, |view, _| {
+                view.read_with(&cx, |view, _| {
                     choices.extend(
                         view.panel
                             .rows
@@ -105,13 +105,13 @@ fn narrow_settings_choice_labels_stay_inside_their_rows() {
                 });
                 for (_, _, id, _) in &choices[first..] {
                     checked[0] += 1;
-                    if let Some(failure) = check_label(&view, cx, id, &mut selectors) {
+                    if let Some(failure) = check_label(&view, &mut cx, id, &mut selectors) {
                         failures.push(format!("{code} {width} t{text} plain {failure}"));
                     }
                 }
             }
             for (section, row, id, label) in choices {
-                view.update(cx, |view, cx| {
+                view.update(&mut cx, |view, cx| {
                     view.panel.query_changed(label);
                     let mut first = 0;
                     for group in &view.panel.results {
@@ -129,9 +129,9 @@ fn narrow_settings_choice_labels_stay_inside_their_rows() {
                     assert_eq!(view.panel.hit_target(), Some((section, row)), "{code} {id}");
                     cx.notify();
                 });
-                draw(cx);
+                draw(&mut cx);
                 checked[1] += 1;
-                if let Some(failure) = check_label(&view, cx, &id, &mut selectors) {
+                if let Some(failure) = check_label(&view, &mut cx, &id, &mut selectors) {
                     failures.push(format!("{code} {width} t{text} bold {failure}"));
                 }
             }

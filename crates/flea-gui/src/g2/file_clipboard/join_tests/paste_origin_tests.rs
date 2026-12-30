@@ -163,13 +163,13 @@ fn focus_that_moves_first_drops_the_menu_paste(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_offer_that_stood_at_the_key_press_is_the_one_pasted(cx: &mut TestAppContext) {
     let (root, dir) = folder("photos");
-    let png = ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, vec![1]));
+    let png = ClipboardItem::new_image(&Image::from_bytes(ImageFormat::PNG, vec![1]));
     for (first, opened) in [(dir.as_str(), dir.as_str()), ("no such path", "/files")] {
         let (handle, mut lines) = open(cx);
         write(cx, first);
         key(cx, handle, "ctrl-v");
         // The image is copied before the backend has answered for files.
-        cx.update(|cx| cx.write_to_clipboard(png.clone()));
+        cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, png.clone()));
         reply(cx, handle, EMPTY);
         settle(cx, handle);
         assert_eq!(place(cx, handle), opened, "{first}");
@@ -201,7 +201,7 @@ fn an_unanswered_copy_vouches_only_for_itself_once_the_watch_fails(cx: &mut Test
             reply(cx, handle, OLD_CUT);
         }
         reply(cx, handle, ENDED);
-        cx.update(|cx| cx.write_to_clipboard(offered.clone()));
+        cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, offered.clone()));
         key(cx, handle, "ctrl-v");
         let mut sent = lines();
         let what = format!("displaced: {displaced} {offered:?} {read}");
@@ -243,7 +243,9 @@ fn a_displaced_copy_still_unanswered_lets_the_read_name_the_newer_cut(cx: &mut T
         assert_eq!(sets, copies, "{sent:?}");
         reply(cx, handle, OLD_CUT);
         reply(cx, handle, ENDED);
-        cx.update(|cx| cx.write_to_clipboard(files(&["/other/b"], true)));
+        cx.update(|cx| {
+            cx.write_clipboard(gpui::ClipboardKind::Standard, files(&["/other/b"], true))
+        });
         key(cx, handle, "ctrl-v");
         let sent = lines();
         assert!(sent.iter().any(|line| line.contains("clipGet")), "{what}");
@@ -305,7 +307,9 @@ fn a_displaced_copy_named_again_never_lets_a_retry_move_the_old_cut(cx: &mut Tes
             assert!(lines().iter().any(|line| line.contains("clipSet")));
             reply(cx, handle, OLD_CUT);
             reply(cx, handle, ENDED);
-            cx.update(|cx| cx.write_to_clipboard(files(&["/files/0"], false)));
+            cx.update(|cx| {
+                cx.write_clipboard(gpui::ClipboardKind::Standard, files(&["/files/0"], false))
+            });
             key(cx, handle, "ctrl-v");
             let sent = lines();
             assert!(sent.iter().any(|line| line.contains("clipGet")), "{what}");
@@ -368,7 +372,7 @@ fn an_image_offered_beside_a_path_is_what_pastes(cx: &mut TestAppContext) {
     // The watch still says nothing is held when GPUI reads the new offer.
     reply(cx, handle, NONE);
     lines();
-    cx.update(|cx| cx.write_to_clipboard(mixed(&dir)));
+    cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, mixed(&dir)));
     key(cx, handle, "ctrl-v");
     name_image(cx, handle, &lines(), SHA);
     settle(cx, handle);

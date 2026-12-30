@@ -30,10 +30,10 @@ fn files() -> Vec<RowFacts> {
 fn settle(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     for _ in 0..3 {
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
     }
@@ -58,33 +58,33 @@ fn close(shell: Entity<Shell>, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn shell_releases_after_tab_and_window_close(cx: &mut TestAppContext) {
     let snapshot = snapshot_for_window(cx);
-    let (shell, window) = open_root(cx, "default");
-    land(&shell, window, "/files", files(), 1);
+    let (shell, mut window) = open_root(cx, "default");
+    land(&shell, &mut window, "/files", files(), 1);
     window.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_tab(0, "/files/child".into(), window, cx);
             assert_eq!(shell.strip.tabs[0].count(), 2);
         });
     });
-    land(&shell, window, "/files/child", files(), 2);
+    land(&shell, &mut window, "/files/child", files(), 2);
     window.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert!(shell.tab_action("tabClose", window, cx));
             assert_eq!(shell.strip.tabs[0].count(), 1);
         });
     });
-    close(shell, window);
+    close(shell, &mut window);
     cx.read(|app| app.assert_no_new_leaks(&snapshot));
 }
 
 #[gpui::test]
 fn quick_look_releases_its_document_after_dismissal(cx: &mut TestAppContext) {
     let snapshot = snapshot_for_window(cx);
-    let (shell, window) = open_root(cx, "default");
-    land(&shell, window, "/files", files(), 1);
+    let (shell, mut window) = open_root(cx, "default");
+    land(&shell, &mut window, "/files", files(), 1);
     window.simulate_keystrokes("space");
-    settle(window);
-    let document = shell.read_with(window, |shell, app| {
+    settle(&mut window);
+    let document = shell.read_with(&window, |shell, app| {
         let look = shell.quick_look.as_ref().unwrap().view.read(app);
         let doc::View::Code(view) = &look.subject().unwrap().body.doc().unwrap().view else {
             panic!("Quick Look must mount a text document");
@@ -92,11 +92,11 @@ fn quick_look_releases_its_document_after_dismissal(cx: &mut TestAppContext) {
         view.downgrade()
     });
     window.simulate_keystrokes("escape");
-    settle(window);
-    assert!(!shell.read_with(window, Shell::quick_look_open));
+    settle(&mut window);
+    assert!(!shell.read_with(&window, Shell::quick_look_open));
     window.cx.update(|_| {});
     document.assert_released();
-    close(shell, window);
+    close(shell, &mut window);
     cx.read(|app| app.assert_no_new_leaks(&snapshot));
 }
 
@@ -124,12 +124,12 @@ fn column_document(
 #[gpui::test]
 fn selection_preview_releases_documents_after_switch_and_clear(cx: &mut TestAppContext) {
     let snapshot = snapshot_for_window(cx);
-    let (shell, window) = open_root_with(
+    let (shell, mut window) = open_root_with(
         cx,
         r#""keys":"default","view":"columns","preview":{"column":true}"#,
         None,
     );
-    land(&shell, window, "/files", files(), 1);
+    land(&shell, &mut window, "/files", files(), 1);
     window.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive(
@@ -142,32 +142,32 @@ fn selection_preview_releases_documents_after_switch_and_clear(cx: &mut TestAppC
             );
         });
     });
-    settle(window);
-    let first = column_document(&shell, window, "first.txt");
+    settle(&mut window);
+    let first = column_document(&shell, &window, "first.txt");
     window.simulate_keystrokes("down");
-    settle(window);
-    let second = column_document(&shell, window, "second.txt");
+    settle(&mut window);
+    let second = column_document(&shell, &window, "second.txt");
     window.cx.update(|_| {});
     first.assert_released();
     window.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.set_view(View::List, window, cx));
     });
-    settle(window);
+    settle(&mut window);
     window.cx.update(|_| {});
     second.assert_released();
-    close(shell, window);
+    close(shell, &mut window);
     cx.read(|app| app.assert_no_new_leaks(&snapshot));
 }
 
 #[gpui::test]
 fn shell_releases_settings_properties_bulk_rename_and_modal(cx: &mut TestAppContext) {
     let snapshot = snapshot_for_window(cx);
-    let (shell, window) = open_root(cx, "windows");
-    land(&shell, window, "/files", files(), 1);
+    let (shell, mut window) = open_root(cx, "windows");
+    land(&shell, &mut window, "/files", files(), 1);
 
     window.simulate_keystrokes("ctrl-,");
-    settle(window);
-    let settings_panel = shell.read_with(window, |shell, _| {
+    settle(&mut window);
+    let settings_panel = shell.read_with(&window, |shell, _| {
         assert!(shell.settings.opened);
         shell
             .settings
@@ -177,18 +177,18 @@ fn shell_releases_settings_properties_bulk_rename_and_modal(cx: &mut TestAppCont
             .downgrade()
     });
     window.simulate_keystrokes("escape");
-    settle(window);
-    assert!(!shell.read_with(window, |shell, _| shell.settings.opened));
+    settle(&mut window);
+    assert!(!shell.read_with(&window, |shell, _| shell.settings.opened));
 
     // Properties and Bulk Rename own no GPUI entities.
     window.simulate_keystrokes("alt-enter");
-    settle(window);
-    assert!(shell.read_with(window, |shell, _| shell.properties.is_some()));
+    settle(&mut window);
+    assert!(shell.read_with(&window, |shell, _| shell.properties.is_some()));
     window.simulate_keystrokes("escape");
-    settle(window);
-    assert!(shell.read_with(window, |shell, _| shell.properties.is_none()));
+    settle(&mut window);
+    assert!(shell.read_with(&window, |shell, _| shell.properties.is_none()));
 
-    shell.update(window, |shell, _| {
+    shell.update(&mut window, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         *host.selected = vec![0, 1];
         host.input.selection.changed(&host.selected);
@@ -204,11 +204,11 @@ fn shell_releases_settings_properties_bulk_rename_and_modal(cx: &mut TestAppCont
             );
         });
     });
-    settle(window);
-    assert!(shell.read_with(window, |shell, _| shell.rename.bulk.is_some()));
+    settle(&mut window);
+    assert!(shell.read_with(&window, |shell, _| shell.rename.bulk.is_some()));
     window.simulate_keystrokes("escape");
-    settle(window);
-    assert!(shell.read_with(window, |shell, _| shell.rename.bulk.is_none()));
+    settle(&mut window);
+    assert!(shell.read_with(&window, |shell, _| shell.rename.bulk.is_none()));
 
     let modal = window.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -217,11 +217,11 @@ fn shell_releases_settings_properties_bulk_rename_and_modal(cx: &mut TestAppCont
         })
     });
     window.simulate_keystrokes("escape");
-    settle(window);
-    assert!(shell.read_with(window, |shell, app| {
+    settle(&mut window);
+    assert!(shell.read_with(&window, |shell, app| {
         !shell.overlay.as_ref().unwrap().read(app).model.open()
     }));
-    close(shell, window);
+    close(shell, &mut window);
     settings_panel.assert_released();
     modal.assert_released();
     cx.read(|app| app.assert_no_new_leaks(&snapshot));

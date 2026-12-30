@@ -6,7 +6,7 @@ use gpui::{AppContext, TestAppContext};
 #[gpui::test]
 fn s2_int97_98_rename_tear_refuses_with_the_shipped_sentence(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let shell = cx.new(|cx| shell_with(backend, cx));
         shell.update(cx, |shell, cx| {

@@ -1,8 +1,5 @@
 use super::*;
-use gpui::{
-    div, prelude::*, AnyView, FocusHandle, Render, TestAppContext, TestDispatcher,
-    VisualTestContext,
-};
+use gpui::{div, prelude::*, AnyView, FocusHandle, Render, TestAppContext, VisualTestContext};
 use std::rc::Rc;
 
 struct Host {
@@ -47,11 +44,10 @@ fn mount<V: Render + 'static>(
     build: impl FnOnce(&mut Window, &mut gpui::Context<V>) -> V,
     test: impl FnOnce(gpui::Entity<V>, &mut VisualTestContext),
 ) {
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     let mut view = None;
     let w = cx.open_window(size(px(520.), px(400.)), |window, cx| {
         let child = cx.new(|cx| build(window, cx));
@@ -68,7 +64,7 @@ fn mount<V: Render + 'static>(
     visual.run_until_parked();
     visual.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     test(view.expect("mounted view"), &mut visual);
 }
@@ -99,7 +95,10 @@ pub(in crate::g2::doc_preview) fn drag_points(
 }
 
 pub(in crate::g2::doc_preview) fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
-    cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+    cx.update(|_, cx| {
+        cx.read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text())
+    })
 }
 
 pub(in crate::g2::doc_preview) fn file(bytes: &[u8]) -> (std::fs::File, String) {

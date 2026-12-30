@@ -41,26 +41,26 @@ fn fixpreview_drag(cx: &mut VisualTestContext, from: gpui::Point<Pixels>, to: gp
 fn fixpreview_ey403_zoom_is_own_pixels_centred_and_a_drag_pans(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         own_size_sources(&root.0),
         1,
     );
     for (round, scale) in [1f32, 2.].into_iter().enumerate() {
         cx.simulate_scale_factor_change(scale);
-        draw(cx);
-        open_picture(&shell, cx, &mut requests, 1, 320, 240);
-        let look = look(&shell, cx);
-        wait(cx, "the picture's first frame", |cx| {
+        draw(&mut cx);
+        open_picture(&shell, &mut cx, &mut requests, 1, 320, 240);
+        let look = look(&shell, &mut cx);
+        wait(&mut cx, "the picture's first frame", |cx| {
             look.read_with(cx, |look, _| look.svg_raster())
         });
         // ZOOM_STEP is 0.25: four steps from fit are 200%, twelve are the 400% top of the ladder.
-        fixpreview_zoom_in(cx, 4);
-        let rect = picture_rect(cx);
-        let view = look.read_with(cx, |look, _| look.scroll.view.expect("a zoomed viewport"));
+        fixpreview_zoom_in(&mut cx, 4);
+        let rect = picture_rect(&mut cx);
+        let view = look.read_with(&cx, |look, _| look.scroll.view.expect("a zoomed viewport"));
         // Twice the picture's own pixels, as PreviewImage.qml draws implicitWidth * fit * zoom for a picture that fits.
         for (side, own) in [(rect.size.width, 320.), (rect.size.height, 240.)] {
             let device = f32::from(side) * scale;
@@ -82,9 +82,9 @@ fn fixpreview_ey403_zoom_is_own_pixels_centred_and_a_drag_pans(cx: &mut TestAppC
             view.bounds
         );
         // At the top of the ladder the picture overflows the viewport, and a drag on it moves it with the pointer.
-        fixpreview_zoom_in(cx, 8);
-        let before = picture_rect(cx);
-        let view = look.read_with(cx, |look, _| look.scroll.view.unwrap());
+        fixpreview_zoom_in(&mut cx, 8);
+        let before = picture_rect(&mut cx);
+        let view = look.read_with(&cx, |look, _| look.scroll.view.unwrap());
         // Outgrowing the viewport keeps the centred point centred, as PreviewImage.qml's zoomTo does.
         let (got, want) = (centre(before), centre(view.bounds));
         assert!(
@@ -96,8 +96,8 @@ fn fixpreview_ey403_zoom_is_own_pixels_centred_and_a_drag_pans(cx: &mut TestAppC
             view.bounds.origin
                 + gpui::point(view.bounds.size.width * fx, view.bounds.size.height * fy)
         };
-        fixpreview_drag(cx, at(0.52, 0.5), at(0.42, 0.43));
-        let after = picture_rect(cx);
+        fixpreview_drag(&mut cx, at(0.52, 0.5), at(0.42, 0.43));
+        let after = picture_rect(&mut cx);
         let moved = after.origin - before.origin;
         let pointer = at(0.42, 0.43) - at(0.52, 0.5);
         // An axis whose content outgrows the viewport follows the pointer; one that fits holds still, as a Flickable does.
@@ -124,9 +124,9 @@ fn fixpreview_ey403_zoom_is_own_pixels_centred_and_a_drag_pans(cx: &mut TestAppC
             "round {round}: a drag pans the picture with the pointer, moved {moved:?} for {want:?}"
         );
         cx.simulate_keystrokes("escape");
-        draw(cx);
+        draw(&mut cx);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 /// EY-521: PreviewImage.qml draws the picture as soon as it decodes, so a held meta reply leaves it drawn at its own size.
@@ -134,24 +134,24 @@ fn fixpreview_ey403_zoom_is_own_pixels_centred_and_a_drag_pans(cx: &mut TestAppC
 fn fixpreview_ey521_a_held_meta_reply_still_draws_the_picture(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         own_size_sources(&root.0),
         1,
     );
     cx.simulate_scale_factor_change(1.);
-    draw(cx);
-    set_cursor(&shell, cx, 1);
+    draw(&mut cx);
+    set_cursor(&shell, &mut cx, 1);
     cx.simulate_keystrokes("space");
-    draw(cx);
-    let meta = wait(cx, "the meta ask", |_| {
+    draw(&mut cx);
+    let meta = wait(&mut cx, "the meta ask", |_| {
         Some(sent(&mut requests, "meta")).filter(|a| !a.is_empty())
     });
     assert_eq!(meta.len(), 1, "one meta ask, left unanswered");
-    let rect = wait(cx, "the picture while meta is out", |cx| {
+    let rect = wait(&mut cx, "the picture while meta is out", |cx| {
         cx.debug_bounds("pv1-picture")
     });
     for (side, own) in [(rect.size.width, 320.), (rect.size.height, 240.)] {
@@ -161,9 +161,9 @@ fn fixpreview_ey521_a_held_meta_reply_still_draws_the_picture(cx: &mut TestAppCo
         );
     }
     // Only the header read knows the shape while meta is out, so the size came from it and not from the decode.
-    let known = look(&shell, cx).read_with(cx, |look, _| {
+    let known = look(&shell, &mut cx).read_with(&cx, |look, _| {
         look.subject().is_some_and(|subject| subject.shape.known)
     });
     assert!(known, "the header read landed the picture's shape");
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

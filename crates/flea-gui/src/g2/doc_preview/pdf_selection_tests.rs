@@ -5,7 +5,7 @@ use crate::g2::doc_preview::{
     selection::tests::mounted::{clipboard, drag_points, run},
     Metrics, Palette,
 };
-use gpui::{px, size, RenderImage};
+use gpui::{px, size};
 use std::{
     fmt::Write as _,
     io::Write as _,
@@ -127,7 +127,7 @@ fn pdf_mounted_drag_select_all_escape_and_missing_layout() {
             });
             cx.update(|window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
             cx.simulate_keystrokes("ctrl-c");
             assert_eq!(clipboard(cx).as_deref(), Some("AB"));
@@ -156,7 +156,10 @@ fn pdf_mounted_drag_select_all_escape_and_missing_layout() {
                 assert!(view.text.selection.engaged());
             });
             cx.update(|_, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string("no layout sentinel".into()))
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    gpui::ClipboardItem::new_string("no layout sentinel".into()),
+                )
             });
             cx.simulate_keystrokes("ctrl-a ctrl-c");
             assert_eq!(clipboard(cx).as_deref(), Some("No boxes\n"));
@@ -187,9 +190,7 @@ fn mounted_pdf(pages: usize, cx: &mut Context<PdfView>) -> PdfView {
             },
             cx,
         );
-        let image = Arc::new(RenderImage::new(vec![image::Frame::new(
-            image::RgbaImage::new(4, 4),
-        )]));
+        let image = Arc::new(crate::image_frame::still(image::RgbaImage::new(4, 4)));
         view.apply(
             Reply::Rendered {
                 doc: 1,

@@ -21,14 +21,14 @@ fn mounted(
     cx: &mut TestAppContext,
     view: View,
     rows: Vec<RowFacts>,
-) -> (Entity<Shell>, &mut VisualTestContext, Vec<String>) {
-    let (shell, cx) = open(cx, "/files");
+) -> (Entity<Shell>, VisualTestContext, Vec<String>) {
+    let (shell, mut cx) = open(cx, "/files");
     if view != View::Columns {
         cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(view, window, cx)));
         cx.simulate_keystrokes("alt-p");
     }
-    land(&shell, cx, "/files", rows, 1);
-    let asks = local(&shell, cx, "/files");
+    land(&shell, &mut cx, "/files", rows, 1);
+    let asks = local(&shell, &mut cx, "/files");
     (shell, cx, asks)
 }
 
@@ -108,99 +108,99 @@ fn extending_a_selection_previews_each_cursor_row_in_every_view(cx: &mut TestApp
         (View::List, "shift-down", "up"),
         (View::Grid, "shift-right", "left"),
     ] {
-        let (shell, cx, asks) = mounted(cx, view, sources());
-        deliver(&shell, cx, &asks, "one.rs");
-        shows(&shell, cx, "one.rs");
-        assert_eq!(footer(&shell, cx), "3 items", "{view:?}");
+        let (shell, mut cx, asks) = mounted(cx, view, sources());
+        deliver(&shell, &mut cx, &asks, "one.rs");
+        shows(&shell, &cx, "one.rs");
+        assert_eq!(footer(&shell, &cx), "3 items", "{view:?}");
 
         for (name, marks, counts) in [
             ("two.rs", vec![0, 1], "2 of 3 selected \u{b7} 1.2 kB"),
             ("three.rs", vec![0, 1, 2], "3 of 3 selected \u{b7} 1.8 kB"),
         ] {
             cx.simulate_keystrokes(extend);
-            let asks = pump(cx);
-            deliver(&shell, cx, &asks, name);
-            shows(&shell, cx, name);
-            assert_eq!(selected(&shell, cx), marks, "{view:?}");
-            assert_eq!(footer(&shell, cx), counts, "{view:?}");
+            let asks = pump(&mut cx);
+            deliver(&shell, &mut cx, &asks, name);
+            shows(&shell, &cx, name);
+            assert_eq!(selected(&shell, &cx), marks, "{view:?}");
+            assert_eq!(footer(&shell, &cx), counts, "{view:?}");
         }
 
-        let kept = shows(&shell, cx, "three.rs");
+        let kept = shows(&shell, &cx, "three.rs");
         cx.simulate_keystrokes("escape");
-        let asks = pump(cx);
-        assert!(selected(&shell, cx).is_empty(), "{view:?}");
-        assert_eq!(footer(&shell, cx), "3 items", "{view:?}");
-        assert_eq!(shows(&shell, cx, "three.rs"), kept, "{view:?}");
+        let asks = pump(&mut cx);
+        assert!(selected(&shell, &cx).is_empty(), "{view:?}");
+        assert_eq!(footer(&shell, &cx), "3 items", "{view:?}");
+        assert_eq!(shows(&shell, &cx, "three.rs"), kept, "{view:?}");
         assert_eq!(loads(&asks), 0, "clearing the marks reloads nothing");
 
         cx.simulate_keystrokes(back);
-        let asks = pump(cx);
-        deliver(&shell, cx, &asks, "two.rs");
-        shows(&shell, cx, "two.rs");
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        let asks = pump(&mut cx);
+        deliver(&shell, &mut cx, &asks, "two.rs");
+        shows(&shell, &cx, "two.rs");
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn marking_rows_with_v_never_reloads_the_cursor_preview(cx: &mut TestAppContext) {
-    let (shell, cx, asks) = mounted(cx, View::Columns, sources());
-    deliver(&shell, cx, &asks, "one.rs");
+    let (shell, mut cx, asks) = mounted(cx, View::Columns, sources());
+    deliver(&shell, &mut cx, &asks, "one.rs");
     cx.simulate_keystrokes("v down");
-    let asks = pump(cx);
-    deliver(&shell, cx, &asks, "two.rs");
-    let kept = shows(&shell, cx, "two.rs");
+    let asks = pump(&mut cx);
+    deliver(&shell, &mut cx, &asks, "two.rs");
+    let kept = shows(&shell, &cx, "two.rs");
 
     for (keys, marks) in [("v", vec![0, 1]), ("v", vec![0]), ("ctrl-a", vec![0, 1, 2])] {
         cx.simulate_keystrokes(keys);
-        let asks = pump(cx);
-        assert_eq!(selected(&shell, cx), marks, "{keys}");
-        assert_eq!(shows(&shell, cx, "two.rs"), kept, "{keys}");
+        let asks = pump(&mut cx);
+        assert_eq!(selected(&shell, &cx), marks, "{keys}");
+        assert_eq!(shows(&shell, &cx, "two.rs"), kept, "{keys}");
         assert_eq!(loads(&asks), 0, "{keys} reads nothing again: {asks:?}");
     }
-    assert_eq!(footer(&shell, cx), "3 of 3 selected \u{b7} 1.8 kB");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(footer(&shell, &cx), "3 of 3 selected \u{b7} 1.8 kB");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_ctrl_click_previews_the_clicked_row_and_a_plain_click_leaves_one(cx: &mut TestAppContext) {
-    let (shell, cx, asks) = mounted(cx, View::List, sources());
-    deliver(&shell, cx, &asks, "one.rs");
+    let (shell, mut cx, asks) = mounted(cx, View::List, sources());
+    deliver(&shell, &mut cx, &asks, "one.rs");
     let press = |cx: &mut VisualTestContext, at: usize, modifiers: Modifiers| {
         let at = row_point(&shell, cx, at);
         click(&shell, cx, at, MouseButton::Left, 1, modifiers);
         pump(cx)
     };
-    let asks = press(cx, 2, Modifiers::control());
-    deliver(&shell, cx, &asks, "three.rs");
-    shows(&shell, cx, "three.rs");
-    assert_eq!(selected(&shell, cx), [0, 2]);
-    assert_eq!(footer(&shell, cx), "2 of 3 selected \u{b7} 1.2 kB");
+    let asks = press(&mut cx, 2, Modifiers::control());
+    deliver(&shell, &mut cx, &asks, "three.rs");
+    shows(&shell, &cx, "three.rs");
+    assert_eq!(selected(&shell, &cx), [0, 2]);
+    assert_eq!(footer(&shell, &cx), "2 of 3 selected \u{b7} 1.2 kB");
 
-    let asks = press(cx, 1, Modifiers::none());
-    deliver(&shell, cx, &asks, "two.rs");
-    shows(&shell, cx, "two.rs");
-    assert_eq!(selected(&shell, cx), [1]);
-    assert_eq!(footer(&shell, cx), "1 of 3 selected \u{b7} 600 B");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let asks = press(&mut cx, 1, Modifiers::none());
+    deliver(&shell, &mut cx, &asks, "two.rs");
+    shows(&shell, &cx, "two.rs");
+    assert_eq!(selected(&shell, &cx), [1]);
+    assert_eq!(footer(&shell, &cx), "1 of 3 selected \u{b7} 600 B");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_folder_under_the_cursor_of_a_multi_selection_shows_as_it_does_alone(cx: &mut TestAppContext) {
     let rows = vec![sources().remove(0), row("photos", true)];
-    let (shell, cx, asks) = mounted(cx, View::List, rows);
-    deliver(&shell, cx, &asks, "one.rs");
+    let (shell, mut cx, asks) = mounted(cx, View::List, rows);
+    deliver(&shell, &mut cx, &asks, "one.rs");
     cx.simulate_keystrokes("shift-down");
-    pump(cx);
-    assert_eq!(selected(&shell, cx), [0, 1]);
-    let (name, kind, ..) = drawn(&shell, cx);
+    pump(&mut cx);
+    assert_eq!(selected(&shell, &cx), [0, 1]);
+    let (name, kind, ..) = drawn(&shell, &cx);
     assert_eq!((name.as_str(), kind), ("photos", Kind::Folder));
     assert!(cx.debug_bounds("list-preview-folder").is_some());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(
             Subject::for_pane(host, View::Columns).is_none(),
             "Columns lists the folder in its last track instead"
         );
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

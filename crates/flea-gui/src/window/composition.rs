@@ -164,6 +164,7 @@ pub struct Slots {
     pub strip_heights: [f32; 2],
     pub status: Option<AnyView>,
     pub(super) motion: super::motion_frame::MotionFrames,
+    pub(super) marks: Option<[gpui::Entity<super::root::MarkLayer>; 2]>,
 }
 
 impl Slots {

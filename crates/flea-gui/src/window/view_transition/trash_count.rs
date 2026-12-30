@@ -11,7 +11,7 @@ fn a_narrow_trash_count_ends_on_a_word() {
     rig.enter(Place::Trash, 0);
     let pane = rig.edit(|shell, _, _| shell.trash.as_ref().unwrap().pane.clone());
     let count = |rig: &mut Rig| {
-        pane.update_in(rig.cx, |pane: &mut TrashPane, window, _| {
+        pane.update_in(&mut rig.cx, |pane: &mut TrashPane, window, _| {
             pane.strip_count(window).map(|text| text.to_string())
         })
     };

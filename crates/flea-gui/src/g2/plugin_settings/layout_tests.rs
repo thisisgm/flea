@@ -30,29 +30,29 @@ fn part(
 
 #[gpui::test]
 fn every_block_shares_the_left_and_right_rails(cx: &mut TestAppContext) {
-    let (pane, _, cx) = opened(cx, 462.);
+    let (pane, _, mut cx) = opened(cx, 462.);
     assert!(
-        !pane.read_with(cx, |pane, _| pane.page().gutter()),
+        !pane.read_with(&cx, |pane, _| pane.page().gutter()),
         "a page without marks keeps no empty mark column"
     );
-    let frame = drawn(&pane, cx, "pane").expect("the pane is drawn");
+    let frame = drawn(&pane, &mut cx, "pane").expect("the pane is drawn");
     let (left, right) = (frame.left() + px(14.), frame.right() - px(14.));
-    let card = drawn(&pane, cx, "preview").expect("the preview card is drawn");
+    let card = drawn(&pane, &mut cx, "preview").expect("the preview card is drawn");
     assert!(
         near(card.left(), left) && near(card.right(), right),
         "card {card:?}"
     );
     let mut seen = (0, 0, 0);
-    for (index, row) in rows(&pane, cx).iter().enumerate() {
+    for (index, row) in rows(&pane, &mut cx).iter().enumerate() {
         let id = row.id().to_owned();
         match row {
             Row::Group { .. } => {
-                let title = drawn(&pane, cx, &format!("heading:{id}")).expect("each heading");
+                let title = drawn(&pane, &mut cx, &format!("heading:{id}")).expect("each heading");
                 assert!(near(title.left(), left), "heading {id} at {title:?}");
                 seen.0 += 1;
             }
             Row::Description { .. } | Row::Hint { .. } => {
-                let note = drawn(&pane, cx, &format!("note:{index}")).expect("each note");
+                let note = drawn(&pane, &mut cx, &format!("note:{index}")).expect("each note");
                 assert!(
                     near(note.left(), frame.left()),
                     "note {index} starts with the row"
@@ -60,9 +60,9 @@ fn every_block_shares_the_left_and_right_rails(cx: &mut TestAppContext) {
             }
             Row::Choice { swatches, .. } if swatches.iter().any(Option::is_some) => {
                 let first =
-                    drawn(&pane, cx, &format!("chip-all:{index}:0")).expect("the first cell");
+                    drawn(&pane, &mut cx, &format!("chip-all:{index}:0")).expect("the first cell");
                 let last = (1..swatches.len())
-                    .filter_map(|n| drawn(&pane, cx, &format!("chip-all:{index}:{n}")))
+                    .filter_map(|n| drawn(&pane, &mut cx, &format!("chip-all:{index}:{n}")))
                     .next_back()
                     .expect("the last cell");
                 assert!(near(first.left(), left), "{id} strip starts at {first:?}");
@@ -70,15 +70,15 @@ fn every_block_shares_the_left_and_right_rails(cx: &mut TestAppContext) {
                 seen.1 += 1;
             }
             Row::Check { .. } | Row::Choice { .. } | Row::Field { .. } | Row::Fact { .. } => {
-                let label = part(&pane, cx, index, 1);
+                let label = part(&pane, &mut cx, index, 1);
                 assert!(near(label.left(), left), "{id} label at {label:?}");
                 let end = match row {
                     Row::Choice { values, .. } if values.len() > crate::controls::INLINE_MAX => {
-                        drawn(&pane, cx, &format!("trigger:{index}"))
+                        drawn(&pane, &mut cx, &format!("trigger:{index}"))
                     }
-                    Row::Field { .. } => drawn(&pane, cx, &format!("value:{index}")),
+                    Row::Field { .. } => drawn(&pane, &mut cx, &format!("value:{index}")),
                     Row::Fact { value, .. } if value.is_empty() => None,
-                    _ => Some(part(&pane, cx, index, 2)),
+                    _ => Some(part(&pane, &mut cx, index, 2)),
                 };
                 if let Some(end) = end {
                     assert!(
@@ -89,7 +89,7 @@ fn every_block_shares_the_left_and_right_rails(cx: &mut TestAppContext) {
                 }
             }
             Row::Action { .. } => {
-                let label = part(&pane, cx, index, 1);
+                let label = part(&pane, &mut cx, index, 1);
                 assert!(near(label.left(), left), "action {id} label at {label:?}");
                 seen.2 += 1;
             }
@@ -104,8 +104,8 @@ fn every_block_shares_the_left_and_right_rails(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_icons_band_wraps_its_title_evenly(cx: &mut TestAppContext) {
-    let (pane, _, cx) = opened(cx, 462.);
-    let id = rows(&pane, cx)
+    let (pane, _, mut cx) = opened(cx, 462.);
+    let id = rows(&pane, &mut cx)
         .iter()
         .find_map(|row| {
             matches!(
@@ -118,14 +118,14 @@ fn the_icons_band_wraps_its_title_evenly(cx: &mut TestAppContext) {
             .then(|| row.id().to_owned())
         })
         .expect("the page heads its settings with a switch");
-    let band = drawn(&pane, cx, &format!("band:{id}")).expect("the band is drawn");
-    let title = drawn(&pane, cx, &format!("heading:{id}")).expect("the title is drawn");
+    let band = drawn(&pane, &mut cx, &format!("band:{id}")).expect("the band is drawn");
+    let title = drawn(&pane, &mut cx, &format!("heading:{id}")).expect("the title is drawn");
     let (above, below) = (title.top() - band.top(), band.bottom() - title.bottom());
     assert!(
         (above - below).abs() <= px(1.),
         "the band wraps the title evenly: {above:?} above, {below:?} below"
     );
-    let row = drawn(&pane, cx, &format!("row:{id}")).expect("the heading row is drawn");
+    let row = drawn(&pane, &mut cx, &format!("row:{id}")).expect("the heading row is drawn");
     assert!(
         near(band.bottom(), row.bottom()),
         "the band closes the heading row"
@@ -134,17 +134,17 @@ fn the_icons_band_wraps_its_title_evenly(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_hint_sits_on_its_control_and_apart_from_the_next(cx: &mut TestAppContext) {
-    let (pane, _, cx) = opened(cx, 462.);
-    let caption = pane.read_with(cx, |pane, _| pane.input_typeface.caption);
-    let rows = rows(&pane, cx);
+    let (pane, _, mut cx) = opened(cx, 462.);
+    let caption = pane.read_with(&cx, |pane, _| pane.input_typeface.caption);
+    let rows = rows(&pane, &mut cx);
     let mut hints = 0;
     for (index, row) in rows.iter().enumerate() {
         if !matches!(row, Row::Hint { .. }) || index == 0 {
             continue;
         }
         let owner =
-            drawn(&pane, cx, &format!("row:{}", rows[index - 1].id())).expect("its control");
-        let note = drawn(&pane, cx, &format!("note:{index}")).expect("the hint is drawn");
+            drawn(&pane, &mut cx, &format!("row:{}", rows[index - 1].id())).expect("its control");
+        let note = drawn(&pane, &mut cx, &format!("note:{index}")).expect("the hint is drawn");
         assert!(
             near(note.top(), owner.bottom() - px(2.)),
             "hint {index} starts on its control"
@@ -155,7 +155,7 @@ fn a_hint_sits_on_its_control_and_apart_from_the_next(cx: &mut TestAppContext) {
             "hint {index} is one line and 10 px apart from the next row: {note:?}"
         );
         if let Some(next) = rows.get(index + 1) {
-            let next = drawn(&pane, cx, &format!("row:{}", next.id()));
+            let next = drawn(&pane, &mut cx, &format!("row:{}", next.id()));
             assert!(next.is_none_or(|next| next.top() >= note.bottom()));
         }
         hints += 1;
@@ -168,9 +168,9 @@ fn a_hint_sits_on_its_control_and_apart_from_the_next(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn an_empty_text_setting_reads_a_muted_none(cx: &mut TestAppContext) {
-    let (pane, _, cx) = opened(cx, 462.);
-    let index = index_of(&pane, cx, THEME);
-    let value = drawn(&pane, cx, &format!("value:{index}")).expect("the value is drawn");
+    let (pane, _, mut cx) = opened(cx, 462.);
+    let index = index_of(&pane, &mut cx, THEME);
+    let value = drawn(&pane, &mut cx, &format!("value:{index}")).expect("the value is drawn");
     let width = cx.update(|window, cx| {
         let style = window.text_style();
         let size = pane.read(cx).input_typeface.body;
@@ -214,8 +214,8 @@ fn a_large_glyph_free_schema_rebuilds_without_a_mark_column(cx: &mut TestAppCont
             },
         })
         .collect();
-    let (pane, wire, cx) = opened_from(cx, plugin, 462., 700.);
-    pane.read_with(cx, |pane, _| {
+    let (pane, wire, mut cx) = opened_from(cx, plugin, 462., 700.);
+    pane.read_with(&cx, |pane, _| {
         assert_eq!(
             pane.page()
                 .rows()
@@ -226,7 +226,7 @@ fn a_large_glyph_free_schema_rebuilds_without_a_mark_column(cx: &mut TestAppCont
         );
         assert!(!pane.page().gutter());
     });
-    pane.update(cx, |pane, cx| {
+    pane.update(&mut cx, |pane, cx| {
         pane.key(super::page::Key::Escape, cx);
         assert!(pane.page().gutter(), "the plugin list has marks");
         super::page_tests::go(&mut pane.page, &wire, "example.file-icons");
@@ -249,29 +249,29 @@ fn insets(outer: Bounds<Pixels>, inner: Bounds<Pixels>) -> [Pixels; 4] {
 
 #[gpui::test]
 fn swatches_keep_equal_insets_and_snapped_origins_at_every_text_size(cx: &mut TestAppContext) {
-    let (pane, wire, cx) = opened(cx, 805.);
+    let (pane, wire, mut cx) = opened(cx, 805.);
     cx.update(|window, _| window.set_scale_factor(1.));
-    let index = index_of(&pane, cx, COLOR);
+    let index = index_of(&pane, &mut cx, COLOR);
     for body in 9..=24 {
         for radius in [0., 8.] {
-            pane.update(cx, |pane, cx| {
+            pane.update(&mut cx, |pane, cx| {
                 pane.input_typeface = pane.input_typeface.clone().at_base(body);
                 pane.set_tokens(pane.tokens(), radius, cx);
             });
-            draw(cx);
-            let frame = drawn(&pane, cx, "pane").expect("pane");
-            let scale = pane.read_with(cx, |pane, _| pane.scale());
+            draw(&mut cx);
+            let frame = drawn(&pane, &mut cx, "pane").expect("pane");
+            let scale = pane.read_with(&cx, |pane, _| pane.scale());
             let rail = px(scale.of(14.));
             let pad = px(((24. - body as f32) / 2.)
                 .ceil()
                 .max((5. * body as f32 / 14.).round()));
             let mut cells = Vec::new();
             for n in 0..13 {
-                let cell = drawn(&pane, cx, &format!("chip-all:{index}:{n}")).expect("cell");
-                let mask = drawn(&pane, cx, &format!("chip-all:{index}:{n}:mask")).unwrap();
+                let cell = drawn(&pane, &mut cx, &format!("chip-all:{index}:{n}")).expect("cell");
+                let mask = drawn(&pane, &mut cx, &format!("chip-all:{index}:{n}:mask")).unwrap();
                 assert_eq!(cell.intersect(&mask), cell);
                 assert!(cell.size.width >= px(24.) && cell.size.height >= px(24.));
-                let sample = drawn(&pane, cx, &format!("swatch:{index}:{n}")).expect("sample");
+                let sample = drawn(&pane, &mut cx, &format!("swatch:{index}:{n}")).expect("sample");
                 assert_eq!(sample.size, gpui::size(px(body as f32), px(body as f32)));
                 assert_eq!(
                     insets(cell, sample),
@@ -291,19 +291,19 @@ fn swatches_keep_equal_insets_and_snapped_origins_at_every_text_size(cx: &mut Te
             assert!(gaps.iter().all(|gap| *gap >= px(0.)));
             assert!(*gaps.iter().max().unwrap() - *gaps.iter().min().unwrap() <= px(1.));
             if [9, 10, 12, 14].contains(&body) {
-                let values = match &rows(&pane, cx)[index] {
+                let values = match &rows(&pane, &mut cx)[index] {
                     Row::Choice { values, .. } => values.clone(),
                     _ => unreachable!(),
                 };
                 for bottom in [false, true] {
                     for (n, (cell, value)) in cells.iter().zip(&values).enumerate() {
-                        pane.update(cx, |pane, cx| {
+                        pane.update(&mut cx, |pane, cx| {
                             if let Row::Choice { selected, .. } = &mut pane.page.rows[index] {
                                 selected.clone_from(&values[(n + 1) % values.len()]);
                             }
                             cx.notify();
                         });
-                        draw(cx);
+                        draw(&mut cx);
                         let sent = wire.lines.borrow().len();
                         let y = if bottom {
                             cell.bottom() - px(1.)
@@ -311,7 +311,7 @@ fn swatches_keep_equal_insets_and_snapped_origins_at_every_text_size(cx: &mut Te
                             cell.top()
                         };
                         cx.simulate_click(gpui::point(cell.center().x, y), gpui::Modifiers::none());
-                        draw(cx);
+                        draw(&mut cx);
                         assert_eq!(wire.lines.borrow().len(), sent + 1);
                         let request = flea::jsondoc::parse(&wire.last()).unwrap();
                         assert_eq!(
@@ -328,9 +328,9 @@ fn swatches_keep_equal_insets_and_snapped_origins_at_every_text_size(cx: &mut Te
 #[gpui::test]
 fn switches_checkboxes_and_segmented_well_stay_aligned_at_every_text_size(cx: &mut TestAppContext) {
     let plugin = plugin_from(EXAMPLE, Some(r#"{"useDesktopApps":true}"#));
-    let (pane, _, cx) = opened_from(cx, plugin, 805., 1400.);
+    let (pane, _, mut cx) = opened_from(cx, plugin, 805., 1400.);
     cx.update(|window, _| window.set_scale_factor(1.));
-    let all_rows = rows(&pane, cx);
+    let all_rows = rows(&pane, &mut cx);
     let heading = all_rows
         .iter()
         .position(|row| {
@@ -348,27 +348,28 @@ fn switches_checkboxes_and_segmented_well_stay_aligned_at_every_text_size(cx: &m
         .position(|row| matches!(row, Row::Check { on: true, .. }))
         .unwrap();
     let variant_id = "example.file-icons:variant";
-    let variant = index_of(&pane, cx, variant_id);
+    let variant = index_of(&pane, &mut cx, variant_id);
     for body in 10..=24 {
-        pane.update(cx, |pane, cx| {
+        pane.update(&mut cx, |pane, cx| {
             pane.input_typeface = pane.input_typeface.clone().at_base(body);
             cx.notify();
         });
-        draw(cx);
-        let track = drawn(&pane, cx, &format!("switch:{heading}")).expect("master switch");
-        let thumb = drawn(&pane, cx, &format!("switch-thumb:{heading}")).expect("master thumb");
+        draw(&mut cx);
+        let track = drawn(&pane, &mut cx, &format!("switch:{heading}")).expect("master switch");
+        let thumb =
+            drawn(&pane, &mut cx, &format!("switch-thumb:{heading}")).expect("master thumb");
         let [_, right, top, bottom] = insets(track, thumb);
         assert_eq!([right, top, bottom], [px(2.); 3], "switch at size {body}");
-        let band = drawn(&pane, cx, &format!("band:{}", all_rows[heading].id())).unwrap();
-        let check_row = drawn(&pane, cx, &format!("row:{}", all_rows[check].id())).unwrap();
-        let frame = part(&pane, cx, check, 2);
-        let tick = drawn(&pane, cx, &format!("checkbox-tick:{check}")).expect("checkbox tick");
+        let band = drawn(&pane, &mut cx, &format!("band:{}", all_rows[heading].id())).unwrap();
+        let check_row = drawn(&pane, &mut cx, &format!("row:{}", all_rows[check].id())).unwrap();
+        let frame = part(&pane, &mut cx, check, 2);
+        let tick = drawn(&pane, &mut cx, &format!("checkbox-tick:{check}")).expect("checkbox tick");
         let inset = (frame.size.width - tick.size.width) / 2.;
         assert_eq!(inset, px(f32::from(inset).round()), "size {body}");
         assert_eq!(insets(frame, tick), [inset; 4], "size {body}");
-        let variant_row = drawn(&pane, cx, &format!("row:{variant_id}")).unwrap();
-        let well = part(&pane, cx, variant, 2);
-        let pill = drawn(&pane, cx, &format!("chip-all:{variant}:0")).unwrap();
+        let variant_row = drawn(&pane, &mut cx, &format!("row:{variant_id}")).unwrap();
+        let well = part(&pane, &mut cx, variant, 2);
+        let pill = drawn(&pane, &mut cx, &format!("chip-all:{variant}:0")).unwrap();
         let [_, _, top, bottom] = insets(well, pill);
         assert_eq!(top, bottom, "pill at size {body}");
         for (outer, inner) in [(band, track), (check_row, frame), (variant_row, well)] {

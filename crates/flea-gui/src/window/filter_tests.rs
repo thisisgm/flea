@@ -78,7 +78,7 @@ fn reply(cx: &mut TestAppContext, handle: Handle, line: &str) {
 fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();

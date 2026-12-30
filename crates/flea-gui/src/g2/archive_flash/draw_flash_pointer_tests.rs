@@ -6,7 +6,7 @@ fn clicks_on_flash_rows_reach_the_oracles_entries() {
     let mut cx = real_cx();
     let window = cx.open_window(size(px(1100.), px(700.)), |_, _| LiveFlash::two_fitting());
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let image = visual
         .debug_bounds(SEL_IMAGE_ROW)
         .expect("the image row carries its selector");
@@ -43,7 +43,7 @@ fn clicks_on_flash_rows_reach_the_oracles_entries() {
         })
         .unwrap();
     visual.simulate_click(first.center(), Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let action = visual
         .debug_bounds("op2-flash-action")
         .expect("rest draws the Flash action");
@@ -56,7 +56,7 @@ fn clicks_on_flash_rows_reach_the_oracles_entries() {
         "rest lays no press wash"
     );
     visual.simulate_mouse_move(action.center(), None, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     window
         .update(&mut cx, |live, _, _| {
             assert!(live.flash.view(&live.i18n).step.action_hover)
@@ -71,7 +71,7 @@ fn clicks_on_flash_rows_reach_the_oracles_entries() {
         "hover lays no press wash"
     );
     visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     window
         .update(&mut cx, |live, _, _| {
             assert!(live.flash.view(&live.i18n).step.action_pressed)
@@ -82,7 +82,7 @@ fn clicks_on_flash_rows_reach_the_oracles_entries() {
         "press lays the 0.14 ink wash"
     );
     visual.simulate_mouse_up(action.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     window
         .update(&mut cx, |live, _, _| {
             assert!(
@@ -146,12 +146,12 @@ fn a_click_on_the_dimmed_flush_cancel_in_a_real_window_sends_nothing() {
     let mut cx = real_cx();
     let window = cx.open_window(size(px(1100.), px(700.)), |_, _| LiveFlash::dimmed_cancel());
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let cancel = visual
         .debug_bounds("op2-flash-cancel")
         .expect("the running step draws Cancel");
     visual.simulate_mouse_move(cancel.center(), None, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-hover").is_none(),
         "a dimmed hover lays no wash"
@@ -185,7 +185,7 @@ fn a_click_on_the_live_flash_action_reaches_only_its_tap() {
         LiveFlash::live_flash_action()
     });
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let action = visual
         .debug_bounds("op2-flash-action")
         .expect("the live step draws its Flash action");

@@ -80,7 +80,7 @@ fn markdown_paint_layer_keeps_nested_masks_and_selection_order() {
     let paint = cx.open_window(size(px(200.), px(100.)), |_, _| PaintOps(view));
     cx.update_window(paint.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let scale = window.scale_factor();
         let bounds =
             |(x, y, w, h)| Bounds::new(point(px(x), px(y)), size(px(w), px(h))).scale(scale);
@@ -150,7 +150,7 @@ fn selected_markdown_paints_the_run_ink() {
     let painted = cx
         .update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            painted_inks(|| window.draw(cx).clear(cx))
+            painted_inks(|| window.draw(cx))
         })
         .unwrap();
     assert_eq!(painted, [selected]);

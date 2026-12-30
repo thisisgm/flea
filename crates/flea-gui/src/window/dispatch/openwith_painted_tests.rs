@@ -38,42 +38,42 @@ fn near(left: f64, right: f64, what: &str) {
 fn the_tail_row_opens_the_card_and_its_state_reports_the_boards_painted_layout(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, &[2]);
-    let mut sent = wire(&shell, cx);
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, &[2]);
+    let mut sent = wire(&shell, &mut cx);
     cx.simulate_keystrokes("shift-f10");
-    let id = shell.read_with(cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
+    let id = shell.read_with(&cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
     deliver(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[{REG}]}}"#),
     );
     let registered = app("nvim.desktop", "Neovim", true);
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[{registered}]}}"#
         ),
     );
-    choose(&shell, cx, "openWith");
+    choose(&shell, &mut cx, "openWith");
     cx.simulate_keystrokes("down enter");
-    settle(cx);
+    settle(&mut cx);
     validated(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             "openWith:{}",
             flea::ui_logic_context_menus::rows::OPEN_WITH_OTHER
         ),
         &["/files/notes.txt"],
     );
-    let card = shell.read_with(cx, |shell, _| shell.open_with.as_ref().map(|open| open.id));
+    let card = shell.read_with(&cx, |shell, _| shell.open_with.as_ref().map(|open| open.id));
     let card = card.expect("the tail row opens the Open With card");
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{card},"op":"snapshot","ok":true,"kinds":[{REG}]}}"#),
     );
     let installed = (0..8)
@@ -82,14 +82,14 @@ fn the_tail_row_opens_the_card_and_its_state_reports_the_boards_painted_layout(
         .join(",");
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{card},"op":"applications","ok":true,"path":"/files/notes.txt","kind":"Plain text document","mime":"text/plain","applications":[{registered}],"installed":[{installed}]}}"#
         ),
     );
     sent();
-    settle(cx);
-    let state = jsondoc::parse(&read(&shell, cx, "openWithState", &[])).unwrap();
+    settle(&mut cx);
+    let state = jsondoc::parse(&read(&shell, &mut cx, "openWithState", &[])).unwrap();
     let (title, search, list) = (
         numbers(&state, "titleRuleRect"),
         numbers(&state, "searchRect"),
@@ -172,15 +172,15 @@ fn the_tail_row_opens_the_card_and_its_state_reports_the_boards_painted_layout(
     let card_before = numbers(&state, "rect");
     let bottom_before = numbers(&state, "listRuleRect");
     // HIG leaves the no-match state to v0.3.12: the viewport stays put and centres its caption.
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let open = shell.open_with.as_mut().unwrap();
         for c in "zzNoMatchingApplication".chars() {
             open.card.key(Key::Text(c.to_string()));
         }
         cx.notify();
     });
-    settle(cx);
-    let state = jsondoc::parse(&read(&shell, cx, "openWithState", &[])).unwrap();
+    settle(&mut cx);
+    let state = jsondoc::parse(&read(&shell, &mut cx, "openWithState", &[])).unwrap();
     let note = numbers(&state, "noMatchRect");
     for (name, before) in [
         ("rect", card_before),
@@ -211,5 +211,5 @@ fn the_tail_row_opens_the_card_and_its_state_reports_the_boards_painted_layout(
         list[1] + (list[3] - 1.) / 2.,
         "the caption is centred vertically above the viewport's closing rule",
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

@@ -27,7 +27,7 @@ fn i50_mozc_path_conversion_caret_and_candidates(cx: &mut TestAppContext) {
     });
     bar.visual.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let painted = bar.visual.update(|window, _| marks(window, frame));
     let (&[], &[caret], &[underline]) = (

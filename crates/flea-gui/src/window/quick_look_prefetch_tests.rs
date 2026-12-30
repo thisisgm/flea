@@ -5,11 +5,11 @@ use gpui::TestAppContext;
 #[gpui::test]
 fn grid_picture_ready_spawns_no_prefetch_for_invisible_png_or_svg(cx: &mut TestAppContext) {
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(600.)));
     let draw = |window: &mut Window, cx: &mut gpui::App| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     };
     let picture = |name: &str| RowFacts {
         name: name.into(),

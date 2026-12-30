@@ -28,9 +28,9 @@ fn a_radio_that_cannot_start_says_which_program_and_why(cx: &mut TestAppContext)
     const POLL_STEPS: usize = 500;
     const POLL_MS: u64 = 10;
     const MISSING: &str = "/nonexistent/flea-sd1/flea-airdrop";
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     let errors = |cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| {
             shell.status_messages(cx, |messages, _| {
@@ -42,7 +42,7 @@ fn a_radio_that_cannot_start_says_which_program_and_why(cx: &mut TestAppContext)
             })
         })
     };
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         let air = &mut shell.menu.providers.airdrop;
         air.facts(MISSING);
         air.adapter = Adapter {
@@ -53,12 +53,12 @@ fn a_radio_that_cannot_start_says_which_program_and_why(cx: &mut TestAppContext)
     });
     for _ in 0..POLL_STEPS {
         cx.run_until_parked();
-        if !errors(cx).is_empty() {
+        if !errors(&mut cx).is_empty() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
     }
-    let said = errors(cx);
+    let said = errors(&mut cx);
     assert!(
         said.iter()
             .any(|e| e.contains(MISSING) && e.contains("No such file")),
@@ -70,22 +70,24 @@ fn a_radio_that_cannot_start_says_which_program_and_why(cx: &mut TestAppContext)
 fn the_page_names_the_computer_while_airdrop_is_off_and_asks_the_cli_nothing(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert!(!shell.settings.plugins.airdrop_enabled, "AirDrop ships off");
         shell.airdrop_settings_shown(window, cx);
         assert!(!shell.menu.providers.airdrop.queries.reading);
     });
     for _ in 0..500 {
         cx.run_until_parked();
-        if shell.read_with(cx, |shell, _| !shell.menu.providers.airdrop_host.is_empty()) {
+        if shell.read_with(&cx, |shell, _| {
+            !shell.menu.providers.airdrop_host.is_empty()
+        }) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let providers = &shell.menu.providers;
         let page = providers.airdrop.page("/d", &providers.airdrop_host);
         assert!(!page.shown_as.is_empty());

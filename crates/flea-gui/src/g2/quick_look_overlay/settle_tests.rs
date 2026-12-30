@@ -43,10 +43,10 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
     })
     .save(&path)
     .unwrap();
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     cx.simulate_resize(size(px(1100.), px(700.)));
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.open(
             Subject {
                 hidden: false,
@@ -77,9 +77,9 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
     });
     let started = Instant::now();
     loop {
-        super::atomicity_tests::draw_without_identity_reads(cx);
+        super::atomicity_tests::draw_without_identity_reads(&mut cx);
         cx.run_until_parked();
-        if look.read_with(cx, |look, _| {
+        if look.read_with(&cx, |look, _| {
             look.quality_pixels().is_some_and(|(_, ready)| ready)
         }) {
             break;
@@ -88,10 +88,10 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
             started.elapsed() < Duration::from_secs(30),
             "original decode did not finish"
         );
-        cx.executor().advance_clock(Duration::from_millis(5));
+        cx.advance_clock(Duration::from_millis(5));
         std::thread::sleep(Duration::from_millis(1));
     }
-    let (image, target) = look.read_with(cx, |look, _| {
+    let (image, target) = look.read_with(&cx, |look, _| {
         assert_eq!(
             look.quality_decodes(),
             1,
@@ -172,12 +172,12 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
         photo::decode_sharp(&path, (300, 225), &|| true).is_err(),
         "full source exceeds the existing pixel bound"
     );
-    let (look, cx) =
+    let (look, mut cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     cx.simulate_resize(size(px(1100.), px(700.)));
     let interim = Arc::new(RenderImage::from_bgra(1, 1, vec![0, 0, 240, 255]).unwrap());
     let interim_id = interim.id;
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         look.open(
             Subject {
                 hidden: false,
@@ -209,10 +209,10 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
     loop {
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.run_until_parked();
-        if look.read_with(cx, |look, _| {
+        if look.read_with(&cx, |look, _| {
             look.svg_refused()
                 || look
                     .svg_raster()
@@ -224,10 +224,10 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
             started.elapsed() < Duration::from_secs(30),
             "original did not finish"
         );
-        cx.executor().advance_clock(Duration::from_millis(5));
+        cx.advance_clock(Duration::from_millis(5));
         std::thread::sleep(Duration::from_millis(1));
     }
-    look.read_with(cx, |look, _| {
+    look.read_with(&cx, |look, _| {
         assert!(
             !look.svg_refused(),
             "a scaled-readable original must still display"

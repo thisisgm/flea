@@ -31,7 +31,9 @@ fn lift_at(
     handle: WindowHandle<Shell>,
     file: Point<Pixels>,
 ) -> NativeDragPayload {
-    cx.test_window(handle.into())
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
         .set_start_external_drag_result(true);
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.simulate_mouse_move(file, None, Modifiers::default());
@@ -42,7 +44,11 @@ fn lift_at(
         Modifiers::default(),
     );
     vcx.run_until_parked();
-    let payloads = cx.test_window(handle.into()).external_drag_payloads();
+    let payloads = cx
+        .platform()
+        .window(handle.into())
+        .unwrap()
+        .external_drag_payloads();
     assert_eq!(
         payloads.len(),
         1,
@@ -96,7 +102,7 @@ fn platform_drop(
     vcx.update(|window, cx| {
         assert!(land(window, cx, false));
         window.dispatch_event(
-            FileDropEvent::Entered {
+            FileDropEvent::OwnDragEntered {
                 position: to,
                 paths: paths.clone(),
             }
@@ -222,8 +228,7 @@ fn b08_grid_and_columns_file_drags_start_native_at_the_threshold() {
             .unwrap();
         for _ in 0..4 {
             frame(&mut cx, handle);
-            cx.executor()
-                .advance_clock(Duration::from_millis(SETTLE_MS));
+            cx.advance_clock(Duration::from_millis(SETTLE_MS));
         }
         handle
             .read_with(&cx, |shell, _| {
@@ -248,13 +253,19 @@ fn b08_a_refused_native_start_keeps_the_drag_in_its_window() {
     frame(&mut cx, handle);
     let file = centre(&mut cx, handle, 1);
     let folder = centre(&mut cx, handle, 0);
-    cx.test_window(handle.into())
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
         .set_start_external_drag_result(false);
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     drag(&mut vcx, file, folder);
     vcx.run_until_parked();
     assert_eq!(
-        cx.test_window(handle.into()).external_drag_payloads().len(),
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .external_drag_payloads()
+            .len(),
         1,
         "the threshold move offered the drag once and the platform refused it"
     );
@@ -279,7 +290,13 @@ fn b08_escape_ends_a_native_file_drag_and_moves_nothing() {
             assert!(!cx.has_active_drag());
         })
         .unwrap();
-    assert_eq!(cx.test_window(handle.into()).cancelled_drags(), 1);
+    assert_eq!(
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .cancelled_drags(),
+        1
+    );
     vcx.run_until_parked();
     assert!(drain(&mut lines)
         .iter()
@@ -307,8 +324,7 @@ fn b08_a_native_file_drag_springs_a_folder_open() {
         );
     });
     vcx.run_until_parked();
-    vcx.executor()
-        .advance_clock(Duration::from_millis(super::join::spring::OPEN_MS));
+    vcx.advance_clock(Duration::from_millis(super::join::spring::OPEN_MS));
     vcx.run_until_parked();
     let asked = drain(&mut lines);
     assert!(

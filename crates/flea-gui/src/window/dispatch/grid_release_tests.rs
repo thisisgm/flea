@@ -8,16 +8,16 @@ use gpui::{point, px, Modifiers, MouseButton, TestAppContext};
 use std::time::Duration;
 
 fn click_after_home(cx: &mut TestAppContext, already_grid: bool) {
-    let (shell, cx, _lines) = ready_root(cx, "default");
+    let (shell, mut cx, _lines) = ready_root(cx, "default");
     let rows = (0..40)
         .map(|n| row(&format!("f{n:04}.txt"), false))
         .collect();
-    land(&shell, cx, "/files", rows, 2);
+    land(&shell, &mut cx, "/files", rows, 2);
     if already_grid {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| shell.set_view(View::Grid, window, cx))
         });
-        draw(cx);
+        draw(&mut cx);
     }
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -30,16 +30,16 @@ fn click_after_home(cx: &mut TestAppContext, already_grid: bool) {
             }
         })
     });
-    draw(cx);
-    let parked = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let parked = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.scroll_y
     });
     assert!(parked > 0.);
     cx.simulate_keystrokes("escape home");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "cursor", &[]), "0");
-    assert_eq!(read(&shell, cx, "viewContentY", &[]), "0");
-    let centre = read(&shell, cx, "rowCentre", &["0"]);
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "cursor", &[]), "0");
+    assert_eq!(read(&shell, &mut cx, "viewContentY", &[]), "0");
+    let centre = read(&shell, &mut cx, "rowCentre", &["0"]);
     let at: Vec<f32> = centre
         .split_whitespace()
         .map(|n| n.parse().unwrap())
@@ -49,18 +49,22 @@ fn click_after_home(cx: &mut TestAppContext, already_grid: bool) {
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     for frame in 0..=10 {
         if frame > 0 {
-            cx.executor().advance_clock(Duration::from_millis(100));
+            cx.advance_clock(Duration::from_millis(100));
         }
-        draw(cx);
-        assert_eq!(read(&shell, cx, "cursor", &[]), "0", "frame {frame}");
+        draw(&mut cx);
+        assert_eq!(read(&shell, &mut cx, "cursor", &[]), "0", "frame {frame}");
         assert_eq!(
-            read(&shell, cx, "selectedIndices", &[]),
+            read(&shell, &mut cx, "selectedIndices", &[]),
             "0",
             "frame {frame}"
         );
-        assert_eq!(read(&shell, cx, "viewContentY", &[]), "0", "frame {frame}");
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.panes[0]
+            read(&shell, &mut cx, "viewContentY", &[]),
+            "0",
+            "frame {frame}"
+        );
+        assert_eq!(
+            shell.read_with(&cx, |shell, _| shell.panes[0]
                 .as_ref()
                 .unwrap()
                 .pane
@@ -69,7 +73,7 @@ fn click_after_home(cx: &mut TestAppContext, already_grid: bool) {
             "frame {frame}: Grid must not write the parked List scroll"
         );
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]

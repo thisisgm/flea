@@ -15,31 +15,31 @@ fn column_keeps_own_pixels(cx: &mut TestAppContext, source: image::RgbaImage, th
     image::RgbaImage::from_pixel(thumb.0, thumb.1, image::Rgba([128, 128, 128, 255]))
         .save(root.0.join("small-thumb.png"))
         .unwrap();
-    let (shell, cx) = open(cx, &dir);
+    let (shell, mut cx) = open(cx, &dir);
     cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         &dir,
         vec![file("small.png", "image-x-generic", "PNG image", 0o100644)],
         1,
     );
-    let lines = local(&shell, cx, &dir);
-    meta(&shell, cx, &lines, &format!(r#","w":{w},"h":{h}"#));
+    let lines = local(&shell, &mut cx, &dir);
+    meta(&shell, &mut cx, &lines, &format!(r#","w":{w},"h":{h}"#));
     thumbed(
         &shell,
-        cx,
+        &mut cx,
         &lines,
         0,
         &root.0.join("small-thumb.png").display().to_string(),
     );
     for scale in [1.25f32, 1.6, 2.] {
         cx.simulate_scale_factor_change(scale);
-        wait(cx, |cx| {
+        wait(&mut cx, |cx| {
             column(&shell, cx) == Some((w, h))
                 && read(&shell, cx, "previewQuality", &[]).contains(r#""refined":true"#)
         });
-        let pixels = shell.read_with(cx, |shell, cx| {
+        let pixels = shell.read_with(&cx, |shell, cx| {
             let view = shell.selection_preview(0).unwrap().read(cx);
             let image = view.drawn.as_ref().unwrap().image.clone().unwrap();
             image.as_bytes(0).unwrap().to_vec()

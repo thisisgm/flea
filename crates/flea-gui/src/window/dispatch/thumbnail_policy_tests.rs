@@ -34,33 +34,33 @@ fn reply(ask: &str, file: &str) -> String {
 
 #[gpui::test]
 fn policy_reader_old_same_row_reply_cannot_set_new_frame_source(cx: &mut TestAppContext) {
-    let (shell, cx) = host::open(cx, "/files");
+    let (shell, mut cx) = host::open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![host::file("old.png", "image-x-generic", "Image", 0o100644)],
         1,
     );
-    let old_lines = host::local(&shell, cx, "/files");
+    let old_lines = host::local(&shell, &mut cx, "/files");
     let old_ask = tagged_request(&old_lines).to_owned();
-    let old_generation = current(&shell, cx, |frame| frame.generation);
+    let old_generation = current(&shell, &cx, |frame| frame.generation);
     // A delayed producer line can arrive after the owner has mounted a replacement request at the same row.
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![host::file("new.png", "image-x-generic", "Image", 0o100644)],
         2,
     );
-    host::local(&shell, cx, "/files");
-    current(&shell, cx, |frame| {
+    host::local(&shell, &mut cx, "/files");
+    current(&shell, &cx, |frame| {
         assert_eq!(frame.subject.row.name, "new.png");
         assert_ne!(frame.generation, old_generation);
         assert!(frame.source.is_none());
     });
-    host::answer(&shell, cx, &reply(&old_ask, "/cache/old.png"));
-    current(&shell, cx, |frame| {
+    host::answer(&shell, &mut cx, &reply(&old_ask, "/cache/old.png"));
+    current(&shell, &cx, |frame| {
         assert!(
             frame.source.is_none(),
             "old reply changed current Frame.source: {:?}",
@@ -110,10 +110,10 @@ fn decoded(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestAppContext) {
     let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/images");
     let picture = format!("{directory}/transfer.png");
-    let (shell, cx) = host::open(cx, directory);
+    let (shell, mut cx) = host::open(cx, directory);
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         directory,
         vec![host::file(
             "transfer.png",
@@ -123,23 +123,23 @@ fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestA
         )],
         1,
     );
-    let lines = host::local(&shell, cx, directory);
+    let lines = host::local(&shell, &mut cx, directory);
     assert_eq!(
-        state(&shell, cx).get("files").unwrap().get("0"),
+        state(&shell, &mut cx).get("files").unwrap().get("0"),
         Some(&Json::Str("cache-asked".into()))
     );
-    host::meta(&shell, cx, &lines, r#","w":2,"h":2"#);
-    host::answer(&shell, cx, &reply(tagged_request(&lines), &picture));
+    host::meta(&shell, &mut cx, &lines, r#","w":2,"h":2"#);
+    host::answer(&shell, &mut cx, &reply(tagged_request(&lines), &picture));
     assert_eq!(
-        state(&shell, cx)
+        state(&shell, &mut cx)
             .get("files")
             .unwrap()
             .get("0")
             .and_then(Json::as_str),
         Some(picture.as_str())
     );
-    decoded(&shell, cx);
-    let ready = state(&shell, cx);
+    decoded(&shell, &mut cx);
+    let ready = state(&shell, &mut cx);
     assert_eq!(ready.get("previewReady"), Some(&Json::Bool(true)));
     assert_eq!(
         ready.get("previewPath").and_then(Json::as_str),
@@ -149,7 +149,7 @@ fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestA
     // Existing lifecycle makes a new request; an empty backend outcome decodes the original but stays raw empty.
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         directory,
         vec![host::file(
             "transfer.png",
@@ -159,11 +159,11 @@ fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestA
         )],
         2,
     );
-    let lines = host::local(&shell, cx, directory);
-    host::meta(&shell, cx, &lines, r#","w":2,"h":2"#);
-    host::answer(&shell, cx, &reply(tagged_request(&lines), ""));
-    decoded(&shell, cx);
-    let original = state(&shell, cx);
+    let lines = host::local(&shell, &mut cx, directory);
+    host::meta(&shell, &mut cx, &lines, r#","w":2,"h":2"#);
+    host::answer(&shell, &mut cx, &reply(tagged_request(&lines), ""));
+    decoded(&shell, &mut cx);
+    let original = state(&shell, &mut cx);
     assert_eq!(
         original
             .get("files")
@@ -179,7 +179,7 @@ fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestA
     );
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         directory,
         vec![host::file(
             "transfer.png",
@@ -189,16 +189,16 @@ fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestA
         )],
         3,
     );
-    let lines = host::local(&shell, cx, directory);
-    host::meta(&shell, cx, &lines, r#","w":2,"h":2"#);
+    let lines = host::local(&shell, &mut cx, directory);
+    host::meta(&shell, &mut cx, &lines, r#","w":2,"h":2"#);
     let missing = format!("{directory}/missing-policy.png");
-    host::answer(&shell, cx, &reply(tagged_request(&lines), &missing));
-    decoded(&shell, cx);
-    current(&shell, cx, |frame| {
+    host::answer(&shell, &mut cx, &reply(tagged_request(&lines), &missing));
+    decoded(&shell, &mut cx);
+    current(&shell, &cx, |frame| {
         assert!(frame.failed);
         assert!(frame.source.is_none());
     });
-    let failed = state(&shell, cx);
+    let failed = state(&shell, &mut cx);
     assert_eq!(
         failed.get("files").unwrap().get("0").and_then(Json::as_str),
         Some(missing.as_str())
@@ -209,8 +209,8 @@ fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestA
             shell.set_view(crate::window::startup::View::List, window, cx)
         })
     });
-    host::pump(cx);
-    let hidden = state(&shell, cx);
+    host::pump(&mut cx);
+    let hidden = state(&shell, &mut cx);
     assert_eq!(hidden.get("previewPath").and_then(Json::as_str), Some(""));
     assert_eq!(hidden.get("previewReady"), Some(&Json::Bool(false)));
 }
@@ -219,10 +219,10 @@ fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestA
 fn policy_reader_tagged_frame_rejects_missing_foreign_and_retired_identity(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = host::open(cx, "/files");
+    let (shell, mut cx) = host::open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![host::file(
             "photo.png",
@@ -232,7 +232,7 @@ fn policy_reader_tagged_frame_rejects_missing_foreign_and_retired_identity(
         )],
         1,
     );
-    let lines = host::local(&shell, cx, "/files");
+    let lines = host::local(&shell, &mut cx, "/files");
     let valid = reply(tagged_request(&lines), "/cache/current.png");
     let document = jsondoc::parse(tagged_request(&lines)).unwrap();
     let token = document.get("thumbToken").and_then(Json::as_str).unwrap();
@@ -246,13 +246,13 @@ fn policy_reader_tagged_frame_rejects_missing_foreign_and_retired_identity(
         valid.replace(r#""thumbListing":1"#, r#""thumbListing":999"#),
         valid.replace(r#""row":0"#, r#""row":1"#),
     ] {
-        host::answer(&shell, cx, &wrong);
-        current(&shell, cx, |frame| {
+        host::answer(&shell, &mut cx, &wrong);
+        current(&shell, &cx, |frame| {
             assert!(!frame.thumb_answered);
             assert!(frame.source.is_none());
         });
         assert_eq!(
-            state(&shell, cx)
+            state(&shell, &mut cx)
                 .get("files")
                 .unwrap()
                 .get("0")
@@ -261,19 +261,19 @@ fn policy_reader_tagged_frame_rejects_missing_foreign_and_retired_identity(
             "legacy lender accepted its own reply; tagged foreign copies cannot replace it"
         );
     }
-    host::answer(&shell, cx, &valid);
+    host::answer(&shell, &mut cx, &valid);
     assert_eq!(
-        state(&shell, cx)
+        state(&shell, &mut cx)
             .get("files")
             .unwrap()
             .get("0")
             .and_then(Json::as_str),
         Some("/cache/current.png")
     );
-    let preview = shell.read_with(cx, |shell, _| shell.selection_preview(0).unwrap());
+    let preview = shell.read_with(&cx, |shell, _| shell.selection_preview(0).unwrap());
     cx.update(|window, cx| preview.update(cx, |view, cx| view.hide(window, cx)));
-    host::answer(&shell, cx, &valid);
-    let closed = state(&shell, cx);
+    host::answer(&shell, &mut cx, &valid);
+    let closed = state(&shell, &mut cx);
     assert_eq!(closed.get("previewReady"), Some(&Json::Bool(false)));
     assert_eq!(closed.get("previewPath").and_then(Json::as_str), Some(""));
     assert_ne!(
@@ -284,10 +284,10 @@ fn policy_reader_tagged_frame_rejects_missing_foreign_and_retired_identity(
 
 #[gpui::test]
 fn policy_reader_replaced_preview_owner_cannot_reuse_live_request_token(cx: &mut TestAppContext) {
-    let (shell, cx) = host::open(cx, "/files");
+    let (shell, mut cx) = host::open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![host::file(
             "photo.png",
@@ -297,12 +297,12 @@ fn policy_reader_replaced_preview_owner_cannot_reuse_live_request_token(cx: &mut
         )],
         1,
     );
-    let old_lines = host::local(&shell, cx, "/files");
+    let old_lines = host::local(&shell, &mut cx, "/files");
     let old_request = tagged_request(&old_lines).to_owned();
-    let old_owner = shell.update(cx, |shell, _| {
+    let old_owner = shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().preview.take().unwrap()
     });
-    let new_lines = host::local(&shell, cx, "/files");
+    let new_lines = host::local(&shell, &mut cx, "/files");
     let old = jsondoc::parse(&old_request).unwrap();
     let new = jsondoc::parse(tagged_request(&new_lines)).unwrap();
     assert_ne!(
@@ -310,13 +310,17 @@ fn policy_reader_replaced_preview_owner_cannot_reuse_live_request_token(cx: &mut
         new.get("thumbToken"),
         "live owner replacement must not collide"
     );
-    host::answer(&shell, cx, &reply(&old_request, "/cache/old-owner.png"));
-    current(&shell, cx, |frame| {
+    host::answer(
+        &shell,
+        &mut cx,
+        &reply(&old_request, "/cache/old-owner.png"),
+    );
+    current(&shell, &cx, |frame| {
         assert!(!frame.thumb_answered);
         assert!(frame.source.is_none());
     });
     assert_eq!(
-        state(&shell, cx).get("files").unwrap().get("0"),
+        state(&shell, &mut cx).get("files").unwrap().get("0"),
         Some(&Json::Str("cache-asked".into()))
     );
     cx.update(|window, cx| old_owner.update(cx, |view, cx| view.hide(window, cx)));
@@ -326,10 +330,10 @@ fn policy_reader_replaced_preview_owner_cannot_reuse_live_request_token(cx: &mut
 fn policy_reader_pending_column_keeps_current_row_cache_source_without_preview_ready(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = host::open(cx, "/files");
+    let (shell, mut cx) = host::open(cx, "/files");
     super::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![host::file(
             "photo.png",
@@ -339,7 +343,7 @@ fn policy_reader_pending_column_keeps_current_row_cache_source_without_preview_r
         )],
         1,
     );
-    let lines = host::local(&shell, cx, "/files");
+    let lines = host::local(&shell, &mut cx, "/files");
     assert!(
         lines
             .iter()
@@ -354,14 +358,14 @@ fn policy_reader_pending_column_keeps_current_row_cache_source_without_preview_r
     );
     host::answer(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"thumbed","row":0,"file":"{picture}"}}"#),
     );
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        host::pump(cx);
-        if shell.read_with(cx, |shell, _| {
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+        host::pump(&mut cx);
+        if shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             host.list.borrow().pictures.ready(&host.pane.held, 0)
         }) {
@@ -373,8 +377,8 @@ fn policy_reader_pending_column_keeps_current_row_cache_source_without_preview_r
         );
         std::thread::yield_now();
     }
-    current(&shell, cx, |frame| assert!(!frame.thumb_answered));
-    let pending = state(&shell, cx);
+    current(&shell, &cx, |frame| assert!(!frame.thumb_answered));
+    let pending = state(&shell, &mut cx);
     assert_eq!(
         pending
             .get("files")

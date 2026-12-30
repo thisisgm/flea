@@ -31,9 +31,9 @@ fn bytes(cx: &mut TestAppContext, handle: WindowHandle<Root>, bytes: u64) {
 }
 
 fn advance(cx: &mut TestAppContext, handle: WindowHandle<Root>, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
 }
 
@@ -129,13 +129,7 @@ fn card_rate_identical_deadline_reply_cannot_cancel_stall_wakeup(cx: &mut TestAp
         "11.0 MB of 100.0 MB · 40.0 MB/s · 0:02 left"
     );
     // Move only the clock, so the identical wire reply wins the race with the ready timer callback.
-    cx.executor()
-        .dispatcher()
-        .as_test()
-        .unwrap()
-        .scheduler()
-        .clock()
-        .advance(Duration::from_millis(250));
+    cx.scheduler().clock().advance(Duration::from_millis(250));
     bytes(cx, handle, 11_000_000);
     handle
         .update(cx, |root, _, cx| {
@@ -151,7 +145,7 @@ fn card_rate_identical_deadline_reply_cannot_cancel_stall_wakeup(cx: &mut TestAp
         })
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
     for _ in 0..9 {
         advance(cx, handle, 250);

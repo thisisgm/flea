@@ -15,7 +15,7 @@ fn picker_gm_title_text_inherits_the_installed_family(cx: &mut TestAppContext) {
         });
         f.read(|picker| picker.drawn.arm());
         f.cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let members = f.read(|picker| picker.drawn.snapshot_members());
         assert!(

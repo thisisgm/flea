@@ -6,10 +6,10 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 const ROOT: &str = "plugin://example.virtual-place/";
 const PHOTOS: &str = "plugin://example.virtual-place/Photos";
 
-fn open(cx: &mut TestAppContext) -> (Fixture, Entity<Shell>, &mut VisualTestContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    navigate(&shell, Step::OpenPlace(ROOT.into()), cx);
-    settle(&mut fixture, cx);
+fn open(cx: &mut TestAppContext) -> (Fixture, Entity<Shell>, VisualTestContext) {
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    navigate(&shell, Step::OpenPlace(ROOT.into()), &mut cx);
+    settle(&mut fixture, &mut cx);
     (fixture, shell, cx)
 }
 
@@ -43,15 +43,15 @@ fn names(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
 }
 
 fn paste(cx: &mut TestAppContext, cutting: bool, read_only: bool) {
-    let (mut fixture, shell, cx) = open(cx);
+    let (mut fixture, shell, mut cx) = open(cx);
     fixture.read_only = read_only;
-    shell.update(cx, |s, _| s.panes[0].as_mut().unwrap().pane.cursor = 0);
-    verb(&shell, if cutting { "cut" } else { "copy" }, cx);
-    settle(&mut fixture, cx);
-    navigate(&shell, Step::OpenPlace(PHOTOS.into()), cx);
-    settle(&mut fixture, cx);
-    verb(&shell, "paste", cx);
-    settle(&mut fixture, cx);
+    shell.update(&mut cx, |s, _| s.panes[0].as_mut().unwrap().pane.cursor = 0);
+    verb(&shell, if cutting { "cut" } else { "copy" }, &mut cx);
+    settle(&mut fixture, &mut cx);
+    navigate(&shell, Step::OpenPlace(PHOTOS.into()), &mut cx);
+    settle(&mut fixture, &mut cx);
+    verb(&shell, "paste", &mut cx);
+    settle(&mut fixture, &mut cx);
     let op = if cutting { "move" } else { "copy" };
     assert_eq!(
         fixture.count(op),
@@ -65,31 +65,31 @@ fn paste(cx: &mut TestAppContext, cutting: bool, read_only: bool) {
     assert_eq!(request.get("destinationLocal"), Some(&Json::Bool(false)));
     assert_eq!(request.get("overwrite"), Some(&Json::Bool(false)));
     if read_only {
-        assert_eq!(names(&shell, cx), ["lake.png"]);
-        let (_, refused) = said(&shell, cx);
+        assert_eq!(names(&shell, &mut cx), ["lake.png"]);
+        let (_, refused) = said(&shell, &mut cx);
         assert_eq!(refused.len(), 1, "one refusal, said once: {refused:?}");
         assert!(refused[0].contains("This operation is unavailable in a plugin place."));
-        shell.read_with(cx, |s, cx| {
+        shell.read_with(&cx, |s, cx| {
             let operations = &s.operation_view(0).unwrap().read(cx).model;
             assert!(!operations.wire.transfer.running);
             assert_eq!(operations.collide.state(), "idle");
         });
         fixture.read_only = false;
-        verb(&shell, "paste", cx);
-        settle(&mut fixture, cx);
+        verb(&shell, "paste", &mut cx);
+        settle(&mut fixture, &mut cx);
         assert_eq!(
             fixture.count(op),
             2,
             "a refusal must leave the next paste usable"
         );
-        assert!(names(&shell, cx).contains(&"notes.txt".into()));
+        assert!(names(&shell, &mut cx).contains(&"notes.txt".into()));
     } else {
-        assert!(names(&shell, cx).contains(&"notes.txt".into()));
+        assert!(names(&shell, &mut cx).contains(&"notes.txt".into()));
     }
-    navigate(&shell, Step::OpenPlace(ROOT.into()), cx);
-    settle(&mut fixture, cx);
+    navigate(&shell, Step::OpenPlace(ROOT.into()), &mut cx);
+    settle(&mut fixture, &mut cx);
     assert_eq!(
-        names(&shell, cx).contains(&"notes.txt".into()),
+        names(&shell, &mut cx).contains(&"notes.txt".into()),
         !cutting || read_only
     );
 }
@@ -110,9 +110,9 @@ fn plugin_place_paste_non_writable_keeps_refusal(cx: &mut TestAppContext) {
 }
 
 fn copy_to(cx: &mut TestAppContext, moving: bool) {
-    let (mut fixture, shell, cx) = open(cx);
-    let listing = shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().pane.held.listing);
-    shell.update(cx, |s, _| {
+    let (mut fixture, shell, mut cx) = open(cx);
+    let listing = shell.read_with(&cx, |s, _| s.panes[0].as_ref().unwrap().pane.held.listing);
+    shell.update(&mut cx, |s, _| {
         s.panes[0]
             .as_ref()
             .unwrap()
@@ -124,7 +124,7 @@ fn copy_to(cx: &mut TestAppContext, moving: bool) {
             ))
             .unwrap()
     });
-    settle(&mut fixture, cx);
+    settle(&mut fixture, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |s, cx| {
             s.copy_to_operation(0, 71, moving, PHOTOS, window, cx);
@@ -135,19 +135,22 @@ fn copy_to(cx: &mut TestAppContext, moving: bool) {
             s.flush_operations(0, cx);
         })
     });
-    settle(&mut fixture, cx);
+    settle(&mut fixture, &mut cx);
     let op = if moving { "move" } else { "copy" };
     assert_eq!(
         fixture.count(op),
         1,
         "Copy To must reach {op} for a plugin URI"
     );
-    navigate(&shell, Step::OpenPlace(PHOTOS.into()), cx);
-    settle(&mut fixture, cx);
-    assert!(names(&shell, cx).contains(&"notes.txt".into()));
-    navigate(&shell, Step::OpenPlace(ROOT.into()), cx);
-    settle(&mut fixture, cx);
-    assert_eq!(names(&shell, cx).contains(&"notes.txt".into()), !moving);
+    navigate(&shell, Step::OpenPlace(PHOTOS.into()), &mut cx);
+    settle(&mut fixture, &mut cx);
+    assert!(names(&shell, &mut cx).contains(&"notes.txt".into()));
+    navigate(&shell, Step::OpenPlace(ROOT.into()), &mut cx);
+    settle(&mut fixture, &mut cx);
+    assert_eq!(
+        names(&shell, &mut cx).contains(&"notes.txt".into()),
+        !moving
+    );
 }
 
 #[gpui::test]
@@ -269,16 +272,16 @@ fn plugin_place_paste_wire_trace_resolves_rows_before_transfer() {
 fn fx_eject2_a_plugin_place_paste_holds_its_paths_only_until_the_place_answers(
     cx: &mut TestAppContext,
 ) {
-    let (mut fixture, shell, cx) = open(cx);
-    shell.update(cx, |s, _| s.panes[0].as_mut().unwrap().pane.cursor = 0);
-    verb(&shell, "copy", cx);
-    settle(&mut fixture, cx);
-    navigate(&shell, Step::OpenPlace(PHOTOS.into()), cx);
-    settle(&mut fixture, cx);
-    verb(&shell, "paste", cx);
-    settle(&mut fixture, cx);
+    let (mut fixture, shell, mut cx) = open(cx);
+    shell.update(&mut cx, |s, _| s.panes[0].as_mut().unwrap().pane.cursor = 0);
+    verb(&shell, "copy", &mut cx);
+    settle(&mut fixture, &mut cx);
+    navigate(&shell, Step::OpenPlace(PHOTOS.into()), &mut cx);
+    settle(&mut fixture, &mut cx);
+    verb(&shell, "paste", &mut cx);
+    settle(&mut fixture, &mut cx);
     assert_eq!(fixture.count("copy"), 1, "{:?}", fixture.pane_calls);
-    let held = shell.read_with(cx, |s, _| {
+    let held = shell.read_with(&cx, |s, _| {
         let backend = s.panes[0].as_ref().unwrap().backend.as_ref().unwrap();
         backend.transfers_on(PHOTOS)
     });
@@ -347,33 +350,33 @@ fn answer_formats(
 
 #[gpui::test]
 fn a_menu_in_a_plugin_place_leaves_localsend_usable(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = open(cx);
+    let (mut fixture, shell, mut cx) = open(cx);
     fixture.include_builtins = true;
-    let id = menu_with_builtins(&shell, cx);
-    settle(&mut fixture, cx);
-    let asked = answer_formats(&fixture, id, &shell, cx);
-    settle(&mut fixture, cx);
+    let id = menu_with_builtins(&shell, &mut cx);
+    settle(&mut fixture, &mut cx);
+    let asked = answer_formats(&fixture, id, &shell, &mut cx);
+    settle(&mut fixture, &mut cx);
     assert!(!asked, "a plugin place menu must not query send providers");
-    let checking = shell.read_with(cx, |s, _| s.menu.providers.sides[0].localsend_checking());
+    let checking = shell.read_with(&cx, |s, _| s.menu.providers.sides[0].localsend_checking());
     assert!(
         !checking,
         "LocalSend must not get stuck checking on a place"
     );
-    shell.update_in(cx, |shell, window, cx| shell.retire_menu(window, cx));
-    shell.read_with(cx, |s, _| {
+    shell.update_in(&mut cx, |shell, window, cx| shell.retire_menu(window, cx));
+    shell.read_with(&cx, |s, _| {
         let backend = s.panes[0].as_ref().unwrap().backend.as_ref().unwrap();
         backend.list("/local".into(), None, 1).unwrap();
         assert!(!backend.plugin_active());
     });
-    settle(&mut fixture, cx);
+    settle(&mut fixture, &mut cx);
     fixture.pane_calls.clear();
-    let id = menu_with_builtins(&shell, cx);
-    settle(&mut fixture, cx);
+    let id = menu_with_builtins(&shell, &mut cx);
+    settle(&mut fixture, &mut cx);
     assert!(
-        answer_formats(&fixture, id, &shell, cx),
+        answer_formats(&fixture, id, &shell, &mut cx),
         "a local menu asks"
     );
-    settle(&mut fixture, cx);
+    settle(&mut fixture, &mut cx);
     let peers = fixture
         .pane_calls
         .iter()
@@ -381,12 +384,12 @@ fn a_menu_in_a_plugin_place_leaves_localsend_usable(cx: &mut TestAppContext) {
         .count();
     assert_eq!(peers, 1, "LocalSend asks again on a local folder");
     // Returning to a plugin place hides cached send targets and never stalls activation.
-    shell.update_in(cx, |shell, window, cx| shell.retire_menu(window, cx));
-    navigate(&shell, Step::OpenPlace(PHOTOS.into()), cx);
-    settle(&mut fixture, cx);
-    let _ = menu_with_builtins(&shell, cx);
-    settle(&mut fixture, cx);
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| shell.retire_menu(window, cx));
+    navigate(&shell, Step::OpenPlace(PHOTOS.into()), &mut cx);
+    settle(&mut fixture, &mut cx);
+    let _ = menu_with_builtins(&shell, &mut cx);
+    settle(&mut fixture, &mut cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         let mut ctx = flea::ui_logic_context_menus::build::Context::default();
         shell.provider_context(0, PHOTOS, &mut ctx);
         assert!(!ctx.localsend_installed && !ctx.taildrop_installed && !ctx.dropbox_installed);

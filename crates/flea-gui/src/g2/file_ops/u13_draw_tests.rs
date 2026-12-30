@@ -8,6 +8,7 @@ fn measured(
     cx: &mut gpui::VisualTestContext,
     selector: &'static str,
 ) -> gpui::Bounds<gpui::Pixels> {
+    cx.run_until_parked_with_frame();
     cx.debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector} was not drawn"))
 }
@@ -16,7 +17,7 @@ fn measured(
 #[gpui::test]
 fn every_card_draws_the_shared_rhythm(cx: &mut TestAppContext) {
     use flea::ui_logic_file_ops::card;
-    let (_, vcx) = open_card(cx, 1100., 700., |o| {
+    let (_, mut vcx) = open_card(cx, 1100., 700., |o| {
         o.model.confirm_delete(
             trash::Review {
                 count: Some(1),
@@ -29,14 +30,14 @@ fn every_card_draws_the_shared_rhythm(cx: &mut TestAppContext) {
         )
     });
     let f = |b: gpui::Pixels| f32::from(b);
-    let scrim = measured(vcx, "op1-scrim");
-    let shell = measured(vcx, "op1-card");
-    let title = measured(vcx, "op1-title");
-    let rule = measured(vcx, "op1-rule");
-    let body = measured(vcx, "op1-body");
-    let buttons = measured(vcx, "op1-buttons");
-    let cancel = measured(vcx, "op1-button-0");
-    let delete = measured(vcx, "op1-button-1");
+    let scrim = measured(&mut vcx, "op1-scrim");
+    let shell = measured(&mut vcx, "op1-card");
+    let title = measured(&mut vcx, "op1-title");
+    let rule = measured(&mut vcx, "op1-rule");
+    let body = measured(&mut vcx, "op1-body");
+    let buttons = measured(&mut vcx, "op1-buttons");
+    let cancel = measured(&mut vcx, "op1-button-0");
+    let delete = measured(&mut vcx, "op1-button-1");
     // oracle tests/dialog-board.qml:376
     assert_eq!((f(scrim.size.width), f(scrim.size.height)), (1100., 700.));
     assert_eq!(f(shell.size.width), card::width(card::Kind::Delete));
@@ -96,7 +97,7 @@ fn every_card_draws_the_shared_rhythm(cx: &mut TestAppContext) {
 fn the_three_widths_and_a_narrow_window(cx: &mut TestAppContext) {
     use flea::ui_logic_file_ops::card;
     for (kind, w) in [(0, 448.), (1, 552.)] {
-        let (_, vcx) = open_card(cx, 1100., 700., |o| {
+        let (_, mut vcx) = open_card(cx, 1100., 700., |o| {
             let cat = o.catalog.clone();
             if kind == 0 {
                 o.model.ask(&cat, &request(), &[], false);
@@ -105,11 +106,11 @@ fn the_three_widths_and_a_narrow_window(cx: &mut TestAppContext) {
                 o.model.copy_to(3, false, "/home/u");
             }
         });
-        assert_eq!(f32::from(measured(vcx, "op1-card").size.width), w);
+        assert_eq!(f32::from(measured(&mut vcx, "op1-card").size.width), w);
     }
-    let (_, vcx) = open_card(cx, 400., 700., |o| o.model.copy_to(3, true, "/x"));
+    let (_, mut vcx) = open_card(cx, 400., 700., |o| o.model.copy_to(3, true, "/x"));
     assert_eq!(
-        f32::from(measured(vcx, "op1-card").size.width),
+        f32::from(measured(&mut vcx, "op1-card").size.width),
         400. - 2. * card::PADDING
     );
 }
@@ -117,7 +118,7 @@ fn the_three_widths_and_a_narrow_window(cx: &mut TestAppContext) {
 // A short window keeps the title and the buttons inside the card and scrolls only the body.
 #[gpui::test]
 fn a_short_window_pins_title_and_buttons(cx: &mut TestAppContext) {
-    let (_, vcx) = open_card(cx, 1100., 220., |o| {
+    let (_, mut vcx) = open_card(cx, 1100., 220., |o| {
         let cat = o.catalog.clone();
         o.model.ask(&cat, &request(), &[], false);
         let names: Vec<String> = (0..30)
@@ -132,10 +133,10 @@ fn a_short_window_pins_title_and_buttons(cx: &mut TestAppContext) {
             0,
         );
     });
-    let shell = measured(vcx, "op1-card");
-    let title = measured(vcx, "op1-title");
-    let buttons = measured(vcx, "op1-buttons");
-    let body = measured(vcx, "op1-body");
+    let shell = measured(&mut vcx, "op1-card");
+    let title = measured(&mut vcx, "op1-title");
+    let buttons = measured(&mut vcx, "op1-buttons");
+    let body = measured(&mut vcx, "op1-body");
     // oracle tests/dialog-board.qml:392
     assert!(f32::from(body.size.height) < 30. * 20.);
     // oracle tests/dialog-board.qml:404
@@ -153,11 +154,11 @@ fn a_short_window_pins_title_and_buttons(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_jobs_card_sits_at_its_board_place(cx: &mut TestAppContext) {
     use flea::ui_logic_file_ops::card;
-    let (_, vcx) = open_card(cx, 1100., 700., |o| {
+    let (_, mut vcx) = open_card(cx, 1100., 700., |o| {
         let cat = o.catalog.clone();
         o.model.line(&cat, r#"{"t":"job","job":{"id":12,"kind":"copy","head":"Copying 10 of 18 to NAS","file":"DSC_4944.jpg","done":9,"total":18,"bytes":5300000,"totalBytes":9700000,"itemBytes":458300,"rate":1100000,"left":4,"state":"running","reason":"","output":[],"undo":false,"cancelled":false},"unfinished":1}"#, 0);
     });
-    let jobs = measured(vcx, "op1-jobs");
+    let jobs = measured(&mut vcx, "op1-jobs");
     assert_eq!(f32::from(jobs.size.width), card::JOBS_WIDTH);
     assert_eq!(
         f32::from(jobs.origin.x + jobs.size.width),
@@ -174,14 +175,14 @@ fn the_jobs_card_sits_at_its_board_place(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_collision_card_draws_its_board_parts(cx: &mut TestAppContext) {
     use flea::ui_logic_file_ops::card;
-    let (_, vcx) = open_card(cx, 1100., 700., |o| {
+    let (_, mut vcx) = open_card(cx, 1100., 700., |o| {
         let cat = o.catalog.clone();
         o.model.ask(&cat, &request(), &[], false);
         o.model.line(&cat, r#"{"t":"collisions","id":1,"total":1,"names":[{"n":"notes.txt","d":false,"i":"text-x-generic"}],"mergeable":false}"#, 0);
     });
-    let name = measured(vcx, "op1-name-0");
-    let explain = measured(vcx, "op1-explain");
-    let rule = measured(vcx, "op1-rule");
+    let name = measured(&mut vcx, "op1-name-0");
+    let explain = measured(&mut vcx, "op1-explain");
+    let rule = measured(&mut vcx, "op1-rule");
     assert_eq!(f32::from(name.size.height), card::NAME_MARK);
     assert_eq!(
         f32::from(name.origin.y - (rule.origin.y + rule.size.height)),
@@ -196,9 +197,12 @@ fn the_collision_card_draws_its_board_parts(cx: &mut TestAppContext) {
     for at in 0..4 {
         assert_eq!(
             f32::from(
-                measured(vcx, Box::leak(format!("op1-button-{at}").into_boxed_str()))
-                    .size
-                    .height
+                measured(
+                    &mut vcx,
+                    Box::leak(format!("op1-button-{at}").into_boxed_str())
+                )
+                .size
+                .height
             ),
             card::BUTTON_HEIGHT
         );
@@ -211,9 +215,9 @@ fn the_collision_card_draws_its_board_parts(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_copy_to_field_draws_at_its_board_size(cx: &mut TestAppContext) {
     use flea::ui_logic_file_ops::card;
-    let (_, vcx) = open_card(cx, 1100., 700., |o| o.model.copy_to(3, false, "/fx/v/work"));
-    let label = measured(vcx, "op1-field-label");
-    let field = measured(vcx, "op1-field");
+    let (_, mut vcx) = open_card(cx, 1100., 700., |o| o.model.copy_to(3, false, "/fx/v/work"));
+    let label = measured(&mut vcx, "op1-field-label");
+    let field = measured(&mut vcx, "op1-field");
     assert_eq!(f32::from(label.size.height), card::FIELD_LABEL_LINE);
     assert_eq!(
         f32::from(field.origin.y - (label.origin.y + label.size.height)),
@@ -230,18 +234,18 @@ fn the_copy_to_field_draws_at_its_board_size(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_jobs_card_draws_its_blocks_at_board_sizes(cx: &mut TestAppContext) {
     use flea::ui_logic_file_ops::card;
-    let (_, vcx) = open_card(cx, 1100., 700., |o| {
+    let (_, mut vcx) = open_card(cx, 1100., 700., |o| {
         let cat = o.catalog.clone();
         o.model.line(&cat, r#"{"t":"job","job":{"id":12,"kind":"copy","head":"Copying 10 of 18 to NAS","file":"DSC_4944.jpg","done":9,"total":18,"bytes":5300000,"totalBytes":9700000,"itemBytes":458300,"rate":1100000,"left":4,"state":"running","reason":"","output":[],"undo":false,"cancelled":false},"unfinished":1}"#, 0);
         o.model.line(&cat, r#"{"t":"job","job":{"id":14,"kind":"send","head":"Sending 2 of 3 to gdrive","file":"","done":0,"total":3,"bytes":0,"totalBytes":0,"itemBytes":0,"rate":0,"left":null,"state":"failed","reason":"DSC_4930.jpg did not match on b2-photos.","output":[],"undo":false,"cancelled":false},"unfinished":1}"#, 0);
     });
-    let card_bounds = measured(vcx, "op1-jobs");
-    let mark = measured(vcx, "op1-job-12-mark");
-    let bar = measured(vcx, "op1-job-12-bar");
-    let fill = measured(vcx, "op1-bar-fill");
-    let rule = measured(vcx, "op1-jobs-rule-1");
-    let failed = measured(vcx, "op1-job-14");
-    let running = measured(vcx, "op1-job-12");
+    let card_bounds = measured(&mut vcx, "op1-jobs");
+    let mark = measured(&mut vcx, "op1-job-12-mark");
+    let bar = measured(&mut vcx, "op1-job-12-bar");
+    let fill = measured(&mut vcx, "op1-bar-fill");
+    let rule = measured(&mut vcx, "op1-jobs-rule-1");
+    let failed = measured(&mut vcx, "op1-job-14");
+    let running = measured(&mut vcx, "op1-job-12");
     assert_eq!(
         (f32::from(mark.size.width), f32::from(mark.size.height)),
         (card::JOBS_MARK, card::JOBS_MARK)
@@ -288,30 +292,30 @@ fn centre(b: gpui::Bounds<gpui::Pixels>) -> gpui::Point<gpui::Pixels> {
 #[gpui::test]
 fn a_pointer_hovers_presses_and_clicks_a_card_button(cx: &mut TestAppContext) {
     use super::press::Press;
-    let (overlay, vcx) = open_card(cx, 1100., 700., |o| {
+    let (overlay, mut vcx) = open_card(cx, 1100., 700., |o| {
         let cat = o.catalog.clone();
         o.model.ask(&cat, &request(), &[], false);
         o.model.line(&cat, r#"{"t":"collisions","id":1,"total":1,"names":[{"n":"notes.txt","d":false,"i":""}],"mergeable":false}"#, 0);
         o.model.outbox.clear();
     });
-    let keep = centre(measured(vcx, "op1-button-3"));
+    let keep = centre(measured(&mut vcx, "op1-button-3"));
     vcx.simulate_mouse_move(keep, None, gpui::Modifiers::default());
     vcx.run_until_parked();
     assert_eq!(
-        overlay.read_with(vcx, |o, _| o.pointer.hovered),
+        overlay.read_with(&vcx, |o, _| o.pointer.hovered),
         Some(Press::Collide(collide::Choice::Keep))
     );
     vcx.simulate_mouse_down(keep, gpui::MouseButton::Left, gpui::Modifiers::default());
     vcx.run_until_parked();
     assert_eq!(
-        overlay.read_with(vcx, |o, _| o.pointer.pressed),
+        overlay.read_with(&vcx, |o, _| o.pointer.pressed),
         Some(Press::Collide(collide::Choice::Keep))
     );
     // Negative: a held press sends nothing until it is released over the button.
-    assert!(overlay.read_with(vcx, |o, _| o.model.outbox.is_empty()));
+    assert!(overlay.read_with(&vcx, |o, _| o.model.outbox.is_empty()));
     vcx.simulate_mouse_up(keep, gpui::MouseButton::Left, gpui::Modifiers::default());
     vcx.run_until_parked();
-    overlay.read_with(vcx, |o, _| {
+    overlay.read_with(&vcx, |o, _| {
         assert!(o.model.dialog.is_none());
         assert_eq!(o.model.outbox.len(), 1);
         assert!(
@@ -326,7 +330,7 @@ fn a_pointer_hovers_presses_and_clicks_a_card_button(cx: &mut TestAppContext) {
 // A release away from the button it pressed does nothing, and an unavailable Delete ignores its press.
 #[gpui::test]
 fn a_press_released_elsewhere_or_on_an_unavailable_button_does_nothing(cx: &mut TestAppContext) {
-    let (overlay, vcx) = open_card(cx, 1100., 700., |o| {
+    let (overlay, mut vcx) = open_card(cx, 1100., 700., |o| {
         o.model.confirm_delete(
             trash::Review::default(),
             trash::Scope::Items,
@@ -334,8 +338,8 @@ fn a_press_released_elsewhere_or_on_an_unavailable_button_does_nothing(cx: &mut 
             0,
         )
     });
-    let delete = measured(vcx, "op1-button-1");
-    let title = measured(vcx, "op1-title");
+    let delete = measured(&mut vcx, "op1-button-1");
+    let title = measured(&mut vcx, "op1-title");
     vcx.simulate_mouse_down(
         centre(delete),
         gpui::MouseButton::Left,
@@ -347,11 +351,11 @@ fn a_press_released_elsewhere_or_on_an_unavailable_button_does_nothing(cx: &mut 
         gpui::Modifiers::default(),
     );
     vcx.run_until_parked();
-    overlay.read_with(vcx, |o, _| {
+    overlay.read_with(&vcx, |o, _| {
         assert!(o.model.dialog.is_some());
         assert!(o.model.outbox.is_empty());
     });
-    let cancel = measured(vcx, "op1-button-0");
+    let cancel = measured(&mut vcx, "op1-button-0");
     vcx.simulate_mouse_down(
         centre(cancel),
         gpui::MouseButton::Left,
@@ -368,7 +372,7 @@ fn a_press_released_elsewhere_or_on_an_unavailable_button_does_nothing(cx: &mut 
         gpui::Modifiers::default(),
     );
     vcx.run_until_parked();
-    overlay.read_with(vcx, |o, _| {
+    overlay.read_with(&vcx, |o, _| {
         assert!(o.model.dialog.is_some());
         assert_eq!(o.pointer.pressed, None);
     });

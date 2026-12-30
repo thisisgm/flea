@@ -34,11 +34,11 @@ fn list(recorder: &Recorder, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn pb_path_saved_network_label_and_rename_reach_the_drawn_root(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
-    let path = bookmarks(&shell, cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
+    let path = bookmarks(&shell, &mut cx);
     std::fs::write(&path, "sftp://user@host/folder NAS\n").unwrap();
-    list(&recorder, cx);
-    let index = shell.read_with(cx, |shell, cx| {
+    list(&recorder, &mut cx);
+    let index = shell.read_with(&cx, |shell, cx| {
         shell
             .rail
             .as_ref()
@@ -50,22 +50,22 @@ fn pb_path_saved_network_label_and_rename_reach_the_drawn_root(cx: &mut TestAppC
             .position(|entry| entry.group == Group::Network)
             .unwrap()
     });
-    let centre = read(&shell, cx, "railRowCentre", &[&index.to_string()]);
+    let centre = read(&shell, &mut cx, "railRowCentre", &[&index.to_string()]);
     assert!(
         !centre.is_empty(),
         "the saved place has a mounted pointer target"
     );
-    press(cx, &centre, 1);
-    answer_mount(&recorder, "/fixture/mnt", cx);
+    press(&mut cx, &centre, 1);
+    answer_mount(&recorder, "/fixture/mnt", &mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.chrome.aliases.clone()),
+        shell.read_with(&cx, |shell, _| shell.chrome.aliases.clone()),
         vec![crate::path::crumbs::Alias {
             path: "/fixture/mnt".into(),
             label: "NAS".into(),
             key: "sftp://user@host/folder".into(),
         }]
     );
-    let side = shell.read_with(cx, |shell, _| shell.focus_side);
+    let side = shell.read_with(&cx, |shell, _| shell.focus_side);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             for reply in [
@@ -87,36 +87,35 @@ fn pb_path_saved_network_label_and_rename_reach_the_drawn_root(cx: &mut TestAppC
             }
         })
     });
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(400));
-    frame(cx);
+    cx.advance_clock(std::time::Duration::from_millis(400));
+    frame(&mut cx);
     assert_eq!(
-        read(&shell, cx, "paneCrumbText", &[&side.to_string()]),
+        read(&shell, &mut cx, "paneCrumbText", &[&side.to_string()]),
         "NAS"
     );
     std::fs::write(&path, "sftp://user@host/folder Archive\n").unwrap();
-    list(&recorder, cx);
+    list(&recorder, &mut cx);
     assert_eq!(
-        read(&shell, cx, "paneCrumbText", &[&side.to_string()]),
+        read(&shell, &mut cx, "paneCrumbText", &[&side.to_string()]),
         "Archive"
     );
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let mut live = share();
         live.label = "Generated provider label".into();
         shell.network_publish(Some(vec![live]), cx);
     });
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        read(&shell, cx, "paneCrumbText", &[&side.to_string()]),
+        read(&shell, &mut cx, "paneCrumbText", &[&side.to_string()]),
         "Archive"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// S8-14: Flea launched on a folder inside a mounted share names the share's root by its rail label, as a rail click does.
 #[gpui::test]
 fn s8_14_a_launch_path_inside_a_mounted_share_takes_its_rail_label(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
     let root = "/run/user/1000/gvfs/dav:host=127.0.0.1,port=18767,ssl=false";
     // A gvfs share row carries its uri alone, as the rail rebuild sends it.
     let mounted = |label: &str, uri: &str| RailEntry {
@@ -129,7 +128,7 @@ fn s8_14_a_launch_path_inside_a_mounted_share_takes_its_rail_label(cx: &mut Test
     let aliases = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| shell.chrome.aliases.clone())
     };
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.launch.paths[0] = format!("{root}/photos");
         shell.network_publish(
             Some(vec![
@@ -141,7 +140,7 @@ fn s8_14_a_launch_path_inside_a_mounted_share_takes_its_rail_label(cx: &mut Test
         );
     });
     assert_eq!(
-        aliases(&shell, cx),
+        aliases(&shell, &mut cx),
         vec![crate::path::crumbs::Alias {
             path: root.into(),
             label: "Studio NAS".into(),
@@ -150,7 +149,7 @@ fn s8_14_a_launch_path_inside_a_mounted_share_takes_its_rail_label(cx: &mut Test
         "only the share holding a launch path is named"
     );
     // S8-11: a read refused at that root is named by its rail label in the footer, never by the gvfs folder.
-    let side = shell.read_with(cx, |shell, _| shell.focus_side);
+    let side = shell.read_with(&cx, |shell, _| shell.focus_side);
     let line = format!(
         r#"{{"t":"error","where":"scan","path":"{root}","msg":"the drive could not read or write the data","mode":0}}"#
     );
@@ -178,22 +177,22 @@ fn s8_14_a_launch_path_inside_a_mounted_share_takes_its_rail_label(cx: &mut Test
         })
     });
     assert_eq!(said, [expected]);
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.launch.paths[0] = "/fixture/home".into();
         shell.network_publish(None, cx);
     });
     assert_eq!(
-        aliases(&shell, cx).len(),
+        aliases(&shell, &mut cx).len(),
         1,
         "a later publish keeps the name"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// S8-14: a row with its own mount path names that root for a launch path inside it; a row whose path is only a name prefix of it, or lies below it, names nothing.
 #[gpui::test]
 fn s8_14_a_launch_path_inside_a_mounted_path_row_takes_its_rail_label(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
     let mounted = |label: &str, path: &str, uri: &str| RailEntry {
         path: path.into(),
         label: label.into(),
@@ -202,7 +201,7 @@ fn s8_14_a_launch_path_inside_a_mounted_path_row_takes_its_rail_label(cx: &mut T
         ..share()
     };
     let smb = "/run/user/1000/gvfs/smb-share:server=nas,share=media";
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.launch.paths = ["/mnt/nas/films".into(), format!("{smb}/2026")];
         shell.network_publish(
             Some(vec![
@@ -215,7 +214,7 @@ fn s8_14_a_launch_path_inside_a_mounted_path_row_takes_its_rail_label(cx: &mut T
             cx,
         );
     });
-    let mut named: Vec<(String, String)> = shell.read_with(cx, |shell, _| {
+    let mut named: Vec<(String, String)> = shell.read_with(&cx, |shell, _| {
         shell
             .chrome
             .aliases
@@ -231,5 +230,5 @@ fn s8_14_a_launch_path_inside_a_mounted_path_row_takes_its_rail_label(cx: &mut T
             (smb.to_owned(), "Media".to_owned()),
         ]
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

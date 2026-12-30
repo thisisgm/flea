@@ -125,7 +125,7 @@ pub(super) fn open(
     });
     cx.update_window(handle.into(), |_, window, _| window.activate_window())
         .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     (handle, lines)
 }
 
@@ -149,7 +149,7 @@ pub(super) fn load(
     let slot = with(cx, h, |v, _| v.session().slot());
     assert!(with(cx, h, |v, cx| v
         .on_line(&ready(slot, token, file, format, ""), cx)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 pub(super) fn token(cx: &mut TestAppContext, h: WindowHandle<Model3dView>) -> u64 {
@@ -157,9 +157,14 @@ pub(super) fn token(cx: &mut TestAppContext, h: WindowHandle<Model3dView>) -> u6
 }
 
 pub(super) fn frame(cx: &mut TestAppContext, h: WindowHandle<Model3dView>) -> usize {
-    cx.executor().advance_clock(FRAME);
-    cx.update_window(h.into(), |_, window, cx| window.simulate_next_frame(cx))
-        .unwrap()
+    cx.advance_clock(FRAME);
+    let callbacks = cx
+        .update_window(h.into(), |_, window, cx| {
+            window.run_next_frame_callbacks(cx)
+        })
+        .unwrap();
+    cx.run_until_parked_with_frame();
+    callbacks
 }
 
 fn requests(cx: &mut TestAppContext, h: WindowHandle<Model3dView>) -> usize {
@@ -359,52 +364,5 @@ fn the_column_rests_on_the_embedded_picture_and_never_turns(cx: &mut TestAppCont
     );
 }
 
-#[gpui::test]
-fn plate_keys_load_the_next_plate_and_keep_the_old_frame_until_it_lands(cx: &mut TestAppContext) {
-    let (h, lines) = open(cx, Surface::QuickLook, true);
-    load(cx, h, "/p/kit.3mf", "/c/kit.3d", "3mf");
-    assert!(with(cx, h, |v, cx| v.act("plateNext", cx)));
-    let t = token(cx, h);
-    assert_eq!(
-        lines.0.borrow().last().cloned(),
-        Some(format!(
-            r#"{{"c":"model3d","slot":"look","token":{t},"path":"/p/kit.3mf","plate":1}}"#
-        ))
-    );
-    assert!(with(cx, h, |v, _| v.live.borrow().model.is_some()));
-    assert!(with(cx, h, |v, cx| v
-        .on_line(&ready("look", t, "/c/kit.3d", "3mf", ""), cx)));
-    cx.run_until_parked();
-    assert_eq!(with(cx, h, |v, _| v.bar()).unwrap().chosen, 1);
-}
-
-#[gpui::test]
-fn a_print_opens_at_its_last_layer_and_the_page_keys_step_it(cx: &mut TestAppContext) {
-    let (h, _) = open(cx, Surface::QuickLook, true);
-    load(cx, h, "/p/benchy.gcode", "/c/print.3d", "gcode");
-    frame(cx, h);
-    assert_eq!(
-        with(cx, h, |v, _| v
-            .live
-            .borrow()
-            .viewer
-            .as_ref()
-            .and_then(|v| v.layer)),
-        Some(239)
-    );
-    assert!(with(cx, h, |v, cx| v.act("pageDown", cx)));
-    assert_eq!(
-        with(cx, h, |v, _| v
-            .live
-            .borrow()
-            .viewer
-            .as_ref()
-            .and_then(|v| v.layer)),
-        Some(238)
-    );
-    assert!(!with(cx, h, |v, cx| v.act("wireframe", cx)));
-    assert_eq!(
-        with(cx, h, |v, _| v.bar()).unwrap().fact.as_deref(),
-        Some("1 h 12 min")
-    );
-}
+#[path = "tests_print_navigation.rs"]
+mod print_navigation;

@@ -20,14 +20,14 @@ fn u13_review_r2_queued_copy_editors_restore_the_live_shell(cx: &mut TestAppCont
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     visual.simulate_keystrokes("escape");
     visual.run_until_parked();
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(!first.read_with(&visual, |v, _| v.model.open()));
     assert!(second.read_with(&visual, |v, _| matches!(v.model.dialog, Some(Dialog::CopyTo {menu: 72, ..}))));
     let second_focus = second.read_with(&visual, |v, _| v.editor.focus.clone().unwrap());
     assert!(visual.update(|window, _| second_focus.is_focused(window)));
     visual.simulate_keystrokes("escape");
     visual.run_until_parked();
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(!second.read_with(&visual, |v, _| v.model.open()));
     assert_eq!(first_lines().as_deref(), Some(r#"{"c":"menuaction","op":"close","id":71}"#));
     assert_eq!(second_lines().as_deref(), Some(r#"{"c":"menuaction","op":"close","id":72}"#));
@@ -63,7 +63,7 @@ fn u13_review_r2_pending_collision_keeps_keyboard_after_editor_closes(cx: &mut T
     }).unwrap();
     assert!(second_lines().unwrap().contains("collisions"));
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     handle.update(&mut visual, |root, window, cx| {
         root.shell.update(cx, |shell, cx| {
             shell.receive(1, crate::backend::Event::Operations(r#"{"t":"collisions","id":1,"total":1,"names":[{"n":"notes.txt","d":false,"i":""}],"mergeable":false}"#.into()), window, cx);
@@ -72,14 +72,14 @@ fn u13_review_r2_pending_collision_keeps_keyboard_after_editor_closes(cx: &mut T
     visual.run_until_parked();
     visual.simulate_keystrokes("escape");
     visual.run_until_parked();
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(second.read_with(&visual, |v, _| matches!(v.drawn_dialog(), Some(Dialog::Collide {..}))), "the pending collision is drawn after the editor closes");
     visual.simulate_keystrokes("escape");
     visual.run_until_parked();
     assert!(!second.read_with(&visual, |v, _| v.model.open()), "Escape must reach the collision that is currently drawn");
     // Registered corrected-tail successor; the literal raw probe is archived in ignored proof.
     assert!(second_lines().is_none(), "preflight Cancel clears the pending request without sending a transfer or cancellation command");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(second.read_with(&visual, |view, _| !view.model.open()
         && view.model.collide.state() == "idle"));
     let before = handle.update(&mut visual, |root, window, cx| {

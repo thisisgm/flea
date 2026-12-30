@@ -6,7 +6,7 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn command_palette_tab_and_shift_tab_never_trap_keyboard(cx: &mut TestAppContext) {
-    let (shell, cx, _) = shell_with_files(&["notes.txt"], cx);
+    let (shell, mut cx, _) = shell_with_files(&["notes.txt"], cx);
     // 1. Tab then Escape closes palette and restores listing focus.
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
@@ -14,7 +14,7 @@ fn command_palette_tab_and_shift_tab_never_trap_keyboard(cx: &mut TestAppContext
     cx.run_until_parked();
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell.settings.sheet.is_none(),
             "Escape after Tab closes palette"
@@ -24,20 +24,20 @@ fn command_palette_tab_and_shift_tab_never_trap_keyboard(cx: &mut TestAppContext
     // 2. Tab then Down, typing, Shift+Tab, and Enter still work cleanly.
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    let initial = shell.read_with(cx, |s, cx| {
+    let initial = shell.read_with(&cx, |s, cx| {
         s.settings.sheet.as_ref().unwrap().read(cx).sheet.cursor
     });
     cx.simulate_keystrokes("tab");
     cx.run_until_parked();
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
-    let moved = shell.read_with(cx, |s, cx| {
+    let moved = shell.read_with(&cx, |s, cx| {
         s.settings.sheet.as_ref().unwrap().read(cx).sheet.cursor
     });
     assert_ne!(moved, initial, "Down arrow still moves cursor after Tab");
     cx.simulate_keystrokes("g r i d");
     cx.run_until_parked();
-    shell.read_with(cx, |s, cx| {
+    shell.read_with(&cx, |s, cx| {
         let sheet = &s.settings.sheet.as_ref().unwrap().read(cx).sheet;
         assert_eq!(sheet.query, "grid", "typing still works after Tab");
         assert!(
@@ -49,7 +49,7 @@ fn command_palette_tab_and_shift_tab_never_trap_keyboard(cx: &mut TestAppContext
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell.settings.sheet.is_none(),
             "Enter works after Shift+Tab"
@@ -60,10 +60,10 @@ fn command_palette_tab_and_shift_tab_never_trap_keyboard(cx: &mut TestAppContext
 
 #[gpui::test]
 fn command_palette_every_enabled_command_dispatches_and_includes_print(cx: &mut TestAppContext) {
-    let (shell, cx, _) = shell_with_files(&["notes.txt"], cx);
+    let (shell, mut cx, _) = shell_with_files(&["notes.txt"], cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    let actions_list: Vec<(String, bool)> = shell.read_with(cx, |shell, cx| {
+    let actions_list: Vec<(String, bool)> = shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         sheet
             .ranked
@@ -132,11 +132,11 @@ fn command_palette_every_enabled_command_dispatches_and_includes_print(cx: &mut 
         ) {
             continue;
         }
-        let (probe, pcx, _) = shell_with_files(&["notes.txt"], cx);
+        let (probe, mut pcx, _) = shell_with_files(&["notes.txt"], &mut cx);
         let id = action.clone();
         pcx.simulate_keystrokes("ctrl-shift-p");
         pcx.run_until_parked();
-        probe.update(pcx, |shell, cx| {
+        probe.update(&mut pcx, |shell, cx| {
             let view = shell.settings.sheet.as_ref().unwrap();
             view.update(cx, |view, _| {
                 let pos = view
@@ -150,7 +150,7 @@ fn command_palette_every_enabled_command_dispatches_and_includes_print(cx: &mut 
         });
         pcx.simulate_keystrokes("enter");
         pcx.run_until_parked();
-        probe.read_with(pcx, |shell, cx| {
+        probe.read_with(&pcx, |shell, cx| {
             let status = shell.panes[0]
                 .as_ref()
                 .map(|h| h.status.to_string())
@@ -177,8 +177,8 @@ fn command_palette_trash_uses_trash_eligibility_and_hides_listing_only_actions(
     cx: &mut TestAppContext,
 ) {
     // Empty listing behind Trash, two real items inside Trash.
-    let (shell, cx, _) = shell_with_files(&[], cx);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx, _) = shell_with_files(&[], cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.mount_trash(window, cx);
         let trash = shell.trash.as_ref().unwrap();
         trash.pane.update(cx, |pane, cx| {
@@ -202,10 +202,11 @@ fn command_palette_trash_uses_trash_eligibility_and_hides_listing_only_actions(
                 .choose(0, flea::ui_logic_trash_browser::selection::Extend::No);
             cx.notify();
         });
-        shell.open_palette(window, cx);
     });
+    cx.run_until_parked_with_frame();
+    shell.update_in(&mut cx, |shell, window, cx| shell.open_palette(window, cx));
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         let select_all = sheet
             .ranked
@@ -236,7 +237,7 @@ fn command_palette_trash_uses_trash_eligibility_and_hides_listing_only_actions(
     // N7: sidebar updates (e.g. Trash count change) keep Trash menu highlight intact.
     cx.simulate_keystrokes("r e s t o r e");
     cx.run_until_parked();
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().unwrap().clone();
         view.update(cx, |view, _| {
             let pos = view
@@ -250,7 +251,7 @@ fn command_palette_trash_uses_trash_eligibility_and_hides_listing_only_actions(
         shell.rail_trash_count(5, cx);
     });
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         assert_eq!(
             sheet.ranked[sheet.cursor].menu_action, "restoreAll",
@@ -261,14 +262,14 @@ fn command_palette_trash_uses_trash_eligibility_and_hides_listing_only_actions(
 
 #[gpui::test]
 fn command_palette_reflects_user_keybinding_overrides_and_custom_bindings(cx: &mut TestAppContext) {
-    let (shell, cx, _) = shell_with_files(&["notes.txt"], cx);
+    let (shell, mut cx, _) = shell_with_files(&["notes.txt"], cx);
     let toml = concat!(
         "[[ctrl]]\nkey = \"C\"\naction = \"settings\"\nreplaces = \"copy\"\n\n",
         "[[ctrlshift]]\nkey = \"Y\"\naction = \"toggleHidden\"\n\n",
         "[[ctrlshift]]\nkey = \"U\"\naction = \"newFile\"\n\n",
         "[[ctrlshift]]\nkey = \"D\"\naction = \"goto\"\npath = \"/tmp\"\n",
     );
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.user_keys.sample_keys = Some(crate::window::user_keys::test_fixture::samples);
         crate::window::user_keys::test_fixture::seed(shell, cx);
         shell.user_keys.facts.keys = user::parse(toml);
@@ -277,7 +278,7 @@ fn command_palette_reflects_user_keybinding_overrides_and_custom_bindings(cx: &m
     cx.run_until_parked();
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         let keys_of = |action: &str| {
             let idx = sheet
@@ -321,20 +322,20 @@ fn command_palette_reflects_user_keybinding_overrides_and_custom_bindings(cx: &m
 
 #[gpui::test]
 fn command_palette_page_keys_clamp_and_enter_recovers_after_reload(cx: &mut TestAppContext) {
-    let (shell, cx, _) = shell_with_files(&["notes.txt"], cx);
+    let (shell, mut cx, _) = shell_with_files(&["notes.txt"], cx);
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
     // PageUp at top clamps to 0 instead of wrapping to bottom.
     cx.simulate_keystrokes("pageup");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         assert_eq!(
             shell.settings.sheet.as_ref().unwrap().read(cx).sheet.cursor,
             0
         );
     });
     // Repeated PageDown clamps to last row instead of wrapping to 0.
-    let last = shell.read_with(cx, |shell, cx| {
+    let last = shell.read_with(&cx, |shell, cx| {
         shell
             .settings
             .sheet
@@ -350,7 +351,7 @@ fn command_palette_page_keys_clamp_and_enter_recovers_after_reload(cx: &mut Test
         cx.simulate_keystrokes("pagedown");
     }
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         assert_eq!(
             shell.settings.sheet.as_ref().unwrap().read(cx).sheet.cursor,
             last
@@ -360,7 +361,7 @@ fn command_palette_page_keys_clamp_and_enter_recovers_after_reload(cx: &mut Test
     cx.run_until_parked();
 
     // Folder-reload Enter safety: palette opened while LIST_BUSY still executes once pane is idle.
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         shell.open_palette(window, cx);
         shell
             .settings
@@ -379,7 +380,7 @@ fn command_palette_page_keys_clamp_and_enter_recovers_after_reload(cx: &mut Test
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.settings.sheet.is_none());
         assert_eq!(shell.view, crate::window::startup::View::Grid);
     });

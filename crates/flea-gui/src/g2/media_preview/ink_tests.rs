@@ -20,7 +20,7 @@ fn stock_media_inks_read_on_the_strip_in_solid_and_glass(cx: &mut TestAppContext
         "../../../../../tests/fixtures/theme-palettes.json"
     ))
     .unwrap();
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         for (name, text) in fixture.get("palettes").unwrap().as_object().unwrap() {
             let text = text.as_str().unwrap();
@@ -93,10 +93,10 @@ impl Render for Track {
 fn a_translucent_strip_leaves_the_handle_gap_undrawn(cx: &mut TestAppContext) {
     let [rest, played, thumb] = Track::inks();
     for alpha in [1., 0.8] {
-        let (_, cx) = cx.add_window_view(|_, _| Track(alpha));
+        let (_, mut cx) = cx.add_window_view(|_, _| Track(alpha));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let scale = window.scale_factor();
             let quads = window.painted_quads();
             let drawn = |ink| {

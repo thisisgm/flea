@@ -29,17 +29,17 @@ fn validated(lines: &[String]) -> bool {
         .any(|l| l.contains(r#""op":"validate""#) && l.contains(r#""action":"flashDrive""#))
 }
 
-fn mount(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, "default");
+fn mount(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, "default");
     let rows = vec![entry("a.zip", FILE), entry("other.iso", FILE)];
-    land(&shell, cx, "/files", rows, 1);
-    settle(cx);
+    land(&shell, &mut cx, "/files", rows, 1);
+    settle(&mut cx);
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"F\"\naction = \"flashDrive\"\n",
     );
-    set_cursor(&shell, cx, 0);
+    set_cursor(&shell, &mut cx, 0);
     (shell, cx)
 }
 
@@ -78,9 +78,9 @@ fn assert_refused(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 fn bound_flash_drive_waits_for_the_zip_look_then_validates_and_opens_flash(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = mount(cx);
-    let id = press_and_snapshot(&shell, cx);
-    deliver(&shell, cx, &look("a.iso"));
+    let (shell, mut cx) = mount(cx);
+    let id = press_and_snapshot(&shell, &mut cx);
+    deliver(&shell, &mut cx, &look("a.iso"));
     cx.run_until_parked();
     let lines = sent();
     assert!(
@@ -89,7 +89,7 @@ fn bound_flash_drive_waits_for_the_zip_look_then_validates_and_opens_flash(
     );
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"validate","id":{id},"ok":true,"action":"flashDrive","paths":["/files/a.zip"]}}"#
         ),
@@ -99,35 +99,35 @@ fn bound_flash_drive_waits_for_the_zip_look_then_validates_and_opens_flash(
         lines.iter().any(|l| l.contains(r#""c":"flashtargets""#)),
         "a validated flashDrive opens the Flash view, which asks for drives: {lines:?}"
     );
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn bound_flash_drive_refuses_a_zip_without_a_disk_image(cx: &mut TestAppContext) {
-    let (shell, cx) = mount(cx);
-    press_and_snapshot(&shell, cx);
-    deliver(&shell, cx, &look("readme.txt"));
+    let (shell, mut cx) = mount(cx);
+    press_and_snapshot(&shell, &mut cx);
+    deliver(&shell, &mut cx, &look("readme.txt"));
     cx.run_until_parked();
-    assert_refused(&shell, cx);
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    assert_refused(&shell, &mut cx);
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn bound_flash_drive_refuses_when_the_zip_look_times_out(cx: &mut TestAppContext) {
-    let (shell, cx) = mount(cx);
-    press_and_snapshot(&shell, cx);
-    cx.executor().advance_clock(Duration::from_millis(400));
+    let (shell, mut cx) = mount(cx);
+    press_and_snapshot(&shell, &mut cx);
+    cx.advance_clock(Duration::from_millis(400));
     cx.run_until_parked();
-    assert_refused(&shell, cx);
+    assert_refused(&shell, &mut cx);
     // The next press looks again instead of keeping the unanswered one.
-    press_and_snapshot(&shell, cx);
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    press_and_snapshot(&shell, &mut cx);
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn bound_flash_drive_refuses_when_another_look_replaces_the_zip(cx: &mut TestAppContext) {
-    let (shell, cx) = mount(cx);
-    press_and_snapshot(&shell, cx);
+    let (shell, mut cx) = mount(cx);
+    press_and_snapshot(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let flash = &mut shell.operations.archive.flash;
@@ -136,6 +136,6 @@ fn bound_flash_drive_refuses_when_another_look_replaces_the_zip(cx: &mut TestApp
         });
     });
     cx.run_until_parked();
-    assert_refused(&shell, cx);
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    assert_refused(&shell, &mut cx);
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }

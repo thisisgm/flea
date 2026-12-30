@@ -18,7 +18,7 @@ fn home_and_folder_entry_keys_leave_query_text_alone(cx: &mut TestAppContext) {
         draw(&mut f);
         if key == "ctrl-f" {
             let listing = f.read(|p| p.browse.listing.clone());
-            assert!(!listing.read_with(f.cx, |view, _| view.keyboard_focused()));
+            assert!(!listing.read_with(&f.cx, |view, _| view.keyboard_focused()));
         }
         f.cx.simulate_keystrokes("shift-`->~ l->l");
         assert_eq!(f.read(|p| p.listing.location.clone()), "/d");

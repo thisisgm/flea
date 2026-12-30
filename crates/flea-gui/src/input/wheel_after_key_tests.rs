@@ -16,7 +16,7 @@ fn held(host: &mut PaneHost, locale: &crate::window::locale::Snapshot) {
 // A key press switches GPUI to keyboard modality; a wheel over the list must still scroll it.
 fn wheel_after_key(cx: &mut TestAppContext, side: usize) {
     let (backend, _receiver) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         held(shell.panes[0].as_mut().unwrap(), &shell.locale);
         if side == 1 {
@@ -39,8 +39,8 @@ fn wheel_after_key(cx: &mut TestAppContext, side: usize) {
         shell
     });
     cx.simulate_resize(size(px(900.), px(600.)));
-    cx.run_until_parked();
-    let frame = shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[side].as_ref().unwrap().input.frame.unwrap()
     });
     let at = point(
@@ -54,7 +54,7 @@ fn wheel_after_key(cx: &mut TestAppContext, side: usize) {
         cx.update(|window, _| window.last_input_was_keyboard()),
         "the key press leaves the window in keyboard modality"
     );
-    let before = shell.read_with(cx, |shell, _| {
+    let before = shell.read_with(&cx, |shell, _| {
         shell.panes[side].as_ref().unwrap().pane.scroll_y
     });
     cx.simulate_event(ScrollEvent {
@@ -63,12 +63,12 @@ fn wheel_after_key(cx: &mut TestAppContext, side: usize) {
         ..Default::default()
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         crate::input::scroll::RETURN_MS as u64,
     ));
-    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     cx.run_until_parked();
-    let after = shell.read_with(cx, |shell, _| {
+    let after = shell.read_with(&cx, |shell, _| {
         shell.panes[side].as_ref().unwrap().pane.scroll_y
     });
     assert!(

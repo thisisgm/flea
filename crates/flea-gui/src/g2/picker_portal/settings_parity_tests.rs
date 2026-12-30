@@ -198,12 +198,12 @@ fn picker_parity_settings_change_after_an_answer_never_relists(cx: &mut TestAppC
 pub(super) fn draw(f: &mut Fixture) {
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     f.cx.run_until_parked();
 }
 
-fn grid_with_thumbnail(cx: &mut TestAppContext) -> (Fixture<'_>, Vec<String>) {
+fn grid_with_thumbnail(cx: &mut TestAppContext) -> (Fixture, Vec<String>) {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.update(|picker, cx| picker.user_set_view("grid", cx));
     let rows: Vec<String> = (0..128)
@@ -223,14 +223,14 @@ fn grid_with_thumbnail(cx: &mut TestAppContext) -> (Fixture<'_>, Vec<String>) {
     f.cx.run_until_parked();
     draw(&mut f);
     draw(&mut f);
-    f.cx.executor().advance_clock(Duration::from_millis(70));
+    f.cx.advance_clock(Duration::from_millis(70));
     f.cx.run_until_parked();
     f.listing.say(Line::Reply(
         r#"{"t":"fsinfo","path":"/d","class":""}"#.into(),
     ));
     f.cx.run_until_parked();
     draw(&mut f);
-    f.cx.executor().advance_clock(Duration::from_millis(70));
+    f.cx.advance_clock(Duration::from_millis(70));
     f.cx.run_until_parked();
     let asks: Vec<Json> = f
         .listing
@@ -258,7 +258,7 @@ fn grid_with_thumbnail(cx: &mut TestAppContext) -> (Fixture<'_>, Vec<String>) {
         r#"{{"t":"thumbed","row":0,"file":"{picture}"}}"#
     )));
     f.cx.run_until_parked();
-    f.cx.update(|window, cx| window.simulate_next_frame(cx));
+    f.cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     draw(&mut f);
     assert!(decoded_tile(&mut f, 0).is_some());
     (f, rows)
@@ -351,7 +351,7 @@ fn picker_list_and_grid_resolve_saved_custom_icon_paths(cx: &mut TestAppContext)
     for mode in ["list", "grid"] {
         f.update(|picker, cx| picker.user_set_view(mode, cx));
         f.cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             assert!((1..256).any(|size| app_icons::is_protected(raster, size as f32, window, cx)));
         });
     }
@@ -386,7 +386,7 @@ fn picker_recent_resolves_saved_custom_icon_paths(cx: &mut TestAppContext) {
     for mode in ["list", "grid"] {
         f.update(|picker, cx| picker.user_set_view(mode, cx));
         f.cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             assert!(
                 (1..256).any(|size| app_icons::is_protected(raster, size as f32, window, cx)),
                 "Recent {mode} resolves the saved absolute path"

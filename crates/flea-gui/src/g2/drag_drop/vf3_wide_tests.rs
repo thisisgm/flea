@@ -281,7 +281,7 @@ fn vf3_wide_release_never_retargets_through_a_changed_ancestor() {
         .unwrap();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let paths = (0..WIDE)
         .map(|index| format!("{}/f{index:04}.txt", source.src()))

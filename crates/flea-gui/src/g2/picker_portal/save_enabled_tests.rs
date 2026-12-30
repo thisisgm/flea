@@ -4,7 +4,7 @@ use super::process::Line;
 use super::tests::fixture::fixture;
 use gpui::TestAppContext;
 
-fn landed<'a>(name: &str, cx: &'a mut TestAppContext) -> super::tests::fixture::Fixture<'a> {
+fn landed(name: &str, cx: &mut TestAppContext) -> super::tests::fixture::Fixture {
     let f = fixture(
         cx,
         &format!(r#"{{"mode":"save","folder":"/d","name":"{name}"}}"#),
@@ -91,7 +91,7 @@ fn save_enabled(f: &mut super::tests::fixture::Fixture) -> bool {
     f.read(|picker| picker.drawn.arm());
     f.cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let controls: String = f
         .read(|picker| picker.drawn.controls())

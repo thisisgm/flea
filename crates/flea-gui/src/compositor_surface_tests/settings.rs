@@ -15,7 +15,7 @@ impl plugin_settings::seam::PluginsWire for Wire {
 }
 
 pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
-    let (shell, _, vcx) = mounted(cx, corner, |shell, window, cx| {
+    let (shell, _, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         shell.open_settings(window, cx);
         let view = shell.settings.panel.clone().unwrap();
         view.update(cx, |view, _| view.panel.show_section("display"));
@@ -25,12 +25,12 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     frames(
         "settings-card-chips-checkboxes",
         &shell,
-        vcx,
+        &mut vcx,
         corner,
         &[18.],
     );
     for section in flea::ui_logic_settings_pages::pages::SECTIONS {
-        let (shell, view, vcx) = mounted(cx, corner, |shell, window, cx| {
+        let (shell, view, mut vcx) = mounted(cx, corner, |shell, window, cx| {
             shell.open_settings(window, cx);
             shell.settings.panel.clone().unwrap()
         });
@@ -40,7 +40,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             viewport.height += px(3.);
             vcx.simulate_resize(viewport);
         }
-        shell.update(vcx, |shell, cx| {
+        shell.update(&mut vcx, |shell, cx| {
             // Set the section and its fixed About state together, before observers can start desktop probes.
             shell.settings.about_open = section.id == "about";
             view.update(cx, |view, cx| {
@@ -58,25 +58,25 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         frames(
             &format!("settings-{}", section.id),
             &shell,
-            vcx,
+            &mut vcx,
             corner,
             &[18.],
         );
     }
-    let (shell, _, vcx) = mounted(cx, corner, |shell, window, cx| {
+    let (shell, _, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         shell.open_settings(window, cx);
         let view = shell.settings.panel.clone().unwrap();
         view.update(cx, |view, _| view.panel.query = Some("font".into()));
         view
     });
-    frames("settings-search-field", &shell, vcx, corner, &[18.]);
-    let (shell, _, vcx) = mounted(cx, corner, |shell, window, cx| {
+    frames("settings-search-field", &shell, &mut vcx, corner, &[18.]);
+    let (shell, _, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         shell.open_sheet(window, cx);
         let view = shell.settings.sheet.clone().unwrap();
         view.update(cx, |view, _| view.sheet.query = "copy".into());
         view
     });
-    frames("keyboard-sheet-and-query", &shell, vcx, corner, &[]);
+    frames("keyboard-sheet-and-query", &shell, &mut vcx, corner, &[]);
     let state = flea::uischema::defaults();
     let mut plugins: Vec<Plugin> = builtin::manifests()
         .into_iter()
@@ -103,7 +103,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         shelf: None,
     });
     let listing = wire::listing_line(&Listing { id: 1, plugins });
-    let (shell, panel, vcx) = mounted(cx, corner, |shell, window, cx| {
+    let (shell, panel, mut vcx) = mounted(cx, corner, |shell, window, cx| {
         let theme = super::theme();
         let palette = crate::list::Palette::inherited(&window.text_style(), theme);
         let view = cx.new(|cx| {
@@ -127,20 +127,26 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         shell.settings.plugins.pane = Some(view);
         panel
     });
-    let view = panel.read_with(vcx, |panel, _| panel.plugins.clone().unwrap());
+    let view = panel.read_with(&vcx, |panel, _| panel.plugins.clone().unwrap());
     // 0401-settings-wide-b: keep the 630px floor and both 8px margins visible.
     vcx.simulate_resize(size(px(646.), px(656.)));
-    view.update(vcx, |view, cx| view.receive(&listing, cx));
-    frames("plugins-checkboxes", &shell, vcx, corner, &[18.]);
-    view.update(vcx, |view, cx| {
+    view.update(&mut vcx, |view, cx| view.receive(&listing, cx));
+    frames("plugins-checkboxes", &shell, &mut vcx, corner, &[18.]);
+    view.update(&mut vcx, |view, cx| {
         view.key(plugin_settings::page::Key::Enter, cx);
         assert!(matches!(
             view.page().card(),
             plugin_settings::page::Card::Add(_)
         ));
     });
-    frames("plugins-add-card-field-buttons", &shell, vcx, corner, &[]);
-    view.update(vcx, |view, cx| {
+    frames(
+        "plugins-add-card-field-buttons",
+        &shell,
+        &mut vcx,
+        corner,
+        &[],
+    );
+    view.update(&mut vcx, |view, cx| {
         view.key(plugin_settings::page::Key::Escape, cx);
         for _ in 0..view.page().rows().len() {
             view.key(plugin_settings::page::Key::Down, cx);
@@ -155,8 +161,8 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             flea::ui_logic_plugin_settings::pages::Row::Choice { .. }
         )));
     });
-    frames("plugins-choice-chips", &shell, vcx, corner, &[18.]);
-    let colors = view.read_with(vcx, |view, _| view.tokens().controls);
+    frames("plugins-choice-chips", &shell, &mut vcx, corner, &[18.]);
+    let colors = view.read_with(&vcx, |view, _| view.tokens().controls);
     let selection = |vcx: &mut gpui::VisualTestContext| {
         let (_, quads) = super::painted(vcx);
         let well = quads
@@ -174,8 +180,8 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         assert_eq!(pill.corner_radii.top_right.0 == 0., corner == 0.);
         pill.bounds
     };
-    let resting = selection(vcx);
-    view.update(vcx, |view, cx| {
+    let resting = selection(&mut vcx);
+    view.update(&mut vcx, |view, cx| {
         let key = plugin_settings::page::Key::Down;
         for _ in 0..view.page().rows().len() {
             let rows = view.page().rows();
@@ -190,10 +196,10 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     });
     assert_eq!(
         resting,
-        selection(vcx),
+        selection(&mut vcx),
         "moving focus keeps the selected pill"
     );
-    view.update(vcx, |view, cx| {
+    view.update(&mut vcx, |view, cx| {
         for _ in 0..view.page().rows().len() {
             if view.page().cursor().is_some_and(|at| {
                 view.page().rows()[at].id() == flea::ui_logic_plugin_settings::pages::REMOVE_ID
@@ -212,5 +218,5 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             plugin_settings::page::Card::Remove { .. }
         ));
     });
-    frames("plugins-remove-card-buttons", &shell, vcx, corner, &[]);
+    frames("plugins-remove-card-buttons", &shell, &mut vcx, corner, &[]);
 }

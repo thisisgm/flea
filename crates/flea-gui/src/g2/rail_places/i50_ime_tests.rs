@@ -16,7 +16,7 @@ fn i50_producer_stale_composition_refused(cx: &mut TestAppContext) {
             ..Default::default()
         }],
     }];
-    let (producer, visual) = cx.add_window_view(|_, cx| {
+    let (producer, mut visual) = cx.add_window_view(|_, cx| {
         Producer::from_sections(
             Arc::new(crate::test_catalogs::english()),
             sections,
@@ -66,7 +66,7 @@ fn i50_producer_live_composition_utf16_and_enter(cx: &mut TestAppContext) {
             ..Default::default()
         }],
     }];
-    let (host, visual) = cx.add_window_view(|window, cx| {
+    let (host, mut visual) = cx.add_window_view(|window, cx| {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let producer = cx.new(|cx| {
@@ -84,7 +84,7 @@ fn i50_producer_live_composition_utf16_and_enter(cx: &mut TestAppContext) {
         Host { producer, focus }
     });
     visual.run_until_parked();
-    let producer = host.read_with(visual, |host, _| host.producer.clone());
+    let producer = host.read_with(&visual, |host, _| host.producer.clone());
     visual.update(|window, cx| {
         producer.update(cx, |producer, cx| {
             producer.replace_and_mark_text_in_range(

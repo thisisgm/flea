@@ -11,22 +11,19 @@ fn bind(shell: &Entity<Shell>, cx: &mut VisualTestContext, toml: &str) {
     });
 }
 
-fn listed<'a>(
-    cx: &'a mut TestAppContext,
-    preset: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+fn listed(cx: &mut TestAppContext, preset: &str) -> (Entity<Shell>, VisualTestContext) {
     let settings = format!(r#""keys":"{preset}","view":"list""#);
-    let (shell, cx) = open_root_with(cx, &settings, None);
-    land(&shell, cx, "/files", vec![row("a.txt", false)], 1);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = open_root_with(cx, &settings, None);
+    land(&shell, &mut cx, "/files", vec![row("a.txt", false)], 1);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![0]
     });
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"M\"\naction = \"minimizeWindow\"\n",
     );
-    requested(cx);
+    requested(&mut cx);
     let _ = sent();
     (shell, cx)
 }
@@ -38,25 +35,25 @@ const WINDOW_KEYS: [(&str, &str); 2] = [
 
 #[gpui::test]
 fn a_window_key_between_the_presses_ends_the_trash_pair(cx: &mut TestAppContext) {
-    let (shell, cx) = listed(cx, "default");
+    let (shell, mut cx) = listed(cx, "default");
     let trash = |lines: &[String]| lines.iter().any(|line| line.contains(r#""c":"trash""#));
     for (key, action) in WINDOW_KEYS {
         cx.simulate_keystrokes("d");
         cx.simulate_keystrokes(key);
-        assert_eq!(requested(cx), [action]);
+        assert_eq!(requested(&mut cx), [action]);
         cx.simulate_keystrokes("d");
         assert!(!trash(&sent()), "the d after {key} only arms again");
         // The same clock and seat still pair up, so only the window key kept the file.
         cx.simulate_keystrokes("d");
         assert!(trash(&sent()), "d d still moves to Trash after {key}");
-        shell.update(cx, |shell, _| shell.operations.fileops.disarm());
+        shell.update(&mut cx, |shell, _| shell.operations.fileops.disarm());
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_window_key_between_the_presses_ends_every_vim_pair(cx: &mut TestAppContext) {
-    let (shell, cx) = listed(cx, "vim");
+    let (shell, mut cx) = listed(cx, "vim");
     let armed = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             shell.keyboard.pending().map(|(action, _)| action)
@@ -65,20 +62,20 @@ fn a_window_key_between_the_presses_ends_every_vim_pair(cx: &mut TestAppContext)
     for (press, arm) in [("p", "pasteArm"), ("y", "copyArm"), ("d", "cutArm")] {
         for (key, action) in WINDOW_KEYS {
             cx.simulate_keystrokes(press);
-            assert_eq!(armed(cx), Some(arm));
+            assert_eq!(armed(&mut cx), Some(arm));
             cx.simulate_keystrokes(key);
-            assert_eq!(requested(cx), [action]);
-            assert_eq!(armed(cx), None, "{key} ends {arm}");
+            assert_eq!(requested(&mut cx), [action]);
+            assert_eq!(armed(&mut cx), None, "{key} ends {arm}");
             cx.simulate_keystrokes(press);
             assert_eq!(
-                armed(cx),
+                armed(&mut cx),
                 Some(arm),
                 "the {press} after {key} is a first press"
             );
-            shell.update(cx, |shell, _| shell.keyboard.disarm());
+            shell.update(&mut cx, |shell, _| shell.keyboard.disarm());
         }
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn focus_rail(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
@@ -98,7 +95,7 @@ fn focus_rail(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn the_sidebar_honours_f11_removed_moved_and_untouched(cx: &mut TestAppContext) {
-    let (shell, cx) = listed(cx, "default");
+    let (shell, mut cx) = listed(cx, "default");
     let f11 = |action: &str| {
         format!(
             "[[preset]]\nmods = \"none\"\nkey = \"F11\"\naction = \"{action}\"\nreplaces = \"toggleFullscreen\"\n"
@@ -112,17 +109,17 @@ fn the_sidebar_honours_f11_removed_moved_and_untouched(cx: &mut TestAppContext) 
         (f11("copy"), None, false),
         (f11("reload"), None, true),
     ] {
-        bind(&shell, cx, &toml);
-        focus_rail(&shell, cx);
-        requested(cx);
+        bind(&shell, &mut cx, &toml);
+        focus_rail(&shell, &mut cx);
+        requested(&mut cx);
         let _ = sent();
         cx.simulate_keystrokes("f11");
         cx.run_until_parked();
         let lines = sent();
-        assert_eq!(requested(cx), Vec::from_iter(window_request), "{toml}");
+        assert_eq!(requested(&mut cx), Vec::from_iter(window_request), "{toml}");
         assert_eq!(reloads(&lines), reload, "{toml}: {lines:?}");
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[test]

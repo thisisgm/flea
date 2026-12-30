@@ -76,10 +76,10 @@ fn search(shell: &Entity<Shell>, cx: &mut VisualTestContext, total: usize, conte
 #[gpui::test]
 fn kept_cursor_enter_through_the_search_and_live_filter_query_owners(cx: &mut TestAppContext) {
     for filter in [false, true] {
-        let (shell, visual, _, _keep) = shell(cx);
-        let _read = keep(&shell, visual);
+        let (shell, mut visual, _, _keep) = shell(cx);
+        let _read = keep(&shell, &mut visual);
         if filter {
-            reload_folder(&shell, visual, TOTAL);
+            reload_folder(&shell, &mut visual, TOTAL);
             visual.simulate_keystrokes("/ n");
             let matches = (0..TOTAL)
                 .map(|index| index.to_string())
@@ -87,20 +87,20 @@ fn kept_cursor_enter_through_the_search_and_live_filter_query_owners(cx: &mut Te
                 .join(",");
             producer(
                 &shell,
-                visual,
+                &mut visual,
                 format!(
                     r#"{{"t":"filtered","id":1,"query":"n","n":{TOTAL},"rows":[{matches}],"ms":0.010,"listing":2}}"#
                 ),
             );
         } else {
-            search(&shell, visual, TOTAL, false);
+            search(&shell, &mut visual, TOTAL, false);
         }
-        draw(visual);
-        scroll(&shell, visual, f32::MAX);
+        draw(&mut visual);
+        scroll(&shell, &mut visual, f32::MAX);
         let generation = (!filter).then_some(1);
-        answer_window(&shell, visual, generation, TOTAL);
-        assert_evicted(&shell, visual);
-        assert!(shell.read_with(visual, |shell, _| {
+        answer_window(&shell, &mut visual, generation, TOTAL);
+        assert_evicted(&shell, &mut visual);
+        assert!(shell.read_with(&visual, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             if filter {
                 host.filter.owner.typing()
@@ -110,11 +110,11 @@ fn kept_cursor_enter_through_the_search_and_live_filter_query_owners(cx: &mut Te
         }));
 
         visual.simulate_keystrokes("enter");
-        assert!(shell.read_with(visual, |shell, _| shell.open_selection_parked(0)));
-        answer_window(&shell, visual, generation, TOTAL);
+        assert!(shell.read_with(&visual, |shell, _| shell.open_selection_parked(0)));
+        answer_window(&shell, &mut visual, generation, TOTAL);
         assert_eq!(launched(), ["/files/first.png"]);
-        assert!(!shell.read_with(visual, |shell, _| shell.open_selection_parked(0)));
-        quit(&shell, visual);
+        assert!(!shell.read_with(&visual, |shell, _| shell.open_selection_parked(0)));
+        quit(&shell, &mut visual);
     }
 }
 
@@ -124,36 +124,43 @@ fn kept_cursor_contents_enter_refetches_evicted_metadata_and_validates_the_exact
 ) {
     let total = 1500;
     for (operable, matching) in [(true, true), (false, true), (true, false)] {
-        let (shell, visual, _, _keep) = shell(cx);
-        let _read = keep(&shell, visual);
-        search(&shell, visual, total, true);
+        let (shell, mut visual, _, _keep) = shell(cx);
+        let _read = keep(&shell, &mut visual);
+        search(&shell, &mut visual, total, true);
         visual.update(|window, cx| {
             shell.update(cx, |shell, cx| shell.commit_search_typing(0, window, cx))
         });
         for y in [18_000., f32::MAX] {
-            scroll(&shell, visual, y);
-            let WindowRequest { start, count, .. } = request(&shell, visual);
-            contents(&shell, visual, start, count.min(total - start), true, true);
-            answer_window(&shell, visual, Some(1), total);
+            scroll(&shell, &mut visual, y);
+            let WindowRequest { start, count, .. } = request(&shell, &mut visual);
+            contents(
+                &shell,
+                &mut visual,
+                start,
+                count.min(total - start),
+                true,
+                true,
+            );
+            answer_window(&shell, &mut visual, Some(1), total);
         }
-        assert_evicted(&shell, visual);
-        shell.read_with(visual, |shell, _| {
+        assert_evicted(&shell, &mut visual);
+        shell.read_with(&visual, |shell, _| {
             let owner = &shell.panes[0].as_ref().unwrap().search.owner;
             assert!(!owner.typing());
             assert!(owner.matches.line(11, 0).is_none());
         });
 
         visual.simulate_keystrokes("enter");
-        let WindowRequest { start, count, .. } = request(&shell, visual);
+        let WindowRequest { start, count, .. } = request(&shell, &mut visual);
         assert_eq!(start, 0);
-        contents(&shell, visual, start, count, operable, matching);
-        answer_window(&shell, visual, Some(1), total);
+        contents(&shell, &mut visual, start, count, operable, matching);
+        answer_window(&shell, &mut visual, Some(1), total);
         if operable && matching {
             assert_eq!(launched(), ["/files/first.png"]);
         } else {
             assert!(launched().is_empty());
         }
-        assert!(!shell.read_with(visual, |shell, _| shell.open_selection_parked(0)));
-        quit(&shell, visual);
+        assert!(!shell.read_with(&visual, |shell, _| shell.open_selection_parked(0)));
+        quit(&shell, &mut visual);
     }
 }

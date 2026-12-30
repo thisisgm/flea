@@ -1,5 +1,6 @@
 //! Real watcher acknowledgements and populated-row paint checks for the mounted font test.
 use super::*;
+use gpui::{TestBackgroundExecutorExt as _, TestForegroundExecutorExt as _};
 use std::future::Future;
 
 /// Waits for the named subscription (OEM or settings textSize) to deliver base, failing after 3 s of real time.

@@ -73,7 +73,7 @@ fn a_call_during_a_held_first_listing_is_refused_at_once_and_never_run_late(
         .expect("a call while the first listing is held gets a reply line at once");
     assert_eq!(refused.reply, flea::ipc::registry::no_target());
     // Past the server's two second client wait the listing is still held and the window still answers at once.
-    cx.executor().advance_clock(Duration::from_millis(2500));
+    cx.advance_clock(Duration::from_millis(2500));
     let held = call(&send, "bodyPx");
     cx.run_until_parked();
     assert_eq!(
@@ -126,7 +126,7 @@ fn a_call_during_a_held_first_listing_is_refused_at_once_and_never_run_late(
 fn the_waiting_deadline_opens_ipc_over_a_listing_that_never_answers(cx: &mut TestAppContext) {
     let (_handle, send) = open(cx);
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         crate::window::startup::LISTING_WAIT_MS,
     ));
     cx.run_until_parked();
@@ -172,7 +172,7 @@ fn a_deferred_first_listing_opens_ipc_only_after_side_zero_settles(cx: &mut Test
         })
         .unwrap();
     first_listing(cx, handle, 0);
-    cx.executor().advance_clock(Duration::from_millis(66));
+    cx.advance_clock(Duration::from_millis(66));
     handle
         .update(cx, |shell, window, cx| {
             shell.advance_transition(0, window, cx);
@@ -195,8 +195,7 @@ fn a_deferred_first_listing_opens_ipc_only_after_side_zero_settles(cx: &mut Test
         pending.try_recv().unwrap().reply,
         flea::ipc::registry::no_target()
     );
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::MIN_SHOW_MS - 66));
+    cx.advance_clock(Duration::from_millis(crate::pane::swap::MIN_SHOW_MS - 66));
     cx.run_until_parked();
     handle
         .update(cx, |shell, window, cx| {
@@ -242,8 +241,7 @@ fn a_deferred_side_one_listing_does_not_open_ipc_for_a_held_side_zero(cx: &mut T
             assert!(shell.panes[1].as_ref().unwrap().pane.busy());
         })
         .unwrap();
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::MIN_SHOW_MS));
+    cx.advance_clock(Duration::from_millis(crate::pane::swap::MIN_SHOW_MS));
     cx.run_until_parked();
     handle
         .update(cx, |shell, _, _| {
@@ -293,7 +291,7 @@ fn vf_readers_delayed_first_listing_opens_ipc_for_painted_rows(cx: &mut TestAppC
             assert!(shell.ipc_cold);
         })
         .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     handle
         .update(cx, |shell, window, cx| {
             shell.advance_transition(0, window, cx);

@@ -27,8 +27,8 @@ fn print_key_opens_printable_rows_and_keeps_its_refusal(cx: &mut TestAppContext)
             ("other.bin", false, false),
             ("report.pdf", false, true),
         ] {
-            let (shell, cx) = open(cx, preset);
-            land(&shell, cx, "/files", vec![row(name, directory)], 1);
+            let (shell, mut cx) = open(cx, preset);
+            land(&shell, &mut cx, "/files", vec![row(name, directory)], 1);
             super::test_shell::sent();
             let emitted = Rc::new(RefCell::new(Vec::new()));
             let sink = emitted.clone();
@@ -43,7 +43,7 @@ fn print_key_opens_printable_rows_and_keeps_its_refusal(cx: &mut TestAppContext)
                 emitted.borrow().is_empty(),
                 "{preset} {name}: Print owns both an opened card and a refused selection"
             );
-            shell.update(cx, |shell, cx| {
+            shell.update(&mut cx, |shell, cx| {
                 assert_eq!(shell.output_showing(cx), printable, "{preset} {name}");
                 if !printable {
                     let expected = shell.locale.catalog.tr("dialogs.output.error.print_kind");
@@ -57,7 +57,7 @@ fn print_key_opens_printable_rows_and_keeps_its_refusal(cx: &mut TestAppContext)
                 .filter(|line| line.contains(r#""c":"printoptions""#))
                 .count();
             assert_eq!(queries, usize::from(printable), "{preset} {name}");
-            shell.update(cx, |shell, _| shell.stop_for_app_quit());
+            shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
             cx.update(|window, _| window.remove_window());
             cx.run_until_parked();
         }
@@ -72,13 +72,13 @@ fn handed_to_nobody(
     twice: bool,
     cursor: usize,
 ) -> Vec<&'static str> {
-    let (shell, cx) = open(cx, preset);
+    let (shell, mut cx) = open(cx, preset);
     let rows = vec![
         row("alpha", true),
         row("beta", true),
         row("notes.txt", false),
     ];
-    land(&shell, cx, "/files", rows, 1);
+    land(&shell, &mut cx, "/files", rows, 1);
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
             shell.panes[0].as_mut().unwrap().pane.cursor = cursor
@@ -95,7 +95,7 @@ fn handed_to_nobody(
         cx.simulate_event(event.clone());
         cx.run_until_parked();
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     cx.update(|window, _| window.remove_window());
     cx.run_until_parked();
 

@@ -20,7 +20,7 @@ pub(super) fn mount_drag_pages(view: &Entity<PdfView>, cx: &mut VisualTestContex
             }
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -33,9 +33,7 @@ pub(super) fn render_stack_page(
             doc: 1,
             page,
             width: surface.render_width,
-            image: Arc::new(RenderImage::new(vec![image::Frame::new(
-                image::RgbaImage::new(4, 4),
-            )])),
+            image: Arc::new(crate::image_frame::still(image::RgbaImage::new(4, 4))),
             took: Duration::ZERO,
         },
         0,
@@ -103,12 +101,15 @@ fn r2_pdf_select_all_bounds_geometry_and_releases_on_escape_blur_or_hide() {
                 view.update(cx, |view, _| show_stack_page(view, 0));
                 cx.update(|window, cx| {
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 });
                 let at = view.read_with(cx, |view, _| view.test_stack_point());
                 cx.simulate_click(at, gpui::Modifiers::none());
                 cx.update(|_, cx| {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string("pending PDF".into()))
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        gpui::ClipboardItem::new_string("pending PDF".into()),
+                    )
                 });
                 cx.simulate_keystrokes("ctrl-a ctrl-c");
                 for page in 0..COUNT {
@@ -223,7 +224,7 @@ fn r4_pdf_recovers_dense_geometry_after_scrolling() {
                     cx.notify();
                 });
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
             let rect = view.read_with(cx, |view, _| {
                 let (_, top, height) = view.drawn_pages().next().expect("recovered page");
@@ -316,7 +317,7 @@ fn r5_pdf_press_prioritizes_deferred_drawn_geometry() {
                     cx.notify();
                 });
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
             let rect = view.read_with(cx, |view, _| {
                 let (_, top, height) = view.drawn_pages().nth(1).expect("second drawn page");

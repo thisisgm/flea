@@ -29,26 +29,26 @@ fn both_sorts_land_without_a_replacement_listing(cx: &mut TestAppContext) {
     let all = folders(TOTAL);
     for view in VIEWS {
         for sort in [Sort::SizeSettle, Sort::Reverse] {
-            let (shell, cx, _) = open_deep(cx, view, 217.);
-            prepare(&shell, cx, sort, &all);
-            let mut wire = watch_commands(&shell, cx);
-            let (start, first, listing, order) = start_sort(&shell, cx, sort, &mut wire);
+            let (shell, mut cx, _) = open_deep(cx, view, 217.);
+            prepare(&shell, &mut cx, sort, &all);
+            let mut wire = watch_commands(&shell, &mut cx);
+            let (start, first, listing, order) = start_sort(&shell, &mut cx, sort, &mut wire);
             let mut sorted = all.clone();
             if matches!(sort, Sort::Reverse) {
                 sorted.reverse();
             } else {
                 sorted.swap(DEEP - 2, DEEP - 1);
             }
-            answer_sort(&shell, cx, &sorted, start, first, listing);
-            settle(cx);
-            serve(&shell, cx, 0, "/files", &sorted);
-            shell.read_with(cx, |shell, _| {
+            answer_sort(&shell, &mut cx, &sorted, start, first, listing);
+            settle(&mut cx);
+            serve(&shell, &mut cx, 0, "/files", &sorted);
+            shell.read_with(&cx, |shell, _| {
                 let host = shell.panes[0].as_ref().unwrap();
                 assert_eq!(host.pane.held.listing, listing, "{view}");
                 assert_eq!(host.nav.drawn_order(), order, "{view}");
                 assert_eq!(host.nav.sort_snapshot(&host.pane).unwrap().order, order);
             });
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
     }
 }
@@ -57,12 +57,12 @@ fn check_reload(cx: &mut TestAppContext, sort: Sort) {
     let all = folders(TOTAL);
     let mut failures = Vec::new();
     for view in VIEWS {
-        let (shell, cx, _) = open_deep(cx, view, 217.);
-        prepare(&shell, cx, sort, &all);
-        let mut wire = watch_commands(&shell, cx);
-        let (start, first, stale, order) = start_sort(&shell, cx, sort, &mut wire);
-        set_first_window(&shell, cx);
-        step(&shell, cx, 0, Step::Reload);
+        let (shell, mut cx, _) = open_deep(cx, view, 217.);
+        prepare(&shell, &mut cx, sort, &all);
+        let mut wire = watch_commands(&shell, &mut cx);
+        let (start, first, stale, order) = start_sort(&shell, &mut cx, sort, &mut wire);
+        set_first_window(&shell, &mut cx);
+        step(&shell, &mut cx, 0, Step::Reload);
         let reload = take_list(&mut wire);
         assert_eq!(
             field_str(&reload, "select"),
@@ -87,24 +87,31 @@ fn check_reload(cx: &mut TestAppContext, sort: Sort) {
             DEEP
         };
         assert_eq!(sorted[selected].name, name(DEEP));
-        answer_sort(&shell, cx, &sorted, start, first, stale);
+        answer_sort(&shell, &mut cx, &sorted, start, first, stale);
         if matches!(sort, Sort::Reverse) {
-            settle(cx);
+            settle(&mut cx);
         }
         let first = field_usize(&reload, "first").unwrap();
         assert_eq!(first, 320);
         let listing = stale + 1;
-        answer_list(&shell, cx, &reload, &sorted, selected - first / 2, listing);
+        answer_list(
+            &shell,
+            &mut cx,
+            &reload,
+            &sorted,
+            selected - first / 2,
+            listing,
+        );
         let top = std::iter::from_fn(&mut wire).find(|line| {
             field_str(line, "c").as_deref() == Some("window")
                 && field_usize(line, "start") == Some(0)
         });
         if let Some(top) = &top {
             let count = field_usize(top, "count").unwrap();
-            answer_rows(&shell, cx, &sorted, 0, count, listing);
+            answer_rows(&shell, &mut cx, &sorted, 0, count, listing);
         }
-        settle(cx);
-        let actual = shell.read_with(cx, |shell, _| {
+        settle(&mut cx);
+        let actual = shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let pane = &host.pane;
             let scroll = host
@@ -138,7 +145,7 @@ fn check_reload(cx: &mut TestAppContext, sort: Sort) {
         if actual != expected {
             failures.push(format!("{view}: {actual:?}, expected {expected:?}"));
         }
-        close(&shell, cx);
+        close(&shell, &mut cx);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -261,6 +268,6 @@ fn answer_rows(
 }
 
 fn settle(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.advance_clock(Duration::from_millis(400));
     cx.run_until_parked();
 }

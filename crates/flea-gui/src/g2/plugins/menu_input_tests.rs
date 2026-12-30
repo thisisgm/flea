@@ -31,7 +31,7 @@ fn prompt(cx: &mut TestAppContext) -> (Fixture, Runtime, Rc<RefCell<Vec<Json>>>,
     });
     cx.update_window(fixture.handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     assert!(fixture

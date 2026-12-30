@@ -23,9 +23,9 @@ fn go(fixture: &mut Fixture, shell: &Entity<Shell>, uri: &str, cx: &mut VisualTe
 }
 
 /// A copy of the root's first file into Photos, which the plugin has been asked for and not answered.
-fn copying(cx: &mut TestAppContext) -> (Fixture, Entity<Shell>, &mut VisualTestContext) {
-    let (mut fixture, shell, cx) = Fixture::open("virtual-place", cx);
-    go(&mut fixture, &shell, ROOT, cx);
+fn copying(cx: &mut TestAppContext) -> (Fixture, Entity<Shell>, VisualTestContext) {
+    let (mut fixture, shell, mut cx) = Fixture::open("virtual-place", cx);
+    go(&mut fixture, &shell, ROOT, &mut cx);
     fixture.hold = &["copy", "rename"];
     let verb = |action: &str, cx: &mut VisualTestContext| {
         cx.update(|window, cx| {
@@ -35,11 +35,11 @@ fn copying(cx: &mut TestAppContext) -> (Fixture, Entity<Shell>, &mut VisualTestC
             })
         });
     };
-    verb("copy", cx);
-    settle(&mut fixture, cx);
-    go(&mut fixture, &shell, PHOTOS, cx);
-    verb("paste", cx);
-    settle(&mut fixture, cx);
+    verb("copy", &mut cx);
+    settle(&mut fixture, &mut cx);
+    go(&mut fixture, &shell, PHOTOS, &mut cx);
+    verb("paste", &mut cx);
+    settle(&mut fixture, &mut cx);
     assert_eq!(fixture.held.len(), 1, "{:?}", fixture.pane_calls);
     (fixture, shell, cx)
 }
@@ -71,16 +71,21 @@ fn error(sentence: &str) -> Json {
 
 #[gpui::test]
 fn l8_a_running_place_transfer_answers_its_pane_and_its_cancel(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = copying(cx);
-    assert!(running(&shell, cx), "the card is up while the plugin works");
+    let (mut fixture, shell, mut cx) = copying(cx);
+    assert!(
+        running(&shell, &mut cx),
+        "the card is up while the plugin works"
+    );
     // The pane still scrolls the listing it shows.
-    let before = shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().pane.held.rows.len());
-    send(&shell, r#"{"c":"window","start":0,"count":50}"#, cx);
-    settle(&mut fixture, cx);
-    assert_eq!(here(&shell, cx).len(), before);
+    let before = shell.read_with(&cx, |s, _| {
+        s.panes[0].as_ref().unwrap().pane.held.rows.len()
+    });
+    send(&shell, r#"{"c":"window","start":0,"count":50}"#, &mut cx);
+    settle(&mut fixture, &mut cx);
+    assert_eq!(here(&shell, &mut cx).len(), before);
     // Another folder of the busy plugin waits its turn instead of failing.
-    navigate(&shell, Step::OpenPlace(ROOT.into()), cx);
-    settle(&mut fixture, cx);
+    navigate(&shell, Step::OpenPlace(ROOT.into()), &mut cx);
+    settle(&mut fixture, &mut cx);
     let lists = fixture.count("list");
     cx.update(|_, cx| {
         shell.update(cx, |s, cx| {
@@ -91,30 +96,30 @@ fn l8_a_running_place_transfer_answers_its_pane_and_its_cancel(cx: &mut TestAppC
         })
     });
     fixture.hold = &["copy", "cancel"];
-    settle(&mut fixture, cx);
+    settle(&mut fixture, &mut cx);
     assert_eq!(fixture.count("cancel"), 1, "the plugin is told to stop");
     fixture.answer_held("start", Json::Null, "plugin stopped");
     fixture.answer_held("", object(&[("op", string("done"))]), "");
-    settle(&mut fixture, cx);
-    assert!(!running(&shell, cx));
-    let (receipt, refused) = said(&shell, cx);
+    settle(&mut fixture, &mut cx);
+    assert!(!running(&shell, &mut cx));
+    let (receipt, refused) = said(&shell, &mut cx);
     assert!(receipt.contains("cancelled"), "{receipt}");
     assert!(refused.is_empty(), "a cancel is no failure: {refused:?}");
     assert!(fixture.count("list") > lists, "the waiting folder is read");
-    assert!(here(&shell, cx).contains(&"notes.txt".into()));
+    assert!(here(&shell, &mut cx).contains(&"notes.txt".into()));
 }
 
 #[gpui::test]
 fn l8_a_place_refusal_is_said_in_the_plugins_own_words(cx: &mut TestAppContext) {
-    let (mut fixture, shell, cx) = copying(cx);
+    let (mut fixture, shell, mut cx) = copying(cx);
     fixture.answer_held(
         "operation",
         error("Item is read only."),
         "Item is read only.",
     );
-    settle(&mut fixture, cx);
-    assert!(!running(&shell, cx));
-    let (_, refused) = said(&shell, cx);
+    settle(&mut fixture, &mut cx);
+    assert!(!running(&shell, &mut cx));
+    let (_, refused) = said(&shell, &mut cx);
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(refused[0].contains("Item is read only."), "{refused:?}");
     // The inline editor keeps the draft and says the plugin's reason under it.
@@ -127,11 +132,11 @@ fn l8_a_place_refusal_is_said_in_the_plugins_own_words(cx: &mut TestAppContext) 
             s.rename_commit(cx);
         })
     });
-    settle(&mut fixture, cx);
+    settle(&mut fixture, &mut cx);
     let sentence = "This album is shared.";
     fixture.answer_held("operation", error(sentence), sentence);
-    settle(&mut fixture, cx);
-    shell.read_with(cx, |s, _| {
+    settle(&mut fixture, &mut cx);
+    shell.read_with(&cx, |s, _| {
         assert_eq!(s.rename.edit.as_ref().unwrap().error, sentence);
     });
 }

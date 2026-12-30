@@ -16,7 +16,7 @@ fn uish_misc_favourite_committed_response_never_replays_the_write(cx: &mut TestA
         let worker = Worker::at(root.0.join("ui.json"), program.into()).unwrap();
         let updates = worker.updates.clone();
         let (backend, _) = Backend::test_lines();
-        let (shell, cx) = cx.add_window_view(|window, cx| {
+        let (shell, mut cx) = cx.add_window_view(|window, cx| {
             let mut shell = shell_with(backend, cx);
             shell.rail = Some(crate::window::rail::mount(
                 shell.locale.catalog.clone(),
@@ -66,7 +66,7 @@ fn uish_misc_favourite_committed_response_never_replays_the_write(cx: &mut TestA
             );
             std::thread::sleep(Duration::from_millis(5));
         }
-        shell.update(cx, |shell, cx| {
+        shell.update(&mut cx, |shell, cx| {
             let notice = shell.locale.catalog.tr("places.favorite.saved_unread");
             let card = shell.network().unwrap().card.clone();
             card.update(cx, |card, _| {
@@ -112,7 +112,7 @@ fn uish_misc_native8_network_save_keeps_the_real_writer_refusal(cx: &mut TestApp
     let worker = Worker::at(root.0.join("ui.json"), program.into()).unwrap();
     let updates = worker.updates.clone();
     let (backend, _) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         shell.rail = Some(crate::window::rail::mount(
             shell.locale.catalog.clone(),
@@ -159,7 +159,7 @@ fn uish_misc_native8_network_save_keeps_the_real_writer_refusal(cx: &mut TestApp
         assert!(Instant::now() < deadline, "missing writer acknowledgement");
         std::thread::sleep(Duration::from_millis(5));
     }
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let card = shell.network().unwrap().card.read(cx);
         assert!(card.model.opened && card.model.retry && !card.model.saving);
         assert_eq!(
@@ -213,7 +213,7 @@ fn uish_misc_network_save_waits_for_the_locked_favourite_writer(cx: &mut TestApp
         let (writes, queue) = std::sync::mpsc::channel();
         let mut queued = Some(queue);
         let (_send, updates) = async_channel::unbounded();
-        let (shell, cx) = cx.add_window_view(|window, cx| {
+        let (shell, mut cx) = cx.add_window_view(|window, cx| {
             let mut shell = shell_with(backend, cx);
             shell.rail = Some(crate::window::rail::mount(
                 shell.locale.catalog.clone(),
@@ -327,6 +327,6 @@ fn uish_misc_network_save_waits_for_the_locked_favourite_writer(cx: &mut TestApp
                 })
             });
         }
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }

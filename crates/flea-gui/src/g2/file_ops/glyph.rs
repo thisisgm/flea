@@ -1,10 +1,10 @@
 //! The marks a card draws: a row's own mark, the alert, and a job's Spinner.qml spiral crawl, painted from static data.
 use crate::feedback::spinner;
 use gpui::{
-    px, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, LayoutId,
-    Pixels, ShapedLine, SharedString, Style, TextRun, TransformationMatrix, Window,
+    px, size, App, Bounds, Element, ElementId, EntityId, GlobalElementId, Hsla, InspectorElementId,
+    LayoutId, Pixels, ShapedLine, SharedString, Style, TextRun, TransformationMatrix, Window,
 };
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 /// The alert triangle a failed job carries, Lucide's cut at the board's path data.
 pub const ALERT: (&str, &[u8]) = (
@@ -21,7 +21,23 @@ pub enum Paint {
         id: u64,
         mode: spinner::Mode,
         still: Option<f32>,
+        frame: Rc<SpiralFrame>,
     },
+}
+
+#[derive(Default)]
+pub struct SpiralFrame {
+    target: Option<EntityId>,
+    requested: Cell<bool>,
+}
+
+impl SpiralFrame {
+    pub(super) fn for_target(target: EntityId) -> Self {
+        Self {
+            target: Some(target),
+            ..Self::default()
+        }
+    }
 }
 
 pub struct Glyph {
@@ -87,17 +103,25 @@ impl Element for Glyph {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let Paint::Spiral { mode, still, .. } = self.paint else {
+        let Paint::Spiral {
+            mode, still, frame, ..
+        } = &self.paint
+        else {
             return None;
         };
         window.with_element_state(
             id.expect("Omi job id"),
             |state: Option<Rc<spinner::Crawl>>, window| {
                 let mark = state.unwrap_or_default();
-                mark.set(mode);
+                mark.set(*mode);
                 mark.show_spiral(true, self.ink);
                 mark.place(bounds, window);
-                mark.prepare(!cx.reduce_motion(), still, window, cx);
+                mark.prepare_with(!cx.reduce_motion(), *still, window, cx, |window, cx| {
+                    if !frame.requested.replace(true) {
+                        let target = frame.target.unwrap_or_else(|| window.current_view());
+                        spinner::request_frame_for(target, window, cx);
+                    }
+                });
                 (Some(Rc::clone(&mark)), mark)
             },
         )

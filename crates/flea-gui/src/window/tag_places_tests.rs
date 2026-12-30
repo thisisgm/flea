@@ -3,13 +3,13 @@ use super::*;
 
 #[gpui::test]
 fn pb_tags_rail_click_opens_tag_query(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
+    let (shell, mut cx) = open(false, cx);
     let mut tag = row("Red", "");
     tag.group = Group::Tag;
     tag.kind = Kind::Tag;
     tag.tag = Some("Red");
-    rows(&shell, vec![tag], cx);
-    let centre = producer(&shell, cx).read_with(cx, |producer, _| {
+    rows(&shell, vec![tag], &mut cx);
+    let centre = producer(&shell, &mut cx).read_with(&cx, |producer, _| {
         let laid = producer.laid.borrow();
         let row = laid.row(0).expect("the tag row is drawn");
         point(
@@ -19,8 +19,8 @@ fn pb_tags_rail_click_opens_tag_query(cx: &mut TestAppContext) {
     });
     cx.simulate_mouse_move(centre, None, Modifiers::none());
     cx.simulate_mouse_down(centre, MouseButton::Left, Modifiers::none());
-    frame(cx);
-    let reply = ipc(&shell, "keyDeliveryState", &[], cx);
+    frame(&mut cx);
+    let reply = ipc(&shell, "keyDeliveryState", &[], &mut cx);
     let state = flea::jsondoc::parse(reply.stdout.trim()).expect("search session JSON");
     assert_eq!(
         state
@@ -28,12 +28,12 @@ fn pb_tags_rail_click_opens_tag_query(cx: &mut TestAppContext) {
             .and_then(flea::jsondoc::Json::as_str),
         Some("tag:Red")
     );
-    assert_eq!(ipc(&shell, "focusView", &[], cx).stdout.trim(), "list");
+    assert_eq!(ipc(&shell, "focusView", &[], &mut cx).stdout.trim(), "list");
 }
 
 #[gpui::test]
 fn pb_tags_rail_missing_colour_paints_the_theme_tag_square(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
+    let (shell, mut cx) = open(false, cx);
     let theme = crate::palette::Theme::from_text(
         "background = '#202326'\nforeground = '#fcfcfc'\nred = '#da4453'",
     );
@@ -44,8 +44,8 @@ fn pb_tags_rail_missing_colour_paints_the_theme_tag_square(cx: &mut TestAppConte
     tag.group = Group::Tag;
     tag.kind = Kind::Tag;
     tag.tag = Some("Orange");
-    rows(&shell, vec![tag], cx);
-    producer(&shell, cx).update(cx, |producer, cx| {
+    rows(&shell, vec![tag], &mut cx);
+    producer(&shell, &mut cx).update(&mut cx, |producer, cx| {
         Rc::make_mut(&mut producer.model.borrow_mut().sections)[0].rows[0].mark =
             crate::g2::rail_places::content::RowMark::Tag(
                 crate::g2::rail_places::content::TagMark {
@@ -57,7 +57,7 @@ fn pb_tags_rail_missing_colour_paints_the_theme_tag_square(cx: &mut TestAppConte
             );
         cx.notify();
     });
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, _| {
         let scale = window.scale_factor();
         assert!(
@@ -75,7 +75,7 @@ fn pb_tags_rail_missing_colour_paints_the_theme_tag_square(cx: &mut TestAppConte
 /// EY-493: the TAGS rail row the producer builds paints its square in the theme's own tag colour, as the listing row does.
 #[gpui::test]
 fn fixchrome_ey493_rail_tag_square_paints_the_tag_colour(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
+    let (shell, mut cx) = open(false, cx);
     for theme in [
         crate::palette::Theme::default(),
         crate::palette::Theme::from_text(crate::window::fixchrome_tests::LATTE),
@@ -85,9 +85,9 @@ fn fixchrome_ey493_rail_tag_square_paints_the_tag_colour(cx: &mut TestAppContext
         tag.group = Group::Tag;
         tag.kind = Kind::Tag;
         tag.tag = Some("Red");
-        rows(&shell, vec![tag], cx);
-        frame(cx);
-        let rect = producer(&shell, cx).read_with(cx, |producer, _| {
+        rows(&shell, vec![tag], &mut cx);
+        frame(&mut cx);
+        let rect = producer(&shell, &mut cx).read_with(&cx, |producer, _| {
             producer
                 .laid
                 .borrow()

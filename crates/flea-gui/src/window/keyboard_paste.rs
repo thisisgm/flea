@@ -60,7 +60,7 @@ pub(crate) fn clean_dialog_paste(text: &str) -> String {
 }
 
 pub(crate) fn read_dialog_paste(cx: &gpui::App) -> Option<String> {
-    cx.read_from_clipboard()
+    cx.read_clipboard(gpui::ClipboardKind::Standard)
         .and_then(|item| item.text())
         .map(|text| clean_dialog_paste(&text))
         .filter(|text| !text.is_empty())

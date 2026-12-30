@@ -76,48 +76,48 @@ fn outline_kinds_turned_in_an_empty_strip_still_find_a_name(cx: &mut TestAppCont
     fixture.write(&fixture.path().join("A/inside.txt"), "x");
     let folder = fixture.path().to_str().unwrap().to_owned();
     let mut real = Real::start();
-    let (shell, cx) = open_root_with(cx, SETTLED, None);
-    land(&shell, cx, "/files", opened(), 1);
+    let (shell, mut cx) = open_root_with(cx, SETTLED, None);
+    land(&shell, &mut cx, "/files", opened(), 1);
     sent();
     // The window's own first listing came from the fixture, so the process starts level with it.
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().pane.greatest_listing = 0;
     });
-    go(&shell, cx, &folder);
-    real.serve(&shell, cx);
-    stands(&shell, cx, &["A"], &[]);
-    click_mark(&shell, cx, 0);
-    real.serve(&shell, cx);
-    stands(&shell, cx, &["A", "A/inside.txt"], &["A"]);
-    key(cx, "ctrl-3");
-    real.serve(&shell, cx);
-    stands(&shell, cx, &["A"], &[]);
+    go(&shell, &mut cx, &folder);
+    real.serve(&shell, &mut cx);
+    stands(&shell, &mut cx, &["A"], &[]);
+    click_mark(&shell, &mut cx, 0);
+    real.serve(&shell, &mut cx);
+    stands(&shell, &mut cx, &["A", "A/inside.txt"], &["A"]);
+    key(&mut cx, "ctrl-3");
+    real.serve(&shell, &mut cx);
+    stands(&shell, &mut cx, &["A"], &[]);
 
     // Left before a query, the strip changes nothing.
-    key(cx, "ctrl-g");
-    key(cx, "escape");
-    let lines = real.serve(&shell, cx);
+    key(&mut cx, "ctrl-g");
+    key(&mut cx, "escape");
+    let lines = real.serve(&shell, &mut cx);
     assert!(undo_then_list(&lines).is_empty(), "{lines:?}");
-    stands(&shell, cx, &["A"], &[]);
+    stands(&shell, &mut cx, &["A"], &[]);
 
     for chord in ["f", "ctrl-g", "ctrl-g", "i", "n", "s"] {
-        key(cx, chord);
+        key(&mut cx, chord);
     }
-    real.serve(&shell, cx);
-    stands(&shell, cx, &["A/inside.txt"], &[]);
-    let answered = shell.read_with(cx, |shell, _| {
+    real.serve(&shell, &mut cx);
+    stands(&shell, &mut cx, &["A/inside.txt"], &[]);
+    let answered = shell.read_with(&cx, |shell, _| {
         let session = &shell.panes[0].as_ref().unwrap().search.owner.session;
         (session.answered == session.r#gen, session.total)
     });
     assert_eq!(answered, (true, 1), "the typed generation is answered");
 
-    key(cx, "escape");
-    real.serve(&shell, cx);
-    assert_eq!(view(&shell, cx), View::Grid);
-    stands(&shell, cx, &["A"], &[]);
-    key(cx, "ctrl-1");
-    real.serve(&shell, cx);
-    stands(&shell, cx, &["A", "A/inside.txt"], &["A"]);
+    key(&mut cx, "escape");
+    real.serve(&shell, &mut cx);
+    assert_eq!(view(&shell, &mut cx), View::Grid);
+    stands(&shell, &mut cx, &["A"], &[]);
+    key(&mut cx, "ctrl-1");
+    real.serve(&shell, &mut cx);
+    stands(&shell, &mut cx, &["A", "A/inside.txt"], &["A"]);
     fixture.cleanup();
 }
 
@@ -133,40 +133,40 @@ fn outline_kinds_of_wait_for_a_name_never_end_a_search(cx: &mut TestAppContext) 
     }
     let folder = fixture.path().to_str().unwrap().to_owned();
     let mut real = Real::start();
-    let (shell, cx) = open_root_with(cx, SETTLED, None);
-    land(&shell, cx, "/files", opened(), 1);
+    let (shell, mut cx) = open_root_with(cx, SETTLED, None);
+    land(&shell, &mut cx, "/files", opened(), 1);
     sent();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().pane.greatest_listing = 0;
     });
-    go(&shell, cx, &folder);
-    real.serve(&shell, cx);
-    click_mark(&shell, cx, 0);
-    real.serve(&shell, cx);
-    set_in_place(&shell, cx, false);
-    real.serve(&shell, cx);
-    assert_eq!(open_rows(&shell, cx, 0), ["A"]);
+    go(&shell, &mut cx, &folder);
+    real.serve(&shell, &mut cx);
+    click_mark(&shell, &mut cx, 0);
+    real.serve(&shell, &mut cx);
+    set_in_place(&shell, &mut cx, false);
+    real.serve(&shell, &mut cx);
+    assert_eq!(open_rows(&shell, &mut cx, 0), ["A"]);
     for closes in [false, true] {
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             *shell.panes[0].as_mut().unwrap().selected = vec![800];
         });
         if closes {
-            click_mark(&shell, cx, 0);
+            click_mark(&shell, &mut cx, 0);
         } else {
-            key(cx, "ctrl-3");
-            key(cx, "ctrl-1");
+            key(&mut cx, "ctrl-3");
+            key(&mut cx, "ctrl-1");
         }
         for chord in ["f", "i", "n", "s"] {
-            key(cx, chord);
+            key(&mut cx, chord);
         }
-        let lines = real.serve(&shell, cx);
+        let lines = real.serve(&shell, &mut cx);
         assert!(lines.iter().any(|line| command(line) == "paths"));
-        stands(&shell, cx, &["A/inside.txt"], &[]);
-        key(cx, "escape");
-        real.serve(&shell, cx);
+        stands(&shell, &mut cx, &["A/inside.txt"], &[]);
+        key(&mut cx, "escape");
+        real.serve(&shell, &mut cx);
         let open: &[&str] = if closes { &[] } else { &["A"] };
-        assert_eq!(open_rows(&shell, cx, 0), open);
-        let gate = shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().nav.gate);
+        assert_eq!(open_rows(&shell, &mut cx, 0), open);
+        let gate = shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().nav.gate);
         assert!(!gate.paths_pending && gate.paths_orphans == 0, "{gate:?}");
     }
     fixture.cleanup();

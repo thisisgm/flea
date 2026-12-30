@@ -64,7 +64,7 @@ fn open(
 fn frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -208,7 +208,7 @@ fn launch_select_waits_for_initial_rows(cx: &mut TestAppContext) {
     let handle = open(cx, "list", 0, Some(TARGET));
     frame(cx, handle);
     listed(cx, handle, 0);
-    cx.executor().advance_clock(Duration::from_millis(500));
+    cx.advance_clock(Duration::from_millis(500));
     frame(cx, handle);
     handle
         .update(cx, |shell, _, _| {
@@ -315,8 +315,7 @@ fn sw18_launch_select_reveals_a_deep_row(cx: &mut TestAppContext) {
         );
         for phase in ["initial", "after Columns entry"] {
             if phase != "initial" {
-                cx.executor()
-                    .advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS + 1));
+                cx.advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS + 1));
             }
             frame(cx, handle);
             handle

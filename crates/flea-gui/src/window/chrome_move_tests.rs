@@ -58,7 +58,7 @@ fn edit<R>(
 fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -253,9 +253,8 @@ fn jobs_browse_chrome_click_and_move_respect_the_card_frame() {
             cx,
         );
     });
-    vcx.executor()
-        .advance_clock(std::time::Duration::from_millis(150));
-    vcx.run_until_parked();
+    vcx.advance_clock(std::time::Duration::from_millis(150));
+    vcx.run_until_parked_with_frame();
     frame(&mut cx, handle);
     let grid = control(&mut cx, handle, 7);
     let beside = chrome_at(&mut cx, handle);
@@ -283,7 +282,10 @@ fn framed(cx: &mut TestAppContext) -> Handle {
         shell.chrome.window_controls.desktop =
             Some(crate::window::window_controls::Desktop::Floating);
     });
-    cx.simulate_window_decorations_change(handle.into(), CLIENT);
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_decorations_change(CLIENT);
     cx.run_until_parked();
     frame(cx, handle);
     handle
@@ -354,7 +356,10 @@ fn a_double_click_on_the_header_ground_maximizes_only_beside_the_buttons() {
         "a control keeps its own clicks"
     );
     // Under a desktop titlebar the header behaves as it always has.
-    cx.simulate_window_decorations_change(handle.into(), Decorations::Server);
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_decorations_change(Decorations::Server);
     cx.run_until_parked();
     frame(&mut cx, handle);
     double_click(&mut vcx, at);

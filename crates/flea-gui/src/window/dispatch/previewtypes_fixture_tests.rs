@@ -18,29 +18,26 @@ thread_local! {
 }
 
 /// The native constructor in the columns view, the backend replaced by one that keeps every request line.
-pub(super) fn open<'a>(
-    cx: &'a mut TestAppContext,
-    path: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext, path: &str) -> (Entity<Shell>, VisualTestContext) {
     open_at(cx, path, None)
 }
 
 /// The same constructor at an explicit text size, the way a user's text setting reaches the window.
-pub(super) fn open_at<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn open_at(
+    cx: &mut TestAppContext,
     path: &str,
     rem: Option<f32>,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     open_with_preview(cx, path, rem, "automatic")
 }
 
 /// The native constructor with the preview loading preference supplied at launch.
-pub(super) fn open_with_preview<'a>(
-    cx: &'a mut TestAppContext,
+pub(super) fn open_with_preview(
+    cx: &mut TestAppContext,
     path: &str,
     rem: Option<f32>,
     load_on: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+) -> (Entity<Shell>, VisualTestContext) {
     // Load all settings so the first preview toggle cannot introduce defaults and force a new listing.
     let document = flea::uistate::from_file(&format!(
         r#"{{"keys":"default","view":"columns","preview":{{"column":true,"loadOn":"{load_on}"}},"places":{{"rail":"shown","showHome":true,"showTrash":true}}}}"#
@@ -70,13 +67,13 @@ pub(super) fn open_with_preview<'a>(
             monitor: None,
         })
     });
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         if let Some(rem) = rem {
             window.set_rem_size(px(rem));
         }
         Shell::new(launch, locale, events, window, cx)
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_ref().unwrap().nav.writer.borrow_mut() = Writer::default();
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
@@ -100,12 +97,12 @@ pub(super) fn file(name: &str, icon: &str, kind: &str, mode: u32) -> RowFacts {
 /// Frames and time for the settle and the swap, then every request line the backend received.
 pub(super) fn pump(cx: &mut VisualTestContext) -> Vec<String> {
     for _ in 0..6 {
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
     drain()
 }

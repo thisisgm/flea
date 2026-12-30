@@ -80,7 +80,7 @@ fn gm_prevsel_unicode_words_and_punctuation_use_word_boundaries() {
 
 #[gpui::test]
 fn gm_prevsel_clipped_text_cannot_become_a_selection_endpoint(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, _| {
         let run = gpui::TextRun {
             len: 6,
@@ -132,7 +132,7 @@ fn gm_prevsel_unlaid_markdown_blocks_never_produce_a_partial_clipboard() {
 
 #[gpui::test]
 fn gm_prevsel_escape_clears_a_range_waiting_for_missing_text(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, cx| {
         let mut s = selected(
             &[(0, "first\n"), (2, "last")],
@@ -162,7 +162,7 @@ fn ctrl_c() -> gpui::KeyDownEvent {
 
 #[gpui::test]
 fn gm_prevsel_copy_with_no_text_coming_leaves_the_key_to_its_table(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, cx| {
         let mut s = selected(
             &[(0, "first\n"), (2, "last")],
@@ -198,14 +198,15 @@ fn gm_prevsel_a_partly_covered_tab_is_copied_whole() {
 }
 
 fn clipboard(cx: &App) -> Option<String> {
-    cx.read_from_clipboard().and_then(|item| item.text())
+    cx.read_clipboard(gpui::ClipboardKind::Standard)
+        .and_then(|item| item.text())
 }
 
 #[gpui::test]
 fn gm_prevsel_a_copy_waiting_when_the_window_blurs_never_lands_later(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, cx| {
         for blurred in [false, true] {
             let s = selected(
@@ -215,7 +216,10 @@ fn gm_prevsel_a_copy_waiting_when_the_window_blurs_never_lands_later(
             );
             s.publish(window, cx);
             s.set_pending(true);
-            cx.write_to_clipboard(ClipboardItem::new_string("other app".into()));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string("other app".into()),
+            );
             assert!(key(&ctrl_c(), window, cx), "Copy waits for text on its way");
             if blurred {
                 blur(window, cx);
@@ -230,7 +234,7 @@ fn gm_prevsel_a_copy_waiting_when_the_window_blurs_never_lands_later(
 
 #[gpui::test]
 fn gm_prevsel_copy_waits_for_the_original_bytes_while_they_are_read(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, cx| {
         let mut s = selected(
             &[(0, "a\tb\n")],
@@ -240,7 +244,10 @@ fn gm_prevsel_copy_waits_for_the_original_bytes_while_they_are_read(cx: &mut gpu
         s.publish(window, cx);
         s.set_pending(true);
         s.complete_copy(cx);
-        cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string("sentinel".into()),
+        );
         assert!(key(&ctrl_c(), window, cx));
         assert_eq!(
             clipboard(cx).as_deref(),
@@ -258,7 +265,7 @@ fn gm_prevsel_copy_waits_for_the_original_bytes_while_they_are_read(cx: &mut gpu
 fn gm_prevsel_a_double_click_selects_only_the_word_under_the_pointer(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, cx| {
         let text = "h\u{e9}llo world";
         let run = gpui::TextRun {
@@ -332,7 +339,7 @@ fn r2_literal_tab_uses_its_own_byte_for_hit_mapping() {
 
 #[gpui::test]
 fn r2_blur_resets_every_selection_state_field(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    let (_, mut cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, cx| {
         let selection = Selection::default();
         selection.publish(window, cx);

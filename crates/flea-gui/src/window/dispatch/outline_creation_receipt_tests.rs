@@ -70,82 +70,82 @@ fn replaced_facts() -> FolderFacts {
 fn issue_1084_r2_new_file_card_keeps_the_original_directory_after_replacement(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open_root(cx, "default");
-    outline(&shell, cx, 0);
-    bind_file(&shell, cx);
-    set_cursor(&shell, cx, DEEP);
-    press(cx, "a");
-    assert_eq!(file_folder(&shell, cx).as_deref(), Some("/files/A/B"));
-    reread(&shell, cx);
-    outline_rows(&shell, cx, rows(), replaced_facts(), 3);
+    let (shell, mut cx) = open_root(cx, "default");
+    outline(&shell, &mut cx, 0);
+    bind_file(&shell, &mut cx);
+    set_cursor(&shell, &mut cx, DEEP);
+    press(&mut cx, "a");
+    assert_eq!(file_folder(&shell, &mut cx).as_deref(), Some("/files/A/B"));
+    reread(&shell, &mut cx);
+    outline_rows(&shell, &mut cx, rows(), replaced_facts(), 3);
     sent();
     cx.simulate_input("notes.txt");
-    press(cx, "enter");
+    press(&mut cx, "enter");
     let line = command("newfile");
     expected_folder(&line);
     let id = field_usize(&line, "id").unwrap();
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","op":"newFile","id":{id},"ok":false,"error":"{CHANGED}"}}"#),
     );
-    assert!(shell.read_with(cx, |shell, cx| {
+    assert!(shell.read_with(&cx, |shell, cx| {
         let view = shell.operation_view(0).unwrap().read(cx);
         matches!(&view.model.dialog, Some(Dialog::NewFile { busy: false, error, .. }) if !error.is_empty())
     }));
     no_refresh();
-    no_editor(&shell, cx);
-    stop(&shell, cx);
+    no_editor(&shell, &mut cx);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn issue_1084_r2_delayed_mkdir_carries_the_original_directory_after_replacement(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
-    set_cursor(&shell, cx, DEEP);
-    press(cx, "ctrl-shift-n");
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
+    set_cursor(&shell, &mut cx, DEEP);
+    press(&mut cx, "ctrl-shift-n");
     let delayed = command("mkdir");
-    reread(&shell, cx);
+    reread(&shell, &mut cx);
     expected_folder(&delayed);
     let id = field_usize(&delayed, "request").unwrap();
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"error","where":"mkdir","path":"/files/A/B","msg":"{CHANGED}"}}"#),
     );
-    assert!(shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy()));
-    outline_rows(&shell, cx, rows(), replaced_facts(), 3);
+    assert!(shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy()));
+    outline_rows(&shell, &mut cx, rows(), replaced_facts(), 3);
     reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","op":"creation","kind":"made","id":{id},"ok":false,"error":"{CHANGED}"}}"#
         ),
     );
     no_refresh();
-    no_editor(&shell, cx);
-    stop(&shell, cx);
+    no_editor(&shell, &mut cx);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn issue_1084_r2_mkdir_reply_during_reread_renames_one_nested_row(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
-    set_cursor(&shell, cx, DEEP);
-    let request = mkdir(cx);
-    reread(&shell, cx);
-    folder_reply(&shell, cx, request);
-    no_editor(&shell, cx);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
+    set_cursor(&shell, &mut cx, DEEP);
+    let request = mkdir(&mut cx);
+    reread(&shell, &mut cx);
+    folder_reply(&shell, &mut cx, request);
+    no_editor(&shell, &mut cx);
 
-    outline_rows(&shell, cx, rows(), facts(true), 3);
+    outline_rows(&shell, &mut cx, rows(), facts(true), 3);
     let list = command("list");
     assert_eq!(field_str(&list, "path").as_deref(), Some("/files"));
-    no_editor(&shell, cx);
+    no_editor(&shell, &mut cx);
 
-    outline_rows(&shell, cx, with_created_folder(), facts(true), 4);
-    shell.read_with(cx, |shell, _| {
+    outline_rows(&shell, &mut cx, with_created_folder(), facts(true), 4);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().selected.as_slice(),
             &[DEEP]
@@ -158,43 +158,43 @@ fn issue_1084_r2_mkdir_reply_during_reread_renames_one_nested_row(cx: &mut TestA
         assert_eq!(editor.source, NEW_FOLDER);
     });
 
-    press(cx, "escape");
-    reread(&shell, cx);
-    outline_rows(&shell, cx, with_created_folder(), facts(true), 5);
-    no_editor(&shell, cx);
-    stop(&shell, cx);
+    press(&mut cx, "escape");
+    reread(&shell, &mut cx);
+    outline_rows(&shell, &mut cx, with_created_folder(), facts(true), 5);
+    no_editor(&shell, &mut cx);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn issue_1084_r2_departure_cancels_a_queued_inline_rename(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
-    set_cursor(&shell, cx, DEEP);
-    let request = mkdir(cx);
-    reread(&shell, cx);
-    folder_reply(&shell, cx, request);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
+    set_cursor(&shell, &mut cx, DEEP);
+    let request = mkdir(&mut cx);
+    reread(&shell, &mut cx);
+    folder_reply(&shell, &mut cx, request);
+    shell.update_in(&mut cx, |shell, window, cx| {
         let step = Step::OpenPlace("/next".into());
         assert_eq!(shell.step(0, step, window, cx), Ok(true));
     });
-    land(&shell, cx, "/next", vec![row("keep", false)], 3);
-    no_editor(&shell, cx);
-    shell.update_in(cx, |shell, window, cx| {
+    land(&shell, &mut cx, "/next", vec![row("keep", false)], 3);
+    no_editor(&shell, &mut cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
         let step = Step::OpenPlace("/files".into());
         assert_eq!(shell.step(0, step, window, cx), Ok(true));
     });
-    outline_rows(&shell, cx, with_created_folder(), facts(true), 4);
-    no_editor(&shell, cx);
-    stop(&shell, cx);
+    outline_rows(&shell, &mut cx, with_created_folder(), facts(true), 4);
+    no_editor(&shell, &mut cx);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn issue_1084_r2_delayed_mkdir_preserves_select_all(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
-    set_cursor(&shell, cx, DEEP);
-    let request = mkdir(cx);
-    press(cx, "ctrl-a");
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
+    set_cursor(&shell, &mut cx, DEEP);
+    let request = mkdir(&mut cx);
+    press(&mut cx, "ctrl-a");
     let marks = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             let pane = shell.panes[0].as_ref().unwrap();
@@ -203,27 +203,26 @@ fn issue_1084_r2_delayed_mkdir_preserves_select_all(cx: &mut TestAppContext) {
             pane.selected.to_vec()
         })
     };
-    assert_eq!(marks(cx), (0..7).collect::<Vec<_>>());
-    folder_reply(&shell, cx, request);
+    assert_eq!(marks(&mut cx), (0..7).collect::<Vec<_>>());
+    folder_reply(&shell, &mut cx, request);
     no_refresh();
-    assert_eq!(marks(cx), (0..7).collect::<Vec<_>>());
-    no_editor(&shell, cx);
-    stop(&shell, cx);
+    assert_eq!(marks(&mut cx), (0..7).collect::<Vec<_>>());
+    no_editor(&shell, &mut cx);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn issue_1084_r2_watch_can_renumber_marks_before_a_delayed_mkdir(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
-    set_cursor(&shell, cx, DEEP);
-    press(cx, "ctrl-a");
-    let request = mkdir(cx);
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
+    set_cursor(&shell, &mut cx, DEEP);
+    press(&mut cx, "ctrl-a");
+    let request = mkdir(&mut cx);
     cx.update(|window, _| window.activate_window());
-    reply(&shell, cx, r#"{"t":"changed","path":"/files"}"#);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(
-            crate::navigation::watch::WATCH_MS + 1,
-        ));
+    reply(&shell, &mut cx, r#"{"t":"changed","path":"/files"}"#);
+    cx.advance_clock(std::time::Duration::from_millis(
+        crate::navigation::watch::WATCH_MS + 1,
+    ));
     cx.run_until_parked();
     assert_eq!(
         field_str(&command("list"), "path").as_deref(),
@@ -233,15 +232,15 @@ fn issue_1084_r2_watch_can_renumber_marks_before_a_delayed_mkdir(cx: &mut TestAp
     earlier.depth = 2;
     let mut renumbered = rows();
     renumbered.insert(DEEP, earlier);
-    outline_rows(&shell, cx, renumbered.clone(), facts(true), 3);
-    shell.read_with(cx, |shell, _| {
+    outline_rows(&shell, &mut cx, renumbered.clone(), facts(true), 3);
+    shell.read_with(&cx, |shell, _| {
         let pane = shell.panes[0].as_ref().unwrap();
         assert_eq!(pane.pane.cursor, DEEP + 1);
         assert!(pane.selected.contains(&(DEEP + 1)));
         assert!(!pane.selected.contains(&DEEP));
     });
     sent();
-    folder_reply(&shell, cx, request);
+    folder_reply(&shell, &mut cx, request);
     assert_eq!(
         field_str(&command("list"), "path").as_deref(),
         Some("/files")
@@ -249,36 +248,36 @@ fn issue_1084_r2_watch_can_renumber_marks_before_a_delayed_mkdir(cx: &mut TestAp
     let mut created = row("A/B/New Folder", true);
     created.depth = 2;
     renumbered.insert(DEEP, created);
-    outline_rows(&shell, cx, renumbered, facts(true), 4);
-    shell.read_with(cx, |shell, _| {
+    outline_rows(&shell, &mut cx, renumbered, facts(true), 4);
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().selected.as_slice(),
             &[DEEP]
         );
         assert_eq!(shell.rename.edit.as_ref().unwrap().source, NEW_FOLDER);
     });
-    stop(&shell, cx);
+    stop(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn issue_1084_r2_a_new_refresh_supersedes_the_queued_inline_rename(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    outline(&shell, cx, 0);
-    set_cursor(&shell, cx, DEEP);
-    let request = mkdir(cx);
-    reread(&shell, cx);
-    folder_reply(&shell, cx, request);
-    shell.update_in(cx, |shell, window, cx| {
+    let (shell, mut cx) = open(cx, "default");
+    outline(&shell, &mut cx, 0);
+    set_cursor(&shell, &mut cx, DEEP);
+    let request = mkdir(&mut cx);
+    reread(&shell, &mut cx);
+    folder_reply(&shell, &mut cx, request);
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(shell.step(0, Step::Refresh(None), window, cx), Ok(false));
     });
-    outline_rows(&shell, cx, with_created_folder(), facts(true), 3);
+    outline_rows(&shell, &mut cx, with_created_folder(), facts(true), 3);
     assert_eq!(
         field_str(&command("list"), "path").as_deref(),
         Some("/files")
     );
-    outline_rows(&shell, cx, with_created_folder(), facts(true), 4);
-    no_editor(&shell, cx);
-    stop(&shell, cx);
+    outline_rows(&shell, &mut cx, with_created_folder(), facts(true), 4);
+    no_editor(&shell, &mut cx);
+    stop(&shell, &mut cx);
 }
 
 #[path = "outline_creation_landing_tests.rs"]

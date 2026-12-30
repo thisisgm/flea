@@ -34,21 +34,20 @@ fn choose(shell: &Entity<Shell>, action: &str, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(&format!("{}enter", "down ".repeat(index)));
     // The chosen action lands after the clock moves: its jobs and the menu's own timers settle here.
     for _ in 0..3 {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(200));
+        cx.advance_clock(std::time::Duration::from_millis(200));
         frame(cx);
     }
 }
 
 #[gpui::test]
 fn pb_devices_menu_open_reaches_the_mounted_volumes_folder(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    menu(&shell, "Archive", cx);
-    choose(&shell, "open", cx);
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    menu(&shell, "Archive", &mut cx);
+    choose(&shell, "open", &mut cx);
     // The requested place, as raildrive's Return test reads it: the listing answer is not part of this unit.
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .pane
@@ -60,7 +59,7 @@ fn pb_devices_menu_open_reaches_the_mounted_volumes_folder(cx: &mut TestAppConte
 
 #[gpui::test]
 fn pb_devices_menu_unlock_reaches_the_locked_rows_card(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
+    let (shell, service, mut cx) = open("{}", cx);
     service.answer(
         "lsblk",
         0,
@@ -70,10 +69,10 @@ fn pb_devices_menu_unlock_reaches_the_locked_rows_card(cx: &mut TestAppContext) 
         ),
     );
     service.answer("gio", 0, PHONE);
-    frame(cx);
-    menu(&shell, "Backup", cx);
-    choose(&shell, "unlockVolume", cx);
-    shell.read_with(cx, |shell, cx| {
+    frame(&mut cx);
+    menu(&shell, "Backup", &mut cx);
+    choose(&shell, "unlockVolume", &mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let unlock = shell.rail.as_ref().unwrap().unlock.as_ref().unwrap();
         let card = unlock.view.read(cx).host.card.as_ref().unwrap();
         assert!(card.opened);
@@ -83,12 +82,12 @@ fn pb_devices_menu_unlock_reaches_the_locked_rows_card(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn pb_devices_menu_flash_image_opens_the_drive_picker_without_writing(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    menu(&shell, "Archive", cx);
-    choose(&shell, "flashImage", cx);
-    assert!(shell.read_with(cx, |shell, _| shell.operations.archive.flash.shown()));
-    assert!(!shell.read_with(cx, |shell, _| shell.operations.archive.flash.running()));
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    menu(&shell, "Archive", &mut cx);
+    choose(&shell, "flashImage", &mut cx);
+    assert!(shell.read_with(&cx, |shell, _| shell.operations.archive.flash.shown()));
+    assert!(!shell.read_with(&cx, |shell, _| shell.operations.archive.flash.running()));
     assert!(service
         .jobs
         .borrow()
@@ -98,13 +97,13 @@ fn pb_devices_menu_flash_image_opens_the_drive_picker_without_writing(cx: &mut T
 
 #[gpui::test]
 fn pb_devices_menu_removed_row_never_opens_a_replacement(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    menu(&shell, "Archive", cx);
-    let before = shell.read_with(cx, |shell, _| {
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    menu(&shell, "Archive", &mut cx);
+    let before = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.place().to_owned()
     });
-    source(&shell, cx).update(cx, |source, cx| source.poll_now(cx));
+    source(&shell, &mut cx).update(&mut cx, |source, cx| source.poll_now(cx));
     service.answer(
         "lsblk",
         1,
@@ -112,10 +111,10 @@ fn pb_devices_menu_removed_row_never_opens_a_replacement(cx: &mut TestAppContext
             .replace("/dev/sda1", "/dev/sdc1")
             .replace("Archive", "Replacement"),
     );
-    frame(cx);
-    choose(&shell, "open", cx);
+    frame(&mut cx);
+    choose(&shell, "open", &mut cx);
     // place() moves on the request, before any listing answers, so a stale open shows here.
-    let after = shell.read_with(cx, |shell, _| {
+    let after = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.place().to_owned()
     });
     assert_eq!(after, before);
@@ -124,10 +123,10 @@ fn pb_devices_menu_removed_row_never_opens_a_replacement(cx: &mut TestAppContext
 
 #[gpui::test]
 fn pb_devices_menu_unmount_uses_unmount_instead_of_eject(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
-    ready(&service, cx);
-    menu(&shell, "Archive", cx);
-    choose(&shell, "unmountVolume", cx);
+    let (shell, service, mut cx) = open("{}", cx);
+    ready(&service, &mut cx);
+    menu(&shell, "Archive", &mut cx);
+    choose(&shell, "unmountVolume", &mut cx);
     let jobs: Vec<_> = service
         .jobs
         .borrow()

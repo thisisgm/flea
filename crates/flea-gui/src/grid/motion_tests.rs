@@ -56,7 +56,7 @@ fn scroll(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> (f32, f32, bo
 fn flick(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> f32 {
     touch(cx, handle, TouchPhase::Started, 0.);
     for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(8));
+        cx.advance_clock(Duration::from_millis(8));
         touch(cx, handle, TouchPhase::Moved, -8.);
     }
     touch(cx, handle, TouchPhase::Ended, 0.);
@@ -73,7 +73,7 @@ fn a_grid_touchpad_flick_coasts_on_the_list_tail(cx: &mut TestAppContext) {
     let lifted = flick(cx, handle);
     let mut last = lifted;
     for _ in 0..400 {
-        cx.executor().advance_clock(Duration::from_millis(8));
+        cx.advance_clock(Duration::from_millis(8));
         frame(cx, handle);
         let (at, _, running) = scroll(cx, handle);
         assert!(at >= last, "the tail never moves back");
@@ -93,7 +93,7 @@ fn a_grid_touchpad_flick_coasts_on_the_list_tail(cx: &mut TestAppContext) {
 fn a_grid_press_holds_the_tail(cx: &mut TestAppContext) {
     let handle = grid(cx);
     flick(cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
@@ -109,7 +109,7 @@ fn a_grid_press_holds_the_tail(cx: &mut TestAppContext) {
         .unwrap();
     let held = scroll(cx, handle);
     assert!(!held.2, "a press ends the tail");
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     frame(cx, handle);
     assert_eq!(
         scroll(cx, handle).0,
@@ -137,7 +137,7 @@ fn a_grid_tail_stops_on_the_frame_it_reaches_an_end(cx: &mut TestAppContext) {
     flick(cx, handle);
     touch(cx, handle, TouchPhase::Started, 0.);
     for _ in 0..3 {
-        cx.executor().advance_clock(Duration::from_millis(8));
+        cx.advance_clock(Duration::from_millis(8));
         touch(cx, handle, TouchPhase::Moved, 8.);
     }
     touch(cx, handle, TouchPhase::Ended, 0.);
@@ -146,7 +146,7 @@ fn a_grid_tail_stops_on_the_frame_it_reaches_an_end(cx: &mut TestAppContext) {
     assert!(running, "the lift leaves a tail toward the top");
     let mut frames = 0;
     loop {
-        cx.executor().advance_clock(Duration::from_millis(8));
+        cx.advance_clock(Duration::from_millis(8));
         frame(cx, handle);
         frames += 1;
         let (at, _, running) = scroll(cx, handle);

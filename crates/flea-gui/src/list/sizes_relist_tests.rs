@@ -51,7 +51,7 @@ fn fxsizeblink_columns_relist_keeps_sizes_until_one_changed_answer(cx: &mut Test
 
 fn keeps_sizes_until_one_changed_answer(cx: &mut TestAppContext, view: View) {
     let (backend, _receiver) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.simulate_resize(size(px(640.), px(400.)));
     cx.update(|window, cx| {
@@ -118,7 +118,7 @@ fn keeps_sizes_until_one_changed_answer(cx: &mut TestAppContext, view: View) {
 #[gpui::test]
 fn fxsizeblink_refresh_covers_prior_watch_notice_but_keeps_later_changes(cx: &mut TestAppContext) {
     let (backend, _receiver) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|_, cx| {
         entity.update(cx, |shell, _| {
@@ -156,7 +156,7 @@ fn fxsizeblink_cancelled_refresh_clears_painted_bytes_even_when_backend_stops(
     cx: &mut TestAppContext,
 ) {
     let (backend, _receiver) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -193,7 +193,7 @@ fn fxsizeblink_cancelled_refresh_clears_painted_bytes_even_when_backend_stops(
 #[gpui::test]
 fn fxsizeblink_hidden_size_column_does_not_carry_unused_display_bytes(cx: &mut TestAppContext) {
     let (backend, _receiver) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -225,7 +225,7 @@ fn fxsizeblink_hidden_size_column_does_not_carry_unused_display_bytes(cx: &mut T
 #[gpui::test]
 fn fxsizeblink_a_second_reread_keeps_sizes_while_the_first_walks_are_out(cx: &mut TestAppContext) {
     let (backend, _receiver) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.simulate_resize(size(px(640.), px(400.)));
     cx.update(|window, cx| {

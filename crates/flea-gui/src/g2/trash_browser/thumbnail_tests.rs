@@ -10,7 +10,7 @@ fn trash_image_rows_never_ask_for_a_thumbnail_after_the_settle() {
             .filter(|line| line.contains(r#""c":"trashthumb""#))
             .count()
     };
-    cx.executor().advance_clock(Duration::from_millis(70));
+    cx.advance_clock(Duration::from_millis(70));
     cx.run_until_parked();
     assert_eq!(
         asks(),

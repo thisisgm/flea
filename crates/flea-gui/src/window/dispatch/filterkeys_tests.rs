@@ -14,15 +14,15 @@ mod filter_accept_tests;
 
 #[gpui::test]
 fn unbound_printable_letters_show_the_filter_hint(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     cx.simulate_keystrokes("n");
     assert_eq!(
-        read(&shell, cx, "lastMessage", &[]),
+        read(&shell, &mut cx, "lastMessage", &[]),
         "Press / to filter this folder by name"
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .filter
@@ -31,18 +31,18 @@ fn unbound_printable_letters_show_the_filter_hint(cx: &mut TestAppContext) {
             .to_owned()),
         ""
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn action_keys_and_open_query_lines_keep_their_own_text(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     cx.simulate_keystrokes("j");
-    assert_eq!(read(&shell, cx, "lastMessage", &[]), "");
+    assert_eq!(read(&shell, &mut cx, "lastMessage", &[]), "");
     cx.simulate_keystrokes("/ n");
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .filter
@@ -51,10 +51,10 @@ fn action_keys_and_open_query_lines_keep_their_own_text(cx: &mut TestAppContext)
             .to_owned()),
         "n"
     );
-    assert_eq!(read(&shell, cx, "lastMessage", &[]), "");
+    assert_eq!(read(&shell, &mut cx, "lastMessage", &[]), "");
     cx.simulate_keystrokes("escape f n");
-    assert_eq!(read(&shell, cx, "lastMessage", &[]), "");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "lastMessage", &[]), "");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[test]
@@ -77,14 +77,14 @@ fn columns_search_washes_only_the_non_cursor_typed_runs() {
             ])
             .unwrap();
     });
-    let (shell, cx) = open_in(&mut app, "default", "columns");
-    land(&shell, cx, "/files", vec![row("Kinds", true)], 1);
+    let (shell, mut cx) = open_in(&mut app, "default", "columns");
+    land(&shell, &mut cx, "/files", vec![row("Kinds", true)], 1);
     cx.update(|window, cx| shell.update(cx, |shell, cx| host::settle(shell, window, cx)));
     cx.run_until_parked();
     cx.simulate_keystrokes("f c o d e");
     answer(
         &shell,
-        cx,
+        &mut cx,
         4,
         vec![
             row("code-c.c", false),
@@ -97,9 +97,9 @@ fn columns_search_washes_only_the_non_cursor_typed_runs() {
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    let (bounds, colour) = shell.read_with(cx, |shell, _| {
+    let (bounds, colour) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.state.query.as_str(), "code");
         let paint = host
@@ -168,7 +168,7 @@ fn columns_search_washes_only_the_non_cursor_typed_runs() {
             assert!(other.runs.iter().all(|run| run.font_id == regular));
         });
     });
-    let before = shell.read_with(cx, |shell, _| {
+    let before = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let paint = host
             .columns
@@ -187,9 +187,9 @@ fn columns_search_washes_only_the_non_cursor_typed_runs() {
     cx.simulate_keystrokes("down up");
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         let paint = host
             .columns
@@ -205,13 +205,13 @@ fn columns_search_washes_only_the_non_cursor_typed_runs() {
         );
         assert!(paint.cache.len() <= paint.cache.capacity());
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn composition_does_not_publish_a_filter_hint(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open(cx, "default");
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     cx.simulate_event(KeyDownEvent {
         keystroke: Keystroke {
             key: "n".into(),
@@ -221,8 +221,8 @@ fn composition_does_not_publish_a_filter_hint(cx: &mut TestAppContext) {
         is_held: false,
         prefer_character_input: true,
     });
-    assert_eq!(read(&shell, cx, "lastMessage", &[]), "");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert_eq!(read(&shell, &mut cx, "lastMessage", &[]), "");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[path = "filter_action_tests.rs"]

@@ -30,13 +30,10 @@ pub(crate) fn built(slot: Slot, cx: &App) {
     }
 }
 
-fn mounted<'a>(
-    cx: &'a mut TestAppContext,
-    view: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
+fn mounted(cx: &mut TestAppContext, view: &str) -> (Entity<Shell>, VisualTestContext) {
     cx.update(|cx| cx.set_global(Renders::default()));
     let settings = format!(r#""view":"{view}","keys":"default","preview":{{"column":false}}"#);
-    let (shell, cx) = open_root_with(cx, &settings, None);
+    let (shell, mut cx) = open_root_with(cx, &settings, None);
     cx.simulate_resize(size(px(1200.), px(680.)));
     cx.update(|window, cx| {
         window.activate_window();
@@ -44,7 +41,7 @@ fn mounted<'a>(
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         (0..120)
             .map(|i| RowFacts {
@@ -54,12 +51,13 @@ fn mounted<'a>(
             .collect(),
         120,
     );
-    frame(cx);
+    frame(&mut cx);
     (shell, cx)
 }
 
 fn frame(cx: &mut VisualTestContext) {
-    cx.simulate_frame_request(Default::default());
+    cx.platform_window()
+        .simulate_frame_request(Default::default());
     cx.run_until_parked();
 }
 
@@ -92,27 +90,33 @@ fn list_frame(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> crate::input
 
 #[gpui::test]
 fn smooth_cached_chrome_stays_idle_through_list_wheel_and_hover(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx, "list");
-    let before = counts(cx);
+    let (shell, mut cx) = mounted(cx, "list");
+    let initial = list_frame(&shell, &mut cx);
+    let at = point(
+        initial.bounds.left() + px(90.),
+        initial.bounds.top() + px(2. * initial.row),
+    );
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    frame(&mut cx);
+    let before = counts(&mut cx);
     assert!(before.into_iter().all(|count| count > 0), "{before:?}");
-    let initial = list_frame(&shell, cx);
     for index in 0..10 {
         let at = point(
             initial.bounds.left() + px(90.),
             initial.bounds.top() + px((index % 6 + 2) as f32 * initial.row),
         );
         cx.simulate_mouse_move(at, None, Modifiers::none());
-        frame(cx);
-        let scroll = list_frame(&shell, cx).scroll;
-        wheel(cx, at);
-        frame(cx);
+        frame(&mut cx);
+        let scroll = list_frame(&shell, &mut cx).scroll;
+        wheel(&mut cx, at);
+        frame(&mut cx);
         assert!(
-            list_frame(&shell, cx).scroll > scroll,
+            list_frame(&shell, &mut cx).scroll > scroll,
             "wheel step {index} did not repaint the scrolled list"
         );
     }
-    let after = counts(cx);
-    let scroll = shell.read_with(cx, |shell, _| {
+    let after = counts(&mut cx);
+    let scroll = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.scroll_y
     });
     assert!(scroll > 0., "wheel events must scroll the mounted list");
@@ -127,12 +131,12 @@ fn smooth_cached_chrome_stays_idle_through_list_wheel_and_hover(cx: &mut TestApp
             cx.notify();
         })
     });
-    cx.run_until_parked();
-    let selected = counts(cx);
+    cx.run_until_parked_with_frame();
+    let selected = counts(&mut cx);
     assert!(selected[Slot::Footer as usize] > after[Slot::Footer as usize]);
     cx.simulate_resize(size(px(1110.), px(700.)));
-    cx.run_until_parked();
-    let resized = counts(cx);
+    cx.run_until_parked_with_frame();
+    let resized = counts(&mut cx);
     assert!(resized
         .into_iter()
         .zip(selected)
@@ -144,8 +148,8 @@ fn smooth_cached_chrome_stays_idle_through_list_wheel_and_hover(cx: &mut TestApp
         });
         window.refresh();
     });
-    cx.run_until_parked();
-    let themed = counts(cx);
+    cx.run_until_parked_with_frame();
+    let themed = counts(&mut cx);
     assert!(themed.into_iter().zip(resized).all(|(new, old)| new > old));
 
     cx.update(|window, cx| {
@@ -162,7 +166,7 @@ fn smooth_cached_chrome_stays_idle_through_list_wheel_and_hover(cx: &mut TestApp
     });
     land(
         &shell,
-        cx,
+        &mut cx,
         "/other",
         vec![RowFacts {
             name: "next".into(),
@@ -170,20 +174,20 @@ fn smooth_cached_chrome_stays_idle_through_list_wheel_and_hover(cx: &mut TestApp
         }],
         121,
     );
-    cx.run_until_parked();
-    let navigated = counts(cx);
+    cx.run_until_parked_with_frame();
+    let navigated = counts(&mut cx);
     assert!(navigated
         .into_iter()
         .zip(themed)
         .all(|(new, old)| new > old));
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.path_labels[0].as_ref(), "/other")
     });
 }
 
 #[gpui::test]
 fn smooth_motion_rebuilds_slots_when_footer_counts_change(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx, "list");
+    let (shell, mut cx) = mounted(cx, "list");
     let painted_counts = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, cx| {
             let footer = shell.surfaces[0].footer.as_ref().unwrap().read(cx);
@@ -193,34 +197,34 @@ fn smooth_motion_rebuilds_slots_when_footer_counts_change(cx: &mut TestAppContex
             )
         })
     };
-    let (before, _) = painted_counts(cx);
-    let before_renders = counts(cx);
-    let at = list_frame(&shell, cx).bounds.center();
+    let (before, _) = painted_counts(&mut cx);
+    let before_renders = counts(&mut cx);
+    let at = list_frame(&shell, &mut cx).bounds.center();
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
             *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
         });
     });
-    wheel(cx, at);
-    frame(cx);
-    assert!(shell.read_with(cx, |shell, _| {
+    wheel(&mut cx, at);
+    frame(&mut cx);
+    assert!(shell.read_with(&cx, |shell, _| {
         shell.slots.motion.replay == Replay::RebuildSlots
     }));
-    let (painted, expected) = painted_counts(cx);
+    let (painted, expected) = painted_counts(&mut cx);
     assert_ne!(painted, before);
     assert_eq!(painted, expected);
-    assert!(counts(cx)[Slot::Footer as usize] > before_renders[Slot::Footer as usize]);
+    assert!(counts(&mut cx)[Slot::Footer as usize] > before_renders[Slot::Footer as usize]);
 }
 
 #[gpui::test]
 fn smooth_columns_rehover_and_scrollbar_hide_replay_static_slots(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx, "columns");
+    let (shell, mut cx) = mounted(cx, "columns");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             crate::window::columns_tests::host::settle(shell, window, cx);
         })
     });
-    frame(cx);
+    frame(&mut cx);
     let column = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, cx| {
             let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
@@ -233,37 +237,38 @@ fn smooth_columns_rehover_and_scrollbar_hide_replay_static_slots(cx: &mut TestAp
             )
         })
     };
-    let (drawn, _, _, _) = column(cx);
+    let (drawn, _, _, _) = column(&mut cx);
     let at = point(
         drawn.frame.bounds.left() + px(90.),
         drawn.frame.bounds.top() + px(2.5 * drawn.frame.row),
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    frame(cx);
-    let (_, before_hover, _, _) = column(cx);
+    frame(&mut cx);
+    let (_, before_hover, _, _) = column(&mut cx);
     let before_hover = before_hover.expect("pointer rests over an active row");
-    let before = counts(cx);
-    let before_pane = pane_frames(cx);
+    let before = counts(&mut cx);
+    let before_pane = pane_frames(&mut cx);
 
-    wheel(cx, at);
-    let (scrolled, hover_on_scroll, retry, _) = column(cx);
+    wheel(&mut cx, at);
+    frame(&mut cx);
+    let (scrolled, hover_on_scroll, retry, _) = column(&mut cx);
     assert!(scrolled.frame.scroll > drawn.frame.scroll && scrolled.shown);
     assert_eq!(hover_on_scroll, Some(before_hover));
     assert!(retry.is_some(), "scroll paint must queue a rehover retry");
-    assert_eq!(counts(cx), before);
-    assert!(pane_frames(cx) > before_pane);
+    assert_eq!(counts(&mut cx), before);
+    assert!(pane_frames(&mut cx) > before_pane);
 
-    let before_retry = pane_frames(cx);
-    frame(cx);
-    let (_, hovered, retry, _) = column(cx);
+    let before_retry = pane_frames(&mut cx);
+    frame(&mut cx);
+    let (_, hovered, retry, _) = column(&mut cx);
     assert!(retry.is_none(), "catch-up frame consumes the painted lag");
     assert!(hovered.unwrap() > before_hover);
-    assert_eq!(counts(cx), before);
-    assert!(pane_frames(cx) > before_retry);
+    assert_eq!(counts(&mut cx), before);
+    assert!(pane_frames(&mut cx) > before_retry);
 
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    cx.executor().advance_clock(Duration::from_secs(2));
-    frame(cx);
+    cx.advance_clock(Duration::from_secs(2));
+    frame(&mut cx);
     // Start near the hold deadline after the neighboring tracks and wheel have settled.
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
@@ -279,28 +284,28 @@ fn smooth_columns_rehover_and_scrollbar_hide_replay_static_slots(cx: &mut TestAp
             shell.notify_pane_motion(0, cx);
         })
     });
-    frame(cx);
-    assert!(column(cx).0.shown);
-    let before = counts(cx);
+    frame(&mut cx);
+    assert!(column(&mut cx).0.shown);
+    let before = counts(&mut cx);
     assert!(before.into_iter().all(|count| count > 0));
-    let previous = pane_frames(cx);
-    cx.executor().advance_clock(Duration::from_millis(100));
-    frame(cx);
-    let (drawn, _, _, opacity) = column(cx);
+    let previous = pane_frames(&mut cx);
+    cx.advance_clock(Duration::from_millis(100));
+    frame(&mut cx);
+    let (drawn, _, _, opacity) = column(&mut cx);
     assert!(!drawn.shown);
     assert_eq!(opacity, 0.);
-    assert!(pane_frames(cx) > previous);
-    assert!(shell.read_with(cx, |shell, _| shell.slots.motion.replay == Replay::Motion));
-    assert_eq!(counts(cx), before);
+    assert!(pane_frames(&mut cx) > previous);
+    assert!(shell.read_with(&cx, |shell, _| shell.slots.motion.replay == Replay::Motion));
+    assert_eq!(counts(&mut cx), before);
 }
 
 #[gpui::test]
 fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx, "list");
+    let (shell, mut cx) = mounted(cx, "list");
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    cx.background_executor.advance_clock(Duration::from_secs(2));
-    frame(cx);
-    let initial = counts(cx);
+    cx.advance_clock(Duration::from_secs(2));
+    frame(&mut cx);
+    let initial = counts(&mut cx);
     assert!(initial.into_iter().all(|count| count > 0), "{initial:?}");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -320,7 +325,7 @@ fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
         })
     });
     crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     crate::g2::context_menus::element::PAINTED.with(|painted| {
         assert!(
             !painted.borrow().is_empty(),
@@ -329,25 +334,25 @@ fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
     });
     cx.simulate_keystrokes("escape");
     crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     crate::g2::context_menus::element::PAINTED.with(|painted| {
         assert!(
             painted.borrow().is_empty(),
             "closing card must unmount on frame one"
         );
     });
-    let closed = counts(cx);
+    let closed = counts(&mut cx);
     assert!(closed.into_iter().zip(initial).all(|(new, old)| new > old));
-    let initial_frame = list_frame(&shell, cx);
+    let initial_frame = list_frame(&shell, &mut cx);
     let at = point(
         initial_frame.bounds.left() + px(90.),
         initial_frame.bounds.top() + px(2.5 * initial_frame.row),
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    wheel(cx, at);
-    frame(cx);
-    let after_first = counts(cx);
-    assert!(list_frame(&shell, cx).scroll > initial_frame.scroll);
+    wheel(&mut cx, at);
+    frame(&mut cx);
+    let after_first = counts(&mut cx);
+    assert!(list_frame(&shell, &mut cx).scroll > initial_frame.scroll);
     assert!(
         after_first
             .into_iter()
@@ -355,16 +360,16 @@ fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
             .all(|(new, old)| new > old),
         "stale child caches must rebuild instead of replaying across Shell's cached frame"
     );
-    let first_scroll = list_frame(&shell, cx).scroll;
-    wheel(cx, at);
-    frame(cx);
-    assert!(list_frame(&shell, cx).scroll > first_scroll);
+    let first_scroll = list_frame(&shell, &mut cx).scroll;
+    wheel(&mut cx, at);
+    frame(&mut cx);
+    assert!(list_frame(&shell, &mut cx).scroll > first_scroll);
     assert_eq!(
-        counts(cx),
+        counts(&mut cx),
         after_first,
         "rebuilt slots must replay on the next motion frame"
     );
-    assert!(shell.read_with(cx, |shell, _| shell.slots.motion.replay == Replay::Motion));
+    assert!(shell.read_with(&cx, |shell, _| shell.slots.motion.replay == Replay::Motion));
 }
 
 #[path = "motion_slot_refresh_tests.rs"]

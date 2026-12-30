@@ -118,7 +118,10 @@ impl Render for Moving {
 fn the_tracked_caption_paints_without_allocating(cx: &mut TestAppContext) {
     let mut count = |inline: bool| {
         let handle = cx.add_window(|_, _| Moving(inline));
-        cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_resize(size(px(908.), px(619.)));
         for _ in 0..5 {
             frame(cx, handle);
         }
@@ -161,7 +164,10 @@ fn a_caseless_language_draws_the_caption_untracked(cx: &mut TestAppContext) {
     handle
         .update(cx, |hero, _, cx| hero.show(true, cx))
         .unwrap();
-    cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     frame(cx, handle);
     let phrase = handle
         .update(cx, |hero, _, _| hero.phrases()[0].clone())
@@ -199,7 +205,10 @@ fn an_indic_language_draws_the_caption_untracked(cx: &mut TestAppContext) {
     handle
         .update(cx, |hero, _, cx| hero.show(true, cx))
         .unwrap();
-    cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(908.), px(619.)));
     frame(cx, handle);
     let phrase = handle
         .update(cx, |hero, _, _| hero.phrases()[0].clone())

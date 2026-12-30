@@ -63,23 +63,23 @@ fn menu_open_on(
 
 #[gpui::test]
 fn the_menu_open_on_a_file_runs_the_opener(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx, _, _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     assert!(
-        menu_open(&shell, cx, 1, &["/files/notes.txt"]),
+        menu_open(&shell, &mut cx, 1, &["/files/notes.txt"]),
         "the opener claims the choice, so no refusal follows"
     );
     assert_eq!(launched(), ["/files/notes.txt"]);
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn search_enter_reveal_menu_open_still_opens_the_audio_result(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
+    let (shell, mut cx, _, _keep) = shell(cx);
     cx.simulate_keystrokes("f s");
     super::search_open_tests::answer(
         &shell,
-        cx,
+        &mut cx,
         1,
         vec![
             row("Music/Album", true),
@@ -87,16 +87,21 @@ fn search_enter_reveal_menu_open_still_opens_the_audio_result(cx: &mut TestAppCo
         ],
     );
     cx.simulate_keystrokes("down");
-    assert!(menu_open(&shell, cx, 1, &["/files/Music/Album/track.flac"]));
+    assert!(menu_open(
+        &shell,
+        &mut cx,
+        1,
+        &["/files/Music/Album/track.flac"]
+    ));
     assert_eq!(launched(), ["/files/Music/Album/track.flac"]);
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn the_menu_open_on_an_archive_hands_it_to_quick_look(cx: &mut TestAppContext) {
-    let (shell, cx, (actions, _), _keep) = shell(cx);
-    set_cursor(&shell, cx, 2);
-    assert!(menu_open(&shell, cx, 2, &["/files/backup.tar.zst"]));
+    let (shell, mut cx, (actions, _), _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 2);
+    assert!(menu_open(&shell, &mut cx, 2, &["/files/backup.tar.zst"]));
     assert_eq!(
         launched(),
         Vec::<String>::new(),
@@ -104,21 +109,21 @@ fn the_menu_open_on_an_archive_hands_it_to_quick_look(cx: &mut TestAppContext) {
     );
     assert!(actions.borrow().is_empty(), "{:?}", actions.borrow());
     assert_eq!(
-        looking(&shell, cx),
+        looking(&shell, &mut cx),
         "true",
         "the archive opens in Quick Look"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn the_menu_open_opens_the_whole_captured_selection(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx, _, _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     // Open takes the validated captured selection, independent of the cursor.
     assert!(menu_open(
         &shell,
-        cx,
+        &mut cx,
         1,
         &["/files/todo.txt", "/files/notes.txt"]
     ));
@@ -128,20 +133,20 @@ fn the_menu_open_opens_the_whole_captured_selection(cx: &mut TestAppContext) {
         &calls[0][1..],
         ["--open-selection", "/files/todo.txt", "/files/notes.txt"]
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh350_menu_open_uses_every_captured_path_including_offscreen_marks(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx, _, _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     cx.simulate_keystrokes("f5");
-    let count = shell.read_with(cx, |shell, _| {
+    let count = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.first_count()
     });
     land_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/files",
         (0..count)
@@ -150,13 +155,13 @@ fn gh350_menu_open_uses_every_captured_path_including_offscreen_marks(cx: &mut T
         1000,
         2,
     );
-    assert!(shell.read_with(cx, |shell, _| {
+    assert!(shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         !host.pane.busy() && host.pane.held.row(900).is_none() && host.pane.held.row(901).is_none()
     }));
     assert!(menu_open_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         1,
         &[
@@ -171,37 +176,37 @@ fn gh350_menu_open_uses_every_captured_path_including_offscreen_marks(cx: &mut T
         launched(),
         ["/files/one.png /files/two.png /files/three.png /files/notes.txt"]
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn the_menu_open_in_a_busy_pane_launches_nothing(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
-    set_cursor(&shell, cx, 1);
+    let (shell, mut cx, _, _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 1);
     cx.simulate_keystrokes("f5");
-    assert!(shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy()));
-    assert!(menu_open(&shell, cx, 1, &["/files/notes.txt"]));
+    assert!(shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy()));
+    assert!(menu_open(&shell, &mut cx, 1, &["/files/notes.txt"]));
     assert_eq!(
         launched(),
         Vec::<String>::new(),
         "a busy pane hands nothing to flea --open"
     );
-    land(&shell, cx, "/files", home(), 2);
-    quit(&shell, cx);
+    land(&shell, &mut cx, "/files", home(), 2);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn the_menu_open_on_the_unfocused_dual_pane_opens_that_panes_row(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
+    let (shell, mut cx, _, _keep) = shell(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(crate::window::startup::View::Dual, window, cx)
         })
     });
-    let right = asked_on(&shell, cx, 1);
+    let right = asked_on(&shell, &mut cx, 1);
     land_on(
         &shell,
-        cx,
+        &mut cx,
         1,
         &right,
         vec![row("beta", true), row("report.pdf", false)],
@@ -209,7 +214,7 @@ fn the_menu_open_on_the_unfocused_dual_pane_opens_that_panes_row(cx: &mut TestAp
         1,
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.focus_side),
+        shell.read_with(&cx, |shell, _| shell.focus_side),
         0,
         "the right pane is unfocused when its menu opens"
     );
@@ -220,24 +225,28 @@ fn the_menu_open_on_the_unfocused_dual_pane_opens_that_panes_row(cx: &mut TestAp
         })
     });
     let file = format!("{}/report.pdf", right.trim_end_matches('/'));
-    assert!(menu_open_on(&shell, cx, 1, 1, &[&file], None));
+    assert!(menu_open_on(&shell, &mut cx, 1, 1, &[&file], None));
     assert_eq!(launched(), [file], "Open ran on the menu's pane");
-    assert_eq!(asked(&shell, cx), "/files", "the left pane did not move");
-    quit(&shell, cx);
+    assert_eq!(
+        asked(&shell, &mut cx),
+        "/files",
+        "the left pane did not move"
+    );
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn gh350_menu_open_keeps_its_single_validated_target_when_cursor_is_an_archive(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, (actions, _), _keep) = shell(cx);
-    set_cursor(&shell, cx, 2);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, (actions, _), _keep) = shell(cx);
+    set_cursor(&shell, &mut cx, 2);
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
     assert!(menu_open_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         2,
         &["/files/notes.txt"],
@@ -249,11 +258,11 @@ fn gh350_menu_open_keeps_its_single_validated_target_when_cursor_is_an_archive(
         "the unrelated cursor archive cannot replace the validated target"
     );
     assert_eq!(
-        looking(&shell, cx),
+        looking(&shell, &mut cx),
         "false",
         "the unrelated cursor archive opens no Quick Look"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }
 
 #[gpui::test]
@@ -261,7 +270,7 @@ fn ey379_neighbour_archive_open_waits_for_its_own_row_and_never_opens_a_replacem
     cx: &mut TestAppContext,
 ) {
     for missing in [false, true] {
-        let (shell, cx, _, _keep) = shell(cx);
+        let (shell, mut cx, _, _keep) = shell(cx);
         let mut archive = home().remove(2);
         archive.name = "neighbour.zip".into();
         let chosen = Chosen {
@@ -290,23 +299,23 @@ fn ey379_neighbour_archive_open_waits_for_its_own_row_and_never_opens_a_replacem
                 shell.dispatch(Order::Menu(chosen), window, cx);
             })
         });
-        assert_eq!(asked(&shell, cx), "/parent");
+        assert_eq!(asked(&shell, &mut cx), "/parent");
         assert_eq!(launched(), Vec::<String>::new());
         let rows = if missing {
             vec![row("replacement.txt", false)]
         } else {
             vec![archive]
         };
-        land(&shell, cx, "/parent", rows, 2);
-        assert_eq!(looking(&shell, cx), (!missing).to_string());
+        land(&shell, &mut cx, "/parent", rows, 2);
+        assert_eq!(looking(&shell, &mut cx), (!missing).to_string());
         assert_eq!(launched(), Vec::<String>::new());
-        quit(&shell, cx);
+        quit(&shell, &mut cx);
     }
 }
 
 #[gpui::test]
 fn ey379_neighbour_image_open_launches_only_its_target(cx: &mut TestAppContext) {
-    let (shell, cx, _, _keep) = shell(cx);
+    let (shell, mut cx, _, _keep) = shell(cx);
     super::test_shell::sent();
     let mut image = row("neighbour.png", false);
     image.icon = "image-x-generic".into();
@@ -343,8 +352,8 @@ fn ey379_neighbour_image_open_launches_only_its_target(cx: &mut TestAppContext) 
     let calls = launched_argv();
     assert_eq!(calls.len(), 1);
     assert_eq!(&calls[0][1..], ["--open", "/parent/neighbour.png"]);
-    assert_eq!(asked(&shell, cx), "/files");
-    shell.read_with(cx, |shell, _| {
+    assert_eq!(asked(&shell, &mut cx), "/files");
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 1);
         assert_eq!(host.selected, [1]);
@@ -354,5 +363,5 @@ fn ey379_neighbour_image_open_launches_only_its_target(cx: &mut TestAppContext) 
         !requests.iter().any(|line| line.contains(r#""c":"paths""#)),
         "{requests:?}"
     );
-    quit(&shell, cx);
+    quit(&shell, &mut cx);
 }

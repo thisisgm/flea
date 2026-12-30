@@ -3,8 +3,8 @@ use super::*;
 
 #[gpui::test]
 fn fix1_motion_without_a_hover_change_notifies_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let frame = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let notified = Rc::new(std::cell::Cell::new(0usize));
@@ -48,8 +48,8 @@ fn fix1_motion_without_a_hover_change_notifies_nothing(cx: &mut TestAppContext) 
 // r1-5: SelectionBand.qml:122-128 steps the edge scroll per presented frame by frame time, at any refresh rate.
 #[gpui::test]
 fn fix1_band_edge_scroll_steps_per_presented_frame_by_measured_time(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let frame = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     cx.update(|_, cx| {
@@ -76,13 +76,12 @@ fn fix1_band_edge_scroll_steps_per_presented_frame_by_measured_time(cx: &mut Tes
             cx.notify();
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     for _ in 0..3 {
-        cx.executor().advance_clock(Duration::from_millis(8));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
+        cx.advance_clock(Duration::from_millis(8));
+        cx.run_until_parked_with_frame();
     }
-    let scroll = shell.read_with(cx, |shell, _| {
+    let scroll = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.scroll_y
     });
     let wanted = crate::input::EDGE_RATE * 0.024;
@@ -95,8 +94,8 @@ fn fix1_band_edge_scroll_steps_per_presented_frame_by_measured_time(cx: &mut Tes
 // The scrollbar hides as soon as its hold ends.
 #[gpui::test]
 fn fix1_scrollbar_hides_on_the_first_frame_after_the_hold(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
-    let frame = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = mounted(cx);
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let at = point(
@@ -113,15 +112,15 @@ fn fix1_scrollbar_hides_on_the_first_frame_after_the_hold(cx: &mut TestAppContex
     let draw = |cx: &mut gpui::VisualTestContext| {
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
     };
     cx.update(|_, cx| cx.set_reduce_motion(false));
     let glide = Duration::from_millis(crate::input::scroll::RETURN_MS as u64);
-    cx.executor().advance_clock(glide);
-    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.advance_clock(glide);
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     cx.run_until_parked();
-    let remaining = shell.read_with(cx, |shell, cx| {
+    let remaining = shell.read_with(&cx, |shell, cx| {
         let input = &shell.panes[0].as_ref().unwrap().input;
         let elapsed = cx
             .background_executor()
@@ -129,10 +128,10 @@ fn fix1_scrollbar_hides_on_the_first_frame_after_the_hold(cx: &mut TestAppContex
             .saturating_duration_since(input.moved_at.unwrap());
         Duration::from_millis(1000).saturating_sub(elapsed)
     });
-    cx.executor().advance_clock(remaining);
+    cx.advance_clock(remaining);
     cx.run_until_parked();
-    draw(cx);
-    shell.read_with(cx, |shell, cx| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let input = &shell.panes[0].as_ref().unwrap().input;
         let now = cx.background_executor().now();
         assert_eq!(input.opacity(now, false), 0.);
@@ -143,11 +142,11 @@ fn fix1_scrollbar_hides_on_the_first_frame_after_the_hold(cx: &mut TestAppContex
 // A long listing keeps a thin thumb at rest, as Grid does, so its depth and place stay visible.
 #[gpui::test]
 fn a_resting_list_keeps_a_thin_thumb_that_use_widens(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
+    let (shell, mut cx) = mounted(cx);
     let thumb = |cx: &mut gpui::VisualTestContext| {
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let shell = shell.read(cx);
             let input = &shell.panes[0].as_ref().unwrap().input;
             let drawn = input.drawn.unwrap();
@@ -165,8 +164,8 @@ fn a_resting_list_keeps_a_thin_thumb_that_use_widens(cx: &mut TestAppContext) {
             (drawn.knob.size.width, ink.map(|ink| ink == rest))
         })
     };
-    assert_eq!(thumb(cx), (px(2.), Some(true)), "at rest");
-    let at = shell.read_with(cx, |shell, _| {
+    assert_eq!(thumb(&mut cx), (px(2.), Some(true)), "at rest");
+    let at = shell.read_with(&cx, |shell, _| {
         let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
         frame.bounds.center()
     });
@@ -177,13 +176,13 @@ fn a_resting_list_keeps_a_thin_thumb_that_use_widens(cx: &mut TestAppContext) {
         ..Default::default()
     });
     cx.run_until_parked();
-    assert_eq!(thumb(cx), (px(6.), Some(false)), "in use");
+    assert_eq!(thumb(&mut cx), (px(6.), Some(false)), "in use");
 }
 
 // r1-8: the list frame starts where the composition puts the pane's rows.
 #[gpui::test]
 fn fix1_list_frame_follows_the_composition_rows(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
+    let (shell, mut cx) = mounted(cx);
     let (frame, rows) = cx.update(|window, cx| {
         shell.update(cx, |shell, _| {
             let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();

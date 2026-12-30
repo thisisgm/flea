@@ -64,10 +64,10 @@ fn fixcards_ey495_holding_the_extract_eye_reveals_until_release(cx: &mut gpui::T
     use crate::{backend::Backend, state::tests::shell_with, window::root::Root};
     use gpui::{AppContext, Modifiers, MouseButton};
     let (backend, _lines) = Backend::test_operation_channel();
-    let (root, cx) = cx.add_window_view(|_, cx| Root {
+    let (root, mut cx) = cx.add_window_view(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     cx.update(|_, cx| {
         shell.update(cx, |s, cx| {
@@ -79,29 +79,35 @@ fn fixcards_ey495_holding_the_extract_eye_reveals_until_release(cx: &mut gpui::T
             cx.notify();
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let held = |cx: &mut gpui::VisualTestContext| {
         shell.read_with(cx, |s, _| s.operations.archive.extract.eye_held())
     };
     let eye = shell
-        .read_with(cx, |s, _| s.operations.archive.eye.get())
+        .read_with(&cx, |s, _| s.operations.archive.eye.get())
         .expect("the Extract card paints its eye");
     let card = cx
         .debug_bounds("op2-card")
         .expect("the Extract card is drawn");
     let beside = gpui::point(card.left() + gpui::px(4.), card.top() + gpui::px(4.));
     cx.simulate_mouse_down(beside, MouseButton::Left, Modifiers::none());
-    assert!(!held(cx), "a press off the eye reveals nothing");
+    assert!(!held(&mut cx), "a press off the eye reveals nothing");
     cx.simulate_mouse_up(beside, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_down(eye.center(), MouseButton::Left, Modifiers::none());
-    assert!(held(cx), "a press held on the eye reveals the password");
+    assert!(
+        held(&mut cx),
+        "a press held on the eye reveals the password"
+    );
     cx.simulate_mouse_up(card.center(), MouseButton::Left, Modifiers::none());
-    assert!(!held(cx), "a release on the card masks it again");
+    assert!(!held(&mut cx), "a release on the card masks it again");
     cx.simulate_mouse_down(eye.center(), MouseButton::Left, Modifiers::none());
-    assert!(held(cx), "a second press on the eye reveals it again");
+    assert!(held(&mut cx), "a second press on the eye reveals it again");
     let outside = gpui::point(gpui::px(-20.), gpui::px(-20.));
     cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::none());
-    assert!(!held(cx), "a release dragged off the window masks it too");
+    assert!(
+        !held(&mut cx),
+        "a release dragged off the window masks it too"
+    );
 }
 
 // EY-557: a press held on a Compress field's painted eye reveals that field alone, and any release masks it.
@@ -112,10 +118,10 @@ fn fixcards_ey557_holding_a_compress_eye_reveals_that_field_until_release(
     use crate::{backend::Backend, state::tests::shell_with, window::root::Root};
     use gpui::{AppContext, Modifiers, MouseButton};
     let (backend, _lines) = Backend::test_operation_channel();
-    let (root, cx) = cx.add_window_view(|_, cx| Root {
+    let (root, mut cx) = cx.add_window_view(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     cx.update(|_, cx| {
         shell.update(cx, |s, cx| {
@@ -130,7 +136,7 @@ fn fixcards_ey557_holding_a_compress_eye_reveals_that_field_until_release(
             cx.notify();
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     // The Password and Confirm fields' revealed flags in body order, then whether the closed Extract card's eye is held.
     let revealed = |cx: &mut gpui::VisualTestContext| {
         shell.read_with(cx, |s, _| {
@@ -161,32 +167,32 @@ fn fixcards_ey557_holding_a_compress_eye_reveals_that_field_until_release(
         .debug_bounds("op2-card")
         .expect("the Compress card is drawn");
     assert_eq!(
-        revealed(cx),
+        revealed(&mut cx),
         [false, false, false],
         "both fields open masked"
     );
     cx.simulate_mouse_down(password.center(), MouseButton::Left, Modifiers::none());
     assert_eq!(
-        revealed(cx),
+        revealed(&mut cx),
         [true, false, false],
         "the Password eye reveals Password alone"
     );
     cx.simulate_mouse_up(card.center(), MouseButton::Left, Modifiers::none());
     assert_eq!(
-        revealed(cx),
+        revealed(&mut cx),
         [false, false, false],
         "a release on the card masks it again"
     );
     cx.simulate_mouse_down(confirm.center(), MouseButton::Left, Modifiers::none());
     assert_eq!(
-        revealed(cx),
+        revealed(&mut cx),
         [false, true, false],
         "the Confirm eye reveals Confirm alone"
     );
     let outside = gpui::point(gpui::px(-20.), gpui::px(-20.));
     cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::none());
     assert_eq!(
-        revealed(cx),
+        revealed(&mut cx),
         [false, false, false],
         "a release dragged off the window masks it too"
     );
@@ -240,13 +246,13 @@ fn normal_window_space_release_masks_archive_password_eye(cx: &mut gpui::TestApp
     use crate::{backend::Backend, state::tests::shell_with, window::root::Root};
     use gpui::{AppContext, KeyDownEvent, KeyUpEvent, Keystroke};
     let (backend, _lines) = Backend::test_operation_channel();
-    let (root, cx) = cx.add_window_view(|window, cx| {
+    let (root, mut cx) = cx.add_window_view(|window, cx| {
         let shell = cx.new(|cx| shell_with(backend, cx));
         let focus = shell.read(cx).focus.clone();
         window.focus(&focus, cx);
         Root { shell }
     });
-    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    let shell = root.read_with(&cx, |root, _| root.shell.clone());
     cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
     let space = Keystroke::parse_with_os("space", gpui::OperatingSystem::Linux).unwrap();
     let down = || KeyDownEvent {
@@ -268,11 +274,11 @@ fn normal_window_space_release_masks_archive_password_eye(cx: &mut gpui::TestApp
     cx.run_until_parked();
     cx.simulate_keystrokes("tab");
     cx.simulate_event(down());
-    assert!(shell.read_with(cx, |s, _| s.operations.archive.extract.eye_held()));
+    assert!(shell.read_with(&cx, |s, _| s.operations.archive.extract.eye_held()));
     cx.simulate_event(KeyUpEvent {
         keystroke: space.clone(),
     });
-    assert!(!shell.read_with(cx, |s, _| s.operations.archive.extract.eye_held()));
+    assert!(!shell.read_with(&cx, |s, _| s.operations.archive.extract.eye_held()));
     cx.update(|_, cx| {
         shell.update(cx, |s, cx| {
             s.operations.archive.extract.close();
@@ -290,14 +296,14 @@ fn normal_window_space_release_masks_archive_password_eye(cx: &mut gpui::TestApp
     cx.run_until_parked();
     cx.simulate_keystrokes("tab");
     cx.simulate_event(down());
-    assert!(shell.read_with(cx, |s, _| s
+    assert!(shell.read_with(&cx, |s, _| s
         .operations
         .archive
         .compress
         .as_ref()
         .is_some_and(super::compress::Compress::eye_held)));
     cx.simulate_event(KeyUpEvent { keystroke: space });
-    assert!(!shell.read_with(cx, |s, _| s
+    assert!(!shell.read_with(&cx, |s, _| s
         .operations
         .archive
         .compress

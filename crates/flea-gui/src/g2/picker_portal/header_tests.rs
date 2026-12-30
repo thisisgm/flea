@@ -13,10 +13,11 @@ fn answer(f: &mut Fixture, listing: u64) {
         r#"{{"t":"listed","n":2,"v":{listing},"w":true,"path":"/d/sub"}}"#
     )));
     f.listing.say(Line::Reply(format!(r#"{{"t":"rows","start":0,"listing":{listing},"rows":[{{"n":"a.txt","d":false,"s":3,"m":0,"p":33188,"i":"text-x-generic"}},{{"n":"b.txt","d":false,"s":9,"m":5,"p":33188,"i":"text-x-generic"}}]}}"#)));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
 }
 
 fn title(f: &mut Fixture, column: Option<Column>) -> Point<Pixels> {
+    f.cx.run_until_parked_with_frame();
     f.cx.update(|_, cx| {
         let view = f.picker.read(cx).browse.listing.read(cx);
         let state = view.drawn();
@@ -71,6 +72,7 @@ fn open_modified_menu(f: &mut Fixture, label: &str) -> Point<Pixels> {
 }
 
 fn drawn_modified(f: &mut Fixture) -> (f32, String) {
+    f.cx.run_until_parked_with_frame();
     f.cx.update(|_, cx| {
         let state = f.picker.read(cx).browse.listing.read(cx).drawn();
         let cell = state.drawn.layout.cell(Column::Date).unwrap();
@@ -238,7 +240,7 @@ fn picker_header_menu_dismisses_on_growth_and_shrink_before_answer_band_clicks(
             let old_overlay = f.cx.debug_bounds("picker-header-menu").unwrap();
 
             f.cx.simulate_resize(end);
-            f.cx.run_until_parked();
+            f.cx.run_until_parked_with_frame();
             let at = f.cx.debug_bounds(button).unwrap().center();
             if start == small {
                 assert!(
@@ -276,12 +278,13 @@ fn picker_applies_modified_time_from_settings_and_drops_the_column_when_narrow(
     let compact = drawn_modified(&mut f);
     let on = flea::uistate::from_file(r#"{"pickerModifiedTime":true}"#);
     f.update(|picker, cx| picker.apply_settings(&on, cx));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let full = drawn_modified(&mut f);
     assert!(full.0 > compact.0);
     assert_eq!(full.1.len(), 16);
 
     f.cx.simulate_resize(gpui::size(px(385.), px(700.)));
+    f.cx.run_until_parked_with_frame();
     f.cx.update(|_, cx| {
         let state = f.picker.read(cx).browse.listing.read(cx).drawn();
         assert_eq!(state.header.drawn.layout, state.drawn.layout);

@@ -160,8 +160,7 @@ fn ey224_tags_choice_keeps_the_flyout_and_marks_the_tag(cx: &mut TestAppContext)
     let mut fixture = Fixture::new(cx, 0o644);
     fixture.open(cx, 1, vec![]);
     // The menu's first show swap ends on the clock, as in a live window; a mark drawn before then waits for it.
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(400));
+    cx.advance_clock(std::time::Duration::from_millis(400));
     cx.run_until_parked();
     let path = fixture
         .root

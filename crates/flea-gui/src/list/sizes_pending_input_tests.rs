@@ -33,7 +33,7 @@ pub(super) fn land_with_pending_mark(
 fn row_actions_wait_for_the_locate_even_with_visible_marks(cx: &mut TestAppContext) {
     for marked in [vec![OUTSIDE], vec![0, OUTSIDE]] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -102,7 +102,7 @@ fn assert_row_actions_refused(
 #[gpui::test]
 fn trash_and_tags_cannot_overtake_a_queued_move(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
@@ -134,7 +134,7 @@ fn trash_and_tags_cannot_overtake_a_queued_move(cx: &mut TestAppContext) {
 #[gpui::test]
 fn escape_clears_queued_toggle_without_climbing(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -170,7 +170,7 @@ fn pointer_replacement_discards_pending_marks(cx: &mut TestAppContext) {
         (MouseButton::Right, 10., vec![]),
     ] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -224,7 +224,7 @@ fn refused(path: &str) -> Event {
 fn reload_waits_for_bulk_rename_to_release_paths(cx: &mut TestAppContext) {
     for refuse in [false, true] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -271,7 +271,7 @@ fn reload_waits_for_bulk_rename_to_release_paths(cx: &mut TestAppContext) {
 fn bulk_rename_paths_release_retries_owed_size_order(cx: &mut TestAppContext) {
     for refuse in [false, true] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {

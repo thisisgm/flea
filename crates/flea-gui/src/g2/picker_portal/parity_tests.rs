@@ -18,13 +18,13 @@ fn pb_picker1_grid_switch_is_mounted(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     seed(&mut f, "/d");
     f.cx.simulate_keystrokes("ctrl-3");
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert!(
         f.cx.debug_bounds("picker-grid").is_some(),
         "Ctrl+3 mounts the actual grid"
     );
     f.cx.simulate_keystrokes("ctrl-1");
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert!(f.cx.debug_bounds("picker-grid").is_none());
 }
 
@@ -42,7 +42,7 @@ fn pb_picker1_space_marks_through_checks(cx: &mut TestAppContext) {
         "Space reaches the mark backend"
     );
     f.checks.say(Line::Reply(r#"{"t":"picker","id":1,"op":"mark","ok":true,"marks":[{"path":"/d/a.txt","bytes":3}],"removed":0}"#.into()));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert_eq!(f.read(|picker| picker.marks.len()), 1);
     assert!(f.cx.debug_bounds("picker-selection-status").is_some());
 }
@@ -89,7 +89,7 @@ fn pb_picker1_filter_keyboard_choice_relists(cx: &mut TestAppContext) {
     );
     seed(&mut f, "/");
     f.cx.simulate_keystrokes("tab down");
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     assert!(
         f.cx.debug_bounds("picker-filter-menu").is_some(),
         "Down on focused trigger opens filters"
@@ -154,6 +154,7 @@ fn pb_picker1_check_header_and_compact_date_share_geometry(cx: &mut TestAppConte
     let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
     seed(&mut f, "/d");
     let listing = f.read(|picker| picker.browse.listing.clone());
+    f.cx.run_until_parked_with_frame();
     let (leading, date_width, date) = f.cx.update(|_, cx| {
         let view = listing.read(cx);
         let drawn = view.drawn();
@@ -181,13 +182,14 @@ fn pb_picker1_refused_path_returns_to_entry(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     seed(&mut f, "/d");
     f.cx.simulate_keystrokes("ctrl-l");
+    f.cx.run_until_parked_with_frame();
     f.cx.simulate_input("/gone");
     f.cx.simulate_keystrokes("enter");
     f.cx.run_until_parked();
     f.listing.say(Line::Reply(
         r#"{"t":"peeked","path":"/gone","first":0,"n":0,"failed":true,"rows":[]}"#.into(),
     ));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let path = f.update(|picker, cx| picker.browse.path_view(cx));
     let (editing, text, focused) = f.cx.update(|window, cx| {
         let view = path.read(cx);

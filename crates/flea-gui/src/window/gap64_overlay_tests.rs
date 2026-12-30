@@ -13,8 +13,7 @@ fn sol_gap64_programmatic_close_keeps_jobs_and_closes_the_menu_once(cx: &mut Tes
         shell.operation_line(0, RUNNING_JOB, window, cx);
     });
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
     cx.run_until_parked();
     frame(cx, handle);
     assert!(marks(cx, handle, "op1-scrim").is_some());

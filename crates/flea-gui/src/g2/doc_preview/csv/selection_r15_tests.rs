@@ -27,7 +27,7 @@ fn redraw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -138,10 +138,10 @@ fn footer(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (String, u64) {
 #[gpui::test]
 fn csv_copy_checks_disk_and_owns_the_changed_notice(app: &mut TestAppContext) {
     let (_file, path) = file(ORIGINAL.as_bytes());
-    let (shell, cx) = test_shell::open_root(app, "omarchy");
+    let (shell, mut cx) = test_shell::open_root(app, "omarchy");
     test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![RowFacts {
             name: "table.csv".into(),
@@ -158,7 +158,7 @@ fn csv_copy_checks_disk_and_owns_the_changed_notice(app: &mut TestAppContext) {
             |shell, cx| assert!(shell.open_quick_look(0, window, cx)),
         );
     });
-    let table = shell.read_with(cx, |shell, cx| {
+    let table = shell.read_with(&cx, |shell, cx| {
         let look = shell.quick_look.as_ref().expect("open Quick Look");
         let body = &look.view.read(cx).subject().expect("CSV subject").body;
         match &body.doc().expect("CSV document").view {
@@ -168,16 +168,16 @@ fn csv_copy_checks_disk_and_owns_the_changed_notice(app: &mut TestAppContext) {
     });
 
     for reset in 0..5 {
-        table.update(cx, |view, cx| {
+        table.update(&mut cx, |view, cx| {
             view.set_text("table.csv", ORIGINAL, cx);
             view.path.clone_from(&path);
         });
-        redraw(cx);
-        let before = footer(&shell, cx);
-        let (start, end) = table.read_with(cx, |view, _| endpoints(&view.selection));
+        redraw(&mut cx);
+        let before = footer(&shell, &mut cx);
+        let (start, end) = table.read_with(&cx, |view, _| endpoints(&view.selection));
         cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
-        table.update(cx, |view, _| {
+        table.update(&mut cx, |view, _| {
             // The copy crosses a missing record beyond the complete first screen.
             view.feed.first_to = 2;
             remove_middle_row(view);
@@ -189,20 +189,25 @@ fn csv_copy_checks_disk_and_owns_the_changed_notice(app: &mut TestAppContext) {
             _ => CHANGED.to_owned(),
         };
         std::fs::write(&path, on_disk).expect("change CSV on disk");
-        cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into())));
+        cx.update(|_, cx| {
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string("sentinel".into()),
+            )
+        });
         cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
         cx.simulate_keystrokes("ctrl-c");
         cx.run_until_parked();
 
         if reset == 0 {
-            assert_eq!(clipboard(cx).as_deref(), Some(ORIGINAL.trim_end()));
-            assert_eq!(footer(&shell, cx), before);
-            table.read_with(cx, |view, _| assert_eq!(view.copy_notice, None));
+            assert_eq!(clipboard(&mut cx).as_deref(), Some(ORIGINAL.trim_end()));
+            assert_eq!(footer(&shell, &mut cx), before);
+            table.read_with(&cx, |view, _| assert_eq!(view.copy_notice, None));
             continue;
         }
 
-        assert_eq!(clipboard(cx).as_deref(), Some("sentinel"));
-        table.read_with(cx, |view, _| {
+        assert_eq!(clipboard(&mut cx).as_deref(), Some("sentinel"));
+        table.read_with(&cx, |view, _| {
             assert!(!view.selection.chunks.contains_key(&2));
             assert!(!view.selection.waiting());
             assert_eq!(view.selection.text(), None);
@@ -212,24 +217,24 @@ fn csv_copy_checks_disk_and_owns_the_changed_notice(app: &mut TestAppContext) {
                 3
             );
         });
-        let (text, serial) = footer(&shell, cx);
+        let (text, serial) = footer(&shell, &mut cx);
         assert_eq!(text, NOTICE);
         cx.simulate_keystrokes("ctrl-c");
-        assert_eq!(clipboard(cx).as_deref(), Some("sentinel"));
-        assert_eq!(footer(&shell, cx), (NOTICE.into(), serial + 1));
+        assert_eq!(clipboard(&mut cx).as_deref(), Some("sentinel"));
+        assert_eq!(footer(&shell, &mut cx), (NOTICE.into(), serial + 1));
 
         match reset {
             1 => cx.simulate_keystrokes("escape"),
             2 => {
-                redraw(cx);
+                redraw(&mut cx);
                 cx.simulate_click(start, Modifiers::none());
             }
-            3 => table.update(cx, |view, cx| view.set_path("/next.csv", cx)),
-            _ => table.update(cx, |view, cx| view.set_text("next.csv", "other\n", cx)),
+            3 => table.update(&mut cx, |view, cx| view.set_path("/next.csv", cx)),
+            _ => table.update(&mut cx, |view, cx| view.set_text("next.csv", "other\n", cx)),
         }
         cx.run_until_parked();
-        assert!(footer(&shell, cx).0.is_empty());
-        table.read_with(cx, |view, _| assert_eq!(view.copy_notice, None));
+        assert!(footer(&shell, &mut cx).0.is_empty());
+        table.read_with(&cx, |view, _| assert_eq!(view.copy_notice, None));
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

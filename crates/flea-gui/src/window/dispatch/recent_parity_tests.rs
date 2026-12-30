@@ -17,39 +17,39 @@ fn recent(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn pb_recent_hidden_toggle_refuses_without_changing_preferences(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    recent(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    recent(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-shift-.");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        read(&shell, cx, "statusPrimary"),
+        read(&shell, &mut cx, "statusPrimary"),
         "Recent shows every item it lists, hidden ones included"
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(!shell.panes[0].as_ref().unwrap().nav.folders.borrow().hidden)
     });
     assert!(sent().is_empty(), "the refusal sends no request");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_recent_new_folder_key_refuses_before_mkdir(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    recent(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    recent(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-shift-n");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        read(&shell, cx, "statusPrimary"),
+        read(&shell, &mut cx, "statusPrimary"),
         "Recent cannot hold a new folder. Open a folder first"
     );
     assert!(!sent().iter().any(|line| line.contains("mkdir")));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn ey392_recent_draws_back_and_up_live_because_both_close_it(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_at(cx, "/");
-    land(&shell, cx, "/", vec![row("note.txt", false)], 1);
+    let (shell, mut cx) = open_root_at(cx, "/");
+    land(&shell, &mut cx, "/", vec![row("note.txt", false)], 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_ref().unwrap();
@@ -58,14 +58,14 @@ fn ey392_recent_draws_back_and_up_live_because_both_close_it(cx: &mut TestAppCon
             shell.recent_open(0, Vec::new(), window, cx);
         })
     });
-    frame(cx);
-    let (back, up) = shell.read_with(cx, |shell, cx| {
+    frame(&mut cx);
+    let (back, up) = shell.read_with(&cx, |shell, cx| {
         let inputs = &shell.chrome.view.as_ref().unwrap().read(cx).inputs;
         (inputs.back, inputs.up)
     });
     assert!(back, "v0.3.12 draws Back at full ink in Recent");
     assert!(up, "v0.3.12 draws Up at full ink in Recent");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn arabic(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
@@ -91,33 +91,33 @@ fn arabic(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn i50_public_a68_recent_hidden_refusal_paints_arabic(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    recent(&shell, cx);
-    arabic(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    recent(&shell, &mut cx);
+    arabic(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-shift-.");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        read(&shell, cx, "statusPrimary"),
+        read(&shell, &mut cx, "statusPrimary"),
         "تعرض العناصر الأخيرة كل ما في قائمتها، بما في ذلك العناصر المخفية"
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(!shell.panes[0].as_ref().unwrap().nav.folders.borrow().hidden)
     });
     assert!(sent().is_empty(), "the refusal sends no request");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn i50_public_a68_recent_new_folder_refusal_paints_arabic(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    recent(&shell, cx);
-    arabic(&shell, cx);
+    let (shell, mut cx) = open_root(cx, "default");
+    recent(&shell, &mut cx);
+    arabic(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-shift-n");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        read(&shell, cx, "statusPrimary"),
+        read(&shell, &mut cx, "statusPrimary"),
         "لا يمكن إنشاء مجلد في العناصر الأخيرة. افتح مجلدًا أولًا"
     );
     assert!(!sent().iter().any(|line| line.contains("mkdir")));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

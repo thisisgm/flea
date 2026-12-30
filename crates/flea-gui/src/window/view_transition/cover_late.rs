@@ -27,7 +27,7 @@ fn asks(name: &str) -> Vec<String> {
 }
 
 fn wait(rig: &mut Rig, ms: u64) {
-    rig.cx.executor().advance_clock(Duration::from_millis(ms));
+    rig.cx.advance_clock(Duration::from_millis(ms));
     rig.cx.run_until_parked();
 }
 
@@ -43,7 +43,7 @@ fn folder(rig: &mut Rig, total: usize) {
         let asked = shell.panes[0].as_ref().unwrap().pane.swap.pending.as_ref();
         asked.expect("the folder is asked for again").first
     });
-    let (shell, cx) = (rig.shell.clone(), &mut *rig.cx);
+    let (shell, cx) = (rig.shell.clone(), &mut rig.cx);
     land_on(
         &shell,
         cx,
@@ -195,7 +195,7 @@ fn a_covered_picture_readies_no_preview_worker(cx: &mut TestAppContext) {
     {
         let mut rig = Rig::new(cx, SIZES[2]);
         let rows = ["one.jpg", "two.jpg"].map(|name| file(name, "image-x-generic"));
-        let (shell, app) = (rig.shell.clone(), &mut *rig.cx);
+        let (shell, app) = (rig.shell.clone(), &mut rig.cx);
         land(&shell, app, "/files", rows.to_vec(), 3);
         rig.cx.simulate_keystrokes("down");
         rig.paint();
@@ -243,7 +243,7 @@ fn a_covered_document_is_not_read_ahead(cx: &mut TestAppContext) {
             file("readme.md", "text-markdown"),
             file("next.txt", "text-plain"),
         ];
-        let (shell, app) = (rig.shell.clone(), &mut *rig.cx);
+        let (shell, app) = (rig.shell.clone(), &mut rig.cx);
         land(&shell, app, "/files", rows, 3);
         let prepared = |rig: &mut Rig| {
             rig.edit(|shell, _, _| {

@@ -36,7 +36,7 @@ fn pb_tags_list_and_grid_paint_solid_dots_from_wire_rows(cx: &mut TestAppContext
                 .unwrap();
             cx.update_window(handle.into(), |_, window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 let scale = window.scale_factor();
                 let quads = window.painted_quads();
                 let dots: Vec<_> = quads

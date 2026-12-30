@@ -17,11 +17,11 @@ fn ey200_chooser_up_held_past_the_long_press_interval_stays(cx: &mut TestAppCont
         f.listing.say(Line::Reply(
             r#"{"t":"listed","n":0,"path":"/d/sub"}"#.into(),
         ));
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         let at = f.cx.debug_bounds("picker-up").unwrap().center();
         f.cx.simulate_mouse_move(at, None, Modifiers::none());
         f.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-        f.cx.executor().advance_clock(held);
+        f.cx.advance_clock(held);
         f.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
         f.cx.run_until_parked();
         assert_eq!(
@@ -34,7 +34,7 @@ fn ey200_chooser_up_held_past_the_long_press_interval_stays(cx: &mut TestAppCont
 
 #[gpui::test]
 fn search_and_filter_fit_before_view_switches(cx: &mut TestAppContext) {
-    let f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
+    let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
     f.listing.say(Line::Reply(
         r#"{"t":"listed","n":0,"path":"/d/sub"}"#.into(),
     ));
@@ -43,7 +43,7 @@ fn search_and_filter_fit_before_view_switches(cx: &mut TestAppContext) {
     ));
     for width in [420., 560., 720., 1100.] {
         f.cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(560.)));
-        f.cx.run_until_parked();
+        f.cx.run_until_parked_with_frame();
         let mut end = gpui::px(0.);
         for id in [
             "picker-path-slot",

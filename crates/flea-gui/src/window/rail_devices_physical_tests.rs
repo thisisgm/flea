@@ -19,14 +19,14 @@ fn started_eject(service: &FakeDevices, path: &str, disk: &str) -> bool {
 
 #[gpui::test]
 fn physical_only_hides_loop_devices_immediately_without_extra_polling(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open("{}", cx);
+    let (shell, service, mut cx) = open("{}", cx);
     service.answer("lsblk", 0, MIXED_BLOCKS);
     service.answer("gio", 0, PHONE);
-    frame(cx);
+    frame(&mut cx);
     let jobs_before = service.jobs.borrow().len();
 
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -40,11 +40,11 @@ fn physical_only_hides_loop_devices_immediately_without_extra_polling(cx: &mut T
     );
 
     let on = flea::jsondoc::parse(r#"{"places":{"physicalOnly":true}}"#).unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&on, cx));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&on, cx));
+    frame(&mut cx);
 
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -62,7 +62,7 @@ fn physical_only_hides_loop_devices_immediately_without_extra_polling(cx: &mut T
     );
 
     // Picker rail and IPC device listing follow the same drawn device set.
-    let picker_labels: Vec<String> = source(&shell, cx).read_with(cx, |src, _| {
+    let picker_labels: Vec<String> = source(&shell, &mut cx).read_with(&cx, |src, _| {
         src.picker_sections()
             .into_iter()
             .flat_map(|section| section.rows)
@@ -71,7 +71,7 @@ fn physical_only_hides_loop_devices_immediately_without_extra_polling(cx: &mut T
     });
     assert_eq!(picker_labels, ["testhost", "Archive", "Vault", "Pixel 8"]);
 
-    let ipc_rows = source(&shell, cx).read_with(cx, |src, _| {
+    let ipc_rows = source(&shell, &mut cx).read_with(&cx, |src, _| {
         DeviceAdapter { source: Some(src) }
             .call("deviceEntries", &[])
             .unwrap()
@@ -81,10 +81,10 @@ fn physical_only_hides_loop_devices_immediately_without_extra_polling(cx: &mut T
 
     // Turning it back off restores the loop image immediately with zero extra polling.
     let off = flea::jsondoc::parse(r#"{"places":{"physicalOnly":false}}"#).unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&off, cx));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&off, cx));
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -108,16 +108,17 @@ fn physical_only_filters_launch_seed_and_keeps_cursor_and_unlock_indices_aligned
         hostname: "testhost\n".into(),
         witness: None,
     };
-    let (shell, _service, cx) = open_seeded(r#"{"places":{"physicalOnly":true}}"#, Some(seed), cx);
-    frame(cx);
+    let (shell, _service, mut cx) =
+        open_seeded(r#"{"places":{"physicalOnly":true}}"#, Some(seed), cx);
+    frame(&mut cx);
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         ["Home", "Downloads", "Trash", "testhost", "Archive", "Vault"],
         "frame-one seeded launch omits loop devices when physicalOnly is on"
     );
 
     // Unlock rail omits the hidden loop device so Vault's index matches its drawn row.
-    let unlock = shell.read_with(cx, |shell, cx| shell.unlock_rail(cx).unwrap());
+    let unlock = shell.read_with(&cx, |shell, cx| shell.unlock_rail(cx).unwrap());
     let unlock_labels: Vec<&str> = unlock.devices.iter().map(|e| e.label.as_str()).collect();
     assert_eq!(unlock_labels, ["testhost", "Archive", "Vault"]);
 }
@@ -126,20 +127,20 @@ fn physical_only_filters_launch_seed_and_keeps_cursor_and_unlock_indices_aligned
 fn physical_only_clears_vanished_rail_cursor_and_keeps_ctrl_e_release_working(
     cx: &mut TestAppContext,
 ) {
-    let (shell, service, cx) = open("{}", cx);
+    let (shell, service, mut cx) = open("{}", cx);
     service.answer("lsblk", 0, MIXED_BLOCKS);
     service.answer("gio", 0, PHONE);
-    frame(cx);
+    frame(&mut cx);
 
     // Park the rail cursor on the last row ("Pixel 8", index 7), then hide ArchISO.
-    let last = labels(&shell, cx).len() - 1;
-    producer(&shell, cx).update(cx, |producer, cx| producer.set_cursor(last, cx));
+    let last = labels(&shell, &mut cx).len() - 1;
+    producer(&shell, &mut cx).update(&mut cx, |producer, cx| producer.set_cursor(last, cx));
     let on = flea::jsondoc::parse(r#"{"places":{"physicalOnly":true}}"#).unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&on, cx));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&on, cx));
+    frame(&mut cx);
 
-    let after_labels = labels(&shell, cx);
-    let cursor = producer(&shell, cx).read_with(cx, |producer, _| producer.cursor());
+    let after_labels = labels(&shell, &mut cx);
+    let cursor = producer(&shell, &mut cx).read_with(&cx, |producer, _| producer.cursor());
     assert_eq!(
         cursor.and_then(|i| after_labels.get(i).map(String::as_str)),
         Some("Pixel 8"),
@@ -148,26 +149,26 @@ fn physical_only_clears_vanished_rail_cursor_and_keeps_ctrl_e_release_working(
 
     // Cursor directly on the hidden loop row clears to None, matching drive unplug behaviour.
     let off = flea::jsondoc::parse(r#"{"places":{"physicalOnly":false}}"#).unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&off, cx));
-    frame(cx);
-    let iso_at = labels(&shell, cx)
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&off, cx));
+    frame(&mut cx);
+    let iso_at = labels(&shell, &mut cx)
         .iter()
         .position(|label| label == "ArchISO")
         .unwrap();
-    producer(&shell, cx).update(cx, |producer, cx| producer.set_cursor(iso_at, cx));
-    shell.update(cx, |shell, cx| shell.rail_state(&on, cx));
-    frame(cx);
-    let now_cursor = producer(&shell, cx).read_with(cx, |producer, _| producer.cursor());
+    producer(&shell, &mut cx).update(&mut cx, |producer, cx| producer.set_cursor(iso_at, cx));
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&on, cx));
+    frame(&mut cx);
+    let now_cursor = producer(&shell, &mut cx).read_with(&cx, |producer, _| producer.cursor());
     assert_eq!(
         now_cursor, None,
         "cursor on a vanished loop row clears when hidden"
     );
 
     // Ctrl+E from a pane inside the hidden loop mount still starts its release job.
-    source(&shell, cx).update(cx, |src, cx| {
+    source(&shell, &mut cx).update(&mut cx, |src, cx| {
         src.release("/run/media/u/ArchISO", false, None, false, 0, cx);
     });
-    frame(cx);
+    frame(&mut cx);
     assert!(
         started_eject(&service, "/run/media/u/ArchISO", "/dev/loop0"),
         "a hidden loop device stays releasable from its open folder"
@@ -176,19 +177,19 @@ fn physical_only_clears_vanished_rail_cursor_and_keeps_ctrl_e_release_working(
 
 #[gpui::test]
 fn physical_only_keeps_ctrl_e_release_working_when_sidebar_is_hidden(cx: &mut TestAppContext) {
-    let (shell, service, cx) = open(r#"{"places":{"physicalOnly":true,"rail":"hidden"}}"#, cx);
+    let (shell, service, mut cx) = open(r#"{"places":{"physicalOnly":true,"rail":"hidden"}}"#, cx);
     assert_eq!(
         service.jobs.borrow().len(),
         0,
         "a hidden sidebar starts no device polling jobs"
     );
 
-    source(&shell, cx).update(cx, |src, cx| {
+    source(&shell, &mut cx).update(&mut cx, |src, cx| {
         src.release("/run/media/u/ArchISO", false, None, false, 0, cx);
     });
-    frame(cx);
+    frame(&mut cx);
     service.answer("lsblk", 0, MIXED_BLOCKS);
-    frame(cx);
+    frame(&mut cx);
 
     assert!(
         started_eject(&service, "/run/media/u/ArchISO", "/dev/loop0"),
@@ -217,13 +218,13 @@ const VIRTUAL_AND_MAPPED_BLOCKS: &str = r#"{"blockdevices":[
 fn physical_only_hides_non_loop_virtual_devices_and_keeps_physical_mapped_volumes(
     cx: &mut TestAppContext,
 ) {
-    let (shell, service, cx) = open("{}", cx);
+    let (shell, service, mut cx) = open("{}", cx);
     service.answer("lsblk", 0, VIRTUAL_AND_MAPPED_BLOCKS);
     service.answer("gio", 0, PHONE);
-    frame(cx);
+    frame(&mut cx);
 
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -239,11 +240,11 @@ fn physical_only_hides_non_loop_virtual_devices_and_keeps_physical_mapped_volume
     );
 
     let on = flea::jsondoc::parse(r#"{"places":{"physicalOnly":true}}"#).unwrap();
-    shell.update(cx, |shell, cx| shell.rail_state(&on, cx));
-    frame(cx);
+    shell.update(&mut cx, |shell, cx| shell.rail_state(&on, cx));
+    frame(&mut cx);
 
     assert_eq!(
-        labels(&shell, cx),
+        labels(&shell, &mut cx),
         [
             "Home",
             "Downloads",
@@ -255,10 +256,10 @@ fn physical_only_hides_non_loop_virtual_devices_and_keeps_physical_mapped_volume
     );
 
     // Ctrl+E from a pane inside a hidden virtual mount still unmounts it cleanly.
-    source(&shell, cx).update(cx, |src, cx| {
+    source(&shell, &mut cx).update(&mut cx, |src, cx| {
         src.release("/mnt/nbd-disk", false, None, false, 0, cx);
     });
-    frame(cx);
+    frame(&mut cx);
     let unmounted_nbd = service.jobs.borrow().iter().any(|(argv, _, _)| {
         argv.iter().map(String::as_str).collect::<Vec<_>>()
             == ["gio", "mount", "-u", "/mnt/nbd-disk"]

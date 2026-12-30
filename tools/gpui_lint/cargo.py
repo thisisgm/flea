@@ -133,6 +133,7 @@ def resolved_core_checks(metadata):
 def source_checks(root, paths, metadata, policy):
     errors, count = [], 0
     fork = policy["fork"]
+    scheduler_async_task = policy.get("scheduler_async_task")
     if not re.fullmatch(r"[0-9a-f]{40}", fork["rev"]):
         errors.append("fork registration needs a full lowercase commit SHA")
     packages = metadata.get("packages", [])
@@ -147,7 +148,10 @@ def source_checks(root, paths, metadata, policy):
             if not source_matches(source, fork):
                 errors.append(f"{package['name']} {package['version']}: GPUI source is not the single fork pin: {source}")
         elif isinstance(source, str) and source.startswith("git+"):
-            errors.append(f"{package['name']}: unknown git source {source}")
+            # GPUI's scheduler requires WeakWaker from this exact async-task revision.
+            if not (package["name"] == "async-task" and scheduler_async_task
+                    and source_matches(source, scheduler_async_task)):
+                errors.append(f"{package['name']}: unknown git source {source}")
         elif source is None and package["id"] not in metadata.get("workspace_members", []):
             errors.append(f"{package['name']}: unknown path dependency {package.get('manifest_path')}")
     if not count:

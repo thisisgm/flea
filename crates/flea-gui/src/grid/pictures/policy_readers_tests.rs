@@ -5,7 +5,6 @@ use crate::{
     list::pane::Held,
 };
 use flea::{jsondoc, protocol::RowFacts};
-use gpui::RenderImage;
 use std::sync::Arc;
 
 #[test]
@@ -42,9 +41,7 @@ fn fx_uish_thumbnail_observer_retains_ready_sources_without_enabling_draws() {
                         mtime: 1,
                     },
                     kind: PictureKind::Image,
-                    image: Arc::new(RenderImage::new(vec![image::Frame::new(
-                        image::RgbaImage::new(1, 1),
-                    )])),
+                    image: Arc::new(crate::image_frame::still(image::RgbaImage::new(1, 1))),
                 }),
             },
         );

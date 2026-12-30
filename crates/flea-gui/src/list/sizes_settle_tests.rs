@@ -72,7 +72,7 @@ fn ordered() -> Vec<RowFacts> {
 #[gpui::test]
 fn cursor_and_marks_changed_during_sort_win_on_landing(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -99,7 +99,7 @@ fn cursor_and_marks_changed_during_sort_win_on_landing(cx: &mut TestAppContext) 
 #[gpui::test]
 fn user_sort_discards_marks_captured_by_the_silent_sort(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -127,7 +127,7 @@ fn user_sort_discards_marks_captured_by_the_silent_sort(cx: &mut TestAppContext)
 #[gpui::test]
 fn failed_user_sort_leaves_no_paths_gate_after_the_stale_answer(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -165,7 +165,7 @@ fn failed_user_sort_leaves_no_paths_gate_after_the_stale_answer(cx: &mut TestApp
 #[gpui::test]
 fn off_window_outline_paths_keep_each_current_mark_by_identity(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -240,7 +240,7 @@ fn off_window_outline_paths_keep_each_current_mark_by_identity(cx: &mut TestAppC
 fn select_all_during_size_sort_needs_no_paths_or_locate(cx: &mut TestAppContext) {
     for during_sort in [false, true] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));

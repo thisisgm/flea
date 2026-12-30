@@ -6,7 +6,7 @@ const ANSWER: Size = Size::bytes(120, false);
 #[gpui::test]
 fn fxsizeblink_a_queued_reread_adopts_sizes_before_its_first_busy_frame(cx: &mut TestAppContext) {
     let (backend, _receiver) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -54,7 +54,7 @@ fn carried(shell: &mut Shell, window: &Window, cx: &mut Context<Shell>) {
 #[gpui::test]
 fn fxsizeblink_two_busy_rereads_change_once_when_the_fresh_walk_answers(cx: &mut TestAppContext) {
     let (backend, _receiver) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -134,7 +134,7 @@ fn fxsizeblink_real_cancels_still_drop_provisional_bytes_during_a_reread(cx: &mu
         "navigation",
     ] {
         let (backend, _receiver) = Backend::test_channel();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -171,7 +171,7 @@ fn fxsizeblink_real_cancels_still_drop_provisional_bytes_during_a_reread(cx: &mu
 #[gpui::test]
 fn fxsizeblink_failed_read_clears_rows_and_retry_reads_the_covered_change(cx: &mut TestAppContext) {
     let (backend, _receiver) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -216,7 +216,7 @@ fn fxsizeblink_failed_read_clears_rows_and_retry_reads_the_covered_change(cx: &m
 #[gpui::test]
 fn fxsizeblink_superseded_read_fetches_the_change_on_return(cx: &mut TestAppContext) {
     let (backend, _receiver) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {

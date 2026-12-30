@@ -166,8 +166,6 @@ pub fn first(bytes: &[u8], target: (u32, u32)) -> Result<Arc<RenderImage>, Strin
         let stored = image::RgbaImage::from_raw(held.0, held.1, reduced).ok_or("short buffer")?;
         let mut upright = image::DynamicImage::ImageRgba8(stored);
         upright.apply_orientation(orientation);
-        Ok(Arc::new(RenderImage::new(vec![image::Frame::new(
-            upright.into_rgba8(),
-        )])))
+        Ok(Arc::new(crate::image_frame::still(upright.into_rgba8())))
     }
 }

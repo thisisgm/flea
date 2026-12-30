@@ -1,7 +1,7 @@
 //! Grid tooltip wrapping with the native text system and its RTL shaping.
 use super::super::Drawn;
 use super::{prepare, run, wrap, Metrics};
-use gpui::{px, AppContext, Font, LineLayout, Pixels, TestAppContext, TestDispatcher, Window};
+use gpui::{px, AppContext, Font, LineLayout, Pixels, TestAppContext, Window};
 use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -25,11 +25,10 @@ const ISSUE_640_NAME: &str = concat!(
 );
 
 fn with_window(test: impl FnOnce(&Window)) {
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     cx.text_system()
         .add_fonts(vec![Cow::Borrowed(include_bytes!(
             "../../../tests/fonts/JetBrainsMono-Regular.ttf"

@@ -41,7 +41,7 @@ fn draw(f: &mut Fixture) {
     for _ in 0..2 {
         f.cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         f.cx.run_until_parked();
     }
@@ -55,7 +55,7 @@ fn text(f: &mut Fixture, base: u32) {
     draw(f);
 }
 
-fn opened<'a>(cx: &'a mut TestAppContext, request: &str, state: State) -> Fixture<'a> {
+fn opened(cx: &mut TestAppContext, request: &str, state: State) -> Fixture {
     let mut f = fixture(cx, request, None);
     f.listing.say(Line::Reply(
         r#"{"t":"listed","n":2,"v":1,"w":true,"path":"/d"}"#.into(),
@@ -71,7 +71,7 @@ fn opened<'a>(cx: &'a mut TestAppContext, request: &str, state: State) -> Fixtur
         State::Path => {
             let path = f.read(|picker| picker.browse.path.clone());
             let view = f.cx.update(|_, cx| path.read(cx).path());
-            view.update_in(f.cx, |view, window, cx| {
+            view.update_in(&mut f.cx, |view, window, cx| {
                 view.open(window, cx);
                 view.jump.entries = vec![Suggestion::default(); 20];
                 cx.notify();
@@ -260,17 +260,17 @@ fn a_closed_jump_list_costs_no_save_line_measure(cx: &mut TestAppContext) {
     let path = f.read(|picker| picker.browse.path.clone());
     let view = f.cx.update(|_, cx| path.read(cx).path());
     // A frame that measures writes the clearance again.
-    view.update(f.cx, |view, _| view.clearance = -1.);
+    view.update(&mut f.cx, |view, _| view.clearance = -1.);
     draw(&mut f);
     assert!(f.cx.debug_bounds("picker-save-line").is_some());
-    assert_eq!(view.read_with(f.cx, |view, _| view.clearance), -1.);
-    view.update_in(f.cx, |view, window, cx| {
+    assert_eq!(view.read_with(&f.cx, |view, _| view.clearance), -1.);
+    view.update_in(&mut f.cx, |view, window, cx| {
         view.open(window, cx);
         view.jump.entries = vec![Suggestion::default(); 20];
         cx.notify();
     });
     draw(&mut f);
-    let clearance = view.read_with(f.cx, |view, _| view.clearance);
+    let clearance = view.read_with(&f.cx, |view, _| view.clearance);
     let foot = foot(&mut f);
     let height =
         f.cx.update(|window, _| f32::from(window.viewport_size().height));

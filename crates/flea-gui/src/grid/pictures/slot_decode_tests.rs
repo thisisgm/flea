@@ -101,7 +101,7 @@ pub(super) fn settle_local(
     while lines().is_some() {}
     deliver(cx, handle, LOCAL);
     step(cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(70));
+    cx.advance_clock(Duration::from_millis(70));
     cx.run_until_parked();
     step(cx, handle);
     while lines().is_some() {}
@@ -328,9 +328,9 @@ fn list_mode_tightens_slot_cap_and_immediately_retires_oversized_offscreen() {
                 mtime: 1,
             },
             kind: PictureKind::Image,
-            image: std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
-                image::RgbaImage::new(side, side),
-            )])),
+            image: std::sync::Arc::new(crate::image_frame::still(image::RgbaImage::new(
+                side, side,
+            ))),
         }),
         image: true,
         capped,
@@ -386,7 +386,7 @@ fn failed_upgrade_forgets_capped_slot_and_reasks_backend(cx: &mut TestAppContext
         })
         .unwrap();
     while lines().is_some() {}
-    cx.executor().advance_clock(Duration::from_millis(130));
+    cx.advance_clock(Duration::from_millis(130));
     cx.run_until_parked();
     step(cx, handle);
     let sent: Vec<String> = std::iter::from_fn(&mut lines).collect();

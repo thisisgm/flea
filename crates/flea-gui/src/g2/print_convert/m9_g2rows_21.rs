@@ -131,7 +131,7 @@ fn m9_g2rows_21_print_options_refusal_and_cancel_use_existing_wire(cx: &mut Test
 
     for action in [Action::Convert, Action::Combine] {
         for early in [false, true] {
-            let (view, vcx) = cx.add_window_view(|window, cx| {
+            let (view, mut vcx) = cx.add_window_view(|window, cx| {
                 let palette = crate::g2::file_ops::palette::CardPalette::from_theme(
                     &window.text_style(),
                     crate::palette::Theme::default(),
@@ -153,7 +153,7 @@ fn m9_g2rows_21_print_options_refusal_and_cancel_use_existing_wire(cx: &mut Test
             } else {
                 "combine"
             };
-            let request = view.update_in(vcx, |view, window, cx| {
+            let request = view.update_in(&mut vcx, |view, window, cx| {
                 assert!(view.open(
                     action,
                     selected(Kind::Image, &["a.png", "b.png"]),
@@ -168,7 +168,7 @@ fn m9_g2rows_21_print_options_refusal_and_cancel_use_existing_wire(cx: &mut Test
             vcx.run_until_parked();
             sent.borrow_mut().clear();
             if !early {
-                view.update(vcx, |view, cx| {
+                view.update(&mut vcx, |view, cx| {
                     assert!(view.line(&format!(r#"{{"t":"{stem}started","id":19,"requestId":{request},"source":"/fixture/a.png"}}"#), cx));
                 });
             }
@@ -178,11 +178,11 @@ fn m9_g2rows_21_print_options_refusal_and_cancel_use_existing_wire(cx: &mut Test
                     sent.borrow().is_empty(),
                     "no unscoped cancel before the operation id"
                 );
-                view.update(vcx, |view, cx| {
+                view.update(&mut vcx, |view, cx| {
                     assert!(view.line(&format!(r#"{{"t":"{stem}started","id":19,"requestId":{request},"source":"/fixture/a.png"}}"#), cx));
                 });
             } else {
-                vcx.run_until_parked();
+                vcx.run_until_parked_with_frame();
                 let cancel = vcx.debug_bounds("op4-control-Cancel").unwrap();
                 vcx.simulate_click(cancel.center(), gpui::Modifiers::default());
             }
@@ -192,7 +192,7 @@ fn m9_g2rows_21_print_options_refusal_and_cancel_use_existing_wire(cx: &mut Test
                 [r#"{"c":"transfercancel","id":19}"#],
                 "Cancel must reach only the accepted output job"
             );
-            view.update(vcx, |view, _| {
+            view.update(&mut vcx, |view, _| {
                 assert!(
                     !view.model.can_cancel(),
                     "Cancel is disabled while awaiting acknowledgement"
@@ -200,7 +200,7 @@ fn m9_g2rows_21_print_options_refusal_and_cancel_use_existing_wire(cx: &mut Test
             });
             vcx.simulate_keystrokes("escape escape");
             assert_eq!(sent.borrow().len(), 1, "repeated Cancel is idempotent");
-            view.update_in(vcx, |view, window, cx| {
+            view.update_in(&mut vcx, |view, window, cx| {
                 assert!(view.model.busy && view.model.card.is_some(), "keep the complete card until acknowledgement");
                 assert!(!view.line(&format!(r#"{{"t":"{stem}done","id":20,"requestId":{request},"source":"/fixture/a.png","ok":false,"paths":[],"path":"","err":"cancelled"}}"#), cx));
                 assert!(view.model.busy);

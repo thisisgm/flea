@@ -16,25 +16,23 @@ fn card_of(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<NetworkV
     })
 }
 
-fn opened_in(
-    cx: &mut TestAppContext,
-) -> (Entity<Shell>, Entity<NetworkView>, &mut VisualTestContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
-    let card = card_of(&shell, cx);
+fn opened_in(cx: &mut TestAppContext) -> (Entity<Shell>, Entity<NetworkView>, VisualTestContext) {
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    let card = card_of(&shell, &mut cx);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.network_add(0, window, cx)));
-    frame(cx);
+    frame(&mut cx);
     assert!(cx.update(|_, cx| card.read(cx).model.opened));
     (shell, card, cx)
 }
 
-fn opened(cx: &mut TestAppContext) -> (Entity<NetworkView>, &mut VisualTestContext) {
+fn opened(cx: &mut TestAppContext) -> (Entity<NetworkView>, VisualTestContext) {
     let (_, card, cx) = opened_in(cx);
     (card, cx)
 }
 
 #[gpui::test]
 fn uish_misc_network_backtab_moves_inside_the_modal_card(cx: &mut TestAppContext) {
-    let (card, cx) = opened(cx);
+    let (card, mut cx) = opened(cx);
     let first = cx.update(|_, cx| card.read(cx).model.focus);
     let focused = cx.update(|window, cx| window.focused(cx));
     let wayland_tab = |shift| {
@@ -48,10 +46,10 @@ fn uish_misc_network_backtab_moves_inside_the_modal_card(cx: &mut TestAppContext
         }
     };
     cx.simulate_event(wayland_tab(false));
-    frame(cx);
+    frame(&mut cx);
     assert_ne!(cx.update(|_, cx| card.read(cx).model.focus), first);
     cx.simulate_event(wayland_tab(true));
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         let view = card.read(cx);
         assert!(view.model.opened, "Backtab must remain in the open card");
@@ -63,8 +61,8 @@ fn uish_misc_network_backtab_moves_inside_the_modal_card(cx: &mut TestAppContext
 #[gpui::test]
 fn uish_misc_network_overlay_close_restores_origin_key_routing(cx: &mut TestAppContext) {
     for (browser, from_rail) in [(false, false), (false, true), (true, false), (true, true)] {
-        let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
-        let card = card_of(&shell, cx);
+        let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
+        let card = card_of(&shell, &mut cx);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 shell.ensure_network(window, cx);
@@ -84,7 +82,7 @@ fn uish_misc_network_overlay_close_restores_origin_key_routing(cx: &mut TestAppC
                 );
             })
         });
-        frame(cx);
+        frame(&mut cx);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 if browser {
@@ -104,10 +102,10 @@ fn uish_misc_network_overlay_close_restores_origin_key_routing(cx: &mut TestAppC
                 }
             })
         });
-        frame(cx);
+        frame(&mut cx);
         cx.simulate_keystrokes("escape");
-        frame(cx);
-        shell.read_with(cx, |shell, cx| {
+        frame(&mut cx);
+        shell.read_with(&cx, |shell, cx| {
             assert!(!card.read(cx).model.opened);
             assert_eq!(
                 shell.keyboard.context,
@@ -124,7 +122,7 @@ fn uish_misc_network_overlay_close_restores_origin_key_routing(cx: &mut TestAppC
         });
         if from_rail {
             cx.simulate_keystrokes("escape");
-            frame(cx);
+            frame(&mut cx);
         }
         cx.update(|window, cx| {
             let shell = shell.read(cx);
@@ -148,7 +146,7 @@ fn printable(key: &str) -> gpui::KeyDownEvent {
 
 #[gpui::test]
 fn fix_nettype_a_key_is_card_text_only_while_the_card_holds_focus(cx: &mut TestAppContext) {
-    let (shell, card, cx) = opened_in(cx);
+    let (shell, card, mut cx) = opened_in(cx);
     let key = printable("x");
     assert!(
         cx.update(|window, cx| card.read(cx).holds_focus(window, cx)),
@@ -159,7 +157,7 @@ fn fix_nettype_a_key_is_card_text_only_while_the_card_holds_focus(cx: &mut TestA
         let focus = shell.read(cx).focus.clone();
         window.focus(&focus, cx);
     });
-    frame(cx);
+    frame(&mut cx);
     assert!(cx.update(|_, cx| card.read(cx).model.opened));
     assert!(
         !cx.update(|window, cx| shell.read(cx).card_takes_text(&key, window, cx)),
@@ -167,7 +165,7 @@ fn fix_nettype_a_key_is_card_text_only_while_the_card_holds_focus(cx: &mut TestA
     );
     cx.simulate_keystrokes("x");
     cx.simulate_input("y");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|_, cx| {
         let view = card.read(cx);
         assert!(view.model.opened);
@@ -180,7 +178,7 @@ fn fix_nettype_a_key_is_card_text_only_while_the_card_holds_focus(cx: &mut TestA
 
 #[gpui::test]
 fn fix_nettype_a_closed_card_that_keeps_focus_takes_no_text(cx: &mut TestAppContext) {
-    let (shell, card, cx) = opened_in(cx);
+    let (shell, card, mut cx) = opened_in(cx);
     let key = printable("x");
     assert!(
         cx.update(|window, cx| shell.read(cx).card_takes_text(&key, window, cx)),
@@ -201,7 +199,7 @@ fn fix_nettype_a_closed_card_that_keeps_focus_takes_no_text(cx: &mut TestAppCont
 
 #[gpui::test]
 fn fix_nettype_typed_text_lands_in_host_share_and_username(cx: &mut TestAppContext) {
-    let (card, cx) = opened(cx);
+    let (card, mut cx) = opened(cx);
     assert_eq!(
         cx.update(|_, cx| card.read(cx).model.focus),
         dialog::Focus::Host
@@ -210,7 +208,7 @@ fn fix_nettype_typed_text_lands_in_host_share_and_username(cx: &mut TestAppConte
         "n", "a", "s", "tab", "tab", "m", "e", "d", "i", "a", "tab", "tab", "g", "m",
     ] {
         cx.simulate_keystrokes(step);
-        frame(cx);
+        frame(&mut cx);
     }
     cx.update(|_, cx| {
         let form = &card.read(cx).model.form;
@@ -225,12 +223,12 @@ fn fix_nettype_typed_text_lands_in_host_share_and_username(cx: &mut TestAppConte
 
 #[gpui::test]
 fn fix_nettype_space_lands_in_a_text_field(cx: &mut TestAppContext) {
-    let (card, cx) = opened(cx);
+    let (card, mut cx) = opened(cx);
     cx.simulate_keystrokes("tab tab");
     cx.simulate_input("my");
     cx.simulate_keystrokes("space");
     cx.simulate_input("files");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|_, cx| {
         let view = card.read(cx);
         assert_eq!(view.model.focus, dialog::Focus::Path);
@@ -240,10 +238,10 @@ fn fix_nettype_space_lands_in_a_text_field(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn fix_nettype_no_host_list_opens_on_open_typing_or_tab(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, mut lines) = open(Rc::new(Recorder::default()), cx);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.network_add(0, window, cx)));
-    frame(cx);
-    let card = card_of(&shell, cx);
+    frame(&mut cx);
+    let card = card_of(&shell, &mut cx);
     assert!(cx.update(|_, cx| card.read(cx).model.opened));
     assert!(
         drain(&mut lines[0])
@@ -257,13 +255,13 @@ fn fix_nettype_no_host_list_opens_on_open_typing_or_tab(cx: &mut TestAppContext)
         (drawn.origin, drawn.card)
     });
     cx.simulate_input("na");
-    frame(cx);
+    frame(&mut cx);
     cx.simulate_keystrokes("down");
-    frame(cx);
+    frame(&mut cx);
     let steps = cx.update(|_, cx| card.read(cx).model.ring().len());
     for _ in 0..steps {
         cx.simulate_keystrokes("tab");
-        frame(cx);
+        frame(&mut cx);
         cx.update(|_, cx| {
             let view = card.read(cx);
             let drawn = view.drawn.borrow();
@@ -289,12 +287,12 @@ fn fix_nettype_no_host_list_opens_on_open_typing_or_tab(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn fix_nettype_error_line_grows_the_card_and_keeps_chips_under_the_title(cx: &mut TestAppContext) {
-    let (card, cx) = opened(cx);
+    let (card, mut cx) = opened(cx);
     for window_height in [700., 760.] {
         cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(window_height)));
-        frame(cx);
+        frame(&mut cx);
         cx.simulate_keystrokes("enter");
-        frame(cx);
+        frame(&mut cx);
         cx.update(|_, cx| {
             let view = card.read(cx);
             assert_eq!(view.model.status, Some("network.invalid_form"));
@@ -320,13 +318,13 @@ fn fix_nettype_error_line_grows_the_card_and_keeps_chips_under_the_title(cx: &mu
 
 #[gpui::test]
 fn fix_nettype_space_lands_in_the_password(cx: &mut TestAppContext) {
-    let (card, cx) = opened(cx);
+    let (card, mut cx) = opened(cx);
     for _ in 0..5 {
         if cx.update(|_, cx| card.read(cx).model.focus) == dialog::Focus::Password {
             break;
         }
         cx.simulate_keystrokes("tab");
-        frame(cx);
+        frame(&mut cx);
     }
     assert_eq!(
         cx.update(|_, cx| card.read(cx).model.focus),
@@ -335,7 +333,7 @@ fn fix_nettype_space_lands_in_the_password(cx: &mut TestAppContext) {
     cx.simulate_input("a");
     cx.simulate_keystrokes("space");
     cx.simulate_input("b");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|_, cx| {
         let view = card.read(cx);
         assert_eq!(view.model.focus, dialog::Focus::Password);
@@ -345,20 +343,20 @@ fn fix_nettype_space_lands_in_the_password(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn fix_nettype_space_on_a_button_presses_it(cx: &mut TestAppContext) {
-    let (card, cx) = opened(cx);
+    let (card, mut cx) = opened(cx);
     for _ in 0..16 {
         if cx.update(|_, cx| card.read(cx).model.focus) == dialog::Focus::Cancel {
             break;
         }
         cx.simulate_keystrokes("tab");
-        frame(cx);
+        frame(&mut cx);
     }
     assert_eq!(
         cx.update(|_, cx| card.read(cx).model.focus),
         dialog::Focus::Cancel
     );
     cx.simulate_keystrokes("space");
-    frame(cx);
+    frame(&mut cx);
     assert!(
         !cx.update(|_, cx| card.read(cx).model.opened),
         "space on Cancel closes the card"

@@ -11,7 +11,7 @@ use std::sync::Arc;
 #[gpui::test]
 fn u25_tab_and_file_clients_share_the_native_router(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.follow_file_drags(window, cx);
@@ -85,7 +85,7 @@ fn u25_tab_and_file_clients_share_the_native_router(cx: &mut TestAppContext) {
 #[gpui::test]
 fn u25_tab_drops_reach_both_registered_windows(cx: &mut TestAppContext) {
     let (backend_a, _requests_a) = Backend::test_channel();
-    let (a, a_cx) = cx.add_window_view(|_, cx| shell_with(backend_a, cx));
+    let (a, mut a_cx) = cx.add_window_view(|_, cx| shell_with(backend_a, cx));
     let zone = Bounds::new(point(px(0.), px(0.)), size(px(400.), px(30.)));
     let id_a = a_cx.update(|window, cx| {
         a.update(cx, |shell, cx| {
@@ -97,7 +97,7 @@ fn u25_tab_drops_reach_both_registered_windows(cx: &mut TestAppContext) {
         window.window_handle().window_id().as_u64()
     });
     let (backend_b, _requests_b) = Backend::test_channel();
-    let (b, b_cx) = cx.add_window_view(|_, cx| shell_with(backend_b, cx));
+    let (b, mut b_cx) = cx.add_window_view(|_, cx| shell_with(backend_b, cx));
     let id_b = b_cx.update(|window, cx| {
         b.update(cx, |shell, cx| {
             shell.follow_tab_drags(window, cx);

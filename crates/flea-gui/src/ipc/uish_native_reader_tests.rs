@@ -8,7 +8,7 @@ use flea::{
 fn frame(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -115,8 +115,7 @@ fn uish_misc_native_delete_reader_empty_token_has_the_qt_zero_sentinel(cx: &mut 
     });
     frame(cx, handle);
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
     cx.run_until_parked();
     frame(cx, handle);
     let s = state(cx, handle, "menuDialogState");
@@ -142,8 +141,7 @@ fn uish_misc_native_extract_reader_observes_the_drawn_source_line(cx: &mut TestA
     });
     frame(cx, handle);
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
     cx.run_until_parked();
     frame(cx, handle);
     let s = state(cx, handle, "statusActivityState");

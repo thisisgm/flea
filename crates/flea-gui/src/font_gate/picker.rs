@@ -59,7 +59,7 @@ pub(super) fn check() -> Vec<String> {
         cx.run_until_parked();
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         handle
@@ -72,7 +72,7 @@ pub(super) fn check() -> Vec<String> {
             .unwrap();
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         let mut required = vec!["Home", "Cancel", "/files", "Font gate picker row.txt"];

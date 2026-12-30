@@ -99,34 +99,34 @@ fn assert_listing_focus(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn list_preview_zero_match_returns_focus_and_ignores_the_hidden_cursor(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
-    land(&shell, cx, "/files", vec![folder("photos")], 1);
+    let (shell, mut cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    land(&shell, &mut cx, "/files", vec![folder("photos")], 1);
     let divider = cx.debug_bounds("list-preview-divider").unwrap();
-    let request = filter_request(&shell, cx, "zzz");
-    focus_preview(&shell, cx);
+    let request = filter_request(&shell, &mut cx, "zzz");
+    focus_preview(&shell, &mut cx);
     let lines = sent();
-    assert_eq!(field(ask(&lines, "meta"), "token"), shown(&shell, cx).2);
+    assert_eq!(field(ask(&lines, "meta"), "token"), shown(&shell, &cx).2);
 
     let parses = host::PRODUCER_PARSES.get();
-    land_filter(&shell, cx, "zzz", "", request);
+    land_filter(&shell, &mut cx, "zzz", "", request);
     assert_eq!(host::PRODUCER_PARSES.get(), parses);
     assert!(cx.debug_bounds("list-preview-empty").is_some());
     assert!(cx.debug_bounds("list-preview-folder").is_none());
-    assert_listing_focus(&shell, cx);
-    assert!(shell.read_with(cx, |shell, _| {
+    assert_listing_focus(&shell, &mut cx);
+    assert!(shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         host.pane.held.row(host.pane.cursor).is_some()
     }));
 
     cx.simulate_keystrokes("ctrl-tab");
-    assert_listing_focus(&shell, cx);
+    assert_listing_focus(&shell, &mut cx);
     cx.simulate_keystrokes("ctrl-space");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(cx.debug_bounds("list-preview-divider"), Some(divider));
     assert!(cx.debug_bounds("list-preview-empty").is_some());
     assert!(!sent().iter().any(|line| line.contains(r#""c":"meta""#)));
 
-    edit(&shell, cx, |shell, _, cx| {
+    edit(&shell, &mut cx, |shell, _, cx| {
         shell.filter_update(
             0,
             |filter, pane| {
@@ -136,31 +136,32 @@ fn list_preview_zero_match_returns_focus_and_ignores_the_hidden_cursor(cx: &mut 
             cx,
         );
     });
-    draw(cx);
-    assert_eq!(shown(&shell, cx).1, "photos");
+    draw(&mut cx);
+    assert_eq!(shown(&shell, &cx).1, "photos");
     assert!(cx.debug_bounds("list-preview-folder").is_some());
 }
 
 #[gpui::test]
 fn hiding_a_focused_list_preview_returns_focus_to_the_listing(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
-    land(&shell, cx, "/files", vec![folder("photos")], 1);
-    focus_preview(&shell, cx);
-    let rail = geometry(&shell, cx).panes[0].x;
+    let (shell, mut cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    land(&shell, &mut cx, "/files", vec![folder("photos")], 1);
+    focus_preview(&shell, &mut cx);
+    let rail = geometry(&shell, &mut cx).panes[0].x;
     cx.simulate_resize(size(
         px(rail + super::MIN_ROOM - super::DIVIDER_WIDTH),
         px(700.),
     ));
-    draw(cx);
+    draw(&mut cx);
     assert!(cx.debug_bounds("list-preview-divider").is_none());
-    assert_listing_focus(&shell, cx);
+    assert_listing_focus(&shell, &mut cx);
 }
 
 fn submit(cx: &mut VisualTestContext) {
-    cx.simulate_frame_request(RequestFrameOptions {
-        require_presentation: true,
-        ..Default::default()
-    });
+    cx.platform_window()
+        .simulate_frame_request(RequestFrameOptions {
+            require_presentation: true,
+            ..Default::default()
+        });
     cx.run_until_parked();
 }
 
@@ -185,10 +186,10 @@ fn scroll(cx: &mut VisualTestContext) {
 fn hidden_list_preview_skips_work_and_resubscribes_after_collapse_and_in_columns(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(cx, r#""view":"list","preview":{"column":true}"#);
-    cx.enable_frame_feedback();
+    let (shell, mut cx) = open(cx, r#""view":"list","preview":{"column":true}"#);
+    cx.platform_window().enable_frame_feedback();
     cx.update(|window, _| window.activate_window());
-    let first = shell.read_with(cx, |shell, _| {
+    let first = shell.read_with(&cx, |shell, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -202,48 +203,48 @@ fn hidden_list_preview_skips_work_and_resubscribes_after_collapse_and_in_columns
     let rows = std::iter::once(file("clip.mp4", "video-x-generic", "Video", 0o100644))
         .chain((1..first).map(|index| folder(&format!("photo-{index}"))))
         .collect();
-    land_on(&shell, cx, 0, "/files", rows, 10000, 1);
+    land_on(&shell, &mut cx, 0, "/files", rows, 10000, 1);
     cx.simulate_keystrokes("alt-p");
-    draw(cx);
-    let view = shell.read_with(cx, |shell, _| shell.selection_preview(0).unwrap());
+    draw(&mut cx);
+    let view = shell.read_with(&cx, |shell, _| shell.selection_preview(0).unwrap());
     let scans = |cx: &VisualTestContext| view.read_with(cx, |view, _| view.frames.borrow().scans);
-    scroll(cx);
+    scroll(&mut cx);
     assert!(
-        scans(cx) > 0,
+        scans(&cx) > 0,
         "visible feedback enters the preview observer"
     );
     let parses = host::PRODUCER_PARSES.get();
     answer(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"meta","row":0,"token":99,"owner":"unknown"}"#,
     );
     assert_eq!(host::PRODUCER_PARSES.get(), parses + 1);
     ask(&sent(), "fsinfo");
 
     cx.simulate_keystrokes("alt-p");
-    draw(cx);
-    assert!(!view.read_with(cx, |view, _| view.visible || view.frame_feedback.is_some()));
+    draw(&mut cx);
+    assert!(!view.read_with(&cx, |view, _| view.visible || view.frame_feedback.is_some()));
     host::PATH_COPIES.set(0);
     host::PRODUCER_PARSES.set(0);
-    let hidden_scans = scans(cx);
-    answer(&shell, cx, LOCAL_FILESYSTEM);
+    let hidden_scans = scans(&cx);
+    answer(&shell, &mut cx, LOCAL_FILESYSTEM);
     let before = cx.update(|window, _| window.presented_frames().unwrap().committed);
-    scroll(cx);
-    let request = filter_request(&shell, cx, "photo");
+    scroll(&mut cx);
+    let request = filter_request(&shell, &mut cx, "photo");
     let indices = (0..4096)
         .map(|row| row.to_string())
         .collect::<Vec<_>>()
         .join(",");
-    land_filter(&shell, cx, "photo", &indices, request);
+    land_filter(&shell, &mut cx, "photo", &indices, request);
     answer(
         &shell,
-        cx,
+        &mut cx,
         r#"{"t":"meta","row":0,"token":99,"owner":"late"}"#,
     );
-    scroll(cx);
+    scroll(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0]
+        shell.read_with(&cx, |shell, _| shell.panes[0]
             .as_ref()
             .unwrap()
             .filter
@@ -253,26 +254,26 @@ fn hidden_list_preview_skips_work_and_resubscribes_after_collapse_and_in_columns
     assert!(cx.update(|window, _| window.presented_frames().unwrap().committed) > before);
     assert_eq!(host::PATH_COPIES.get(), 0);
     assert_eq!(host::PRODUCER_PARSES.get(), 0);
-    assert_eq!(scans(cx), hidden_scans);
-    set_cursor(&shell, cx, 0);
+    assert_eq!(scans(&cx), hidden_scans);
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("alt-p");
-    draw(cx);
-    let rail = geometry(&shell, cx).panes[0].x;
+    draw(&mut cx);
+    let rail = geometry(&shell, &mut cx).panes[0].x;
     cx.simulate_resize(size(
         px(rail + super::MIN_ROOM - super::DIVIDER_WIDTH),
         px(700.),
     ));
-    draw(cx);
-    assert!(!view.read_with(cx, |view, _| view.visible || view.frame_feedback.is_some()));
+    draw(&mut cx);
+    assert!(!view.read_with(&cx, |view, _| view.visible || view.frame_feedback.is_some()));
     cx.simulate_resize(size(px(1100.), px(700.)));
-    draw(cx);
-    submit(cx);
-    assert!(view.read_with(cx, |view, _| view.visible && view.frame_feedback.is_some()));
-    assert!(scans(cx) > hidden_scans);
+    draw(&mut cx);
+    submit(&mut cx);
+    assert!(view.read_with(&cx, |view, _| view.visible && view.frame_feedback.is_some()));
+    assert!(scans(&cx) > hidden_scans);
     let previous = sent();
     assert!(!previous.iter().any(|line| line.contains(r#""c":"fsinfo""#)));
 
-    edit(&shell, cx, |shell, _, cx| {
+    edit(&shell, &mut cx, |shell, _, cx| {
         shell.filter_update(
             0,
             |filter, pane| {
@@ -282,25 +283,25 @@ fn hidden_list_preview_skips_work_and_resubscribes_after_collapse_and_in_columns
             cx,
         );
     });
-    edit(&shell, cx, |shell, _, cx| {
+    edit(&shell, &mut cx, |shell, _, cx| {
         shell.view = View::Columns;
         cx.notify();
     });
-    draw(cx);
-    submit(cx);
-    assert_eq!(enabled(&shell, cx), (true, true));
+    draw(&mut cx);
+    submit(&mut cx);
+    assert_eq!(enabled(&shell, &cx), (true, true));
     assert!(cx.debug_bounds("list-preview-divider").is_none());
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.mode, View::Columns);
         assert!(view.visible && view.frame_feedback.is_some());
     });
-    draw(cx);
+    draw(&mut cx);
     let mut lines = previous;
     lines.extend(sent());
-    meta(&shell, cx, &lines, r#","w":2,"h":2,"ms":4000"#);
-    thumbed(&shell, cx, &lines, 0, "");
-    draw(cx);
-    assert_eq!(shown(&shell, cx).1, "clip.mp4");
+    meta(&shell, &mut cx, &lines, r#","w":2,"h":2,"ms":4000"#);
+    thumbed(&shell, &mut cx, &lines, 0, "");
+    draw(&mut cx);
+    assert_eq!(shown(&shell, &cx).1, "clip.mp4");
 }
 
 pub(super) fn play_video(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<MediaPlayer> {
@@ -318,7 +319,7 @@ pub(super) fn play_video(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> E
     let token = field(ask(&lines, "meta"), "token");
     meta(shell, cx, &lines, r#","w":2,"h":2,"ms":4000"#);
     thumbed(shell, cx, &lines, 0, "");
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     draw(cx);
     assert_eq!(shown(shell, cx).2, token);
 

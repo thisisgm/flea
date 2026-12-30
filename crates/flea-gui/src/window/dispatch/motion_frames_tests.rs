@@ -23,13 +23,13 @@ fn scheduled(cx: &mut VisualTestContext) -> usize {
         // A draw with nothing invalidated reuses the last frame, so each frame re-renders the whole window.
         let asked = cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
-            window.simulate_next_frame(cx)
+            window.draw(cx);
+            window.run_next_frame_callbacks(cx)
         });
         if asked > 0 {
             frames += 1;
         }
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
     }
     frames
 }
@@ -118,23 +118,23 @@ const ACTIONS: [(&str, Step, Step, usize); 10] = [
 fn counts(cx: &mut TestAppContext, off: bool) -> Vec<Count> {
     let mut out = Vec::new();
     for (name, before, action, rows) in ACTIONS {
-        let (shell, cx, _requests) = opened(cx);
+        let (shell, mut cx, _requests) = opened(cx);
         let listing = (0..rows)
             .map(|i| row(&format!("row-{i:03}"), i % 7 == 0))
             .collect();
-        land(&shell, cx, "/files", listing, 1);
+        land(&shell, &mut cx, "/files", listing, 1);
         cx.update(|_, cx| cx.set_reduce_motion(off));
-        set_cursor(&shell, cx, 1);
+        set_cursor(&shell, &mut cx, 1);
         if out.is_empty() {
-            let rest = scheduled(cx);
-            out.push(("rest", rest, shown(&shell, cx)));
+            let rest = scheduled(&mut cx);
+            out.push(("rest", rest, shown(&shell, &mut cx)));
         }
-        before(&shell, cx);
-        scheduled(cx);
-        action(&shell, cx);
-        let frames = scheduled(cx);
-        out.push((name, frames, shown(&shell, cx)));
-        shell_quit(&shell, cx);
+        before(&shell, &mut cx);
+        scheduled(&mut cx);
+        action(&shell, &mut cx);
+        let frames = scheduled(&mut cx);
+        out.push((name, frames, shown(&shell, &mut cx)));
+        shell_quit(&shell, &mut cx);
     }
     out
 }

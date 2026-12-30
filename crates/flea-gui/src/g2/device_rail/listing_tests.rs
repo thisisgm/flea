@@ -22,7 +22,7 @@ fn listed(body: &str) -> Outcome {
 }
 
 fn advance(cx: &TestAppContext, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
 }
 

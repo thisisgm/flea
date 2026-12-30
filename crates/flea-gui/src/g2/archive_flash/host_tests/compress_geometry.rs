@@ -17,7 +17,10 @@ fn painted_field(cx: &mut TestAppContext, handle: Handle, expected: Slot) -> Bou
 fn compress_confirm_focus_keeps_nested_field_geometry_and_controls() {
     let mut cx = crate::list::bench::real_cx();
     let (handle, mut requests, _other) = start(&mut cx);
-    cx.simulate_window_resize(handle.into(), size(px(1100.), px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(size(px(1100.), px(700.)));
     edit(&mut cx, handle, |shell, _, _| {
         shell.view = View::List;
         shell.panes[0]

@@ -7,12 +7,12 @@ use gpui::VisualContext;
 fn uish_misc_native11_reopened_secondary_browser_escape_returns_to_its_listing(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
     cx.replace_root_view(|_, _| crate::window::root::Root {
         shell: shell.clone(),
     });
     cx.update(|_, cx| shell.update(cx, |shell, cx| shell.focus_pane(1, cx)));
-    super::handoff_tests::focus_rail(&shell, cx);
+    super::handoff_tests::focus_rail(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let origin = shell.network_origin(1);
@@ -28,9 +28,9 @@ fn uish_misc_native11_reopened_secondary_browser_escape_returns_to_its_listing(
             );
         });
     });
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        share_state(&shell, cx).get("owner"),
+        share_state(&shell, &mut cx).get("owner"),
         Some(&Json::Num("1".into()))
     );
     cx.update(|window, cx| {
@@ -38,31 +38,31 @@ fn uish_misc_native11_reopened_secondary_browser_escape_returns_to_its_listing(
             shell.set_view(crate::window::startup::View::List, window, cx);
         })
     });
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(crate::window::startup::View::Dual, window, cx);
         })
     });
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.view),
+        shell.read_with(&cx, |shell, _| shell.view),
         crate::window::startup::View::Dual
     );
     cx.simulate_keystrokes("tab");
-    frame(cx);
-    assert_eq!(shell.read_with(cx, |shell, _| shell.focus_side), 1);
+    frame(&mut cx);
+    assert_eq!(shell.read_with(&cx, |shell, _| shell.focus_side), 1);
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     cx.update(|window, cx| {
         let shell = shell.read(cx);
         assert_eq!(shell.keyboard.context, flea::keys::Context::Listing);
         assert!(shell.focus.is_focused(window));
     });
     cx.simulate_keystrokes("j");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[1].as_ref().unwrap().pane.cursor),
+        shell.read_with(&cx, |shell, _| shell.panes[1].as_ref().unwrap().pane.cursor),
         1
     );
 }
@@ -76,14 +76,16 @@ fn uish_misc_native11_lazy_views_place_shares_in_their_actual_listing_slot(
         crate::window::startup::View::Grid,
         crate::window::startup::View::Columns,
     ] {
-        let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+        let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
         cx.replace_root_view(|_, _| crate::window::root::Root {
             shell: shell.clone(),
         });
         cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(view, window, cx)));
-        frame(cx);
-        assert_eq!(shell.read_with(cx, |shell, _| shell.view), view);
-        let slot = feedback_read(&shell, cx, "listAreaRect").trim().to_owned();
+        frame(&mut cx);
+        assert_eq!(shell.read_with(&cx, |shell, _| shell.view), view);
+        let slot = feedback_read(&shell, &mut cx, "listAreaRect")
+            .trim()
+            .to_owned();
         assert!(!slot.is_empty(), "active {view:?} must have a painted slot");
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
@@ -100,9 +102,11 @@ fn uish_misc_native11_lazy_views_place_shares_in_their_actual_listing_slot(
                 );
             })
         });
-        frame(cx);
+        frame(&mut cx);
         assert_eq!(
-            share_state(&shell, cx).get("rect").and_then(Json::as_str),
+            share_state(&shell, &mut cx)
+                .get("rect")
+                .and_then(Json::as_str),
             Some(slot.as_str()),
             "active {view:?} owns the browser viewport"
         );

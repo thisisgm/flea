@@ -28,6 +28,12 @@ impl Entry {
         }
     }
 
+    pub fn ime_select(&mut self, selection: UTF16Selection) {
+        self.selected = self.ime_range(&selection.range);
+        self.reversed = selection.reversed;
+        self.revision += 1;
+    }
+
     pub fn ime_marked(&self) -> Option<Range<usize>> {
         self.marked.as_ref().map(|range| self.range_to_utf16(range))
     }

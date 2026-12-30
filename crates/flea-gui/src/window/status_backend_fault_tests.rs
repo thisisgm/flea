@@ -129,7 +129,7 @@ fn atomicity_garbled_swap_releases_busy_and_retries_the_failed_destination(
             assert!(shell.panes[0].as_ref().unwrap().pane.busy());
         })
         .unwrap();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     garbled::advance(cx, crate::window::startup::LISTING_WAIT_MS + 1);
     while requests().is_some() {}
     frame(cx, handle);
@@ -258,7 +258,7 @@ fn atomicity_retry_and_open_place_respawn_a_crashed_child_with_a_circuit_breaker
                 }
             })
             .unwrap();
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         for _ in 0..12 {
             frame(cx, handle);
         }

@@ -6,8 +6,8 @@ use super::*;
 fn fix_views_2_ey358_settings_and_the_key_sheet_close_back_to_the_rail_row(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(cx, true);
-    let (index, _) = row(&shell, cx, Kind::Favourite);
+    let (shell, mut cx) = open(cx, true);
+    let (index, _) = row(&shell, &mut cx, Kind::Favourite);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.rail_focus(true, cx);
@@ -20,18 +20,18 @@ fn fix_views_2_ey358_settings_and_the_key_sheet_close_back_to_the_rail_row(
             window.focus(&shell.dual_focus.rail, cx);
         })
     });
-    settle(cx);
+    settle(&mut cx);
     for (key, opened, sheet, handover) in [
         (",", "settings", false, false),
         ("?", "sheet", true, false),
         (",", "sheet from Settings", true, true),
     ] {
         cx.simulate_keystrokes(key);
-        settle(cx);
+        settle(&mut cx);
         if handover {
             // Settings' keyboard row queues Close then OpenSheet, as panel.rs does.
-            let view = shell.read_with(cx, |shell, _| shell.settings.panel.clone().unwrap());
-            view.update(cx, |view, cx| {
+            let view = shell.read_with(&cx, |shell, _| shell.settings.panel.clone().unwrap());
+            view.update(&mut cx, |view, cx| {
                 let row = flea::ui_logic_settings_pages::rows::Row::action(
                     "keyboardSheet",
                     "settings.title",
@@ -44,9 +44,9 @@ fn fix_views_2_ey358_settings_and_the_key_sheet_close_back_to_the_rail_row(
                     cx.emit(request);
                 }
             });
-            settle(cx);
+            settle(&mut cx);
         }
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             assert_eq!(
                 (shell.settings.opened, shell.settings.sheet.is_some()),
                 (!sheet, sheet),
@@ -54,7 +54,7 @@ fn fix_views_2_ey358_settings_and_the_key_sheet_close_back_to_the_rail_row(
             );
         });
         cx.simulate_keystrokes("escape");
-        settle(cx);
+        settle(&mut cx);
         cx.update(|window, cx| {
             let shell = shell.read(cx);
             assert!(
@@ -70,7 +70,7 @@ fn fix_views_2_ey358_settings_and_the_key_sheet_close_back_to_the_rail_row(
             assert!(producer.model.borrow().focused, "the rail row is lit");
             assert_eq!(producer.cursor(), Some(index));
         });
-        assert_eq!(read(&shell, cx, "focusView", &[]), "rail");
+        assert_eq!(read(&shell, &mut cx, "focusView", &[]), "rail");
     }
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

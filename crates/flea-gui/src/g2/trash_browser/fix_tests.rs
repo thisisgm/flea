@@ -127,15 +127,13 @@ fn an_open_card_checks_every_2500_ms_until_it_closes() {
             .filter(|line| line.contains(r#""op":"check""#) && line.contains(r#""token":4"#))
             .count()
     };
-    cx.executor()
-        .advance_clock(Duration::from_millis(CHECK_MS - 1));
+    cx.advance_clock(Duration::from_millis(CHECK_MS - 1));
     cx.run_until_parked();
     assert_eq!(checks(&calls), 0, "nothing before the first period");
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     assert_eq!(checks(&calls), 1, "one check per 2500 ms");
-    cx.executor()
-        .advance_clock(Duration::from_millis(2 * CHECK_MS));
+    cx.advance_clock(Duration::from_millis(2 * CHECK_MS));
     cx.run_until_parked();
     assert_eq!(
         checks(&calls),
@@ -143,11 +141,10 @@ fn an_open_card_checks_every_2500_ms_until_it_closes() {
         "a check in flight stops the timer, as running needs !busy"
     );
     answer(&mut cx, window, &calls, "check", r#","valid":true"#);
-    cx.executor()
-        .advance_clock(Duration::from_millis(CHECK_MS - 1));
+    cx.advance_clock(Duration::from_millis(CHECK_MS - 1));
     cx.run_until_parked();
     assert_eq!(checks(&calls), 1, "the timer restarts from the reply");
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     assert_eq!(checks(&calls), 2);
     answer(&mut cx, window, &calls, "check", r#","valid":false"#);
@@ -156,8 +153,7 @@ fn an_open_card_checks_every_2500_ms_until_it_closes() {
         "an invalid check re-reviews"
     );
     assert_eq!(cards(&calls).last(), Some(&None), "and closes the card");
-    cx.executor()
-        .advance_clock(Duration::from_millis(3 * CHECK_MS));
+    cx.advance_clock(Duration::from_millis(3 * CHECK_MS));
     cx.run_until_parked();
     assert_eq!(checks(&calls), 2, "no check runs while no card is open");
 }
@@ -166,7 +162,7 @@ fn an_open_card_checks_every_2500_ms_until_it_closes() {
 fn an_open_trash_starts_its_watch_and_re_reads_after_each_settled_burst() {
     let mut cx = real_cx();
     // The monitor wakes the executor from real process-reader threads.
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let (window, calls) = open(&mut cx);
     window
         .update(&mut cx, |pane, _, cx| {
@@ -268,7 +264,7 @@ fn escape_backspace_and_the_back_button_close_while_a_review_runs() {
         .update(&mut cx, |pane, _, cx| pane.empty_pressed(cx))
         .unwrap();
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("trash-back").is_none(),
         "the toolbar above the pane holds the only Back"
@@ -340,7 +336,7 @@ fn a_press_released_outside_empty_trash_leaves_no_press_wash() {
     let mut cx = real_cx();
     let (window, calls) = opened(&mut cx, &[row("a.txt", None)]);
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let button = visual
         .debug_bounds("trash-empty")
         .expect("Empty Trash is drawn");

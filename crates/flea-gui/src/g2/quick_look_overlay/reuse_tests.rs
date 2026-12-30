@@ -70,9 +70,7 @@ fn preview_quality_reuse_jpeg_bounded_first_frame_requires_sharp_refinement() {
 #[test]
 fn preview_quality_reuse_keeps_the_newest_refined_picture_of_each_file_version() {
     let picture = |w: u32, h: u32| {
-        std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
-            image::RgbaImage::new(w, h),
-        )]))
+        std::sync::Arc::new(crate::image_frame::still(image::RgbaImage::new(w, h)))
     };
     let fixture = Root::new();
     let original = fixture.0.join("photo.jpg");
@@ -127,10 +125,11 @@ fn preview_quality_reuse_counts_every_animation_frame_in_its_budget() {
     let source = fixture.0.join("animated.gif");
     let path = source.as_path();
     std::fs::write(path, b"fixture source").unwrap();
-    let frames: Vec<_> = (0..12)
-        .map(|_| image::Frame::new(image::RgbaImage::new(512, 512)))
-        .collect();
-    let image = std::sync::Arc::new(gpui::RenderImage::new(frames));
+    let frames = (0..12).map(|_| {
+        crate::image_frame::timed(image::RgbaImage::new(512, 512), std::time::Duration::ZERO)
+            .unwrap()
+    });
+    let image = std::sync::Arc::new(gpui::RenderImage::from_frames(frames));
     reuse::keep(
         path,
         (17, 4),

@@ -154,7 +154,10 @@ impl OutputView {
             "a" if command && !held.alt && !held.shift => entry.select_all(),
             "c" | "x" if command && !held.alt && !held.shift => {
                 if let Some(text) = entry.copyable() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(text.to_owned()),
+                    );
                     if key == "x" {
                         entry.ime_replace(None, "");
                     }

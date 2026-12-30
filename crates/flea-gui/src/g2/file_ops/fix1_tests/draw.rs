@@ -2,12 +2,12 @@ use super::*;
 
 #[gpui::test]
 fn the_field_label_is_tracked_1_2px_per_letter(cx: &mut TestAppContext) {
-    let (overlay, vcx) = overlay(cx);
-    overlay.update(vcx, |o, cx| {
+    let (overlay, mut vcx) = overlay(cx);
+    overlay.update(&mut vcx, |o, cx| {
         o.model.copy_to(3, false, "/home/u");
         cx.notify();
     });
-    vcx.run_until_parked();
+    vcx.run_until_parked_with_frame();
     let label = vcx
         .debug_bounds("op1-field-label-text")
         .expect("label drawn");

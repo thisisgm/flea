@@ -65,7 +65,7 @@ fn vf_more_open_with_paints_the_desktop_entry_icon(cx: &mut TestAppContext) {
     app_icons::PAINTED.with(|painted| *painted.borrow_mut() = Some(Vec::new()));
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let painted = app_icons::PAINTED.with(|painted| painted.borrow_mut().take().unwrap());

@@ -12,7 +12,7 @@ const LONG: &str =
 
 fn wait(cx: &mut VisualTestContext, handle: gpui::WindowHandle<crate::state::Shell>) {
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(500));
+    cx.advance_clock(Duration::from_millis(500));
     cx.run_until_parked();
     host::frame(cx, handle);
 }
@@ -55,15 +55,15 @@ fn name_tip_shapes_only_one_hovered_name_and_reuses_one_tip() {
         (false, 0, 0, true),
         "{diagnostic}"
     );
-    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.advance_clock(Duration::from_millis(250));
     cx.run_until_parked();
     cx.simulate_mouse_move(at + point(px(1.), px(0.)), None, Modifiers::none());
     host::frame(&mut cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(499));
+    cx.advance_clock(Duration::from_millis(499));
     cx.run_until_parked();
     host::frame(&mut cx, handle);
     assert_eq!(cx.update(|_, cx| receipt(cx)), (false, 0, 0, true));
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     host::frame(&mut cx, handle);
     assert_eq!(cx.update(|_, cx| receipt(cx)), (true, 1, 1, true));
@@ -81,11 +81,11 @@ fn name_tip_shapes_only_one_hovered_name_and_reuses_one_tip() {
         (false, 1, 1, true),
         "new row starts its own rest"
     );
-    cx.executor().advance_clock(Duration::from_millis(499));
+    cx.advance_clock(Duration::from_millis(499));
     cx.run_until_parked();
     host::frame(&mut cx, handle);
     assert_eq!(cx.update(|_, cx| receipt(cx)), (false, 1, 1, true));
-    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     host::frame(&mut cx, handle);
     assert_eq!(cx.update(|_, cx| receipt(cx)), (true, 2, 2, true));

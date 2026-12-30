@@ -74,7 +74,7 @@ pub fn picture(shade: u8) -> Arc<RenderImage> {
     let mut pixels = vec![255_u8; 2 * 2 * 4];
     pixels[0] = shade;
     let buffer = image::RgbaImage::from_raw(2, 2, pixels).expect("2x2 BGRA");
-    Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]))
+    Arc::new(crate::image_frame::still(buffer))
 }
 
 const MARKER: &str = ".flea-pv3-test-root";

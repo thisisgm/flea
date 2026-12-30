@@ -178,7 +178,7 @@ fn jobs_r5_trash_relabels_its_mounted_jobs_button(cx: &mut TestAppContext) {
         set_locale(cx, handle, catalog(language));
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .expect("draw Trash");
         handle

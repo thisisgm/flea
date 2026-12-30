@@ -21,25 +21,25 @@ fn own_size_sources(dir: &Path) -> Vec<RowFacts> {
 fn preview_quality_look_small_rasters_stay_at_their_own_pixels(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
     let root = root();
-    let (shell, cx, mut requests) = opened_at(cx, &root.0);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root.0);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.0.to_string_lossy(),
         own_size_sources(&root.0),
         1,
     );
     for (index, (w, h)) in [(0, (64u32, 64u32)), (1, (320, 240))] {
         cx.simulate_scale_factor_change(1.25);
-        draw(cx);
-        open_picture(&shell, cx, &mut requests, index, w, h);
-        let look = look(&shell, cx);
+        draw(&mut cx);
+        open_picture(&shell, &mut cx, &mut requests, index, w, h);
+        let look = look(&shell, &mut cx);
         let source = image::open(root.0.join(["art.png", "photo.png"][index]))
             .unwrap()
             .into_rgba8();
         for scale in [1.25f32, 1.6, 2.] {
             cx.simulate_scale_factor_change(scale);
-            let raster = wait(cx, "the picture at its own pixels", |cx| {
+            let raster = wait(&mut cx, "the picture at its own pixels", |cx| {
                 look.read_with(cx, |look, _| {
                     let (size, ready) = look.quality_pixels()?;
                     let raster = look.svg_raster()?;
@@ -71,7 +71,7 @@ fn preview_quality_look_small_rasters_stay_at_their_own_pixels(cx: &mut TestAppC
                     .all(|(bgra, own)| bgra == [own[2], own[1], own[0], own[3]]),
                 "row {index} keeps every source pixel at {scale}"
             );
-            let (rect, card) = (picture_rect(cx), cx.debug_bounds("pv1-card").unwrap());
+            let (rect, card) = (picture_rect(&mut cx), cx.debug_bounds("pv1-card").unwrap());
             for (side, want) in [(rect.size.width, w), (rect.size.height, h)] {
                 let pixels = f32::from(side) * scale;
                 assert!(
@@ -86,7 +86,7 @@ fn preview_quality_look_small_rasters_stay_at_their_own_pixels(cx: &mut TestAppC
             );
         }
         cx.simulate_keystrokes("escape");
-        draw(cx);
+        draw(&mut cx);
     }
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

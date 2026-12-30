@@ -125,11 +125,11 @@ fn fixreaders_picker_snapshot_reads_a_scrolled_jump_dropdown(cx: &mut TestAppCon
     assert_eq!(number(&open, "visibleRows"), Some(rows), "{open:?}");
     let (width, height) = SHORT_WINDOW;
     f.cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     for _ in 1..3 * rank_rows() {
         f.cx.simulate_keystrokes("down");
     }
-    f.cx.run_until_parked();
+    f.cx.run_until_parked_with_frame();
     let walked = jump(&mut f);
     assert_eq!(number(&walked, "cursor"), Some(rows - 1.), "{walked:?}");
     let drawn = number(&walked, "visibleRows").unwrap();

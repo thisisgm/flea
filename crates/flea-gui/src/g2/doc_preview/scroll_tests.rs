@@ -1,23 +1,22 @@
 //! Mounted document scrollbars write the drawn content on either axis without consuming the shared corner.
 use super::{code, csv, html, render, surface::Surface, Metrics, Palette, PdfView};
 use gpui::{
-    font, point, px, size, AppContext, Bounds, Modifiers, MouseButton, Pixels, Render, RenderImage,
-    TestAppContext, TestDispatcher, VisualTestContext, WindowHandle,
+    font, point, px, size, AppContext, Bounds, Modifiers, MouseButton, Pixels, Render,
+    TestAppContext, VisualTestContext, WindowHandle,
 };
 use std::sync::Arc;
 
 fn context() -> TestAppContext {
-    TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    )
+    TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build()
 }
 
 fn frame<T: Render>(cx: &mut TestAppContext, handle: WindowHandle<T>) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -194,9 +193,7 @@ fn pb_scroll_document_html_lanes_pan_zoomed_page_and_leave_shared_corner_clear()
             ("file".into(), b"<svg/>"),
             cx,
         );
-        let image = Arc::new(RenderImage::new(vec![image::Frame::new(
-            image::RgbaImage::new(12, 32),
-        )]));
+        let image = Arc::new(crate::image_frame::still(image::RgbaImage::new(12, 32)));
         view.image = Some((1, image, (1200, 3200)));
         view.doc.zoom = 2.;
         view

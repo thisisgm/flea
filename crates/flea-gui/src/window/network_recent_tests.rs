@@ -44,9 +44,9 @@ fn shown(shell: &Shell) -> (String, bool, usize) {
 /// The history arrived but no frame has shown it when the newer share opens.
 #[gpui::test]
 fn network_seat_a_newer_share_outranks_a_history_waiting_to_be_drawn(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
     cx.update(|_, cx| choose(&shell, vec![recent_entry()], cx));
-    let asked = origin(&shell, cx);
+    let asked = origin(&shell, &mut cx);
     cx.update(|window, cx| {
         publish(&shell, cx);
         shell.update(cx, |_, cx| {
@@ -58,26 +58,26 @@ fn network_seat_a_newer_share_outranks_a_history_waiting_to_be_drawn(cx: &mut Te
         });
     });
     for drawn in ["the draw", "the history's own read"] {
-        let (place, recent, _) = shell.read_with(cx, |shell, _| shown(shell));
+        let (place, recent, _) = shell.read_with(&cx, |shell, _| shown(shell));
         assert_eq!(
             (place.as_str(), recent),
             ("/fixture/late", false),
             "after {drawn}"
         );
-        frame(cx);
+        frame(&mut cx);
     }
 }
 
 /// A share already on screen lists nothing when it opens, yet it is still the newer choice.
 #[gpui::test]
 fn network_seat_a_newer_share_already_shown_ends_an_older_recent(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
-    go(&shell, "/fixture/late", cx);
-    settle(&shell, "/fixture/late", cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    go(&shell, "/fixture/late", &mut cx);
+    settle(&shell, "/fixture/late", &mut cx);
     for arrived in [false, true] {
         cx.update(|_, cx| choose(&shell, vec![recent_entry()], cx));
-        let asked = origin(&shell, cx);
-        let before = shell.read_with(cx, |shell, _| shown(shell));
+        let asked = origin(&shell, &mut cx);
+        let before = shell.read_with(&cx, |shell, _| shown(shell));
         cx.update(|window, cx| {
             if arrived {
                 publish(&shell, cx);
@@ -89,8 +89,8 @@ fn network_seat_a_newer_share_already_shown_ends_an_older_recent(cx: &mut TestAp
             });
         });
         // An unanswered read finishes in this frame.
-        frame(cx);
-        let after = shell.read_with(cx, |shell, _| shown(shell));
+        frame(&mut cx);
+        let after = shell.read_with(&cx, |shell, _| shown(shell));
         assert_eq!(after, before, "arrived={arrived}");
         assert!(!after.1, "Recent never opened");
     }
@@ -100,9 +100,9 @@ fn network_seat_a_newer_share_already_shown_ends_an_older_recent(cx: &mut TestAp
 #[gpui::test]
 fn network_seat_a_mounted_row_already_shown_ends_an_older_recent(cx: &mut TestAppContext) {
     for arrived in [false, true] {
-        let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
-        go(&shell, "/fixture/late", cx);
-        settle(&shell, "/fixture/late", cx);
+        let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
+        go(&shell, "/fixture/late", &mut cx);
+        settle(&shell, "/fixture/late", &mut cx);
         let mut mounted = share();
         (mounted.path, mounted.mounted) = ("/fixture/late".into(), true);
         let row = rail::RailEntry {
@@ -111,16 +111,16 @@ fn network_seat_a_mounted_row_already_shown_ends_an_older_recent(cx: &mut TestAp
             uri: mounted.uri.clone(),
             ..folder("/fixture/late")
         };
-        shell.update(cx, |shell, cx| {
+        shell.update(&mut cx, |shell, cx| {
             shell.network_publish(Some(vec![mounted]), cx)
         });
-        let before = shell.read_with(cx, |shell, _| shown(shell));
+        let before = shell.read_with(&cx, |shell, _| shown(shell));
         // The history read runs only once the executor does, after this draw.
         cx.update(|window, cx| {
             choose(&shell, vec![recent_entry(), row], cx);
             if !arrived {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 return;
             }
             publish(&shell, cx);
@@ -134,9 +134,9 @@ fn network_seat_a_mounted_row_already_shown_ends_an_older_recent(cx: &mut TestAp
             });
         });
         for drawn in ["the draw", "the history's own read"] {
-            let after = shell.read_with(cx, |shell, _| shown(shell));
+            let after = shell.read_with(&cx, |shell, _| shown(shell));
             assert_eq!(after, before, "arrived={arrived}, after {drawn}");
-            frame(cx);
+            frame(&mut cx);
         }
     }
 }
@@ -148,17 +148,17 @@ fn network_seat_a_newer_folder_outranks_a_recent_chosen_before_the_same_draw(
 ) {
     for path in ["/fixture/start", "/fixture/newer"] {
         for arrived in [false, true] {
-            let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
-            go(&shell, "/fixture/start", cx);
-            settle(&shell, "/fixture/start", cx);
+            let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
+            go(&shell, "/fixture/start", &mut cx);
+            settle(&shell, "/fixture/start", &mut cx);
             cx.update(|_, cx| {
                 choose(&shell, vec![recent_entry(), folder(path)], cx);
                 if arrived {
                     publish(&shell, cx);
                 }
             });
-            frame(cx);
-            let (place, recent, _) = shell.read_with(cx, |shell, _| shown(shell));
+            frame(&mut cx);
+            let (place, recent, _) = shell.read_with(&cx, |shell, _| shown(shell));
             assert_eq!((place.as_str(), recent), (path, false), "arrived={arrived}");
         }
     }
@@ -169,9 +169,9 @@ fn network_seat_a_newer_folder_outranks_a_recent_chosen_before_the_same_draw(
 fn network_seat_a_folder_outranks_a_history_read_again_before_the_same_draw(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
-    recent(&shell, cx);
-    settle(&shell, "/", cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    recent(&shell, &mut cx);
+    settle(&shell, "/", &mut cx);
     cx.update(|window, cx| {
         choose(&shell, vec![folder("/fixture/newer")], cx);
         shell.update(cx, |shell, cx| {
@@ -179,7 +179,7 @@ fn network_seat_a_folder_outranks_a_history_read_again_before_the_same_draw(
         });
         publish(&shell, cx);
     });
-    frame(cx);
-    let (place, recent, _) = shell.read_with(cx, |shell, _| shown(shell));
+    frame(&mut cx);
+    let (place, recent, _) = shell.read_with(&cx, |shell, _| shown(shell));
     assert_eq!((place.as_str(), recent), ("/fixture/newer", false));
 }

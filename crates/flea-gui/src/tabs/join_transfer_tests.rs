@@ -51,7 +51,7 @@ fn peek_reply(path: &str) -> transfer::Peeked {
 #[gpui::test]
 fn u25_addressed_ack_closes_only_the_captured_identity(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         let (other_backend, _other_requests) = Backend::test_channel();
@@ -112,7 +112,7 @@ fn u25_addressed_ack_closes_only_the_captured_identity(cx: &mut TestAppContext) 
 #[gpui::test]
 fn u25_foreign_drop_requires_its_folder_check_and_failure_keeps_tabs(cx: &mut TestAppContext) {
     let (backend, mut requests) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -166,9 +166,9 @@ fn u25_foreign_drop_requires_its_folder_check_and_failure_keeps_tabs(cx: &mut Te
 fn u25_refused_native_start_releases_the_retained_internal_gesture(cx: &mut TestAppContext) {
     use gpui::{point, px, Modifiers, MouseButton};
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| shell.update(cx, |shell, cx| key(shell, "t", window, cx)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let (start, outside) = cx.update(|window, cx| {
         let shell = shell.read(cx);
         let bounds = shell.strip.bounds.get().unwrap();
@@ -214,14 +214,14 @@ fn u25_refused_native_start_releases_the_retained_internal_gesture(cx: &mut Test
 fn u25_pointer_drag_reorders_without_selecting_or_listing(cx: &mut TestAppContext) {
     use gpui::{point, px, Modifiers, MouseButton};
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
             key(shell, "t", window, cx);
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let (start, end, original, lists) = cx.update(|_, cx| {
         let shell = shell.read(cx);
         let bounds = shell.strip.bounds.get().unwrap();
@@ -269,7 +269,7 @@ fn u25_pointer_drag_reorders_without_selecting_or_listing(cx: &mut TestAppContex
 #[gpui::test]
 fn rev_u25_failed_destination_listing_leaves_the_tab_in_both_windows(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -308,7 +308,7 @@ fn rev_u25_second_receive_before_landing_keeps_the_first_tab_unacknowledged(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -334,7 +334,7 @@ fn rev_u25_second_receive_before_landing_keeps_the_first_tab_unacknowledged(
 #[gpui::test]
 fn u25_a_peeked_line_for_another_owner_does_not_disturb_the_strip(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {

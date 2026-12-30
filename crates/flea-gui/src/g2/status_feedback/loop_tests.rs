@@ -108,7 +108,10 @@ fn a_hidden_window_cancels_caption_work_until_a_fresh_appearance(cx: &mut TestAp
     run(cx, handle, ROTATE_MS + FRAME);
     assert_eq!(read(cx, handle, |hero| hero.rotation().index()), 1);
     let asked = read(cx, handle, |hero| hero.counters.frames.get());
-    cx.simulate_window_visibility_change(handle.into(), gpui::WindowVisibility::Hidden);
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_visibility_change(gpui::WindowVisibility::Hidden);
     frame(cx, handle);
     assert_eq!(
         read(cx, handle, |hero| hero.counters.frames.get()),
@@ -127,7 +130,10 @@ fn a_hidden_window_cancels_caption_work_until_a_fresh_appearance(cx: &mut TestAp
     let hidden = counts(cx);
     assert_eq!(run(cx, handle, 3 * PHRASES.len() as u64 * ROTATE_MS), 0);
     assert_eq!(counts(cx), hidden);
-    cx.simulate_window_visibility_change(handle.into(), gpui::WindowVisibility::Visible);
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_visibility_change(gpui::WindowVisibility::Visible);
     frame(cx, handle);
     assert_eq!(
         read(cx, handle, |hero| (

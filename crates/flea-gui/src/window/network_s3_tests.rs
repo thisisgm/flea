@@ -4,7 +4,7 @@ use crate::window::u07_tests::read;
 
 #[gpui::test]
 fn s3_ey580_identical_other_pane_refusal_survives_until_both_connect(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let origins = [shell.network_origin(0), shell.network_origin(1)];
@@ -47,14 +47,14 @@ fn s3_ey580_identical_other_pane_refusal_survives_until_both_connect(cx: &mut Te
             });
         })
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn s3_ey580_mount_success_clears_only_its_panes_connection_errors(cx: &mut TestAppContext) {
     for file in [false, true] {
         let recorder = Rc::new(Recorder::default());
-        let (shell, cx, _lines) = open(recorder, cx);
+        let (shell, mut cx, _lines) = open(recorder, cx);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 let origin = shell.network_origin(0);
@@ -115,13 +115,13 @@ fn s3_ey580_mount_success_clears_only_its_panes_connection_errors(cx: &mut TestA
                 });
             })
         });
-        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     }
 }
 
 #[gpui::test]
 fn s3_ey580_successful_share_browse_clears_the_earlier_refusal(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = open(Rc::new(Recorder::default()), cx);
+    let (shell, mut cx, _lines) = open(Rc::new(Recorder::default()), cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let origin = shell.network_origin(0);
@@ -140,14 +140,14 @@ fn s3_ey580_successful_share_browse_clears_the_earlier_refusal(cx: &mut TestAppC
             );
         })
     });
-    frame(cx);
-    assert_eq!(read(&shell, cx, "statusError", &[]), "false");
-    assert_eq!(read(&shell, cx, "statusPrimary", &[]), "");
+    frame(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "statusError", &[]), "false");
+    assert_eq!(read(&shell, &mut cx, "statusPrimary", &[]), "");
     cx.simulate_keystrokes("escape");
-    frame(cx);
-    assert_eq!(read(&shell, cx, "statusError", &[]), "true");
+    frame(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "statusError", &[]), "true");
     assert!(
-        !read(&shell, cx, "statusPrimary", &[]).is_empty(),
+        !read(&shell, &mut cx, "statusPrimary", &[]).is_empty(),
         "closing the card keeps its error"
     );
     cx.update(|window, cx| {
@@ -165,20 +165,20 @@ fn s3_ey580_successful_share_browse_clears_the_earlier_refusal(cx: &mut TestAppC
             );
         })
     });
-    frame(cx);
-    assert_eq!(read(&shell, cx, "statusPrimary", &[]), "");
-    assert_eq!(read(&shell, cx, "lastMessage", &[]), "");
-    assert_eq!(read(&shell, cx, "statusError", &[]), "false");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    frame(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "statusPrimary", &[]), "");
+    assert_eq!(read(&shell, &mut cx, "lastMessage", &[]), "");
+    assert_eq!(read(&shell, &mut cx, "statusError", &[]), "false");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn s3_ey512_escape_after_the_saved_smb_card_connects_is_silent(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open_focus_tests::root(recorder.clone(), cx);
-    crate::window::dispatch::test_shell::land(&shell, cx, "/fixture/work", Vec::new(), 1);
-    handoff_tests::focus_rail(&shell, cx);
-    shell.update(cx, |shell, cx| {
+    let (shell, mut cx, _lines) = open_focus_tests::root(recorder.clone(), cx);
+    crate::window::dispatch::test_shell::land(&shell, &mut cx, "/fixture/work", Vec::new(), 1);
+    handoff_tests::focus_rail(&shell, &mut cx);
+    shell.update(&mut cx, |shell, cx| {
         shell.network_publish(
             Some(vec![RailEntry {
                 uri: "smb://127.0.0.1/flea".into(),
@@ -188,7 +188,7 @@ fn s3_ey512_escape_after_the_saved_smb_card_connects_is_silent(cx: &mut TestAppC
             cx,
         )
     });
-    let sandbox = sandbox_bookmarks(&shell, cx);
+    let sandbox = sandbox_bookmarks(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let producer = shell.rail.as_ref().unwrap().places.clone();
@@ -201,30 +201,30 @@ fn s3_ey512_escape_after_the_saved_smb_card_connects_is_silent(cx: &mut TestAppC
             shell.network_menu(0, &entries[index], window, cx);
         })
     });
-    frame(cx);
-    let rows = read(&shell, cx, "contextMenuEntries", &[]);
+    frame(&mut cx);
+    let rows = read(&shell, &mut cx, "contextMenuEntries", &[]);
     let edit = rows
         .split('|')
         .position(|row| row == "Edit Address")
         .unwrap_or_else(|| panic!("the saved share offers Edit Address: {rows:?}"))
         .to_string();
     for _ in 0..8 {
-        if read(&shell, cx, "contextMenuCursor", &[]) == edit {
+        if read(&shell, &mut cx, "contextMenuCursor", &[]) == edit {
             break;
         }
         cx.simulate_keystrokes("down");
-        frame(cx);
+        frame(&mut cx);
     }
     cx.simulate_keystrokes("enter");
-    frame(cx);
-    assert_eq!(read(&shell, cx, "dialogOpen", &[]), "true");
+    frame(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "dialogOpen", &[]), "true");
     cx.simulate_keystrokes("enter");
-    frame(cx);
-    answer_mount(&recorder, "/fixture/share", cx);
-    written_bookmarks(sandbox, cx);
+    frame(&mut cx);
+    answer_mount(&recorder, "/fixture/share", &mut cx);
+    written_bookmarks(sandbox, &mut cx);
     crate::window::dispatch::test_shell::land(
         &shell,
-        cx,
+        &mut cx,
         "/fixture/share",
         ["one.txt", "two.txt", "three.txt"]
             .map(|name| flea::protocol::RowFacts {
@@ -234,9 +234,9 @@ fn s3_ey512_escape_after_the_saved_smb_card_connects_is_silent(cx: &mut TestAppC
             .to_vec(),
         2,
     );
-    frame(cx);
-    assert_eq!(read(&shell, cx, "dialogOpen", &[]), "false");
-    shell.read_with(cx, |shell, _| {
+    frame(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "dialogOpen", &[]), "false");
+    shell.read_with(&cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         assert_eq!(pane.path(), "/fixture/share");
         assert_eq!(pane.held.total, 3);
@@ -246,15 +246,15 @@ fn s3_ey512_escape_after_the_saved_smb_card_connects_is_silent(cx: &mut TestAppC
         );
     });
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     assert_eq!(
-        read(&shell, cx, "statusPrimary", &[]),
+        read(&shell, &mut cx, "statusPrimary", &[]),
         "",
         "Escape in the connected listing is silent"
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.keyboard.context),
+        shell.read_with(&cx, |shell, _| shell.keyboard.context),
         flea::keys::Context::Listing
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

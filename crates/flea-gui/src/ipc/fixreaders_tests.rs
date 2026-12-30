@@ -10,6 +10,7 @@ use flea::{
     jsondoc::{self, Json},
     ui_logic_print_convert::{output::Kind, selection::Source},
 };
+use gpui::Platform as _;
 use gpui::{AppContext, Context, TestAppContext, VisualTestContext, Window, WindowHandle};
 
 #[path = "cohesion_pdf_tests.rs"]
@@ -70,7 +71,7 @@ fn value(cx: &mut TestAppContext, handle: Handle, name: &str, arguments: &[&str]
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -257,7 +258,10 @@ fn fixreaders_gpui_only_readers_answer(cx: &mut TestAppContext) {
             "{name} is registered"
         );
     }
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string("/files/notes.txt".into()));
+    cx.platform().write_clipboard(
+        gpui::ClipboardKind::Standard,
+        gpui::ClipboardItem::new_string("/files/notes.txt".into()),
+    );
     assert_eq!(value(cx, handle, "clipboardText", &[]), "/files/notes.txt");
 }
 

@@ -86,11 +86,10 @@ fn with_rail_font(base: u32, check: impl FnOnce(&Window, Typeface)) {
             "../../tests/fonts/JetBrainsMono-Regular.ttf"
         ))])
         .expect("the HIG font fixture loads");
-    let mut cx = gpui::TestAppContext::build_with_text_system(
-        gpui::TestDispatcher::new(0),
-        None,
-        text_system,
-    );
+    let mut cx = gpui::TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(text_system)
+        .build();
     let handle = cx.add_window(|_, _| gpui::Empty);
     cx.update_window(handle.into(), |_, window, _| {
         let face = Typeface {
@@ -282,7 +281,7 @@ fn a_locked_device_keeps_the_detail_slot_without_a_second_state_mark() {
 
 #[gpui::test]
 fn smooth_rail_layout_runs_once_until_scroll_changes(cx: &mut gpui::TestAppContext) {
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let producer = cx.new(|cx| {
             crate::g2::rail_places::producer::Producer::from_sections(
@@ -344,7 +343,7 @@ fn the_lit_place_keeps_its_idle_label_and_drive_squares_fill_by_mount_state(
         ..RowsModel::default()
     }));
     let laid = Rc::new(std::cell::RefCell::new(Laid::default()));
-    let (_, cx) = cx.add_window_view(|_, cx| DrivesView {
+    let (_, mut cx) = cx.add_window_view(|_, cx| DrivesView {
         model: model.clone(),
         laid: laid.clone(),
         face: Typeface::omarchy_default().at_base(14),
@@ -362,7 +361,7 @@ fn the_lit_place_keeps_its_idle_label_and_drive_squares_fill_by_mount_state(
         model.borrow_mut().lit = lit;
         cx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             (
                 model.borrow().shape_misses(),
                 window.painted_quads(),
@@ -370,8 +369,8 @@ fn the_lit_place_keeps_its_idle_label_and_drive_squares_fill_by_mount_state(
             )
         })
     };
-    let (idle, ..) = draw(None, cx);
-    let (lit, quads, scale) = draw(Some(0), cx);
+    let (idle, ..) = draw(None, &mut cx);
+    let (lit, quads, scale) = draw(Some(0), &mut cx);
     // The cache is keyed by face, so a heavier current label would shape again.
     assert_eq!(lit, idle, "the current place reuses its idle label");
     let inks = crate::palette::mount_inks(&crate::palette::Theme::default());

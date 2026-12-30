@@ -5,7 +5,7 @@ fn compact_protocols_and_fields_keep_whole_pixel_insets(cx: &mut TestAppContext)
     use crate::list::Typeface;
 
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(1280.), px(800.)));
     cx.update(|window, cx| {
@@ -13,7 +13,7 @@ fn compact_protocols_and_fields_keep_whole_pixel_insets(cx: &mut TestAppContext)
         cx.set_reduce_motion(true);
         card.update(cx, |view, cx| view.open(window, cx));
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let view = card.read(cx);
         let drawn = view.drawn.borrow();
         let well = drawn
@@ -59,7 +59,7 @@ fn compact_protocols_and_fields_keep_whole_pixel_insets(cx: &mut TestAppContext)
 #[gpui::test]
 fn compact_hit_floor_network_tls_and_dialog_buttons(cx: &mut TestAppContext) {
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(1280.), px(800.)));
     for body in [9, 10, 12] {
@@ -71,7 +71,7 @@ fn compact_hit_floor_network_tls_and_dialog_buttons(cx: &mut TestAppContext) {
                 view.changed(cx);
             });
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let view = card.read(cx);
             assert_eq!(view.scale, body as f32 / 14.);
             let drawn = view.drawn.borrow();
@@ -92,7 +92,7 @@ fn compact_hit_floor_network_tls_and_dialog_buttons(cx: &mut TestAppContext) {
 #[gpui::test]
 fn connecting_network_cancel_holds_focus_and_accepts_keyboard(cx: &mut TestAppContext) {
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     for key in ["enter", "space", "escape"] {
         cx.update(|window, cx| {
@@ -108,18 +108,18 @@ fn connecting_network_cancel_holds_focus_and_accepts_keyboard(cx: &mut TestAppCo
         });
         cx.simulate_keystrokes("tab");
         assert_eq!(
-            card.read_with(cx, |view, _| view.model.focus),
+            card.read_with(&cx, |view, _| view.model.focus),
             Focus::Cancel
         );
         cx.simulate_keystrokes(key);
-        assert!(!card.read_with(cx, |view, _| view.model.opened), "{key}");
+        assert!(!card.read_with(&cx, |view, _| view.model.opened), "{key}");
     }
 }
 
 #[gpui::test]
 fn compact_hit_floor_network_protocol_cells(cx: &mut TestAppContext) {
     let (_root, catalog) = input_tests::catalog();
-    let (card, visual) =
+    let (card, mut visual) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     visual.simulate_resize(size(px(1280.), px(800.)));
     for body in [9, 10, 12, 14] {
@@ -128,7 +128,7 @@ fn compact_hit_floor_network_protocol_cells(cx: &mut TestAppContext) {
             cx.set_reduce_motion(true);
             card.update(cx, |view, cx| view.open(window, cx));
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let view = card.read(cx);
             let drawn = view.drawn.borrow();
             let origin = gpui::point(px(drawn.origin.0), px(drawn.origin.1));
@@ -145,7 +145,7 @@ fn compact_hit_floor_network_protocol_cells(cx: &mut TestAppContext) {
         for (i, point) in points.into_iter().enumerate() {
             visual.simulate_click(point, gpui::Modifiers::none());
             assert_eq!(
-                card.read_with(visual, |view, _| view.model.form.protocol as usize),
+                card.read_with(&visual, |view, _| view.model.form.protocol as usize),
                 i
             );
         }
@@ -155,7 +155,7 @@ fn compact_hit_floor_network_protocol_cells(cx: &mut TestAppContext) {
 #[gpui::test]
 fn reselecting_network_protocol_preserves_the_custom_port(cx: &mut TestAppContext) {
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(850.), px(770.)));
     cx.update(|window, cx| {
@@ -167,7 +167,7 @@ fn reselecting_network_protocol_preserves_the_custom_port(cx: &mut TestAppContex
     });
     let target = |window: &mut gpui::Window, app: &mut gpui::App, focus| {
         window.refresh();
-        window.draw(app).clear(app);
+        window.draw(app);
         let drawn = card.read(app).drawn.borrow();
         let hit = drawn.hits.iter().find(|(key, _)| *key == focus).unwrap().1;
         gpui::point(
@@ -195,26 +195,26 @@ fn reselecting_network_protocol_preserves_the_custom_port(cx: &mut TestAppContex
         assert_eq!(view.input.selected, 2..4);
     };
     cx.simulate_click(click_sftp, gpui::Modifiers::none());
-    card.read_with(cx, check_port);
+    card.read_with(&cx, check_port);
     cx.update(|_, app| {
         card.update(app, |view, cx| view.accessible_activate(sftp, cx));
     });
-    card.read_with(cx, check_port);
+    card.read_with(&cx, check_port);
 
     cx.simulate_keystrokes("shift-tab shift-tab shift-tab");
     for key in ["space", "enter"] {
         cx.simulate_keystrokes(key);
-        card.read_with(cx, |view, _| {
+        card.read_with(&cx, |view, _| {
             check_form(view);
             assert_eq!(view.model.focus, sftp);
         });
     }
     cx.simulate_keystrokes("tab tab tab");
-    card.read_with(cx, |view, _| assert_eq!(view.input.text, "2222"));
+    card.read_with(&cx, |view, _| assert_eq!(view.input.text, "2222"));
 
     let click_smb = cx.update(|window, app| target(window, app, Focus::Protocol(0)));
     cx.simulate_click(click_smb, gpui::Modifiers::none());
-    card.read_with(cx, |view, _| {
+    card.read_with(&cx, |view, _| {
         assert_eq!(view.model.form.port, "445");
         assert_eq!(view.input.text, "445");
         assert_eq!(
@@ -229,15 +229,15 @@ fn clipped_network_eye_is_inert_until_scrolled_into_view(cx: &mut TestAppContext
     use gpui::{point, Modifiers, MouseButton, ScrollDelta, ScrollEvent};
 
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(900.), px(740.)));
     cx.update(|window, cx| {
         cx.set_global(crate::list::Typeface::omarchy_default().at_base(20));
         card.update(cx, |view, cx| view.open(window, cx));
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    let strip = card.read_with(cx, |view, _| {
+    let strip = card.read_with(&cx, |view, _| {
         assert_eq!(view.scroll, 0.);
         let drawn = view.drawn.borrow();
         let field = view
@@ -257,7 +257,7 @@ fn clipped_network_eye_is_inert_until_scrolled_into_view(cx: &mut TestAppContext
         )
     });
     cx.simulate_mouse_down(strip, MouseButton::Left, Modifiers::none());
-    assert!(!card.read_with(cx, |view, _| view.model.reveal));
+    assert!(!card.read_with(&cx, |view, _| view.model.reveal));
     cx.simulate_mouse_up(strip, MouseButton::Left, Modifiers::none());
     cx.simulate_event(ScrollEvent {
         position: strip,
@@ -266,8 +266,8 @@ fn clipped_network_eye_is_inert_until_scrolled_into_view(cx: &mut TestAppContext
         touch_phase: gpui::TouchPhase::Moved,
         source: gpui::ScrollSource::Pointer,
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let eye = card.read_with(cx, |view, _| {
+    cx.update(|window, cx| window.draw(cx));
+    let eye = card.read_with(&cx, |view, _| {
         let drawn = view.drawn.borrow();
         let hit = drawn
             .hits
@@ -288,15 +288,15 @@ fn clipped_network_eye_is_inert_until_scrolled_into_view(cx: &mut TestAppContext
         )
     });
     cx.simulate_mouse_down(eye, MouseButton::Left, Modifiers::none());
-    assert!(card.read_with(cx, |view, _| view.model.reveal));
+    assert!(card.read_with(&cx, |view, _| view.model.reveal));
     cx.simulate_mouse_up(eye, MouseButton::Left, Modifiers::none());
-    assert!(!card.read_with(cx, |view, _| view.model.reveal));
+    assert!(!card.read_with(&cx, |view, _| view.model.reveal));
 }
 
 #[gpui::test]
 fn compact_hit_floor_network_fields_are_disjoint(cx: &mut TestAppContext) {
     let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
+    let (card, mut cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(900.), px(740.)));
     for body in [9, 10] {
@@ -304,9 +304,9 @@ fn compact_hit_floor_network_fields_are_disjoint(cx: &mut TestAppContext) {
             cx.set_global(crate::list::Typeface::omarchy_default().at_base(body));
             card.update(cx, |view, cx| view.open(window, cx));
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
-        card.read_with(cx, |view, _| {
+        card.read_with(&cx, |view, _| {
             let drawn = view.drawn.borrow();
             for (focus, field) in &drawn.fields {
                 let hit = drawn.hits.iter().find(|(key, _)| key == focus).unwrap().1;

@@ -47,7 +47,7 @@ fn pv3_the_mpris_helper_starts_on_the_first_play_and_speaks_only_on_changes(
     cx: &mut TestAppContext,
 ) {
     // The helper is a real process read on a real thread, so its replies wake the app from outside the test scheduler.
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = Root::new();
     let (program, lines) = stub(&root.0);
     let script = Rc::new(Script::default());
@@ -101,7 +101,7 @@ fn pv3_the_mpris_helper_starts_on_the_first_play_and_speaks_only_on_changes(
 #[gpui::test]
 fn pv3_the_session_obeys_its_remote_and_each_player_has_its_own_helper(cx: &mut TestAppContext) {
     // The helper is a real process read on a real thread, so its replies wake the app from outside the test scheduler.
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = Root::new();
     let (program, lines) = stub(&root.0);
     let count = |path: &Path| std::fs::read_to_string(path).map_or(0, |text| text.lines().count());

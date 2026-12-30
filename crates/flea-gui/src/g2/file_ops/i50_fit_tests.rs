@@ -33,25 +33,25 @@ fn catalog(code: &str) -> Arc<I18n> {
     Arc::new(catalog)
 }
 
-fn open<'a>(
-    app: &'a mut TestAppContext,
+fn open(
+    app: &mut TestAppContext,
     code: &str,
     width: f32,
     mirrored: bool,
     show: impl FnOnce(&mut Overlay, &mut gpui::Context<Overlay>),
-) -> (gpui::Entity<Overlay>, &'a mut VisualTestContext) {
+) -> (gpui::Entity<Overlay>, VisualTestContext) {
     init(app);
     let catalog = catalog(code);
-    let (view, cx) = app.add_window_view(|window, _| {
+    let (view, mut cx) = app.add_window_view(|window, _| {
         window.set_rem_size(px(14.));
         window.set_layout_mirrored(mirrored);
         let palette = CardPalette::from_theme(&window.text_style(), Theme::default(), 8.);
         Overlay::new(catalog, palette, "default")
     });
     cx.simulate_resize(size(px(width), px(700.)));
-    view.update(cx, show);
+    view.update(&mut cx, show);
     cx.run_until_parked();
-    redraw(cx);
+    redraw(&mut cx);
     (view, cx)
 }
 
@@ -130,14 +130,14 @@ fn assert_one_row(at: &str, m: &Metrics, card: Bounds<Pixels>, buttons: &[Button
 #[test]
 fn i50_fit_dialog_buttons_one_row() {
     let mut app = real_app();
-    let (view, cx) = open(&mut app, "de", 1100., false, collide);
-    let (card, buttons) = drawn(&view, cx);
+    let (view, mut cx) = open(&mut app, "de", 1100., false, collide);
+    let (card, buttons) = drawn(&view, &mut cx);
     let words: Vec<&str> = buttons.iter().map(|(l, ..)| l.as_str()).collect();
     assert_eq!(
         words,
         ["Abbrechen", "Überspringen", "Ersetzen", "Beide behalten"]
     );
-    let m = metrics(cx);
+    let m = metrics(&mut cx);
     assert_one_row("de at 1100", &m, card, &buttons);
     let row: f32 = buttons
         .iter()
@@ -159,13 +159,13 @@ fn i50_fit_dialog_buttons_one_row() {
 #[test]
 fn i50_fit_card_window_margin() {
     let mut app = real_app();
-    let (view, cx) = open(&mut app, "de", 1100., false, |_, _| {});
-    view.update(cx, |o, cx| {
+    let (view, mut cx) = open(&mut app, "de", 1100., false, |_, _| {});
+    view.update(&mut cx, |o, cx| {
         o.catalog = Arc::new(super::tests::catalog());
         collide(o, cx);
     });
-    redraw(cx);
-    let english = bounds(cx, "op1-card".into()).expect("the English card is drawn");
+    redraw(&mut cx);
+    let english = bounds(&mut cx, "op1-card".into()).expect("the English card is drawn");
     assert_eq!(
         f32::from(english.size.width),
         448.,
@@ -173,9 +173,9 @@ fn i50_fit_card_window_margin() {
     );
     for window in [1100., 700., 600., 560., 400.] {
         let mut app = real_app();
-        let (view, cx) = open(&mut app, "de", window, false, collide);
-        let (card, buttons) = drawn(&view, cx);
-        let m = metrics(cx);
+        let (view, mut cx) = open(&mut app, "de", window, false, collide);
+        let (card, buttons) = drawn(&view, &mut cx);
+        let m = metrics(&mut cx);
         let board = m.width(Kind::Collide, window);
         let widest = (window - 2. * SPEC_MARGIN).max(board);
         let width = f32::from(card.size.width);
@@ -216,11 +216,11 @@ fn i50_fit_card_window_margin() {
 #[test]
 fn i50_fit_rtl_card_bounds() {
     let mut app = real_app();
-    let (view, cx) = open(&mut app, "ar", 1100., true, collide);
-    assert!(view.read_with(cx, |o, _| o.catalog.locale().right_to_left));
+    let (view, mut cx) = open(&mut app, "ar", 1100., true, collide);
+    assert!(view.read_with(&cx, |o, _| o.catalog.locale().right_to_left));
     assert!(cx.update(|window, _| window.layout_mirrored()));
-    let (card, buttons) = drawn(&view, cx);
-    let m = metrics(cx);
+    let (card, buttons) = drawn(&view, &mut cx);
+    let m = metrics(&mut cx);
     assert_one_row("ar mirrored", &m, card, &buttons);
     let window = 1100.;
     assert!(
@@ -237,9 +237,9 @@ fn i50_fit_tall_script_field() {
         ("ta", "/home/u/இரண்டையும் வைத்திரு"),
     ] {
         let mut app = real_app();
-        let (view, cx) = open(&mut app, code, 1100., false, collide);
-        let samples = redraw(cx);
-        let (_, buttons) = drawn(&view, cx);
+        let (view, mut cx) = open(&mut app, code, 1100., false, collide);
+        let samples = redraw(&mut cx);
+        let (_, buttons) = drawn(&view, &mut cx);
         for (label, button, _) in &buttons {
             let sample = samples
                 .iter()
@@ -255,11 +255,11 @@ fn i50_fit_tall_script_field() {
             );
         }
         let mut app = real_app();
-        let (view, cx) = open(&mut app, code, 1100., false, |o, cx| {
+        let (view, mut cx) = open(&mut app, code, 1100., false, |o, cx| {
             o.copy_to(71, false, path, cx)
         });
-        let field = bounds(cx, "op1-field".into()).expect("the Copy To field is drawn");
-        view.read_with(cx, |o, _| {
+        let field = bounds(&mut cx, "op1-field".into()).expect("the Copy To field is drawn");
+        view.read_with(&cx, |o, _| {
             let drawn = o.editor.drawn.borrow();
             let paint = drawn.paint.clone().expect("the field paints its text");
             let line = drawn.line.run.as_ref().expect("the text is shaped").line();
@@ -284,19 +284,19 @@ fn i50_fit_tall_script_field() {
 fn new_file_and_copy_to_paint_arabic_captions_in_logical_rtl_order() {
     use crate::g2::status_feedback::caption::{INKED, PAINTED};
     let mut app = real_app();
-    let (view, cx) = open(&mut app, "ar", 1100., true, |_, _| {});
+    let (view, mut cx) = open(&mut app, "ar", 1100., true, |_, _| {});
     for (key, new_file) in [("jobs.newfile.field", true), ("jobs.copyto.field", false)] {
-        view.update(cx, |overlay, cx| {
+        view.update(&mut cx, |overlay, cx| {
             if new_file {
                 overlay.new_file(1, "/files", cx);
             } else {
                 overlay.copy_to(2, false, "/files", cx);
             }
         });
-        let expected = view.read_with(cx, |overlay, _| overlay.catalog.tr(key));
+        let expected = view.read_with(&cx, |overlay, _| overlay.catalog.tr(key));
         INKED.with_borrow_mut(|inked| *inked = Some(Vec::new()));
         PAINTED.with_borrow_mut(|painted| *painted = Some(Vec::new()));
-        redraw(cx);
+        redraw(&mut cx);
         let inked = INKED.with_borrow_mut(Option::take).unwrap();
         let glyphs = PAINTED.with_borrow_mut(Option::take).unwrap();
         assert_eq!(inked.len(), 1, "{inked:?}");
@@ -332,11 +332,11 @@ fn new_file_and_copy_to_paint_locale_aware_turkish_capitals() {
     });
     assert_eq!(catalog.language(), "tr");
     let mut app = real_app();
-    let (view, cx) = open(&mut app, "ar", 1100., false, |o, _| {
+    let (view, mut cx) = open(&mut app, "ar", 1100., false, |o, _| {
         o.catalog = Arc::new(catalog)
     });
     for (expected, new_file) in [("\u{130}S\u{130}M", true), ("D\u{130}Z\u{130}N", false)] {
-        view.update(cx, |overlay, cx| {
+        view.update(&mut cx, |overlay, cx| {
             if new_file {
                 overlay.new_file(1, "/files", cx);
             } else {
@@ -344,7 +344,7 @@ fn new_file_and_copy_to_paint_locale_aware_turkish_capitals() {
             }
         });
         INKED.with_borrow_mut(|inked| *inked = Some(Vec::new()));
-        redraw(cx);
+        redraw(&mut cx);
         let inked = INKED.with_borrow_mut(Option::take).unwrap();
         assert_eq!(inked.len(), 1, "{inked:?}");
         assert_eq!(inked[0].0.as_ref(), expected);

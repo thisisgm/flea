@@ -70,7 +70,7 @@ fn columns_paints_plugin_icon_skips_peek_symlinks_and_prioritizes_thumbnails(
                 mtime: thumb_row.mtime,
             },
             kind: PictureKind::Image,
-            image: Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)])),
+            image: Arc::new(crate::image_frame::still(buffer)),
         }),
     );
 
@@ -187,12 +187,12 @@ fn columns_paints_plugin_icon_skips_peek_symlinks_and_prioritizes_thumbnails(
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     app_icons::PAINTED.with(|p| *p.borrow_mut() = Some(Vec::new()));
     let _ = window.update(cx, |_, _, cx| cx.refresh_windows());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let painted = app_icons::PAINTED
         .with(|p| p.borrow_mut().take())
         .unwrap_or_default();
@@ -248,7 +248,7 @@ fn grid_paints_plugin_icon_prioritizes_thumbnail_and_falls_back(cx: &mut TestApp
             mtime: first.mtime,
         },
         kind: PictureKind::Image,
-        image: Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)])),
+        image: Arc::new(crate::image_frame::still(buffer)),
     });
     struct GridDecor {
         thumbnail: Arc<Thumbnail>,
@@ -329,13 +329,13 @@ fn grid_paints_plugin_icon_prioritizes_thumbnail_and_falls_back(cx: &mut TestApp
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     app_icons::PAINTED.with(|p| *p.borrow_mut() = Some(Vec::new()));
     CUT_VEILS.with(|v| *v.borrow_mut() = Some(Vec::new()));
     let _ = window.update(cx, |_, _, cx| cx.refresh_windows());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let painted = app_icons::PAINTED
         .with(|p| p.borrow_mut().take())
         .unwrap_or_default();

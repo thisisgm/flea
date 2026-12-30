@@ -23,8 +23,8 @@ fn painted(shell: &Entity<Shell>, cx: &mut VisualTestContext, view: &str) -> f32
 fn a_folder_left_during_a_glide_returns_to_the_painted_line(cx: &mut TestAppContext) {
     for view in ["list", "grid", "columns", "dual"] {
         for back in [Step::Back, Step::Up] {
-            let (shell, cx, _) = open_deep(cx, view, 217.);
-            let (over, _) = points(&shell, cx);
+            let (shell, mut cx, _) = open_deep(cx, view, 217.);
+            let (over, _) = points(&shell, &mut cx);
             cx.simulate_event(ScrollEvent {
                 position: over,
                 delta: ScrollDelta::Lines(point(0., -1.)),
@@ -33,20 +33,19 @@ fn a_folder_left_during_a_glide_returns_to_the_painted_line(cx: &mut TestAppCont
                 source: gpui::ScrollSource::Pointer,
             });
             // Part of the way, so the row is painted between the line it left and the one it is going to.
-            cx.executor()
-                .advance_clock(std::time::Duration::from_millis(40));
-            draw(cx);
-            let left = painted(&shell, cx, view);
+            cx.advance_clock(std::time::Duration::from_millis(40));
+            draw(&mut cx);
+            let left = painted(&shell, &mut cx, view);
             assert!(left < 216. && left > 122., "{view} {left} is mid glide");
-            step(&shell, cx, 0, Step::OpenCursor);
+            step(&shell, &mut cx, 0, Step::OpenCursor);
             let inside = format!("/files/{}", name(DEEP));
-            serve(&shell, cx, 0, &inside, &child());
-            step(&shell, cx, 0, back.clone());
-            serve(&shell, cx, 0, "/files", &all());
-            let (row, line) = stood(&shell, cx, 0);
+            serve(&shell, &mut cx, 0, &inside, &child());
+            step(&shell, &mut cx, 0, back.clone());
+            serve(&shell, &mut cx, 0, "/files", &all());
+            let (row, line) = stood(&shell, &mut cx, 0);
             assert_eq!(row, name(DEEP), "{view} {back:?}");
             assert!((line - left).abs() < 0.01, "{view} {back:?} {left} {line}");
-            close(&shell, cx);
+            close(&shell, &mut cx);
         }
     }
 }

@@ -14,12 +14,12 @@ fn shell(backend: Backend, cx: &mut gpui::Context<Shell>) -> Shell {
 #[gpui::test]
 fn s6_unreadable_settings_names_favourites_and_escape_clears_it(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let shell = shell(backend, cx);
         window.focus(&shell.focus, cx);
         shell
     });
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         shell.receive_settings(super::store::Update::Notice("settings.error.favourites_unread"), window, cx);
         assert_eq!(
             shell.settings_message(cx).as_deref(),
@@ -27,7 +27,7 @@ fn s6_unreadable_settings_names_favourites_and_escape_clears_it(cx: &mut TestApp
         );
     });
     cx.simulate_keystrokes("escape");
-    entity.read_with(cx, |shell, cx| {
+    entity.read_with(&cx, |shell, cx| {
         assert!(shell.settings_message(cx).is_none())
     });
 }
@@ -36,7 +36,7 @@ fn s6_unreadable_settings_names_favourites_and_escape_clears_it(cx: &mut TestApp
 fn u11_leaving_dual_remembers_the_destination_folders_view(cx: &mut TestAppContext) {
     let (a, _requests_a) = Backend::test_channel();
     let (b, _requests_b) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell(a, cx));
         entity.update(cx, |shell, cx| {
@@ -63,7 +63,7 @@ fn u11_leaving_dual_remembers_the_destination_folders_view(cx: &mut TestAppConte
 #[gpui::test]
 fn u11_lazy_settings_and_sheet_use_and_follow_the_effective_typeface(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -128,13 +128,13 @@ fn u11_lazy_settings_and_sheet_use_and_follow_the_effective_typeface(cx: &mut Te
 #[gpui::test]
 fn u11_moving_a_favourite_keeps_the_keyboard_on_that_place(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell(backend, cx);
         shell.launch.settings.data = flea::uistate::from_file(r#"{"places":{"favourites":[{"path":"/files","label":"Files"},{"path":"/other","label":"Other"}]}}"#);
         shell.open_settings(window, cx);
         shell
     });
-    entity.update(cx, |shell, cx| {
+    entity.update(&mut cx, |shell, cx| {
         shell
             .settings
             .panel
@@ -152,7 +152,7 @@ fn u11_moving_a_favourite_keeps_the_keyboard_on_that_place(cx: &mut TestAppConte
             });
     });
     cx.simulate_keystrokes("shift-j");
-    entity.read_with(cx, |shell, cx| {
+    entity.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(panel.rows[panel.cursor].favourite, Some(1));
         assert_eq!(
@@ -161,7 +161,7 @@ fn u11_moving_a_favourite_keeps_the_keyboard_on_that_place(cx: &mut TestAppConte
         );
     });
     cx.simulate_keystrokes("x");
-    entity.read_with(cx, |shell, _| {
+    entity.read_with(&cx, |shell, _| {
         let paths = flea::ui_logic_settings_pages::pages::at(
             &shell.launch.settings.data,
             &["places", "favourites"],
@@ -185,13 +185,13 @@ fn u11_plugins_focus_card_keys_and_backend_eof_follow_the_mounted_producer(
     // Settings > Plugins talks to the app-wide plugin owner, so its end is what resets a busy card.
     let (owner, _owner_lines) = Backend::test_lines();
     let owner_output = owner.test_output();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         crate::g2::plugins::service(cx).update(cx, |host, cx| host.test_attach(owner, cx));
         let mut shell = shell(backend, cx);
         shell.open_settings(window, cx);
         shell
     });
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         shell
             .settings
             .panel
@@ -207,13 +207,13 @@ fn u11_plugins_focus_card_keys_and_backend_eof_follow_the_mounted_producer(
         assert!(plugin.read(cx).focus_handle().is_focused(window));
     });
     cx.simulate_keystrokes("tab");
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         let panel = shell.settings.panel.as_ref().unwrap().read(cx);
         assert_eq!(panel.panel.side, Side::Rail);
         assert!(panel.focus.is_focused(window));
     });
     cx.simulate_keystrokes("tab enter");
-    entity.read_with(cx, |shell, cx| {
+    entity.read_with(&cx, |shell, cx| {
         assert!(matches!(
             shell
                 .settings
@@ -228,13 +228,13 @@ fn u11_plugins_focus_card_keys_and_backend_eof_follow_the_mounted_producer(
         ));
     });
     cx.simulate_keystrokes("tab down");
-    entity.read_with(cx, |shell, cx| {
+    entity.read_with(&cx, |shell, cx| {
         let panel = shell.settings.panel.as_ref().unwrap().read(cx);
         assert_eq!(panel.panel.section, "plugins");
         assert_eq!(panel.panel.side, Side::Pane);
     });
     cx.simulate_keystrokes("shift-tab a b c enter");
-    entity.update_in(cx, |shell, window, cx| {
+    entity.update_in(&mut cx, |shell, window, cx| {
         let plugin = shell.settings.plugins.pane.as_ref().unwrap().clone();
         assert!(matches!(plugin.read(cx).page().card(), Card::Add(card) if card.busy));
         // A pane backend's end is not the plugin owner's, so the card stays busy.
@@ -243,7 +243,7 @@ fn u11_plugins_focus_card_keys_and_backend_eof_follow_the_mounted_producer(
     });
     owner_output.try_send(Event::Drained).unwrap();
     cx.run_until_parked();
-    entity.read_with(cx, |shell, cx| {
+    entity.read_with(&cx, |shell, cx| {
         let plugin = shell.settings.plugins.pane.as_ref().unwrap();
         assert!(matches!(plugin.read(cx).page().card(), Card::Add(card) if !card.busy));
     });
@@ -254,7 +254,7 @@ fn u11_advreview_make_default_preserves_the_reader_contract(cx: &mut TestAppCont
     use crate::ipc::Adapter;
     use flea::jsondoc::{self, Json};
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -305,7 +305,7 @@ fn u11_advreview_queued_success_keeps_a_failed_session_patch(cx: &mut TestAppCon
     let (backend, _requests) = Backend::test_channel();
     let (writes, queued) = std::sync::mpsc::channel();
     let (_updates, updates) = async_channel::unbounded();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -364,7 +364,7 @@ fn u11_advreview_queued_success_keeps_a_failed_session_patch(cx: &mut TestAppCon
 #[gpui::test]
 fn u11_advreview_settings_can_step_folder_memory_without_changing_view(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (entity, cx) = cx.add_window_view(|window, cx| {
+    let (entity, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell(backend, cx);
         shell.launch.settings.data =
             flea::uistate::from_file(r#"{"view":"list","rememberViewPerFolder":true}"#);
@@ -372,7 +372,7 @@ fn u11_advreview_settings_can_step_folder_memory_without_changing_view(cx: &mut 
         shell
     });
     cx.simulate_keystrokes("l");
-    entity.read_with(cx, |shell, cx| {
+    entity.read_with(&cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(panel.rows[panel.cursor].id, "rememberPerFolder");
         assert_eq!(panel.rows[panel.cursor].selected, "0");

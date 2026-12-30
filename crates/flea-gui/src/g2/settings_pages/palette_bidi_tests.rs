@@ -17,8 +17,8 @@ fn assert_washes(
     };
     let sheet = Sheet::new_palette("default", english(), sources, Eligibility::default());
     let mut app = test_app();
-    let (view, cx) = mounted(&mut app, sheet, 560., 510., 20);
-    query(&view, cx, search);
+    let (view, mut cx) = mounted(&mut app, sheet, 560., 510., 20);
+    query(&view, &mut cx, search);
 
     let (wash, expected, glyph_count) = cx.update(|window, cx| {
         let view = view.read(cx);
@@ -96,7 +96,7 @@ fn assert_washes(
         use super::super::super::marks::BIDI_EDGE_VISITS;
         BIDI_EDGE_VISITS.set(0);
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         (window.painted_quads(), BIDI_EDGE_VISITS.get())
     });
     let mut painted: Vec<_> = quads

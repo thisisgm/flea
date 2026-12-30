@@ -5,6 +5,7 @@ use flea::{
     jsondoc::Json,
     protocol::{Reply, RowFacts},
 };
+use gpui::Platform as _;
 use gpui::{TestAppContext, VisualTestContext};
 
 fn keys(cx: &mut TestAppContext, fixture: &Fixture, keys: &str) {
@@ -55,8 +56,7 @@ fn answer_reads(cx: &mut TestAppContext, fixture: &mut Fixture) {
     {
         fixture.receive(cx, &format!("{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"applications\",\"ok\":true,\"applications\":[]}}"));
     }
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(400));
+    cx.advance_clock(std::time::Duration::from_millis(400));
     cx.run_until_parked();
 }
 
@@ -139,7 +139,8 @@ fn ey241_copy_as_path_leaf_after_c_copies_the_path(cx: &mut TestAppContext) {
     answer_validate(cx, &mut fixture, &validate, "copyAs:copyPath", &[&path]);
     cx.run_until_parked();
     assert_eq!(
-        cx.read_from_clipboard()
+        cx.platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|item| item.text())
             .as_deref(),
         Some(path.as_str())
@@ -253,8 +254,7 @@ fn ey241_paste_as_leaves_after_return_into_an_empty_folder_run(cx: &mut TestAppC
         cx.run_until_parked();
         fixture.drain();
         typed(cx, &fixture, "P");
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(600));
+        cx.advance_clock(std::time::Duration::from_millis(600));
         cx.run_until_parked();
         let opened = state(cx, &fixture);
         typed(cx, &fixture, letter);

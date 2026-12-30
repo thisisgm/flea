@@ -6,7 +6,7 @@ use crate::{
     state::Shell,
 };
 use flea::ui_logic_file_search::{Kind, Scope};
-use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
+use gpui::{ClipboardItem, ClipboardKind::Standard, Context, KeyDownEvent, Window};
 
 #[path = "search_empty.rs"]
 pub(crate) mod empty;
@@ -146,7 +146,9 @@ impl Shell {
                         host.record_error(error, &self.locale);
                     }
                 }
-                Effect::Clipboard(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                Effect::Clipboard(text) => {
+                    cx.write_clipboard(Standard, ClipboardItem::new_string(text))
+                }
                 Effect::Relist(path, select, relist) => {
                     host.select = (!select.is_empty()).then_some(select);
                     if !relist {

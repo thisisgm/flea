@@ -147,7 +147,10 @@ mod tests {
                 mark.counters.requests.get(),
             )
         };
-        cx.simulate_window_visibility_change(handle.into(), gpui::WindowVisibility::Hidden);
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_visibility_change(gpui::WindowVisibility::Hidden);
         frame(cx, handle);
         let hidden = counts();
         assert_eq!(run(cx, handle, 1024), 0);
@@ -157,7 +160,10 @@ mod tests {
             "hidden window must not sample, paint or request"
         );
         cx.update(|cx| cx.set_reduce_motion(true));
-        cx.simulate_window_visibility_change(handle.into(), gpui::WindowVisibility::Visible);
+        cx.platform()
+            .window(handle.into())
+            .unwrap()
+            .simulate_visibility_change(gpui::WindowVisibility::Visible);
         frame(cx, handle);
         let rest = counts();
         assert_eq!(mark.offset(), 0.);

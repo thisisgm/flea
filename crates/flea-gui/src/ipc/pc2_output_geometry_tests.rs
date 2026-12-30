@@ -36,10 +36,10 @@ fn card(cx: &mut TestAppContext, action: Action) {
                 .simulate_resize(size(px(width), px(700.)));
             cx.update_window(handle.into(), |_, window, cx| {
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             })
             .unwrap();
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             let mut visual = VisualTestContext::from_window(handle.into(), cx);
             let frame = visual
                 .debug_bounds("op4-card")
@@ -122,7 +122,7 @@ fn pc2_contract_convert_geometry_retained_after_close_and_other_cards(cx: &mut T
     let draw = |cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
         .unwrap();
         cx.run_until_parked();
@@ -206,7 +206,7 @@ fn pc2_contract_convert_retention_records_this_single_paint(cx: &mut TestAppCont
                 sample.set(None);
             }
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             let observed = &output.read(cx).observed;
             assert!(observed.card.get().is_some());
             assert!(observed.title.get().is_some());

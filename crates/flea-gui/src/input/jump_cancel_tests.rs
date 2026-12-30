@@ -35,7 +35,7 @@ pub(super) fn deliver_window(
 
 #[gpui::test]
 fn escape_cancels_jump_window_and_swallows_oversized_late_reply(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = large_list(cx);
+    let (shell, mut cx, mut lines) = large_list(cx);
     // Wide Grid spans more tiles per viewport than List first_count(), so PageDown requests count > first_count().
     cx.simulate_resize(gpui::size(gpui::px(1800.), gpui::px(620.)));
     cx.update(|window, cx| {
@@ -43,9 +43,9 @@ fn escape_cancels_jump_window_and_swallows_oversized_late_reply(cx: &mut TestApp
             shell.set_view(crate::window::startup::View::Grid, window, cx)
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let old = &host.pane.held;
         let mut rows = vec![
@@ -66,7 +66,7 @@ fn escape_cancels_jump_window_and_swallows_oversized_late_reply(cx: &mut TestApp
     });
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     // Jump mid-list in Grid via hold_jump so delivered count exceeds List first_count().
     cx.update(|_, cx| {
@@ -77,7 +77,7 @@ fn escape_cancels_jump_window_and_swallows_oversized_late_reply(cx: &mut TestApp
             assert!(host.hold_jump(max_scroll * 0.5, None, true, &locale));
         });
     });
-    let request = shell.read_with(cx, |shell, _| {
+    let request = shell.read_with(&cx, |shell, _| {
         let pane = shell.pane(0).unwrap();
         let request = pane.requests.outstanding.unwrap();
         let delivered = request
@@ -88,13 +88,13 @@ fn escape_cancels_jump_window_and_swallows_oversized_late_reply(cx: &mut TestApp
     });
     while lines().is_some() {}
     cx.simulate_keystrokes("escape");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.input.has_jump());
         assert!(host.pane.requests.outstanding.is_none());
     });
-    deliver_window(&shell, cx, request);
-    shell.read_with(cx, |shell, _| {
+    deliver_window(&shell, &mut cx, request);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.held.row(0).unwrap().name, "old.txt");
         assert!(host.pane.requests.outstanding.is_none());
@@ -106,8 +106,8 @@ fn escape_cancels_jump_window_and_swallows_oversized_late_reply(cx: &mut TestApp
 
 #[gpui::test]
 fn pointer_click_release_succeeds_after_late_cancelled_jump_reply(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = large_list(cx);
-    let row_one = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx, mut lines) = large_list(cx);
+    let row_one = shell.read_with(&cx, |shell, _| {
         let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
         gpui::point(
             frame.bounds.left() + gpui::px(80.),
@@ -115,15 +115,15 @@ fn pointer_click_release_succeeds_after_late_cancelled_jump_reply(cx: &mut TestA
         )
     });
     cx.simulate_keystrokes("end");
-    let request = shell.read_with(cx, |shell, _| {
+    let request = shell.read_with(&cx, |shell, _| {
         shell.pane(0).unwrap().requests.outstanding.unwrap()
     });
     while lines().is_some() {}
     cx.simulate_mouse_move(row_one, None, Modifiers::none());
     cx.simulate_mouse_down(row_one, MouseButton::Left, Modifiers::none());
-    deliver_window(&shell, cx, request);
+    deliver_window(&shell, &mut cx, request);
     cx.simulate_mouse_up(row_one, MouseButton::Left, Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 1);
         assert_eq!(host.pane.held.row(0).unwrap().name, "old.txt");
@@ -137,8 +137,8 @@ fn pointer_click_release_succeeds_after_late_cancelled_jump_reply(cx: &mut TestA
 
 #[gpui::test]
 fn cancelling_jump_preserves_preexisting_window_request(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = large_list(cx);
-    let preexisting = shell.update(cx, |shell, _| {
+    let (shell, mut cx, _lines) = large_list(cx);
+    let preexisting = shell.update(&mut cx, |shell, _| {
         let pane = &mut shell.panes[0].as_mut().unwrap().pane;
         let request = WindowRequest {
             start: 0,
@@ -149,13 +149,13 @@ fn cancelling_jump_preserves_preexisting_window_request(cx: &mut TestAppContext)
         request
     });
     cx.simulate_keystrokes("end");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         assert_eq!(host.pane.requests.outstanding, Some(preexisting));
     });
     cx.simulate_keystrokes("escape");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.input.has_jump());
         assert_eq!(host.pane.requests.outstanding, Some(preexisting));
@@ -164,29 +164,29 @@ fn cancelling_jump_preserves_preexisting_window_request(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn repeated_end_after_escape_swallows_first_reply_and_lands_second(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = large_list(cx);
+    let (shell, mut cx, _lines) = large_list(cx);
     cx.simulate_keystrokes("end");
-    let first = shell.read_with(cx, |shell, _| {
+    let first = shell.read_with(&cx, |shell, _| {
         shell.pane(0).unwrap().requests.outstanding.unwrap()
     });
     cx.simulate_keystrokes("escape");
     cx.simulate_keystrokes("end");
-    let second = shell.read_with(cx, |shell, _| {
+    let second = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         host.pane.requests.outstanding.unwrap()
     });
     assert_eq!(first, second);
-    deliver_window(&shell, cx, first);
-    shell.read_with(cx, |shell, _| {
+    deliver_window(&shell, &mut cx, first);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         assert_eq!(host.pane.cursor, 0);
         assert_eq!(host.pane.held.row(0).unwrap().name, "old.txt");
         assert_eq!(host.pane.requests.outstanding, Some(second));
     });
-    answer_window(&shell, cx);
-    shell.read_with(cx, |shell, _| {
+    answer_window(&shell, &mut cx);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.input.has_jump());
         assert_eq!(host.pane.cursor, 99_999);
@@ -196,14 +196,14 @@ fn repeated_end_after_escape_swallows_first_reply_and_lands_second(cx: &mut Test
 
 #[gpui::test]
 fn late_refusal_for_cancelled_end_does_not_cancel_live_end(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = large_list(cx);
+    let (shell, mut cx, _lines) = large_list(cx);
     cx.simulate_keystrokes("end");
-    let first = shell.read_with(cx, |shell, _| {
+    let first = shell.read_with(&cx, |shell, _| {
         shell.pane(0).unwrap().requests.outstanding.unwrap()
     });
     cx.simulate_keystrokes("escape");
     cx.simulate_keystrokes("end");
-    let second = shell.read_with(cx, |shell, _| {
+    let second = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         host.pane.requests.outstanding.unwrap()
@@ -229,8 +229,8 @@ fn late_refusal_for_cancelled_end_does_not_cancel_live_end(cx: &mut TestAppConte
             assert!(host.error.is_none());
         });
     });
-    deliver_window(&shell, cx, second);
-    shell.read_with(cx, |shell, _| {
+    deliver_window(&shell, &mut cx, second);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.input.has_jump());
         assert_eq!(host.pane.cursor, 99_999);
@@ -240,16 +240,16 @@ fn late_refusal_for_cancelled_end_does_not_cancel_live_end(cx: &mut TestAppConte
 
 #[gpui::test]
 fn seventeen_cancelled_oversized_grid_jumps_keep_held_rows_without_error(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = large_list(cx);
+    let (shell, mut cx, mut lines) = large_list(cx);
     cx.simulate_resize(gpui::size(gpui::px(1800.), gpui::px(620.)));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(crate::window::startup::View::Grid, window, cx)
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let old = &host.pane.held;
         let mut rows = vec![
@@ -270,7 +270,7 @@ fn seventeen_cancelled_oversized_grid_jumps_keep_held_rows_without_error(cx: &mu
     });
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let mut requests = Vec::new();
     for _ in 0..17 {
@@ -282,7 +282,7 @@ fn seventeen_cancelled_oversized_grid_jumps_keep_held_rows_without_error(cx: &mu
                 assert!(host.hold_jump(max_scroll * 0.5, None, true, &locale));
             });
         });
-        let request = shell.read_with(cx, |shell, _| {
+        let request = shell.read_with(&cx, |shell, _| {
             let pane = shell.pane(0).unwrap();
             let request = pane.requests.outstanding.unwrap();
             let delivered = request
@@ -296,8 +296,8 @@ fn seventeen_cancelled_oversized_grid_jumps_keep_held_rows_without_error(cx: &mu
     }
     while lines().is_some() {}
     for request in requests {
-        deliver_window(&shell, cx, request);
-        shell.read_with(cx, |shell, _| {
+        deliver_window(&shell, &mut cx, request);
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(host.pane.held.row(0).unwrap().name, "old.txt");
             assert!(host.pane.requests.outstanding.is_none());
@@ -310,8 +310,8 @@ fn seventeen_cancelled_oversized_grid_jumps_keep_held_rows_without_error(cx: &mu
 
 #[gpui::test]
 fn filtered_multi_window_jump_keeps_visible_rows_between_replies(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = large_list(cx);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx, _lines) = large_list(cx);
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let mut shown: Vec<usize> = (0..25).collect();
         shown.push(50_000);
@@ -321,15 +321,15 @@ fn filtered_multi_window_jump_keeps_visible_rows_between_replies(cx: &mut TestAp
         host.input.set_shown(Some(rc));
     });
     cx.simulate_keystrokes("end");
-    let first = shell.read_with(cx, |shell, _| {
+    let first = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         let request = host.pane.requests.outstanding.unwrap();
         assert_eq!(request.start, 50_000);
         request
     });
-    deliver_window(&shell, cx, first);
-    let second = shell.read_with(cx, |shell, _| {
+    deliver_window(&shell, &mut cx, first);
+    let second = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         assert_eq!(host.pane.scroll_y, 0.);
@@ -340,8 +340,8 @@ fn filtered_multi_window_jump_keeps_visible_rows_between_replies(cx: &mut TestAp
         assert_eq!(request.start, 99_999);
         request
     });
-    deliver_window(&shell, cx, second);
-    shell.read_with(cx, |shell, _| {
+    deliver_window(&shell, &mut cx, second);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.input.has_jump());
         assert_eq!(host.pane.cursor, 99_999);
@@ -352,17 +352,17 @@ fn filtered_multi_window_jump_keeps_visible_rows_between_replies(cx: &mut TestAp
 
 #[gpui::test]
 fn columns_wheel_cancels_queued_navigation_and_jump(cx: &mut TestAppContext) {
-    let (shell, cx, _lines) = large_list(cx);
+    let (shell, mut cx, _lines) = large_list(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(crate::window::startup::View::Columns, window, cx);
         });
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.simulate_keystrokes("end");
     cx.simulate_keystrokes("down");
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.input.has_jump());
         assert!(host.input.has_queued());
@@ -379,7 +379,7 @@ fn columns_wheel_cancels_queued_navigation_and_jump(cx: &mut TestAppContext) {
             shell.columns_scroll_wheel(0, &event, cx);
         });
     });
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(!host.input.has_jump());
         assert!(!host.input.has_queued());

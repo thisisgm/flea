@@ -32,7 +32,7 @@ fn edit<R>(
 fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
 }
@@ -83,7 +83,10 @@ fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + us
             shell
         }),
     });
-    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(2000.), gpui::px(700.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(gpui::px(2000.), gpui::px(700.)));
     frame(cx, handle);
     (handle, requests)
 }
@@ -149,8 +152,7 @@ fn disk(cx: &mut TestAppContext, handle: Handle, expected: &str) {
 
 fn advance(cx: &mut TestAppContext) {
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(120));
+    cx.advance_clock(std::time::Duration::from_millis(120));
     cx.run_until_parked();
 }
 

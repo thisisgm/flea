@@ -17,10 +17,10 @@ fn device_rows(drive_size: bool, cx: &mut TestAppContext) -> (Vec<LaidRow>, f32)
     let places = format!(
         r#"{{"rail":"shown","sidebarWidth":192,"showUnmounted":true,"driveSize":{drive_size}}}"#
     );
-    let (shell, _service, cx) = root_with(cx, &places, MINIPC);
-    frame(cx);
-    let producer = producer(&shell, cx);
-    let (rows, width) = producer.read_with(cx, |producer, _| {
+    let (shell, _service, mut cx) = root_with(cx, &places, MINIPC);
+    frame(&mut cx);
+    let producer = producer(&shell, &mut cx);
+    let (rows, width) = producer.read_with(&cx, |producer, _| {
         let laid = producer.laid.borrow();
         let rows = laid
             .rows
@@ -30,7 +30,7 @@ fn device_rows(drive_size: bool, cx: &mut TestAppContext) -> (Vec<LaidRow>, f32)
             .collect::<Vec<_>>();
         (rows, laid.row_gap)
     });
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
     assert_eq!(
         rows.len(),
         3,

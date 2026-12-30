@@ -13,27 +13,27 @@ fn top(cx: &mut VisualTestContext, name: &'static str) -> f32 {
 
 #[gpui::test]
 fn pb_network_2_network_card_snaps_open_and_closed(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", Vec::new(), 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
     cx.update(|_, cx| cx.set_reduce_motion(false));
     cx.simulate_keystrokes("a");
-    frame(cx);
-    let first = top(cx, "network-motion");
-    frame(cx);
-    assert_eq!(top(cx, "network-motion"), first);
+    frame(&mut cx);
+    let first = top(&mut cx, "network-motion");
+    frame(&mut cx);
+    assert_eq!(top(&mut cx, "network-motion"), first);
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     assert!(
         cx.debug_bounds("network-motion").is_none(),
         "close retires on frame one"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_network_2_share_browser_snaps_open_and_closed(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", Vec::new(), 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
     cx.update(|_, cx| cx.set_reduce_motion(false));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -50,24 +50,24 @@ fn pb_network_2_share_browser_snaps_open_and_closed(cx: &mut TestAppContext) {
             );
         })
     });
-    frame(cx);
-    let first = top(cx, "share-motion");
-    frame(cx);
-    assert_eq!(top(cx, "share-motion"), first);
+    frame(&mut cx);
+    let first = top(&mut cx, "share-motion");
+    frame(&mut cx);
+    assert_eq!(top(&mut cx, "share-motion"), first);
     cx.simulate_keystrokes("escape");
-    frame(cx);
+    frame(&mut cx);
     assert!(
         cx.debug_bounds("share-motion").is_none(),
         "close retires on frame one"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 // EY-397: WindowBody.qml placed the ShareBrowser over the owner's listSlot, so the list header stays drawn above the shares.
 #[gpui::test]
 fn ey397_share_browser_covers_the_listing_and_keeps_the_header(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", Vec::new(), 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    land(&shell, &mut cx, "/files", Vec::new(), 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let origin = shell.network_origin(0);
@@ -83,9 +83,9 @@ fn ey397_share_browser_covers_the_listing_and_keeps_the_header(cx: &mut TestAppC
             );
         })
     });
-    frame(cx);
-    cx.executor().advance_clock(Duration::from_millis(400));
-    frame(cx);
+    frame(&mut cx);
+    cx.advance_clock(Duration::from_millis(400));
+    frame(&mut cx);
     let shares = cx
         .debug_bounds("share-motion")
         .expect("the browser is drawn");
@@ -102,5 +102,5 @@ fn ey397_share_browser_covers_the_listing_and_keeps_the_header(cx: &mut TestAppC
         pane.y
     );
     assert!((f32::from(shares.size.width) - pane.width).abs() < 0.5);
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

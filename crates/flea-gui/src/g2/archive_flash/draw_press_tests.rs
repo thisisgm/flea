@@ -10,17 +10,17 @@ fn r7_dragged_outside_frame_returns_to_rest() {
         LiveFlash::live_flash_action()
     });
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let action = visual.debug_bounds("op2-flash-action").unwrap();
     let outside = point(px(20.), px(20.));
     let resting_frame = visual.debug_bounds("op2-flash-frame").unwrap();
     visual.simulate_mouse_move(action.center(), None, Modifiers::none());
     visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert_eq!(visual.debug_bounds("op2-flash-frame"), Some(resting_frame));
     assert!(visual.debug_bounds("op2-flash-wash-press").is_some());
     visual.simulate_mouse_move(outside, Some(MouseButton::Left), Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(visual.debug_bounds("op2-flash-wash-press").is_none());
     assert_eq!(
         visual.debug_bounds("op2-flash-frame").unwrap(),
@@ -36,7 +36,7 @@ fn r7_release_outside_window_clears_the_press() {
         LiveFlash::live_flash_action()
     });
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let action = visual.debug_bounds("op2-flash-action").unwrap();
     visual.simulate_mouse_move(action.center(), None, Modifiers::none());
     visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
@@ -54,7 +54,7 @@ fn r7_release_outside_window_clears_the_press() {
         })
         .unwrap();
     visual.simulate_mouse_move(action.center(), None, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     assert!(
         visual.debug_bounds("op2-flash-wash-press").is_none(),
         "returning with no held button must not draw a press wash"
@@ -69,7 +69,7 @@ fn r7_a_left_release_after_an_outside_release_does_not_flash() {
     visual.run_until_parked();
     let first = visual.debug_bounds("op2-flash-drive-0").unwrap();
     visual.simulate_click(first.center(), Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let action = visual.debug_bounds("op2-flash-action").unwrap();
     visual.simulate_mouse_move(action.center(), None, Modifiers::none());
     visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
@@ -77,7 +77,7 @@ fn r7_a_left_release_after_an_outside_release_does_not_flash() {
     let outside = point(px(-10.), px(-10.));
     visual.simulate_mouse_move(outside, Some(MouseButton::Left), Modifiers::none());
     visual.simulate_mouse_up(outside, MouseButton::Left, Modifiers::none());
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let image = visual.debug_bounds("op2-flash-image-row").unwrap();
     visual.simulate_mouse_down(image.center(), MouseButton::Left, Modifiers::none());
     visual.simulate_mouse_move(action.center(), Some(MouseButton::Left), Modifiers::none());
@@ -101,7 +101,7 @@ fn r7_the_step_frame_keeps_the_live_radius() {
         LiveFlash::live_flash_action()
     });
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.run_until_parked();
+    visual.run_until_parked_with_frame();
     let frame = visual.debug_bounds("op2-flash-frame").unwrap();
     window
         .update(&mut cx, |_, window, _| {

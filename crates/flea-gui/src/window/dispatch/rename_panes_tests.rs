@@ -41,53 +41,56 @@ fn scroll(shell: &Entity<Shell>, cx: &mut VisualTestContext, y: f32) {
 
 #[gpui::test]
 fn a_row_scrolled_out_drops_its_edit_and_a_partly_shown_one_is_clipped(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, "default");
-    let first = shell.read_with(cx, |shell, _| {
+    let (shell, mut cx) = open(cx, "default");
+    let first = shell.read_with(&cx, |shell, _| {
         let pending = shell.panes[0].as_ref().unwrap().pane.swap.pending.as_ref();
         pending.unwrap().first
     });
     let rows = (0..first)
         .map(|at| row(&format!("note{at}.txt"), false))
         .collect();
-    land_on(&shell, cx, 0, "/files", rows, first + 50, 1);
-    set_cursor(&shell, cx, 2);
+    land_on(&shell, &mut cx, 0, "/files", rows, first + 50, 1);
+    set_cursor(&shell, &mut cx, 2);
     let (backend, lines) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     let mut lines: Lines = Box::new(lines);
     cx.simulate_keystrokes("f2");
-    draw(cx);
-    assert!(editing(&shell, cx), "F2 opens the editor");
-    let (x, top, pitch, inset) = viewport(&shell, cx);
+    draw(&mut cx);
+    assert!(editing(&shell, &mut cx), "F2 opens the editor");
+    let (x, top, pitch, inset) = viewport(&shell, &mut cx);
     // Row 2's field starts four pixels above the list: the editor stays, and its part above the list takes no press.
-    scroll(&shell, cx, pitch * 2. + inset + 4.);
-    assert!(editing(&shell, cx), "a partly shown row keeps its editor");
-    press(cx, &format!("{x} {}", top - 2.), 1);
+    scroll(&shell, &mut cx, pitch * 2. + inset + 4.);
     assert!(
-        !editing(&shell, cx),
+        editing(&shell, &mut cx),
+        "a partly shown row keeps its editor"
+    );
+    press(&mut cx, &format!("{x} {}", top - 2.), 1);
+    assert!(
+        !editing(&shell, &mut cx),
         "a press above the list is outside the clipped editor, so it commits"
     );
     let _ = sent(&mut lines);
     cx.simulate_keystrokes("f2");
-    draw(cx);
-    assert!(editing(&shell, cx), "F2 opens the editor again");
+    draw(&mut cx);
+    assert!(editing(&shell, &mut cx), "F2 opens the editor again");
     cx.simulate_input("renamed");
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let edit = shell.rename.edit.as_ref().unwrap();
             edit.entry.text != edit.name
         }),
         "the draft must differ so an accidental commit sends a rename"
     );
-    scroll(&shell, cx, pitch * 3. + 1.);
+    scroll(&shell, &mut cx, pitch * 3. + 1.);
     assert!(
-        shell.read_with(cx, |shell, _| shell.rename.edit.is_none()),
+        shell.read_with(&cx, |shell, _| shell.rename.edit.is_none()),
         "a row wholly out of the list drops its edit"
     );
     assert_eq!(sent(&mut lines), Vec::<String>::new(), "with no commit");
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 fn receive_on(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize, event: BackendEvent) {
@@ -123,7 +126,7 @@ fn bulk_send(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize, pat
 
 #[gpui::test]
 fn each_pane_keeps_its_own_bulk_rename_done_line(cx: &mut TestAppContext) {
-    let (shell, cx) = super::test_shell::open_root(cx, "default");
+    let (shell, mut cx) = super::test_shell::open_root(cx, "default");
     let home = || {
         vec![
             row("alpha", true),
@@ -131,7 +134,7 @@ fn each_pane_keeps_its_own_bulk_rename_done_line(cx: &mut TestAppContext) {
             row("notes.txt", false),
         ]
     };
-    land_on(&shell, cx, 0, "/files", home(), 3, 1);
+    land_on(&shell, &mut cx, 0, "/files", home(), 3, 1);
     let (left, left_lines) = Backend::test_lines();
     let (right, right_lines) = Backend::test_lines();
     cx.update(|window, cx| {
@@ -145,24 +148,24 @@ fn each_pane_keeps_its_own_bulk_rename_done_line(cx: &mut TestAppContext) {
             shell.set_view(View::Dual, window, cx);
         })
     });
-    land_on(&shell, cx, 1, "/other", home(), 3, 3);
+    land_on(&shell, &mut cx, 1, "/other", home(), 3, 3);
     let (mut left_lines, mut right_lines): (Lines, Lines) =
         (Box::new(left_lines), Box::new(right_lines));
-    bulk_send(&shell, cx, 0, ["/files/beta", "/files/notes.txt"]);
+    bulk_send(&shell, &mut cx, 0, ["/files/beta", "/files/notes.txt"]);
     assert!(
         sent(&mut left_lines)
             .iter()
             .any(|line| line.starts_with(r#"{"c":"bulkrename""#)),
         "the left request is out"
     );
-    bulk_send(&shell, cx, 1, ["/other/beta", "/other/notes.txt"]);
+    bulk_send(&shell, &mut cx, 1, ["/other/beta", "/other/notes.txt"]);
     assert!(
         sent(&mut right_lines)
             .iter()
             .any(|line| line.starts_with(r#"{"c":"bulkrename""#)),
         "the right request is out"
     );
-    let done = shell.read_with(cx, |shell, _| {
+    let done = shell.read_with(&cx, |shell, _| {
         flea::ui_logic_file_ops::lines::bulk_done_line(&shell.locale.catalog, "default", 2)
     });
     let marked = |shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize| {
@@ -173,18 +176,18 @@ fn each_pane_keeps_its_own_bulk_rename_done_line(cx: &mut TestAppContext) {
     // The right card's Close never takes the left pane's answer.
     receive_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         BackendEvent::Producer(r#"{"t":"bulkrenamed","ok":2,"unchanged":0}"#.into()),
     );
-    assert_eq!(notice(&shell, cx), done);
-    assert_eq!(marked(&shell, cx, 0), 0, "the left marks clear");
+    assert_eq!(notice(&shell, &mut cx), done);
+    assert_eq!(marked(&shell, &mut cx, 0), 0, "the left marks clear");
     receive_on(
         &shell,
-        cx,
+        &mut cx,
         1,
         BackendEvent::Producer(r#"{"t":"bulkrenamed","ok":2,"unchanged":0}"#.into()),
     );
-    assert_eq!(marked(&shell, cx, 1), 0, "the right marks clear");
-    close(&shell, cx);
+    assert_eq!(marked(&shell, &mut cx, 1), 0, "the right marks clear");
+    close(&shell, &mut cx);
 }

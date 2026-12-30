@@ -68,7 +68,10 @@ fn check_facts(family: &str) {
             assert_eq!(clipboard(cx).as_deref(), Some(want.as_str()));
             cx.simulate_click(from, gpui::Modifiers::none());
             cx.update(|_, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string("before select all".into()))
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    gpui::ClipboardItem::new_string("before select all".into()),
+                )
             });
             cx.simulate_keystrokes("ctrl-c");
             assert_eq!(clipboard(cx).as_deref(), Some("before select all"));
@@ -76,7 +79,10 @@ fn check_facts(family: &str) {
             assert_eq!(clipboard(cx).as_deref(), Some(want.as_str()));
             cx.simulate_keystrokes("escape");
             cx.update(|_, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string("cleared".into()))
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    gpui::ClipboardItem::new_string("cleared".into()),
+                )
             });
             cx.simulate_keystrokes("ctrl-c");
             assert_eq!(clipboard(cx).as_deref(), Some("cleared"));
@@ -139,9 +145,7 @@ fn a_failed_restyle_releases_the_previous_sheet_even_when_the_host_shows_an_erro
 }
 
 fn check_release(reason: Release) {
-    use gpui::{
-        div, size, AppContext, Entity, IntoElement, ParentElement, TestAppContext, TestDispatcher,
-    };
+    use gpui::{div, size, AppContext, Entity, IntoElement, ParentElement, TestAppContext};
 
     struct Host(Option<Entity<FontView>>);
 
@@ -157,14 +161,11 @@ fn check_release(reason: Release) {
         }
     }
 
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
-    let image = Arc::new(RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(16, 16),
-    )]));
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
+    let image = Arc::new(crate::image_frame::still(image::RgbaImage::new(16, 16)));
     let image_id = image.id;
     let handle = cx.open_window(size(px(600.), px(400.)), |_, cx| {
         let view = cx.new(|cx| sheet("Flea", vec![(Arc::clone(&image), (16, 16))], cx));
@@ -172,7 +173,7 @@ fn check_release(reason: Release) {
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         assert!(window.has_image_frame_atlas_entry(image_id, 0));
     })
     .unwrap();
@@ -216,7 +217,7 @@ fn check_release(reason: Release) {
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         assert!(!window.has_image_frame_atlas_entry(image_id, 0));
     })
     .unwrap();

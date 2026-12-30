@@ -6,7 +6,10 @@ use gpui::{px, TestAppContext};
 fn tall_keyboard_menu_opens_beside_the_target(cx: &mut TestAppContext) {
     let mut fixture = open(cx);
     let handle = fixture.handle;
-    cx.simulate_window_resize(handle.into(), gpui::size(px(900.), px(420.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(px(900.), px(420.)));
     frame(cx, handle);
     key(cx, handle, "m");
     let target = handle
@@ -31,7 +34,10 @@ fn keyboard_menu_clears_the_name_and_its_fill_tracks_the_active_card(cx: &mut Te
     cx.update(|cx| cx.set_reduce_motion(true));
     let mut fixture = open(cx);
     let handle = fixture.handle;
-    cx.simulate_window_resize(handle.into(), gpui::size(px(1280.), px(1000.)));
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
+        .simulate_resize(gpui::size(px(1280.), px(1000.)));
     handle
         .update(cx, |_, window, _| window.activate_window())
         .unwrap();

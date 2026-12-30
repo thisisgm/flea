@@ -31,7 +31,7 @@ fn run_catalog(shell: &mut Shell, code: &str, revision: u64) {
 
 #[gpui::test]
 fn a_language_scene_earns_a_receipt_only_from_the_catalog_it_names(cx: &mut TestAppContext) {
-    let (entity, cx, _requests) = root_shell(cx);
+    let (entity, mut cx, _requests) = root_shell(cx);
     let name = "i50.fit.de.list.rest.gm.r0";
     let spec = || {
         crate::visual::contract::Spec::parse(
@@ -41,15 +41,15 @@ fn a_language_scene_earns_a_receipt_only_from_the_catalog_it_names(cx: &mut Test
         )
         .unwrap()
     };
-    entity.update(cx, |shell, _| run_catalog(shell, "ja", 2));
-    let receive = apply(&entity, cx, spec());
-    expire(&entity, cx, &receive);
-    entity.update(cx, |shell, _| {
+    entity.update(&mut cx, |shell, _| run_catalog(shell, "ja", 2));
+    let receive = apply(&entity, &mut cx, spec());
+    expire(&entity, &mut cx, &receive);
+    entity.update(&mut cx, |shell, _| {
         assert!(shell.visual.receipt.is_none());
         run_catalog(shell, "de", 3);
     });
-    let receive = apply(&entity, cx, spec());
-    draw_frame(&entity, cx);
+    let receive = apply(&entity, &mut cx, spec());
+    draw_frame(&entity, &mut cx);
     let receipt = flea::jsondoc::parse(&receive.try_recv().unwrap().reply.stdout).unwrap();
     assert_eq!(receipt.get("scene").and_then(Json::as_str), Some(name));
     assert_eq!(receipt.get("language").and_then(Json::as_str), Some("de"));

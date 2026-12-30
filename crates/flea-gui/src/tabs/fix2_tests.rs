@@ -14,7 +14,7 @@ fn identities(shell: &crate::state::Shell) -> Vec<u64> {
 #[gpui::test]
 fn rev_u25_gesture_without_a_lift_offers_the_previous_lifts_payload(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
@@ -42,7 +42,7 @@ fn rev_u25_gesture_without_a_lift_offers_the_previous_lifts_payload(cx: &mut Tes
 #[gpui::test]
 fn u25_a_finished_native_drag_retires_its_payload_until_the_ack(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
@@ -64,7 +64,7 @@ fn u25_a_finished_native_drag_retires_its_payload_until_the_ack(cx: &mut TestApp
 #[gpui::test]
 fn u25_a_close_during_an_internal_drag_moves_the_held_tab(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             for _ in 0..3 {
@@ -93,7 +93,7 @@ fn u25_a_close_during_an_internal_drag_moves_the_held_tab(cx: &mut TestAppContex
 #[gpui::test]
 fn u25_closing_the_held_tab_itself_drops_nothing(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             for _ in 0..3 {
@@ -189,7 +189,7 @@ fn u25_strip_counters_hold_swap_and_blank_frames() {
 #[gpui::test]
 fn u25_swap_state_carries_the_strip_counters_beside_the_pane_counters(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.run_until_parked();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -218,7 +218,7 @@ fn u25_middle_click_list_row_uses_its_drawn_geometry(cx: &mut TestAppContext) {
     let view = View::List;
     {
         let (backend, _requests) = Backend::test_channel();
-        let (shell, cx) = cx.add_window_view(|_, cx| {
+        let (shell, mut cx) = cx.add_window_view(|_, cx| {
             let mut shell = shell_with(backend, cx);
             shell.view = view;
             let host = shell.panes[0].as_mut().unwrap();
@@ -255,8 +255,12 @@ fn u25_middle_click_list_row_uses_its_drawn_geometry(cx: &mut TestAppContext) {
                 cx.notify();
             })
         });
-        click(cx);
-        assert_eq!(count(cx), 1, "{view:?}: an unmounted list names no row");
+        click(&mut cx);
+        assert_eq!(
+            count(&mut cx),
+            1,
+            "{view:?}: an unmounted list names no row"
+        );
         cx.update(|_, cx| {
             shell.update(cx, |shell, cx| {
                 shell.panes[0].as_mut().unwrap().pane.state.kind = Kind::Ready;
@@ -264,9 +268,9 @@ fn u25_middle_click_list_row_uses_its_drawn_geometry(cx: &mut TestAppContext) {
             })
         });
         cx.run_until_parked();
-        click(cx);
+        click(&mut cx);
         assert_eq!(
-            count(cx),
+            count(&mut cx),
             2,
             "{view:?}: the row under the pointer opens a tab"
         );

@@ -232,7 +232,7 @@ fn u09_live_columns_root_slots_are_blank_but_real_ancestors_paint() {
 #[gpui::test]
 fn u09_live_columns_readers_forward_the_retained_preview_state(cx: &mut TestAppContext) {
     let (backend, _) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {

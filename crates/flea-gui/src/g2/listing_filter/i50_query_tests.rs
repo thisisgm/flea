@@ -26,7 +26,7 @@ fn edit<R>(
 fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -50,7 +50,7 @@ fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + us
 }
 
 fn input(cx: &mut TestAppContext, handle: Handle) -> PlatformInputHandler {
-    let mut native = cx.test_window(handle.into());
+    let mut native = cx.platform().window(handle.into()).unwrap();
     let mut input = native
         .take_input_handler()
         .expect("query must register platform input");

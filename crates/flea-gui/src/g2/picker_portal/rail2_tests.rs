@@ -125,7 +125,7 @@ impl Recorder {
 fn opening_with(
     cx: &mut TestAppContext,
     watch_wakes: Option<async_channel::Receiver<WatchEvent>>,
-) -> (Fixture<'_>, Rc<Recorder>) {
+) -> (Fixture, Rc<Recorder>) {
     let runner = Rc::new(Recorder::default());
     let recording = runner.clone();
     cx.update(|cx| {
@@ -144,7 +144,7 @@ fn opening_with(
     (f, runner)
 }
 
-fn opening(cx: &mut TestAppContext) -> (Fixture<'_>, Rc<Recorder>) {
+fn opening(cx: &mut TestAppContext) -> (Fixture, Rc<Recorder>) {
     opening_with(cx, None)
 }
 

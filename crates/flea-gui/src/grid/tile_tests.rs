@@ -133,7 +133,7 @@ fn issue_719_grid_split_suffix_keeps_the_dot_first_in_plain_and_cursor_text() {
     use crate::row::filename::tests::assert_extension;
 
     let mut cx = crate::list::bench::real_cx();
-    let handle = cx.add_empty_window();
+    let mut handle = cx.add_empty_window();
     handle.update(|window, _| {
         let shaping = Shaping {
             listing: 1,
@@ -164,7 +164,7 @@ fn issue_719_grid_caption_wraps_the_year_with_its_extension() {
     use crate::row::filename::tests::glyph_x;
 
     let mut cx = crate::list::bench::real_cx();
-    let handle = cx.add_empty_window();
+    let mut handle = cx.add_empty_window();
     handle.update(|window, _| {
         let shaping = Shaping {
             listing: 1,

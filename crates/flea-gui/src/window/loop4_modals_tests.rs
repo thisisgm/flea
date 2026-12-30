@@ -47,11 +47,11 @@ fn press(
     }
 }
 
-fn ready(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, "default");
+fn ready(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("alpha.txt", false), row("beta.txt", false)],
         1,
@@ -158,7 +158,7 @@ fn backtab_and_modified_keys_across_modal_key_handlers() {
 
 #[gpui::test]
 fn print_convert_handles_xkb_backtab(cx: &mut TestAppContext) {
-    let (view, visual) = cx.add_window_view(|window, cx| {
+    let (view, mut visual) = cx.add_window_view(|window, cx| {
         window.activate_window();
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -169,7 +169,7 @@ fn print_convert_handles_xkb_backtab(cx: &mut TestAppContext) {
         )
     });
     visual.simulate_resize(gpui::size(gpui::px(1000.), gpui::px(800.)));
-    view.update_in(visual, |view, window, cx| {
+    view.update_in(&mut visual, |view, window, cx| {
         let selection = Selection {
             generation: 11,
             menu: 4,
@@ -184,7 +184,7 @@ fn print_convert_handles_xkb_backtab(cx: &mut TestAppContext) {
         assert!(view.open(OutAction::Combine, selection, window, cx));
         view.model.focus = Some(OutFocus::Submit);
     });
-    let before = view.read_with(visual, |v, _| v.model.focus);
+    let before = view.read_with(&visual, |v, _| v.model.focus);
     let _ = visual.update(|window, cx| {
         window.dispatch_event(
             gpui::PlatformInput::KeyDown(press("backtab", None, None, Modifiers::none(), false)),
@@ -192,7 +192,7 @@ fn print_convert_handles_xkb_backtab(cx: &mut TestAppContext) {
         )
     });
     assert_ne!(
-        view.read_with(visual, |v, _| v.model.focus),
+        view.read_with(&visual, |v, _| v.model.focus),
         before,
         "backtab must step backward"
     );
@@ -200,9 +200,9 @@ fn print_convert_handles_xkb_backtab(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn chrome_backtab_leaves_toolbar_and_run_card_reads_nonlatin_h_l(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
+    let (shell, mut cx) = ready(cx);
     // Focus toolbar chrome; backtab must return false so focus ring can step backward.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         s.enter_chrome(true, window, cx);
         let handled = s.chrome_key(
             &press("backtab", None, None, Modifiers::none(), false),
@@ -214,11 +214,11 @@ fn chrome_backtab_leaves_toolbar_and_run_card_reads_nonlatin_h_l(cx: &mut TestAp
 
     // Run card starts on rightmost button (Terminal): Russian physical 'h' moves left, 'l' moves back right.
     let ask = r#"{"ask":"run","kind":"script","size":21,"handlerId":"","handlerName":"","dev":"8","ino":"9","mtimeS":1,"mtimeNs":2,"target":"/files/run.sh"}"#;
-    shell.update(cx, |s, cx| {
+    shell.update(&mut cx, |s, cx| {
         s.open_run_card(0, "/files/run.sh".into(), ask.into(), false, cx);
     });
-    let start = shell.read_with(cx, |s, _| s.run_card.as_ref().unwrap().card.focus);
-    shell.update_in(cx, |s, window, cx| {
+    let start = shell.read_with(&cx, |s, _| s.run_card.as_ref().unwrap().card.focus);
+    shell.update_in(&mut cx, |s, window, cx| {
         s.run_card_key(
             &press("h", Some("р"), Some("h"), Modifiers::none(), false),
             window,
@@ -226,10 +226,10 @@ fn chrome_backtab_leaves_toolbar_and_run_card_reads_nonlatin_h_l(cx: &mut TestAp
         );
     });
     assert_ne!(
-        shell.read_with(cx, |s, _| s.run_card.as_ref().unwrap().card.focus),
+        shell.read_with(&cx, |s, _| s.run_card.as_ref().unwrap().card.focus),
         start
     );
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         s.run_card_key(
             &press("l", Some("д"), Some("l"), Modifiers::none(), false),
             window,
@@ -237,14 +237,14 @@ fn chrome_backtab_leaves_toolbar_and_run_card_reads_nonlatin_h_l(cx: &mut TestAp
         );
     });
     assert_eq!(
-        shell.read_with(cx, |s, _| s.run_card.as_ref().unwrap().card.focus),
+        shell.read_with(&cx, |s, _| s.run_card.as_ref().unwrap().card.focus),
         start
     );
 }
 
 #[gpui::test]
 fn rename_ime_ctrl_z_ctrl_shift_z_word_erase_and_stalled_ctrl_q(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
+    let (shell, mut cx) = ready(cx);
     // Entry::control_erase removes words without leaking password boundaries.
     let mut entry = Entry::default();
     entry.kind = EntryKind::Text;
@@ -257,7 +257,7 @@ fn rename_ime_ctrl_z_ctrl_shift_z_word_erase_and_stalled_ctrl_q(cx: &mut TestApp
     assert_eq!(entry.text, " beta ");
 
     // Start inline rename on row 0.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         s.key(
             &press("f2", None, None, Modifiers::none(), false),
             window,
@@ -265,7 +265,7 @@ fn rename_ime_ctrl_z_ctrl_shift_z_word_erase_and_stalled_ctrl_q(cx: &mut TestApp
         );
     });
     cx.run_until_parked();
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         let edit = s.rename.edit.as_mut().expect("rename open");
         edit.entry.select_all();
         edit.entry.replace(None, "draft one");
@@ -312,8 +312,8 @@ fn rename_ime_ctrl_z_ctrl_shift_z_word_erase_and_stalled_ctrl_q(cx: &mut TestApp
 
 #[gpui::test]
 fn filter_copies_cuts_selected_text_and_moves_erases_by_word(cx: &mut TestAppContext) {
-    let (shell, cx) = ready(cx);
-    shell.update_in(cx, |s, window, cx| {
+    let (shell, mut cx) = ready(cx);
+    shell.update_in(&mut cx, |s, window, cx| {
         s.key(
             &press("/", Some("/"), Some("/"), Modifiers::none(), false),
             window,
@@ -347,7 +347,9 @@ fn filter_copies_cuts_selected_text_and_moves_erases_by_word(cx: &mut TestAppCon
             cx
         ));
         assert_eq!(
-            cx.read_from_clipboard().and_then(|i| i.text()).as_deref(),
+            cx.read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|i| i.text())
+                .as_deref(),
             Some("beta")
         );
         assert!(s.filter_entry_key(

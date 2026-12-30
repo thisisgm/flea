@@ -28,7 +28,7 @@ fn i50_rtl_the_settings_view_routes_arrows_and_h_l_through_the_production_handle
         render(opposite.document()),
         "fixture must distinguish the two directions"
     );
-    let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel(), cx));
+    let (view, mut cx) = cx.add_window_view(|_, cx| SettingsView::new(panel(), cx));
     cx.update(|window, app| {
         window.set_layout_mirrored(true);
         let focus = view.read(app).focus.clone();
@@ -37,14 +37,14 @@ fn i50_rtl_the_settings_view_routes_arrows_and_h_l_through_the_production_handle
     cx.run_until_parked();
     cx.simulate_keystrokes("left");
     assert_eq!(
-        view.read_with(cx, |view, _| render(view.panel.document())),
+        view.read_with(&cx, |view, _| render(view.panel.document())),
         right
     );
     for (physical, logical, text) in [("right", "left", ""), ("h", "l", "l"), ("l", "h", "h")] {
         expected.key(logical, text, false);
         cx.simulate_keystrokes(physical);
         assert_eq!(
-            view.read_with(cx, |view, _| render(view.panel.document())),
+            view.read_with(&cx, |view, _| render(view.panel.document())),
             render(expected.document())
         );
     }
@@ -101,7 +101,7 @@ fn i50_rtl_the_settings_plugin_adapter_changes_a_real_choice_in_reading_order(
     };
     let wire = Rc::new(Wire::default());
     let sink = wire.clone();
-    let (view, cx) = cx.add_window_view(move |window, cx| {
+    let (view, mut cx) = cx.add_window_view(move |window, cx| {
         let catalog = std::sync::Arc::new(open_with_properties::tests::english());
         let palette =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -120,8 +120,8 @@ fn i50_rtl_the_settings_plugin_adapter_changes_a_real_choice_in_reading_order(
         view.plugins = Some(pane);
         view
     });
-    let pane = view.read_with(cx, |view, _| view.plugins.clone().unwrap());
-    pane.update(cx, |pane, cx| {
+    let pane = view.read_with(&cx, |view, _| view.plugins.clone().unwrap());
+    pane.update(&mut cx, |pane, cx| {
         pane.receive(
             &listing_line(&Listing {
                 id: 1,

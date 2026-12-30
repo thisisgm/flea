@@ -245,7 +245,8 @@ fn assert_other_pane_revealed(open: &mut Open, phase: &str, height: f32) {
 fn settle(open: &mut Open) {
     for _ in 0..2 {
         draw(&mut open.cx);
-        open.cx.update(|window, cx| window.simulate_next_frame(cx));
+        open.cx
+            .update(|window, cx| window.run_next_frame_callbacks(cx));
     }
 }
 

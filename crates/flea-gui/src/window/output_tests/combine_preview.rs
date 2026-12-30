@@ -27,10 +27,10 @@ fn vf_look_combine_receives_held_images_and_late_thumbnail_answers(cx: &mut Test
         );
     });
     frame(cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
-        window.simulate_next_frame(cx)
+        window.run_next_frame_callbacks(cx)
     })
     .unwrap();
     frame(cx, handle);
@@ -55,7 +55,7 @@ fn vf_look_combine_receives_held_images_and_late_thumbnail_answers(cx: &mut Test
     });
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
-        window.simulate_next_frame(cx)
+        window.run_next_frame_callbacks(cx)
     })
     .unwrap();
     frame(cx, handle);
@@ -64,7 +64,7 @@ fn vf_look_combine_receives_held_images_and_late_thumbnail_answers(cx: &mut Test
     });
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
-        window.simulate_next_frame(cx)
+        window.run_next_frame_callbacks(cx)
     })
     .unwrap();
     frame(cx, handle);
@@ -109,10 +109,10 @@ fn combine_reorder_rebuilds_thumbnail_order_on_shell_sync(cx: &mut TestAppContex
         );
     });
     frame(cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
-        window.simulate_next_frame(cx)
+        window.run_next_frame_callbacks(cx)
     })
     .unwrap();
     frame(cx, handle);
@@ -147,7 +147,7 @@ fn combine_reorder_rebuilds_thumbnail_order_on_shell_sync(cx: &mut TestAppContex
     });
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
-        window.simulate_next_frame(cx)
+        window.run_next_frame_callbacks(cx)
     })
     .unwrap();
     frame(cx, handle);

@@ -90,7 +90,7 @@ fn open(scene: Scene, cx: &mut TestAppContext) -> WindowHandle<Scene> {
 }
 
 fn draw_scene<T: gpui::Render>(handle: WindowHandle<T>, cx: &mut TestAppContext) {
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx))
         .unwrap();
 }
 

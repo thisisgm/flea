@@ -180,7 +180,7 @@ impl Render for Host {
     }
 }
 
-fn shown(cx: &mut TestAppContext) -> (Rc<Script>, Held, Arc<RenderImage>, &mut VisualTestContext) {
+fn shown(cx: &mut TestAppContext) -> (Rc<Script>, Held, Arc<RenderImage>, VisualTestContext) {
     let (script, player, _) = playing(cx);
     let first = picture(1);
     script.sender().frame(first.clone());
@@ -191,7 +191,7 @@ fn shown(cx: &mut TestAppContext) -> (Rc<Script>, Held, Arc<RenderImage>, &mut V
         caches: Caches::default(),
         catalog: crate::test_catalogs::english(),
     };
-    let (_, vcx) = cx.add_window_view(|_, _| host);
+    let (_, mut vcx) = cx.add_window_view(|_, _| host);
     vcx.run_until_parked();
     assert!(
         vcx.update(|window, _| window.has_image_atlas_entry(&first)),
@@ -207,23 +207,23 @@ fn in_atlas(vcx: &mut VisualTestContext, image: &RenderImage) -> bool {
 // The replaced picture leaves the atlas at the next paint, and only the newest one is uploaded.
 #[gpui::test]
 fn pv3_a_replaced_picture_leaves_the_atlas_at_the_next_paint(cx: &mut TestAppContext) {
-    let (script, _held, first, vcx) = shown(cx);
+    let (script, _held, first, mut vcx) = shown(cx);
     let second = picture(2);
     script.sender().frame(second.clone());
-    vcx.run_until_parked();
-    assert!(!in_atlas(vcx, &first), "the replaced picture left");
-    assert!(in_atlas(vcx, &second), "the new one drew");
+    vcx.run_until_parked_with_frame();
+    assert!(!in_atlas(&mut vcx, &first), "the replaced picture left");
+    assert!(in_atlas(&mut vcx, &second), "the new one drew");
 }
 
 // A host that closes the player and stops building the Quick Look still gets the last picture out of the atlas.
 #[gpui::test]
 fn pv3_a_closed_player_takes_its_last_picture_out_of_the_atlas(cx: &mut TestAppContext) {
-    let (_script, held, first, vcx) = shown(cx);
+    let (_script, held, first, mut vcx) = shown(cx);
     let player = held.borrow_mut().take().expect("held");
-    player.update(vcx, |player, cx| player.close(cx));
+    player.update(&mut vcx, |player, cx| player.close(cx));
     vcx.run_until_parked();
     assert!(
-        !in_atlas(vcx, &first),
+        !in_atlas(&mut vcx, &first),
         "the last picture left the atlas on close"
     );
 }
@@ -231,13 +231,13 @@ fn pv3_a_closed_player_takes_its_last_picture_out_of_the_atlas(cx: &mut TestAppC
 // A host that drops the player without closing it still frees the decoder, the inhibitor and the atlas.
 #[gpui::test]
 fn pv3_a_dropped_player_takes_its_last_picture_out_of_the_atlas(cx: &mut TestAppContext) {
-    let (script, held, first, vcx) = shown(cx);
+    let (script, held, first, mut vcx) = shown(cx);
     drop(held.borrow_mut().take());
     vcx.update(|_, _| {});
     vcx.run_until_parked();
     assert_eq!(script.dropped.get(), 1, "the decoder ended with the player");
     assert!(
-        !in_atlas(vcx, &first),
+        !in_atlas(&mut vcx, &first),
         "the last picture left the atlas on drop"
     );
 }
@@ -245,12 +245,17 @@ fn pv3_a_dropped_player_takes_its_last_picture_out_of_the_atlas(cx: &mut TestApp
 // A host that hides the Quick Look keeps the player and its picture, but gives the atlas back until the next paint.
 #[gpui::test]
 fn pv3_a_hidden_player_gives_the_atlas_back(cx: &mut TestAppContext) {
-    let (_script, held, first, vcx) = shown(cx);
+    let (_script, held, first, mut vcx) = shown(cx);
     let player = held.borrow_mut().take().expect("held");
-    player.update(vcx, |player, cx| player.hide(cx));
+    player.update(&mut vcx, |player, cx| player.hide(cx));
     vcx.run_until_parked();
-    assert!(!in_atlas(vcx, &first), "a hidden picture left the atlas");
-    let kept = player.read_with(vcx, |player, _| player.frame.as_ref().map(|image| image.id));
+    assert!(
+        !in_atlas(&mut vcx, &first),
+        "a hidden picture left the atlas"
+    );
+    let kept = player.read_with(&vcx, |player, _| {
+        player.frame.as_ref().map(|image| image.id)
+    });
     assert_eq!(
         kept,
         Some(first.id),

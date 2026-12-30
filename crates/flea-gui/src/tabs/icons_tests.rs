@@ -71,7 +71,7 @@ fn an_icon_tab_is_44_wide_and_has_no_close_slot() {
 #[gpui::test]
 fn the_setting_reaches_the_drawn_strip_and_off_restores_named_tabs(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
@@ -116,7 +116,7 @@ fn the_setting_reaches_the_drawn_strip_and_off_restores_named_tabs(cx: &mut Test
 #[gpui::test]
 fn the_tip_shows_only_after_the_rest_and_clears_when_the_pointer_leaves(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let (_shell, strip) = cx.update(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
         let strip = entity.update(cx, |shell, cx| {
@@ -128,32 +128,39 @@ fn the_tip_shows_only_after_the_rest_and_clears_when_the_pointer_leaves(cx: &mut
         (entity, strip)
     });
     let wait = |cx: &mut gpui::VisualTestContext, ms: u64| {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.advance_clock(std::time::Duration::from_millis(ms));
         cx.run_until_parked();
     };
     let shown =
         |cx: &mut gpui::VisualTestContext| strip.read_with(cx, |strip, _| strip.tip.shown());
-    strip.update(cx, |strip, cx| strip.rest_on(1, cx));
-    wait(cx, REST_MS - 1);
-    assert_eq!(shown(cx), None, "no tip before the rest has passed");
-    wait(cx, 1);
-    assert_eq!(shown(cx), Some(1));
-    strip.update(cx, |strip, cx| strip.rest_on(0, cx));
-    assert_eq!(shown(cx), None, "another tab starts the rest over");
-    wait(cx, REST_MS / 2);
-    strip.update(cx, |strip, cx| strip.tip_left(cx));
-    wait(cx, REST_MS);
-    assert_eq!(shown(cx), None, "leaving mid-rest drops the pending tip");
-    strip.update(cx, |strip, cx| strip.rest_on(0, cx));
-    wait(cx, REST_MS / 2);
-    strip.update(cx, |strip, cx| strip.rest_on(1, cx));
-    wait(cx, REST_MS / 2);
-    assert_eq!(shown(cx), None, "tab 0's pending rest never lands on tab 1");
-    wait(cx, REST_MS - REST_MS / 2);
-    assert_eq!(shown(cx), Some(1));
-    strip.update(cx, |strip, cx| strip.tip_left(cx));
-    assert_eq!(shown(cx), None);
+    strip.update(&mut cx, |strip, cx| strip.rest_on(1, cx));
+    wait(&mut cx, REST_MS - 1);
+    assert_eq!(shown(&mut cx), None, "no tip before the rest has passed");
+    wait(&mut cx, 1);
+    assert_eq!(shown(&mut cx), Some(1));
+    strip.update(&mut cx, |strip, cx| strip.rest_on(0, cx));
+    assert_eq!(shown(&mut cx), None, "another tab starts the rest over");
+    wait(&mut cx, REST_MS / 2);
+    strip.update(&mut cx, |strip, cx| strip.tip_left(cx));
+    wait(&mut cx, REST_MS);
+    assert_eq!(
+        shown(&mut cx),
+        None,
+        "leaving mid-rest drops the pending tip"
+    );
+    strip.update(&mut cx, |strip, cx| strip.rest_on(0, cx));
+    wait(&mut cx, REST_MS / 2);
+    strip.update(&mut cx, |strip, cx| strip.rest_on(1, cx));
+    wait(&mut cx, REST_MS / 2);
+    assert_eq!(
+        shown(&mut cx),
+        None,
+        "tab 0's pending rest never lands on tab 1"
+    );
+    wait(&mut cx, REST_MS - REST_MS / 2);
+    assert_eq!(shown(&mut cx), Some(1));
+    strip.update(&mut cx, |strip, cx| strip.tip_left(cx));
+    assert_eq!(shown(&mut cx), None);
 }
 
 #[test]
@@ -188,7 +195,7 @@ fn a_pointer_rests_only_on_a_tab_of_marks_with_nothing_pressed_held_or_dragged()
 #[gpui::test]
 fn a_shown_tip_leaves_the_strip_bounds_its_hits_and_tab_centre_read(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
@@ -197,7 +204,7 @@ fn a_shown_tip_leaves_the_strip_bounds_its_hits_and_tab_centre_read(cx: &mut Tes
             shell.sync_tabs(window, cx);
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     // The window point at tab 2's middle, as the strip is first drawn.
     let at = cx.update(|_, cx| {
         let bounds = shell
@@ -219,16 +226,15 @@ fn a_shown_tip_leaves_the_strip_bounds_its_hits_and_tab_centre_read(cx: &mut Tes
             (shell.strip.bounds.get(), shell.tab_hit(at), centre)
         })
     };
-    let before = drawn(cx);
+    let before = drawn(&mut cx);
     assert_eq!(before.1, Hit::Tab(2));
     let strip = cx.update(|_, cx| shell.read(cx).strip.view.clone().expect("the strip view"));
-    strip.update(cx, |strip, cx| strip.rest_on(1, cx));
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(REST_MS));
-    cx.run_until_parked();
-    assert_eq!(strip.read_with(cx, |strip, _| strip.tip.shown()), Some(1));
+    strip.update(&mut cx, |strip, cx| strip.rest_on(1, cx));
+    cx.advance_clock(std::time::Duration::from_millis(REST_MS));
+    cx.run_until_parked_with_frame();
+    assert_eq!(strip.read_with(&cx, |strip, _| strip.tip.shown()), Some(1));
     assert_eq!(
-        drawn(cx),
+        drawn(&mut cx),
         before,
         "the tip is drawn over the panes, not taken for the strip"
     );

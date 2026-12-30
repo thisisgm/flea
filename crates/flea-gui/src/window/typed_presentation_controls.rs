@@ -5,15 +5,15 @@ use std::time::Duration;
 
 #[gpui::test]
 fn typed_paint_skip_and_successful_submit_do_not_ack_before_presented(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx, false);
-    navigate(&shell, cx, "/next", false);
+    let (shell, mut cx, _requests) = mount(cx, false);
+    navigate(&shell, &mut cx, "/next", false);
     step(
-        cx,
+        &mut cx,
         Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS),
     );
     let before = cx.update(|window, cx| {
         let before = window.presented_frames().unwrap();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         assert_eq!(
             window.presented_frames(),
             Some(before),
@@ -21,23 +21,24 @@ fn typed_paint_skip_and_successful_submit_do_not_ack_before_presented(cx: &mut T
         );
         before.committed
     });
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.pane(0).unwrap().swap.mark_since, None);
         assert_eq!(shell.pane(0).unwrap().swap.observed.borrow().frames, 0);
     });
-    cx.skip_next_present();
-    cx.simulate_frame_request(gpui::RequestFrameOptions {
-        require_presentation: true,
-        ..Default::default()
-    });
+    cx.platform_window().skip_next_present();
+    cx.platform_window()
+        .simulate_frame_request(gpui::RequestFrameOptions {
+            require_presentation: true,
+            ..Default::default()
+        });
     cx.run_until_parked();
     assert_eq!(
         cx.update(|window, _| window.presented_frames().unwrap().committed),
         before
     );
-    let loading = submit(&shell, cx);
-    ready_rows(&shell, cx, "/next", 3);
-    whole_loading(&shell, cx, &loading);
+    let loading = submit(&shell, &mut cx);
+    ready_rows(&shell, &mut cx, "/next", 3);
+    whole_loading(&shell, &mut cx, &loading);
     assert_eq!(
         loading.observed.borrow().frames,
         0,
@@ -45,47 +46,47 @@ fn typed_paint_skip_and_successful_submit_do_not_ack_before_presented(cx: &mut T
     );
     assert_eq!(loading.observed.borrow().loading, 0);
     assert_eq!(loading.observed.borrow().outstanding_loading, 1);
-    assert!(shell.read_with(cx, |shell, _| shell
+    assert!(shell.read_with(&cx, |shell, _| shell
         .pane(0)
         .unwrap()
         .swap
         .mark_since
         .is_none()));
-    step(cx, Duration::from_millis(200));
-    let observer_ms = shell.read_with(cx, |shell, _| shell.pane(0).unwrap().now());
-    terminal(cx, &loading, presented());
+    step(&mut cx, Duration::from_millis(200));
+    let observer_ms = shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().now());
+    terminal(&mut cx, &loading, presented());
     assert_eq!(loading.observed.borrow().frames, 1);
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.pane(0).unwrap().swap.mark_since, Some(observer_ms))
     });
-    step(cx, Duration::from_millis(99));
-    let still_loading = submit(&shell, cx);
-    whole_loading(&shell, cx, &still_loading);
-    step(cx, Duration::from_millis(1));
-    let ready = submit(&shell, cx);
-    whole_ready(&shell, cx, &ready, "/next");
-    terminal(cx, &ready, presented());
-    close(&shell, cx);
+    step(&mut cx, Duration::from_millis(99));
+    let still_loading = submit(&shell, &mut cx);
+    whole_loading(&shell, &mut cx, &still_loading);
+    step(&mut cx, Duration::from_millis(1));
+    let ready = submit(&shell, &mut cx);
+    whole_ready(&shell, &mut cx, &ready, "/next");
+    terminal(&mut cx, &ready, presented());
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn typed_superseded_loading_receipt_cannot_ack_new_generation(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx, false);
-    let old = loading(&shell, cx, &[Duration::from_millis(33)]);
+    let (shell, mut cx, _requests) = mount(cx, false);
+    let old = loading(&shell, &mut cx, &[Duration::from_millis(33)]);
     let old_count = old.observed.borrow().frames;
-    navigate(&shell, cx, "/retarget", true);
+    navigate(&shell, &mut cx, "/retarget", true);
     step(
-        cx,
+        &mut cx,
         Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS),
     );
-    let new = submit(&shell, cx);
+    let new = submit(&shell, &mut cx);
     assert!(new.loading);
     assert_ne!(new.content.generation, old.content.generation);
     assert!(!std::rc::Rc::ptr_eq(&new.observed, &old.observed));
-    terminal(cx, &old, presented());
+    terminal(&mut cx, &old, presented());
     assert_eq!(old.observed.borrow().frames, old_count + 1);
     assert_eq!(new.observed.borrow().frames, 0);
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert!(shell.mark_drawn(0));
         assert_eq!(
             shell.pane(0).unwrap().swap.mark_since,
@@ -93,25 +94,25 @@ fn typed_superseded_loading_receipt_cannot_ack_new_generation(cx: &mut TestAppCo
             "old generation may not acknowledge current Loading"
         );
     });
-    ready_rows(&shell, cx, "/retarget", 4);
-    terminal(cx, &new, presented());
-    let acknowledged = shell.read_with(cx, |shell, _| shell.pane(0).unwrap().swap.mark_since);
+    ready_rows(&shell, &mut cx, "/retarget", 4);
+    terminal(&mut cx, &new, presented());
+    let acknowledged = shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().swap.mark_since);
     assert!(acknowledged.is_some());
-    step(cx, Duration::from_millis(99));
-    let still_loading = submit(&shell, cx);
-    whole_loading(&shell, cx, &still_loading);
-    step(cx, Duration::from_millis(1));
-    let ready = submit(&shell, cx);
-    whole_ready(&shell, cx, &ready, "/retarget");
-    terminal(cx, &ready, presented());
-    close(&shell, cx);
+    step(&mut cx, Duration::from_millis(99));
+    let still_loading = submit(&shell, &mut cx);
+    whole_loading(&shell, &mut cx, &still_loading);
+    step(&mut cx, Duration::from_millis(1));
+    let ready = submit(&shell, &mut cx);
+    whole_ready(&shell, &mut cx, &ready, "/retarget");
+    terminal(&mut cx, &ready, presented());
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn typed_replay_out_of_order_and_duplicates_preserve_counts_and_metadata(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx, false);
-    let a = loading(&shell, cx, &[Duration::from_millis(33)]);
-    let b = submit(&shell, cx);
+    let (shell, mut cx, _requests) = mount(cx, false);
+    let a = loading(&shell, &mut cx, &[Duration::from_millis(33)]);
+    let b = submit(&shell, &mut cx);
     let baseline = a.observed.borrow().frames;
     assert_ne!(a.id, b.id);
     assert_eq!(
@@ -119,12 +120,12 @@ fn typed_replay_out_of_order_and_duplicates_preserve_counts_and_metadata(cx: &mu
         "clean Window submission reuses its retained scene"
     );
     assert!(std::rc::Rc::ptr_eq(&a.content, &b.content));
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().status = "later model status".into();
     });
-    terminal(cx, &b, presented());
-    terminal(cx, &a, presented());
-    terminal(cx, &b, presented());
+    terminal(&mut cx, &b, presented());
+    terminal(&mut cx, &a, presented());
+    terminal(&mut cx, &b, presented());
     assert_eq!(a.observed.borrow().frames, baseline + 2);
     assert_eq!(a.observed.borrow().last_id, b.id);
     assert_ne!(
@@ -136,19 +137,19 @@ fn typed_replay_out_of_order_and_duplicates_preserve_counts_and_metadata(cx: &mu
         b.id
     );
     unknowns(&a.observed.borrow());
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn typed_minimum_uses_observer_clock_separately_from_optional_native_time(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = mount(cx, false);
-    let loading = loading(&shell, cx, &[Duration::from_millis(33)]);
-    ready_rows(&shell, cx, "/next", 3);
-    step(cx, Duration::from_millis(200));
-    let observer = shell.read_with(cx, |shell, _| shell.pane(0).unwrap().now());
+    let (shell, mut cx, _requests) = mount(cx, false);
+    let loading = loading(&shell, &mut cx, &[Duration::from_millis(33)]);
+    ready_rows(&shell, &mut cx, "/next", 3);
+    step(&mut cx, Duration::from_millis(200));
+    let observer = shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().now());
     // Deliberately incomparable test payload, not a validated native latency clock.
     terminal(
-        cx,
+        &mut cx,
         &loading,
         gpui::FrameOutcome::Presented(gpui::PresentationTime {
             timestamp: Some(Duration::from_secs(42)),
@@ -167,14 +168,14 @@ fn typed_minimum_uses_observer_clock_separately_from_optional_native_time(cx: &m
             .and_then(flea::jsondoc::Json::as_str),
         Some("app-observer")
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         assert_eq!(shell.pane(0).unwrap().swap.mark_since, Some(observer))
     });
-    step(cx, Duration::from_millis(99));
-    assert!(shell.read_with(cx, |shell, _| shell.pane(0).unwrap().busy()));
-    step(cx, Duration::from_millis(1));
-    let ready = submit(&shell, cx);
-    terminal(cx, &ready, presented());
-    whole_ready(&shell, cx, &ready, "/next");
-    close(&shell, cx);
+    step(&mut cx, Duration::from_millis(99));
+    assert!(shell.read_with(&cx, |shell, _| shell.pane(0).unwrap().busy()));
+    step(&mut cx, Duration::from_millis(1));
+    let ready = submit(&shell, &mut cx);
+    terminal(&mut cx, &ready, presented());
+    whole_ready(&shell, &mut cx, &ready, "/next");
+    close(&shell, &mut cx);
 }

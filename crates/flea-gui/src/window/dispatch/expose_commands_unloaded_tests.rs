@@ -60,18 +60,18 @@ fn favourite_paths(
 
 #[gpui::test]
 fn unloaded_cursor_waits_headlessly_without_popping_context_menu(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let (cursor, total) = (900, 1000);
-    let mut requests = setup_unloaded_cursor(&shell, cx, cursor, total);
+    let mut requests = setup_unloaded_cursor(&shell, &mut cx, cursor, total);
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"M\"\naction = \"moveTo\"\n",
     );
 
     cx.simulate_keystrokes("ctrl-shift-m");
-    assert!(!shell.read_with(cx, |s, _| s.menu_opened()));
-    assert!(shell.read_with(cx, |s, _| s.menu.captured.is_none()));
+    assert!(!shell.read_with(&cx, |s, _| s.menu_opened()));
+    assert!(shell.read_with(&cx, |s, _| s.menu.captured.is_none()));
     let (start, count) = std::iter::from_fn(&mut requests)
         .find_map(|line| {
             let start = flea::json::field_usize(&line, "start")?;
@@ -82,7 +82,7 @@ fn unloaded_cursor_waits_headlessly_without_popping_context_menu(cx: &mut TestAp
         .expect("window request covering unloaded cursor");
 
     // When the requested cursor window arrives, moveTo replays headlessly without popping the context menu.
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         let listing = s.panes[0].as_ref().unwrap().pane.held.listing;
         let rows = (start..(start + count).min(total))
             .map(|i| entry(&format!("f{i}.txt"), FILE))
@@ -100,33 +100,33 @@ fn unloaded_cursor_waits_headlessly_without_popping_context_menu(cx: &mut TestAp
     });
     cx.run_until_parked();
     assert!(
-        !shell.read_with(cx, |s, _| s.menu_opened()),
+        !shell.read_with(&cx, |s, _| s.menu_opened()),
         "replayed unloaded cursor action must never pop the visible context menu"
     );
     assert_eq!(
-        shell.read_with(cx, |s, _| {
+        shell.read_with(&cx, |s, _| {
             s.menu.pending.as_ref().map(|(a, _)| a.clone())
         }),
         Some("moveTo".into())
     );
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn unloaded_cursor_add_favourite_waits_and_saves_target_folder(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     let (cursor, total) = (900, 1000);
-    let mut requests = setup_unloaded_cursor(&shell, cx, cursor, total);
+    let mut requests = setup_unloaded_cursor(&shell, &mut cx, cursor, total);
     bind(
         &shell,
-        cx,
+        &mut cx,
         "[[ctrlshift]]\nkey = \"F\"\naction = \"addFavourite\"\n",
     );
 
     cx.simulate_keystrokes("ctrl-shift-f");
-    settle(cx);
+    settle(&mut cx);
     assert!(
-        favourite_paths(&shell, cx).is_empty(),
+        favourite_paths(&shell, &mut cx).is_empty(),
         "off-window target row must wait instead of saving parent /files"
     );
     let (start, count) = std::iter::from_fn(&mut requests)
@@ -138,7 +138,7 @@ fn unloaded_cursor_add_favourite_waits_and_saves_target_folder(cx: &mut TestAppC
         })
         .expect("window request covering unloaded folder cursor");
 
-    shell.update_in(cx, |s, window, cx| {
+    shell.update_in(&mut cx, |s, window, cx| {
         let listing = s.panes[0].as_ref().unwrap().pane.held.listing;
         let rows = (start..(start + count).min(total))
             .map(|i| {
@@ -162,9 +162,9 @@ fn unloaded_cursor_add_favourite_waits_and_saves_target_folder(cx: &mut TestAppC
     });
     cx.run_until_parked();
     assert_eq!(
-        favourite_paths(&shell, cx),
+        favourite_paths(&shell, &mut cx),
         vec!["/files/target_dir".to_owned()],
         "replayed addFavourite must save the off-window target folder, never parent /files"
     );
-    shell.update(cx, |s, _| s.stop_for_app_quit());
+    shell.update(&mut cx, |s, _| s.stop_for_app_quit());
 }

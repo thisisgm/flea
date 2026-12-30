@@ -10,15 +10,15 @@ fn properties_from_the_menu_row_snapshots_its_listing_then_shows_the_facts(
     cx: &mut TestAppContext,
 ) {
     // EY-201: the card's snapshot names the listing it was read from and goes alone, as the backend's one menu slot needs.
-    let (shell, cx) = open(cx);
-    land(&shell, cx, "/files", home(), 1);
-    select(&shell, cx, &[2]);
-    let mut sent = wire(&shell, cx);
-    open_menu(&shell, cx, &[REG]);
-    choose(&shell, cx, "properties");
+    let (shell, mut cx) = open(cx);
+    land(&shell, &mut cx, "/files", home(), 1);
+    select(&shell, &mut cx, &[2]);
+    let mut sent = wire(&shell, &mut cx);
+    open_menu(&shell, &mut cx, &[REG]);
+    choose(&shell, &mut cx, "properties");
     // The menu's own snapshot carries the same rows, so only what the validated choice sends is the card's.
     sent();
-    validated(&shell, cx, "properties", &["/files/notes.txt"]);
+    validated(&shell, &mut cx, "properties", &["/files/notes.txt"]);
     let lines = sent();
     let snapshot = lines
         .iter()
@@ -37,7 +37,7 @@ fn properties_from_the_menu_row_snapshots_its_listing_then_shows_the_facts(
     );
     super::menus_tests::reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[{REG}]}}"#),
     );
     assert_eq!(
@@ -48,20 +48,20 @@ fn properties_from_the_menu_row_snapshots_its_listing_then_shows_the_facts(
     );
     super::menus_tests::reply(
         &shell,
-        cx,
+        &mut cx,
         &format!(
             r#"{{"t":"menuaction","id":{id},"op":"properties","ok":true,"path":"/files/notes.txt","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000}}"#
         ),
     );
     assert!(
-        shell.read_with(cx, |shell, _| shell
+        shell.read_with(&cx, |shell, _| shell
             .properties
             .as_ref()
             .is_some_and(|open| open.ready())),
         "the card shows the facts"
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             (
                 host.pane.cursor,
@@ -71,25 +71,25 @@ fn properties_from_the_menu_row_snapshots_its_listing_then_shows_the_facts(
         (2, Some("notes.txt".into())),
         "the listing stays behind the card"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 /// Opens Properties on notes.txt from the row menu and answers it with this path; the listing row's kind is `kind`.
-fn properties_on<'a>(
-    cx: &'a mut TestAppContext,
+fn properties_on(
+    cx: &mut TestAppContext,
     kind: &str,
     path: &str,
     extra: &str,
-) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let (shell, cx) = open(cx);
+) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open(cx);
     let mut rows = home();
     rows[2].kind = kind.into();
-    land(&shell, cx, "/files", rows, 1);
-    select(&shell, cx, &[2]);
-    let mut sent = wire(&shell, cx);
-    open_menu(&shell, cx, &[REG]);
-    choose(&shell, cx, "properties");
-    validated(&shell, cx, "properties", &["/files/notes.txt"]);
+    land(&shell, &mut cx, "/files", rows, 1);
+    select(&shell, &mut cx, &[2]);
+    let mut sent = wire(&shell, &mut cx);
+    open_menu(&shell, &mut cx, &[REG]);
+    choose(&shell, &mut cx, "properties");
+    validated(&shell, &mut cx, "properties", &["/files/notes.txt"]);
     let id = sent()
         .iter()
         .rev()
@@ -102,20 +102,20 @@ fn properties_on<'a>(
             r#"{{"t":"menuaction","id":{id},"op":"properties","ok":true,"path":"{path}","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000{extra}}}"#
         ),
     ] {
-        super::menus_tests::reply(&shell, cx, &line);
+        super::menus_tests::reply(&shell, &mut cx, &line);
     }
     cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     (shell, cx)
 }
 
 #[gpui::test]
 fn properties_kind_is_the_mime_word_the_listing_holds(cx: &mut TestAppContext) {
     // FIX-PROPS-2: Kind prints the MIME database's word, as the preview column does (HIG properties.png).
-    let (shell, cx) = properties_on(cx, "Plain text document", "/files/notes.txt", "");
-    let catalog = shell.read_with(cx, |shell, _| shell.locale.catalog.clone());
+    let (shell, mut cx) = properties_on(cx, "Plain text document", "/files/notes.txt", "");
+    let catalog = shell.read_with(&cx, |shell, _| shell.locale.catalog.clone());
     let kind =
-        shell.read_with(cx, |shell, _| {
+        shell.read_with(&cx, |shell, _| {
             let card = shell.properties.as_ref().unwrap().card().card(&catalog);
             card.body.iter().find_map(|block| match block {
                 crate::g2::open_with_properties::shell::Block::Facts(facts) => {
@@ -130,14 +130,14 @@ fn properties_kind_is_the_mime_word_the_listing_holds(cx: &mut TestAppContext) {
             })
         });
     assert_eq!(kind.as_deref(), Some("Plain text document"));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn properties_wraps_a_long_path_inside_the_card(cx: &mut TestAppContext) {
     // FIX-PROPS-2: a long Path wraps inside the value column, never past the card.
     let path = format!("/files/{}notes.txt", "a-rather-long-folder-name/".repeat(8));
-    let (shell, cx) = properties_on(cx, "Plain text document", &path, "");
+    let (shell, mut cx) = properties_on(cx, "Plain text document", &path, "");
     let card = cx
         .debug_bounds("op3-card")
         .expect("the Properties card is drawn");
@@ -163,13 +163,13 @@ fn properties_wraps_a_long_path_inside_the_card(cx: &mut TestAppContext) {
         next.origin.y >= value.origin.y + value.size.height,
         "the next fact sits below the wrapped Path: {next:?} after {value:?}"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn properties_tags_lead_with_solid_squares(cx: &mut TestAppContext) {
     // EY-335: each known tag draws its 14 px square before its name (HIG properties-tagged.png); a name Flea does not know has none.
-    let (shell, cx) = properties_on(
+    let (shell, mut cx) = properties_on(
         cx,
         "Plain text document",
         "/files/notes.txt",
@@ -189,7 +189,7 @@ fn properties_tags_lead_with_solid_squares(cx: &mut TestAppContext) {
         cx.debug_bounds("op3-tag-square-2").is_none(),
         "an unknown tag name draws no square"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
@@ -198,9 +198,9 @@ fn fixcards_ey482_the_card_stays_inside_a_650x320_window_and_the_wheel_scrolls_i
 ) {
     // EY-482: through the window's own Properties layer, a wrapped Path makes the facts taller than the window can hold.
     let path = "/home/flea-sandbox/fn.T2ARuojP/arms/pf.dcw-rest.pf1-card-body-scroll.current.gpui/fixture/work/A";
-    let (shell, cx) = properties_on(cx, "Folder", path, "");
+    let (shell, mut cx) = properties_on(cx, "Folder", path, "");
     cx.simulate_resize(gpui::size(gpui::px(650.), gpui::px(320.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let card = cx
         .debug_bounds("op3-card")
         .expect("the Properties card is drawn");
@@ -230,7 +230,7 @@ fn fixcards_ey482_the_card_stays_inside_a_650x320_window_and_the_wheel_scrolls_i
         delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-500.))),
         ..Default::default()
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let last = cx
         .debug_bounds("op3-fact-6")
         .expect("the Group fact is drawn");
@@ -248,5 +248,5 @@ fn fixcards_ey482_the_card_stays_inside_a_650x320_window_and_the_wheel_scrolls_i
         Some(card),
         "the title stays pinned"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

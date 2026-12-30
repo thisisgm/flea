@@ -15,14 +15,23 @@ use gpui::{
 use std::time::Duration;
 
 fn grid(cx: &mut TestAppContext) -> WindowHandle<Shell> {
-    let (handle, _) = open(cx);
+    grid_with_backend(cx).0
+}
+
+fn grid_with_backend(
+    cx: &mut TestAppContext,
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
+    let (handle, requests) = open(cx);
     handle
         .update(cx, |shell, window, cx| {
             shell.set_view(View::Grid, window, cx)
         })
         .unwrap();
     super::join_tests::frame(cx, handle);
-    handle
+    (handle, requests)
 }
 
 fn notch(cx: &mut TestAppContext, handle: WindowHandle<Shell>, lines: f32) {
@@ -101,7 +110,7 @@ fn first_step(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> f32 {
 
 fn next_frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> usize {
     cx.update_window(handle.into(), |_, window, cx| {
-        window.simulate_next_frame(cx)
+        window.run_next_frame_callbacks(cx)
     })
     .unwrap()
 }
@@ -127,7 +136,7 @@ fn a_grid_notch_glides_on_out_cubic_and_lands(cx: &mut TestAppContext) {
         "the first frame draws one 240 Hz step along the curve"
     );
     let half = Duration::from_millis((RETURN_MS / 2.) as u64);
-    cx.executor().advance_clock(half);
+    cx.advance_clock(half);
     super::join_tests::frame(cx, handle);
     let mid = drawn(cx, handle);
     let expected = 288. * out_cubic(half.as_secs_f64() * 1000. / RETURN_MS) as f32;
@@ -149,7 +158,7 @@ fn a_grid_notch_glides_on_out_cubic_and_lands(cx: &mut TestAppContext) {
         );
         super::join_tests::frame(cx, handle);
     }
-    cx.executor().advance_clock(half * 2);
+    cx.advance_clock(half * 2);
     super::join_tests::frame(cx, handle);
     assert_eq!(drawn(cx, handle), 288.);
     let quiet = (0..20).any(|_| {
@@ -167,8 +176,7 @@ fn a_press_lands_the_glide_and_reduced_motion_jumps(cx: &mut TestAppContext) {
     let handle = grid(cx);
     notch(cx, handle, -3.);
     super::join_tests::frame(cx, handle);
-    cx.executor()
-        .advance_clock(Duration::from_millis((RETURN_MS / 2.) as u64));
+    cx.advance_clock(Duration::from_millis((RETURN_MS / 2.) as u64));
     super::join_tests::frame(cx, handle);
     let mid = drawn(cx, handle);
     assert!(
@@ -271,7 +279,7 @@ fn mid_glide_the_wanted_rows_follow_what_is_drawn(cx: &mut TestAppContext) {
 // A fast flick far past the held rows: the window is asked for where the glide is drawn, never for the target first.
 #[gpui::test]
 fn mid_glide_the_held_window_is_asked_where_it_is_drawn(cx: &mut TestAppContext) {
-    let handle = grid(cx);
+    let (handle, _requests) = grid_with_backend(cx);
     let asks = |cx: &mut TestAppContext| {
         handle
             .update(cx, |shell, _, _| {
@@ -305,15 +313,21 @@ fn mid_glide_the_held_window_is_asked_where_it_is_drawn(cx: &mut TestAppContext)
         "no window is asked for the undrawn target"
     );
     // Halfway the drawn rows near the end of the held ones, so the ask comes mid-glide, as contentY's did.
-    cx.executor()
-        .advance_clock(Duration::from_millis((RETURN_MS / 2.) as u64));
-    super::join_tests::frame(cx, handle);
-    let first = handle
+    cx.advance_clock(Duration::from_millis((RETURN_MS / 2.) as u64));
+    super::join_tests::presented_frame(cx, handle);
+    cx.run_until_parked_with_frame();
+    let (first, last, outstanding, waiting) = handle
         .update(cx, |shell, _, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let view = &host.grid.as_ref().unwrap().view;
             let shown = Shown::All(host.pane.held.total);
-            view.layout(shown).viewport(view.drawn_scroll()).0
+            let (first, last) = view.layout(shown).viewport(view.drawn_scroll());
+            (
+                first,
+                last,
+                host.pane.requests.outstanding,
+                view.landing_wait,
+            )
         })
         .unwrap();
     assert!(
@@ -323,18 +337,29 @@ fn mid_glide_the_held_window_is_asked_where_it_is_drawn(cx: &mut TestAppContext)
     assert_eq!(
         asks(cx),
         before + 1,
-        "the window is asked mid-glide for the drawn rows"
+        "the window is asked mid-glide for the drawn rows {first}..={last} with held end {held}, outstanding={outstanding:?}, landing_wait={waiting}"
     );
 }
 
 // The previews share the conversion: a notch is 288px on either axis, a touchpad delta passes through.
 #[test]
 fn the_wheel_delta_is_the_list_notch_for_every_view() {
-    let notch = wheel_delta(&ScrollDelta::Lines(point(1.5, -3.)));
+    let notch = wheel_delta(&ScrollDelta::Lines(point(1.5, -3.)), Default::default());
     assert_eq!((f32::from(notch.x), f32::from(notch.y)), (144., -288.));
-    let pixels = wheel_delta(&ScrollDelta::Pixels(point(px(7.), px(-11.))));
+    let pixels = wheel_delta(
+        &ScrollDelta::Pixels(point(px(7.), px(-11.))),
+        Default::default(),
+    );
     assert_eq!((f32::from(pixels.x), f32::from(pixels.y)), (7., -11.));
+    let pages = wheel_delta(
+        &ScrollDelta::Pages(point(0.5, -1.)),
+        gpui::size(px(640.), px(360.)),
+    );
+    assert_eq!(pages, point(px(320.), px(-360.)));
 }
 
 #[path = "nav_actions_tests.rs"]
 mod nav_actions;
+
+#[path = "page_wheel_tests.rs"]
+mod page_tests;

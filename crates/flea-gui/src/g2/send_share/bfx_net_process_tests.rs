@@ -29,9 +29,9 @@ fn bfx_net_quiet_taildrop_status_drops_previous_peers_and_response(cx: &mut gpui
         ..Facts::default()
     };
     let (backend, _lines) = Backend::test_lines();
-    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     for quiet in [false, true] {
-        shell.update_in(cx, |shell, window, cx| {
+        shell.update_in(&mut cx, |shell, window, cx| {
             let actions =
                 shell.menu.providers.sides[0].menu_opened(&NoBackend, &facts, None, &[], 0);
             shell.provider_actions(0, actions, window, cx);
@@ -39,14 +39,14 @@ fn bfx_net_quiet_taildrop_status_drops_previous_peers_and_response(cx: &mut gpui
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(3) {
             cx.run_until_parked();
-            if !shell.read_with(cx, |shell, _| {
+            if !shell.read_with(&cx, |shell, _| {
                 shell.menu.providers.sides[0].taildrop_refreshing()
             }) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(2));
         }
-        shell.update_in(cx, |shell, _, _| {
+        shell.update_in(&mut cx, |shell, _, _| {
             let sender = &mut shell.menu.providers.sides[0];
             assert!(!sender.taildrop_refreshing(), "real helper must finish");
             assert_eq!(sender.peers_for(Role::Tailscale).is_empty(), quiet);

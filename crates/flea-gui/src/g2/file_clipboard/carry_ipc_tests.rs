@@ -9,7 +9,7 @@ use super::{
 };
 use crate::ipc::server::{Event, Server};
 use flea::ipc::client;
-use gpui::{TestAppContext, TestDispatcher};
+use gpui::TestAppContext;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -62,14 +62,17 @@ struct Endpoint {
 
 impl Endpoint {
     fn new(
-        dispatcher: &TestDispatcher,
+        scheduler_app: &TestAppContext,
         network: &Network,
         pid: u32,
         folder: &Path,
         names: &[&str],
     ) -> Self {
         let text = gpui_platform::current_platform(true).text_system();
-        let mut cx = TestAppContext::build_with_text_system(dispatcher.clone(), None, text);
+        let mut cx = scheduler_app
+            .new_app_builder()
+            .with_text_system(text)
+            .build();
         let (sim, inbox) = network.connect(pid);
         let clock = cx.update(|cx| {
             let ipc = &mut cx.default_global::<Carrying>().ipc;
@@ -98,9 +101,9 @@ impl Endpoint {
             lines: Box::new(lines),
         }
     }
-    fn source(dispatcher: &TestDispatcher, network: &Network, fixture: &Fixture) -> Self {
+    fn source(scheduler_app: &TestAppContext, network: &Network, fixture: &Fixture) -> Self {
         Self::new(
-            dispatcher,
+            scheduler_app,
             network,
             SOURCE,
             &fixture.root.join("source"),
@@ -108,9 +111,9 @@ impl Endpoint {
         )
     }
 
-    fn peer(dispatcher: &TestDispatcher, network: &Network, fixture: &Fixture) -> Self {
+    fn peer(scheduler_app: &TestAppContext, network: &Network, fixture: &Fixture) -> Self {
         Self::new(
-            dispatcher,
+            scheduler_app,
             network,
             PEER,
             &fixture.root.join("dest"),
@@ -174,10 +177,10 @@ impl Endpoint {
 #[test]
 fn carry_ipc_two_endpoints_land_once_and_clear_the_source() {
     let fixture = Fixture::new();
-    let dispatcher = TestDispatcher::new(0);
+    let scheduler_app = TestAppContext::builder().with_seed(0).build();
     let network = Network::default();
-    let mut source = Endpoint::source(&dispatcher, &network, &fixture);
-    let mut dest = Endpoint::peer(&dispatcher, &network, &fixture);
+    let mut source = Endpoint::source(&scheduler_app, &network, &fixture);
+    let mut dest = Endpoint::peer(&scheduler_app, &network, &fixture);
     source.lift(&fixture);
     let token = source.peek().token;
     assert!(dest.active(), "PEER_MUST_SEE_CARRY");
@@ -198,15 +201,15 @@ fn carry_ipc_two_endpoints_land_once_and_clear_the_source() {
 #[test]
 fn carry_ipc_peer_escape_cancels_the_source_and_its_offer() {
     let fixture = Fixture::new();
-    let dispatcher = TestDispatcher::new(1);
+    let scheduler_app = TestAppContext::builder().with_seed(1).build();
     let network = Network::default();
-    let mut source = Endpoint::source(&dispatcher, &network, &fixture);
-    let mut dest = Endpoint::peer(&dispatcher, &network, &fixture);
+    let mut source = Endpoint::source(&scheduler_app, &network, &fixture);
+    let mut dest = Endpoint::peer(&scheduler_app, &network, &fixture);
     source.lift(&fixture);
     let token = source.peek().token;
     assert!(edit(&mut dest.cx, dest.handle, |shell, window, cx| shell
         .carry_escape(window, cx)));
-    dispatcher.run_until_parked();
+    scheduler_app.run_until_parked();
     assert!(!source.active());
     assert_eq!(source.call("carryPeek", vec![token.clone()]), "");
     dest.call("carryOffer", vec![SOURCE.to_string(), token.clone()]);
@@ -220,10 +223,10 @@ fn carry_ipc_peer_escape_cancels_the_source_and_its_offer() {
 #[test]
 fn carry_ipc_refused_source_grant_moves_nothing() {
     let fixture = Fixture::new();
-    let dispatcher = TestDispatcher::new(2);
+    let scheduler_app = TestAppContext::builder().with_seed(2).build();
     let network = Network::default();
-    let mut source = Endpoint::source(&dispatcher, &network, &fixture);
-    let mut dest = Endpoint::peer(&dispatcher, &network, &fixture);
+    let mut source = Endpoint::source(&scheduler_app, &network, &fixture);
+    let mut dest = Endpoint::peer(&scheduler_app, &network, &fixture);
     source.lift(&fixture);
     network.disconnect(SOURCE);
     assert!(dest.active(), "PEER_COPY_MUST_RIDE_UNTIL_THE_CLAIM");
@@ -238,7 +241,8 @@ fn carry_ipc_refused_source_grant_moves_nothing() {
 #[test]
 fn carry_ipc_unix_socket_round_trip() {
     let fixture = Fixture::new();
-    let mut source = Endpoint::source(&TestDispatcher::new(0), &Network::default(), &fixture);
+    let cx = TestAppContext::builder().with_seed(0).build();
+    let mut source = Endpoint::source(&cx, &Network::default(), &fixture);
     source.lift(&fixture);
     let expected = source.peek();
     let server = Server::bind(&fixture.root).unwrap();

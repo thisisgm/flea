@@ -9,7 +9,7 @@ fn reload_reissues_pending_size_mark_locate(cx: &mut TestAppContext) {
         (vec![0, OUTSIDE], &[1][..], &[1, OUTSIDE][..]),
     ] {
         let (backend, mut lines) = Backend::test_lines();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
@@ -47,7 +47,7 @@ fn reload_reissues_pending_size_mark_locate(cx: &mut TestAppContext) {
 #[gpui::test]
 fn reload_targets_the_cursor_still_owed_by_a_size_locate(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -183,7 +183,7 @@ fn with_refresh(
     test: impl FnOnce(&mut Shell, u64, &mut Window, &mut Context<Shell>),
 ) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -214,7 +214,7 @@ fn with_lone_sort_band(
     test: impl FnOnce(&mut Shell, &MouseUpEvent, &mut Window, &mut Context<Shell>),
 ) {
     let (backend, mut lines) = Backend::test_lines();
-    let cx = cx.add_empty_window();
+    let mut cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {

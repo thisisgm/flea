@@ -12,7 +12,7 @@ fn check(cx: &mut gpui::TestAppContext, view: View) {
         r#""keys":"default","view":"{}","langMarks":true,"columnsLimit":3,"preview":{{"column":false,"thumbnails":"off"}}"#,
         crate::visual::view_name(view)
     );
-    let (shell, cx) = open_root_with(cx, &settings, None);
+    let (shell, mut cx) = open_root_with(cx, &settings, None);
     cx.update(|window, _| window.activate_window());
     let row = |name: &str| RowFacts {
         name: name.into(),
@@ -20,16 +20,16 @@ fn check(cx: &mut gpui::TestAppContext, view: View) {
     };
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![row("main.rs"), row("notes.ini")],
         1,
     );
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    let state = jsondoc::parse(&read(&shell, cx, "langmarksState", &[])).unwrap();
+    let state = jsondoc::parse(&read(&shell, &mut cx, "langmarksState", &[])).unwrap();
     assert_eq!(
         state.get("view").and_then(Json::as_str),
         Some(crate::visual::view_name(view))
@@ -65,7 +65,7 @@ fn check(cx: &mut gpui::TestAppContext, view: View) {
             })
         });
         assert_eq!(parked, 0, "park drops the painter's language record itself");
-        let state = jsondoc::parse(&read(&shell, cx, "langmarksState", &[])).unwrap();
+        let state = jsondoc::parse(&read(&shell, &mut cx, "langmarksState", &[])).unwrap();
         assert!(
             state
                 .get("rows")
@@ -86,7 +86,7 @@ fn check(cx: &mut gpui::TestAppContext, view: View) {
                 }
             })
         });
-        let state = jsondoc::parse(&read(&shell, cx, "langmarksState", &[])).unwrap();
+        let state = jsondoc::parse(&read(&shell, &mut cx, "langmarksState", &[])).unwrap();
         assert!(
             state
                 .get("rows")

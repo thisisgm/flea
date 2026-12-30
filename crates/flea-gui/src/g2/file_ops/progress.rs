@@ -237,7 +237,19 @@ impl Presentation {
         self.card.supersede();
     }
 
+    #[cfg(test)]
     pub fn due(&self, now: u64) -> Option<u64> {
+        self.state_due(now)
+            .into_iter()
+            .chain(self.rate_due(now))
+            .min()
+    }
+
+    pub fn rate_due(&self, now: u64) -> Option<u64> {
+        self.rates.due(now)
+    }
+
+    pub fn state_due(&self, now: u64) -> Option<u64> {
         self.rows
             .iter()
             .filter_map(|(_, row)| row.due(now))
@@ -245,7 +257,6 @@ impl Presentation {
             .chain(self.activity.due(now))
             .chain(self.dialog.due(now))
             .chain(self.transfer.due(now))
-            .chain(self.rates.due(now))
             .min()
     }
 

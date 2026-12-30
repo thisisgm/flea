@@ -56,8 +56,8 @@ fn status(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 #[gpui::test]
 fn m9_integ_ctrl_e_inside_a_mounted_share_unmounts_it(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
-    at(&shell, "/mnt/rclone/docs", vec![fuse()], cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
+    at(&shell, "/mnt/rclone/docs", vec![fuse()], &mut cx);
     cx.simulate_keystrokes("ctrl-e");
     cx.run_until_parked();
     assert_eq!(
@@ -70,10 +70,10 @@ fn m9_integ_ctrl_e_inside_a_mounted_share_unmounts_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn listing_ctrl_e_unmounts_a_share_in_collapsed_network(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
-    at(&shell, "/mnt/rclone/docs", vec![fuse()], cx);
-    let places = shell.read_with(cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
-    places.update(cx, |producer, cx| {
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
+    at(&shell, "/mnt/rclone/docs", vec![fuse()], &mut cx);
+    let places = shell.read_with(&cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
+    places.update(&mut cx, |producer, cx| {
         let network = producer
             .sections
             .iter()
@@ -82,7 +82,7 @@ fn listing_ctrl_e_unmounts_a_share_in_collapsed_network(cx: &mut TestAppContext)
         producer.toggle_heading(network, cx);
         assert!(producer.sections[network].rows.is_empty());
     });
-    frame(cx);
+    frame(&mut cx);
     cx.simulate_keystrokes("ctrl-e");
     cx.run_until_parked();
     assert_eq!(
@@ -94,8 +94,8 @@ fn listing_ctrl_e_unmounts_a_share_in_collapsed_network(cx: &mut TestAppContext)
 #[gpui::test]
 fn m9_integ_ctrl_e_in_a_local_folder_never_touches_a_share(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
-    at(&shell, "/mnt/rclone-other/docs", vec![fuse()], cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
+    at(&shell, "/mnt/rclone-other/docs", vec![fuse()], &mut cx);
     cx.simulate_keystrokes("ctrl-e");
     cx.run_until_parked();
     assert!(
@@ -110,9 +110,9 @@ fn m9_integ_ctrl_e_on_the_rail_share_row_unmounts_or_says_nothing_to_release(
     cx: &mut TestAppContext,
 ) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
     for (row, unmounts) in [(fuse(), true), (share(), false)] {
-        at(&shell, "/fixture/home", vec![row], cx);
+        at(&shell, "/fixture/home", vec![row], &mut cx);
         let producer = cx.update(|_, cx| shell.read(cx).rail.as_ref().unwrap().places.clone());
         cx.update(|_, cx| {
             producer.update(cx, |producer, cx| {
@@ -139,7 +139,10 @@ fn m9_integ_ctrl_e_on_the_rail_share_row_unmounts_or_says_nothing_to_release(
                 1,
                 "an unmounted share starts no release"
             );
-            assert_eq!(status(&shell, cx), "NAS has nothing to eject or unmount");
+            assert_eq!(
+                status(&shell, &mut cx),
+                "NAS has nothing to eject or unmount"
+            );
         }
     }
 }
@@ -147,7 +150,7 @@ fn m9_integ_ctrl_e_on_the_rail_share_row_unmounts_or_says_nothing_to_release(
 #[gpui::test]
 fn fx_eject2_a_transfer_on_the_share_refuses_its_unmount(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
     let answer = |shell: &Entity<Shell>, line: &str, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             let backend = shell.panes[1].as_ref().unwrap().backend.as_ref().unwrap();
@@ -160,25 +163,25 @@ fn fx_eject2_a_transfer_on_the_share_refuses_its_unmount(cx: &mut TestAppContext
     };
     let moving =
         r#"{"c":"transfer","op":"move","paths":["/fixture/home/big"],"dest":"/mnt/rclone/docs"}"#;
-    answer(&shell, moving, cx);
+    answer(&shell, moving, &mut cx);
     answer(
         &shell,
         r#"{"t":"transferstarted","id":12,"n":1,"moving":true}"#,
-        cx,
+        &mut cx,
     );
-    at(&shell, "/mnt/rclone/docs", vec![fuse()], cx);
+    at(&shell, "/mnt/rclone/docs", vec![fuse()], &mut cx);
     cx.simulate_keystrokes("ctrl-e");
     cx.run_until_parked();
     assert!(releases(&recorder).is_empty(), "{:?}", releases(&recorder));
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "A move on NAS is still running. Try again when it finishes.",
         "the refusal names the move"
     );
     answer(
         &shell,
         r#"{"t":"transferdone","id":12,"ok":1,"failed":0}"#,
-        cx,
+        &mut cx,
     );
     cx.simulate_keystrokes("ctrl-e");
     cx.run_until_parked();
@@ -213,8 +216,8 @@ fn off_thread_volume_lookup_resolves_symlink_share_and_rechecks_navigation(
     };
 
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
-    at(&shell, &link_path, vec![share_row.clone()], cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
+    at(&shell, &link_path, vec![share_row.clone()], &mut cx);
 
     // Trigger Ctrl+E via symlinked path: resolves on background worker, not synchronously on the GUI thread.
     cx.update(|_, cx| {
@@ -227,7 +230,7 @@ fn off_thread_volume_lookup_resolves_symlink_share_and_rechecks_navigation(
         "symlink resolution must run on the background worker, not synchronously on the GUI callback"
     );
     // Navigate away before the background lookup completes: recheck must cancel the stale release.
-    at(&shell, "/fixture/home", vec![share_row.clone()], cx);
+    at(&shell, "/fixture/home", vec![share_row.clone()], &mut cx);
     cx.run_until_parked();
     assert!(
         releases(&recorder).is_empty(),
@@ -236,7 +239,7 @@ fn off_thread_volume_lookup_resolves_symlink_share_and_rechecks_navigation(
     );
 
     // Stay in the symlinked folder and trigger Ctrl+E: background lookup finishes and unmounts the share.
-    at(&shell, &link_path, vec![share_row], cx);
+    at(&shell, &link_path, vec![share_row], &mut cx);
     cx.simulate_keystrokes("ctrl-e");
     cx.run_until_parked();
     assert_eq!(
@@ -272,7 +275,7 @@ fn off_thread_network_unmount_refuses_symlinked_transfer_and_rechecks_completion
     };
 
     let recorder = Rc::new(Recorder::default());
-    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let (shell, mut cx, _lines) = open(recorder.clone(), cx);
     let answer = |shell: &Entity<Shell>, line: &str, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             let backend = shell.panes[1].as_ref().unwrap().backend.as_ref().unwrap();
@@ -287,13 +290,13 @@ fn off_thread_network_unmount_refuses_symlinked_transfer_and_rechecks_completion
         r#"{{"c":"transfer","op":"move","paths":["/fixture/home/big"],"dest":"{}"}}"#,
         link_dest
     );
-    answer(&shell, &moving, cx);
+    answer(&shell, &moving, &mut cx);
     answer(
         &shell,
         r#"{"t":"transferstarted","id":12,"n":1,"moving":true}"#,
-        cx,
+        &mut cx,
     );
-    at(&shell, &share_path, vec![share_row], cx);
+    at(&shell, &share_path, vec![share_row], &mut cx);
     cx.simulate_keystrokes("ctrl-e");
     cx.run_until_parked();
     assert!(
@@ -302,13 +305,13 @@ fn off_thread_network_unmount_refuses_symlinked_transfer_and_rechecks_completion
         releases(&recorder)
     );
     assert_eq!(
-        status(&shell, cx),
+        status(&shell, &mut cx),
         "A move on NAS is still running. Try again when it finishes."
     );
     answer(
         &shell,
         r#"{"t":"transferdone","id":12,"ok":1,"failed":0}"#,
-        cx,
+        &mut cx,
     );
     cx.simulate_keystrokes("ctrl-e");
     cx.run_until_parked();

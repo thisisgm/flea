@@ -53,7 +53,7 @@ fn check_combine_layout(
 ) {
     let face = crate::list::bench::bench_typeface().at_base(base);
     cx.update(|cx| cx.set_global(face.clone()));
-    let (dialog, vcx) = cx.add_window_view(|window, cx| {
+    let (dialog, mut vcx) = cx.add_window_view(|window, cx| {
         window.activate_window();
         window.set_scale_factor(1.);
         window.set_layout_mirrored(catalog.locale().right_to_left);
@@ -68,8 +68,8 @@ fn check_combine_layout(
         }
     });
     vcx.simulate_resize(size(px(1260.), px(754.)));
-    let output = dialog.read_with(vcx, |dialog, _| dialog.output.clone());
-    output.update_in(vcx, |view, window, cx| {
+    let output = dialog.read_with(&vcx, |dialog, _| dialog.output.clone());
+    output.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Combine,
             selected(Kind::Image, &["a.png", "b.png"]),
@@ -81,15 +81,15 @@ fn check_combine_layout(
     for &width in widths {
         vcx.simulate_resize(size(px(width), px(1000.)));
         for &format in COMBINE_FORMATS {
-            output.update(vcx, |view, cx| {
+            output.update(&mut vcx, |view, cx| {
                 let Some(Card::Combine(combine)) = &mut view.model.card else {
                     unreachable!()
                 };
                 combine.format = format.into();
                 cx.notify();
             });
-            vcx.run_until_parked();
-            assert_combine_options(&output, vcx, &face, format);
+            vcx.run_until_parked_with_frame();
+            assert_combine_options(&output, &mut vcx, &face, format);
         }
     }
     vcx.update(|window, _| window.remove_window());
@@ -176,7 +176,7 @@ fn assert_combine_options(
 
 #[gpui::test]
 fn convert_draws_one_selected_menu_row_and_a_single_focus_rail(cx: &mut gpui::TestAppContext) {
-    let (view, vcx) = cx.add_window_view(|window, cx| {
+    let (view, mut vcx) = cx.add_window_view(|window, cx| {
         window.activate_window();
         window.set_scale_factor(1.);
         let palette = crate::g2::file_ops::palette::CardPalette::from_theme(
@@ -187,7 +187,7 @@ fn convert_draws_one_selected_menu_row_and_a_single_focus_rail(cx: &mut gpui::Te
         OutputView::new(Arc::new(crate::test_catalogs::english()), palette, cx)
     });
     vcx.simulate_resize(size(px(1100.), px(800.)));
-    view.update_in(vcx, |view, window, cx| {
+    view.update_in(&mut vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
             selected(Kind::Image, &["a.png"]),
@@ -199,12 +199,12 @@ fn convert_draws_one_selected_menu_row_and_a_single_focus_rail(cx: &mut gpui::Te
         vcx.run_until_parked();
         vcx.update(|window, cx| {
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             window.painted_quads()
         })
     };
-    let quads = draw(vcx);
-    let (selected, colors) = view.read_with(vcx, |view, _| {
+    let quads = draw(&mut vcx);
+    let (selected, colors) = view.read_with(&vcx, |view, _| {
         let Some(super::model::Card::Convert(card)) = &view.model.card else {
             panic!("Convert closed")
         };
@@ -265,9 +265,9 @@ fn convert_draws_one_selected_menu_row_and_a_single_focus_rail(cx: &mut gpui::Te
         "rail does not match {selected:?}: {focused:?}"
     );
     vcx.simulate_keystrokes("tab");
-    let quads = draw(vcx);
+    let quads = draw(&mut vcx);
     assert_eq!(
-        view.read_with(vcx, |view, _| view.model.focus),
+        view.read_with(&vcx, |view, _| view.model.focus),
         Some(Focus::Check)
     );
     assert!(rails(&quads).is_empty());
@@ -275,14 +275,10 @@ fn convert_draws_one_selected_menu_row_and_a_single_focus_rail(cx: &mut gpui::Te
 
 #[test]
 fn combine_field_ink_is_centered_and_keeps_its_baseline_on_focus() {
-    use gpui::{AppContext, HeadlessAppContext, TextRenderingMode};
+    use gpui::{AppContext, TextRenderingMode};
     use std::borrow::Cow;
 
-    let mut app = HeadlessAppContext::with_platform(
-        gpui_platform::current_platform(true).text_system(),
-        Arc::new(()),
-        gpui_platform::current_headless_renderer,
-    );
+    let mut app = crate::test_window::headless();
     let face = crate::list::bench::bench_typeface().at_base(14);
     app.update(|cx| {
         cx.set_global(face.clone());
@@ -293,8 +289,8 @@ fn combine_field_ink_is_centered_and_keeps_its_baseline_on_focus() {
             )])
             .unwrap();
     });
-    let handle = app
-        .open_window(size(px(1100.), px(800.)), |window, cx| {
+    let handle =
+        crate::test_window::open_headless(&app, size(px(1100.), px(800.)), |window, cx| {
             window.set_scale_factor(1.);
             window.set_rem_size(px(14.));
             let theme = crate::palette::Theme::default();
@@ -340,7 +336,7 @@ fn combine_field_ink_is_centered_and_keeps_its_baseline_on_focus() {
                         }
                     });
                     window.refresh();
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                     let code = Control::Field(focus).code();
                     output
                         .read(cx)
@@ -350,7 +346,7 @@ fn combine_field_ink_is_centered_and_keeps_its_baseline_on_focus() {
                         .unwrap()
                 })
                 .unwrap();
-            let image = app.capture_screenshot(handle.into()).unwrap();
+            let image = crate::test_window::capture(&mut app, handle.into()).unwrap();
             let left = f32::from(bounds.left()).round() as u32;
             let top = f32::from(bounds.top()).round() as u32;
             let bottom = f32::from(bounds.bottom()).round() as u32;

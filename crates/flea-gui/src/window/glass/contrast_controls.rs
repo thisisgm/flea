@@ -97,7 +97,7 @@ fn glass_p1_row_contrast_and_hierarchy() {
 fn glass_p1_opaque_keeps_frame_inks(cx: &mut gpui::TestAppContext) {
     let palettes = palettes();
     let themes = palettes.get("palettes").expect("palette set");
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         glass::mount(window, gpui::WindowBackgroundAppearance::Opaque, cx);
         for (name, text) in themes.as_object().expect("named palettes") {

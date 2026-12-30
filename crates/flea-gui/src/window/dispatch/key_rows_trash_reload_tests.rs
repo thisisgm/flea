@@ -18,40 +18,40 @@ fn pending_trash(
     cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,
-    &mut VisualTestContext,
+    VisualTestContext,
     impl FnMut() -> Vec<String> + use<>,
 ) {
-    let (shell, cx) = launched(cx, "list");
-    let mut sent = wire(&shell, cx);
+    let (shell, mut cx) = launched(cx, "list");
+    let mut sent = wire(&shell, &mut cx);
     cx.simulate_keystrokes("delete");
-    settle(cx);
+    settle(&mut cx);
     assert_eq!(
         sent(),
         [r#"{"c":"trash","rows":[2],"menuId":0,"listing":1}"#]
     );
-    let before = lists(&shell, cx);
+    let before = lists(&shell, &mut cx);
     cx.simulate_keystrokes("f5");
-    settle(cx);
-    assert_eq!(lists(&shell, cx), before + 1);
-    assert!(busy(&shell, cx));
+    settle(&mut cx);
+    assert_eq!(lists(&shell, &mut cx), before + 1);
+    assert!(busy(&shell, &mut cx));
     (shell, cx, sent)
 }
 
 #[gpui::test]
 fn a_trash_reply_during_reload_selects_the_replacement_row(cx: &mut TestAppContext) {
-    let (shell, cx) = launched(cx, "list");
+    let (shell, mut cx) = launched(cx, "list");
     let (backend, mut read) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     cx.simulate_keystrokes("delete");
-    settle(cx);
+    settle(&mut cx);
     let trash: Vec<_> = std::iter::from_fn(&mut read).collect();
     assert!(trash
         .iter()
         .any(|line| { line == r#"{"c":"trash","rows":[2],"menuId":0,"listing":1}"# }));
     cx.simulate_keystrokes("f5");
-    settle(cx);
+    settle(&mut cx);
     let reload: Vec<_> = std::iter::from_fn(&mut read).collect();
     assert!(
         reload
@@ -59,67 +59,70 @@ fn a_trash_reply_during_reload_selects_the_replacement_row(cx: &mut TestAppConte
             .any(|line| { flea::json::field_str(line, "c").as_deref() == Some("list") }),
         "F5 starts a real listing before the Trash reply: {reload:?}"
     );
-    assert!(busy(&shell, cx));
-    reply(&shell, cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
-    land(&shell, cx, "/files", without_notes(), 2);
-    assert!(busy(&shell, cx), "the reload landing owes the Trash reread");
-    land(&shell, cx, "/files", without_notes(), 3);
-    assert!(!busy(&shell, cx), "the reread is the last listing");
+    assert!(busy(&shell, &mut cx));
+    reply(&shell, &mut cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
+    land(&shell, &mut cx, "/files", without_notes(), 2);
+    assert!(
+        busy(&shell, &mut cx),
+        "the reload landing owes the Trash reread"
+    );
+    land(&shell, &mut cx, "/files", without_notes(), 3);
+    assert!(!busy(&shell, &mut cx), "the reread is the last listing");
     assert_eq!(
-        state(&shell, cx),
+        state(&shell, &mut cx),
         (2, vec![2]),
         "the overlapping reload must select todo.md after Trash"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_trash_reply_during_reload_rereads_a_stale_refresh(cx: &mut TestAppContext) {
-    let (shell, cx, _sent) = pending_trash(cx);
-    reply(&shell, cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
-    let before = lists(&shell, cx);
-    land(&shell, cx, "/files", super::menus_tests::home(), 2);
+    let (shell, mut cx, _sent) = pending_trash(cx);
+    reply(&shell, &mut cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
+    let before = lists(&shell, &mut cx);
+    land(&shell, &mut cx, "/files", super::menus_tests::home(), 2);
     assert_eq!(
-        lists(&shell, cx),
+        lists(&shell, &mut cx),
         before + 1,
         "the refresh may predate Trash"
     );
-    land(&shell, cx, "/files", without_notes(), 3);
-    assert_eq!(state(&shell, cx), (2, vec![2]));
-    assert!(!busy(&shell, cx), "the reread is the last listing");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    land(&shell, &mut cx, "/files", without_notes(), 3);
+    assert_eq!(state(&shell, &mut cx), (2, vec![2]));
+    assert!(!busy(&shell, &mut cx), "the reread is the last listing");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_failed_trash_during_reload_keeps_the_original_cursor_name(cx: &mut TestAppContext) {
-    let (shell, cx, _sent) = pending_trash(cx);
-    reply(&shell, cx, r#"{"t":"trashed","ok":0,"failed":1}"#);
+    let (shell, mut cx, _sent) = pending_trash(cx);
+    reply(&shell, &mut cx, r#"{"t":"trashed","ok":0,"failed":1}"#);
     let mut shifted = super::menus_tests::home();
     shifted.insert(0, row("aardvark", true));
-    let before = lists(&shell, cx);
-    land(&shell, cx, "/files", shifted.clone(), 2);
-    assert_eq!(lists(&shell, cx), before + 1);
-    land(&shell, cx, "/files", shifted, 3);
+    let before = lists(&shell, &mut cx);
+    land(&shell, &mut cx, "/files", shifted.clone(), 2);
+    assert_eq!(lists(&shell, &mut cx), before + 1);
+    land(&shell, &mut cx, "/files", shifted, 3);
     assert_eq!(
-        state(&shell, cx),
+        state(&shell, &mut cx),
         (3, vec![3]),
         "notes.txt keeps the selection by name"
     );
-    assert!(!busy(&shell, cx), "the reread is the last listing");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    assert!(!busy(&shell, &mut cx), "the reread is the last listing");
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_deferred_trash_landing_drops_when_navigation_leaves_the_folder(cx: &mut TestAppContext) {
-    let (shell, cx, _sent) = pending_trash(cx);
-    reply(&shell, cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
+    let (shell, mut cx, _sent) = pending_trash(cx);
+    reply(&shell, &mut cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
     cx.simulate_keystrokes("backspace");
-    settle(cx);
-    assert_eq!(asked(&shell, cx), "/");
-    let before = lists(&shell, cx);
-    land(&shell, cx, "/", vec![row("elsewhere", true)], 2);
+    settle(&mut cx);
+    assert_eq!(asked(&shell, &mut cx), "/");
+    let before = lists(&shell, &mut cx);
+    land(&shell, &mut cx, "/", vec![row("elsewhere", true)], 2);
     assert_eq!(
-        lists(&shell, cx),
+        lists(&shell, &mut cx),
         before,
         "no Trash reread in the new folder"
     );
@@ -129,27 +132,27 @@ fn a_deferred_trash_landing_drops_when_navigation_leaves_the_folder(cx: &mut Tes
             let _ = shell.step(0, Step::OpenPlace("/files".into()), window, cx);
         })
     });
-    settle(cx);
-    assert_eq!(asked(&shell, cx), "/files");
-    let before = lists(&shell, cx);
-    land(&shell, cx, "/files", without_notes(), 3);
-    assert!(!busy(&shell, cx), "the listing back in /files landed");
+    settle(&mut cx);
+    assert_eq!(asked(&shell, &mut cx), "/files");
+    let before = lists(&shell, &mut cx);
+    land(&shell, &mut cx, "/files", without_notes(), 3);
+    assert!(!busy(&shell, &mut cx), "the listing back in /files landed");
     assert_eq!(
-        lists(&shell, cx),
+        lists(&shell, &mut cx),
         before,
         "no Trash reread back in the trashed folder"
     );
     assert!(
-        state(&shell, cx).1.is_empty(),
+        state(&shell, &mut cx).1.is_empty(),
         "no stale Trash selection back in the trashed folder"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_deferred_trash_landing_drops_when_the_refresh_fails(cx: &mut TestAppContext) {
-    let (shell, cx, _sent) = pending_trash(cx);
-    reply(&shell, cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
+    let (shell, mut cx, _sent) = pending_trash(cx);
+    reply(&shell, &mut cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive(
@@ -165,32 +168,32 @@ fn a_deferred_trash_landing_drops_when_the_refresh_fails(cx: &mut TestAppContext
             );
         })
     });
-    settle(cx);
+    settle(&mut cx);
     cx.simulate_keystrokes("f5");
-    settle(cx);
-    let before = lists(&shell, cx);
-    land(&shell, cx, "/files", without_notes(), 2);
+    settle(&mut cx);
+    let before = lists(&shell, &mut cx);
+    land(&shell, &mut cx, "/files", without_notes(), 2);
     assert_eq!(
-        lists(&shell, cx),
+        lists(&shell, &mut cx),
         before,
         "the failed listing drops its owed reread"
     );
     assert!(
-        state(&shell, cx).1.is_empty(),
+        state(&shell, &mut cx).1.is_empty(),
         "no stale Trash selection on a later reload"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn a_deferred_trash_landing_leaves_an_empty_listing_unselected(cx: &mut TestAppContext) {
-    let (shell, cx, _sent) = pending_trash(cx);
-    reply(&shell, cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
-    let before = lists(&shell, cx);
-    land(&shell, cx, "/files", super::menus_tests::home(), 2);
-    assert_eq!(lists(&shell, cx), before + 1);
-    land(&shell, cx, "/files", Vec::new(), 3);
-    assert!(state(&shell, cx).1.is_empty());
-    assert!(!busy(&shell, cx));
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    let (shell, mut cx, _sent) = pending_trash(cx);
+    reply(&shell, &mut cx, r#"{"t":"trashed","ok":1,"failed":0}"#);
+    let before = lists(&shell, &mut cx);
+    land(&shell, &mut cx, "/files", super::menus_tests::home(), 2);
+    assert_eq!(lists(&shell, &mut cx), before + 1);
+    land(&shell, &mut cx, "/files", Vec::new(), 3);
+    assert!(state(&shell, &mut cx).1.is_empty());
+    assert!(!busy(&shell, &mut cx));
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }

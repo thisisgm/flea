@@ -69,8 +69,8 @@ fn capture(
     blurred: bool,
 ) -> (RgbaImage, Bounds<Pixels>) {
     let mut app = fix11_paint_tests::app();
-    let handle = app
-        .open_window(size(px(width), px(700.)), |window, cx| {
+    let handle =
+        crate::test_window::open_headless(&app, size(px(width), px(700.)), |window, cx| {
             window.set_rem_size(px(base));
             let palette = CardPalette::from_theme(&window.text_style(), *cx.global::<Theme>(), 8.);
             let overlay = cx.new(|cx| {
@@ -93,11 +93,11 @@ fn capture(
         // Activation resamples the platform scale before the pixel fixture pins it.
         window.set_scale_factor(1.);
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         if blurred {
             assert!(window.dispatch_keystroke(gpui::Keystroke::parse("tab").unwrap(), cx));
             window.refresh();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         }
     })
     .unwrap();
@@ -122,9 +122,8 @@ fn capture(
             paint.bounds
         })
         .unwrap();
-    let image = app
-        .capture_screenshot(handle.into())
-        .expect("actual WGPU boundary glyphs");
+    let image =
+        crate::test_window::capture(&mut app, handle.into()).expect("actual WGPU boundary glyphs");
     assert_eq!(image.dimensions(), ((width * 2.) as u32, 1400));
     if let Some(directory) = std::env::var_os("FLEA_G76_CAPTURE_DIR") {
         image

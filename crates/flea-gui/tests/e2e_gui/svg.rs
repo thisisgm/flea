@@ -67,20 +67,20 @@ fn use_preview_worker() {
     )));
 }
 
-fn host(cx: &mut TestAppContext, subject: Subject) -> (&mut VisualTestContext, Entity<QuickLook>) {
+fn host(cx: &mut TestAppContext, subject: Subject) -> (VisualTestContext, Entity<QuickLook>) {
     use_preview_worker();
-    let (root, cx) = cx.add_window_view(|_, cx| {
+    let (root, mut cx) = cx.add_window_view(|_, cx| {
         Root(cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english()))))
     });
     cx.simulate_resize(size(px(1100.), px(700.)));
     cx.simulate_mouse_move(point(px(-1.), px(-1.)), None, Modifiers::none());
-    let look = root.read_with(cx, |root, _| root.0.clone());
-    look.update(cx, |look, cx| look.open(subject, true, cx));
+    let look = root.read_with(&cx, |root, _| root.0.clone());
+    look.update(&mut cx, |look, cx| look.open(subject, true, cx));
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(180));
+    cx.advance_clock(Duration::from_millis(180));
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
     (cx, look)
@@ -92,10 +92,10 @@ fn a_pending_svg_is_never_handed_to_img_path(cx: &mut TestAppContext) {
         return;
     }
     let path = repo("docs/images/glyphs.svg");
-    let (cx, look) = host(cx, ql_svg());
-    let prior = wait_for_raster(cx, &look, None);
+    let (mut cx, look) = host(cx, ql_svg());
+    let prior = wait_for_raster(&mut cx, &look, None);
     // A slow raster keeps the next open pending while the first frame draws.
-    look.update(cx, |look, cx| {
+    look.update(&mut cx, |look, cx| {
         let slow = prior.clone();
         look.set_svg_raster(Arc::new(move |_bytes, _size| {
             std::thread::sleep(Duration::from_millis(300));
@@ -105,15 +105,15 @@ fn a_pending_svg_is_never_handed_to_img_path(cx: &mut TestAppContext) {
         look.open(ql_svg(), true, cx);
     });
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "a pending SVG was handed to img(path)"
     );
-    let _ = wait_for_raster(cx, &look, None);
+    let _ = wait_for_raster(&mut cx, &look, None);
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "a drawn SVG raster was also handed to img(path)"
     );
 }
@@ -123,7 +123,7 @@ fn a_refused_svg_shows_the_too_large_card_and_loads_no_file(cx: &mut TestAppCont
     let root = sandbox("refused");
     let path = root.join("over.svg");
     std::fs::write(&path, oversize_svg()).expect("an oversize fixture");
-    let (cx, look) = host(cx, ql_svg());
+    let (mut cx, look) = host(cx, ql_svg());
     let calls = Arc::new(AtomicUsize::new(0));
     let heard = calls.clone();
     cx.update(|window, cx| {
@@ -135,9 +135,9 @@ fn a_refused_svg_shows_the_too_large_card_and_loads_no_file(cx: &mut TestAppCont
             look.close(cx);
             look.open(at(&path), true, cx);
         });
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    wait_for_selector(cx, "pv1-recipe");
+    wait_for_selector(&mut cx, "pv1-recipe");
     assert_eq!(
         calls.load(Ordering::SeqCst),
         0,
@@ -148,11 +148,11 @@ fn a_refused_svg_shows_the_too_large_card_and_loads_no_file(cx: &mut TestAppCont
         "the too-large card has no unreadable error bar"
     );
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "a refused SVG was handed to img(path)"
     );
     assert!(
-        raster_of(cx, &look).is_none(),
+        raster_of(&cx, &look).is_none(),
         "no raster lands for the refused file"
     );
     assert!(
@@ -168,27 +168,27 @@ fn a_failed_svg_shows_the_unreadable_card_and_loads_no_file(cx: &mut TestAppCont
         return;
     }
     let path = repo("docs/images/glyphs.svg");
-    let (cx, look) = host(cx, ql_svg());
-    let _ = wait_for_raster(cx, &look, None);
-    look.update(cx, |look, cx| {
+    let (mut cx, look) = host(cx, ql_svg());
+    let _ = wait_for_raster(&mut cx, &look, None);
+    look.update(&mut cx, |look, cx| {
         look.set_svg_raster(Arc::new(|_bytes, _size| Err("a parse that fails".into())));
         look.close(cx);
         look.open(ql_svg(), true, cx);
     });
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    wait_for_selector(cx, "pv1-recipe");
+    wait_for_selector(&mut cx, "pv1-recipe");
     assert!(
         cx.debug_bounds("pv1-bar").is_some(),
         "the unreadable card keeps its error bar"
     );
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "a failed SVG was handed to img(path)"
     );
     assert!(
-        raster_of(cx, &look).is_none(),
+        raster_of(&cx, &look).is_none(),
         "a failed raster leaves no image"
     );
     assert!(
@@ -205,7 +205,7 @@ fn an_oversize_svg_never_reaches_the_rasterizer(cx: &mut TestAppContext) {
     std::fs::File::create(&path)
         .and_then(|file| file.set_len(MAX_SVG_BYTES + 1))
         .expect("a sparse oversize fixture");
-    let (cx, look) = host(cx, ql_svg());
+    let (mut cx, look) = host(cx, ql_svg());
     let calls = Arc::new(AtomicUsize::new(0));
     let heard = calls.clone();
     cx.update(|window, cx| {
@@ -217,9 +217,9 @@ fn an_oversize_svg_never_reaches_the_rasterizer(cx: &mut TestAppContext) {
             look.close(cx);
             look.open(at(&path), true, cx);
         });
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    while cx.dispatcher.tick(true) {}
+    while cx.scheduler().tick_background_only() {}
     cx.run_until_parked();
     assert_eq!(
         calls.load(Ordering::SeqCst),
@@ -227,11 +227,11 @@ fn an_oversize_svg_never_reaches_the_rasterizer(cx: &mut TestAppContext) {
         "the byte bound refused the file before the rasterizer"
     );
     assert!(
-        raster_of(cx, &look).is_none(),
+        raster_of(&cx, &look).is_none(),
         "no raster lands for the refused file"
     );
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "an oversize SVG was handed to img(path)"
     );
     free_sandbox(&root);
@@ -261,7 +261,7 @@ fn a_fifo_named_svg_never_reaches_the_rasterizer(cx: &mut TestAppContext) {
             }
         }
     });
-    let (cx, look) = host(cx, ql_svg());
+    let (mut cx, look) = host(cx, ql_svg());
     let bytes = Arc::new(AtomicUsize::new(0));
     let heard = bytes.clone();
     cx.update(|window, cx| {
@@ -273,19 +273,19 @@ fn a_fifo_named_svg_never_reaches_the_rasterizer(cx: &mut TestAppContext) {
             look.close(cx);
             look.open(at(&path), true, cx);
         });
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
-    while cx.dispatcher.tick(true) {}
+    while cx.scheduler().tick_background_only() {}
     cx.run_until_parked();
     writer.join().expect("the FIFO writer ends");
-    wait_for_selector(cx, "pv1-recipe");
+    wait_for_selector(&mut cx, "pv1-recipe");
     assert_eq!(
         bytes.load(Ordering::SeqCst),
         0,
         "a FIFO named .svg reached the rasterizer with bytes, not the byte bound"
     );
     assert!(
-        !gpui_loaded(cx, &path),
+        !gpui_loaded(&mut cx, &path),
         "a FIFO named .svg was handed to img(path)"
     );
     free_sandbox(&root);

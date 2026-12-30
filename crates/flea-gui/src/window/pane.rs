@@ -377,7 +377,7 @@ mod shared_selection_tests {
     #[gpui::test]
     fn smooth_frames_share_a_selection_until_it_changes(cx: &mut gpui::TestAppContext) {
         let (backend, _requests) = Backend::test_channel();
-        let cx = cx.add_empty_window();
+        let mut cx = cx.add_empty_window();
         cx.update(|_, cx| {
             let shell = cx.new(|cx| shell_with(backend, cx));
             shell.update(cx, |shell, _| {

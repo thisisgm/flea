@@ -118,25 +118,25 @@ mod tests {
         let second = cx.update(begin_decode);
         drop(first);
         cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.advance_clock(Duration::from_secs(1));
         cx.run_until_parked();
         assert_eq!(calls(), before);
 
         drop(second);
         cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_millis(150));
+        cx.advance_clock(Duration::from_millis(150));
         let resumed = cx.update(begin_decode);
         cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.advance_clock(Duration::from_secs(1));
         cx.run_until_parked();
         assert_eq!(calls(), before);
 
         drop(resumed);
         cx.run_until_parked();
-        cx.executor().advance_clock(DECODE_TRIM_QUIET);
+        cx.advance_clock(DECODE_TRIM_QUIET);
         cx.run_until_parked();
         assert_eq!(calls(), before + 1);
-        cx.executor().advance_clock(Duration::from_secs(10));
+        cx.advance_clock(Duration::from_secs(10));
         cx.run_until_parked();
         assert_eq!(calls(), before + 1);
     }

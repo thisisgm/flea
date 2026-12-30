@@ -7,8 +7,8 @@ use gpui::{point, px, size, Entity, Modifiers, MouseButton, TestAppContext, Visu
 #[path = "search_menu_sort_tests.rs"]
 mod menu_sort_tests;
 
-fn open(backend: Backend, cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+fn open(backend: Backend, cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
     cx.simulate_resize(size(px(1100.), px(700.)));
     cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
     (shell, cx)
@@ -17,7 +17,7 @@ fn open(backend: Backend, cx: &mut TestAppContext) -> (Entity<Shell>, &mut Visua
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.run_until_parked();
 }
@@ -42,9 +42,9 @@ fn available(shell: &Entity<Shell>, cx: &mut VisualTestContext, expected: bool) 
 #[gpui::test]
 fn gridchrome_search_modes_disable_controls_on_only_the_focused_pane(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_lines();
-    let (shell, cx) = open(backend, cx);
+    let (shell, mut cx) = open(backend, cx);
     let (right_backend, _right_requests) = Backend::test_lines();
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         let mut right = PaneHost::new("/right".into(), None, 620., &shell.locale);
         right.backend = Some(right_backend);
         right.pane.use_executor(cx.background_executor().clone());
@@ -59,7 +59,7 @@ fn gridchrome_search_modes_disable_controls_on_only_the_focused_pane(cx: &mut Te
                     (Mode::Typing, true),
                     (Mode::Results, true),
                 ] {
-                    shell.update(cx, |shell, cx| {
+                    shell.update(&mut cx, |shell, cx| {
                         shell.view = view;
                         shell.focus_side = side;
                         let host = shell.panes[side].as_mut().unwrap();
@@ -68,21 +68,21 @@ fn gridchrome_search_modes_disable_controls_on_only_the_focused_pane(cx: &mut Te
                         host.pane.state.search = published;
                         cx.notify();
                     });
-                    available(&shell, cx, false);
-                    blocked(&shell, cx);
-                    shell.update(cx, |shell, cx| {
+                    available(&shell, &mut cx, false);
+                    blocked(&shell, &mut cx);
+                    shell.update(&mut cx, |shell, cx| {
                         shell.focus_side = 1 - side;
                         cx.notify();
                     });
-                    available(&shell, cx, true);
-                    shell.update(cx, |shell, cx| {
+                    available(&shell, &mut cx, true);
+                    shell.update(&mut cx, |shell, cx| {
                         let host = shell.panes[side].as_mut().unwrap();
                         host.search.owner.session.mode = Mode::Off;
                         host.pane.state.search = false;
                         shell.focus_side = side;
                         cx.notify();
                     });
-                    available(&shell, cx, true);
+                    available(&shell, &mut cx, true);
                 }
             }
         }
@@ -94,19 +94,20 @@ fn gridchrome_typing_controls_ignore_pointer_hover_press_and_keyboard_actions(
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_lines();
-    let (shell, cx) = open(backend, cx);
+    let (shell, mut cx) = open(backend, cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.set_view(View::Grid, window, cx);
         })
     });
-    draw(cx);
+    draw(&mut cx);
     // The same points hover an enabled Filter and Sort, so the disabled reads in blocked are known to be over them.
     for glyph in ["filter", "sort"] {
-        let position = centre(&shell, cx, glyph);
+        let position = centre(&shell, &mut cx, glyph);
         cx.simulate_mouse_move(position, None, Modifiers::none());
-        draw(cx);
-        let state = flea::jsondoc::parse(&read(&shell, cx, "chromeButtonState", &[glyph])).unwrap();
+        draw(&mut cx);
+        let state =
+            flea::jsondoc::parse(&read(&shell, &mut cx, "chromeButtonState", &[glyph])).unwrap();
         assert_eq!(
             state.get("hovered").and_then(|v| v.as_bool()),
             Some(true),
@@ -118,14 +119,14 @@ fn gridchrome_typing_controls_ignore_pointer_hover_press_and_keyboard_actions(
             assert!(shell.search_action("search", window, cx));
         })
     });
-    available(&shell, cx, false);
-    blocked(&shell, cx);
+    available(&shell, &mut cx, false);
+    blocked(&shell, &mut cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.search_update(0, None, |search, host| search.leave(host), window, cx);
         })
     });
-    available(&shell, cx, true);
+    available(&shell, &mut cx, true);
 }
 
 fn centre(
@@ -207,7 +208,7 @@ fn shell_search_strip_has_one_field_above_glass_in_every_view() {
     for view in [View::List, View::Dual, View::Columns, View::Grid] {
         let mut test = crate::list::bench::real_cx();
         let (backend, _requests) = Backend::test_lines();
-        let (shell, cx) = open(backend, &mut test);
+        let (shell, mut cx) = open(backend, &mut test);
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
         let theme = cx.update(|window, cx| {
@@ -223,7 +224,7 @@ fn shell_search_strip_has_one_field_above_glass_in_every_view() {
                 test_glassy(window, cx, "background='#1a1b26'\nforeground='#838bb1'")
             })
         });
-        draw(cx);
+        draw(&mut cx);
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 if view == View::Columns {
@@ -235,7 +236,7 @@ fn shell_search_strip_has_one_field_above_glass_in_every_view() {
                 cx.notify();
             })
         });
-        draw(cx);
+        draw(&mut cx);
         cx.update(|window, cx| {
             let shell = shell.read(cx);
             assert_eq!(shell.shown_view(), view);
@@ -283,14 +284,14 @@ fn shrinking_grid_while_search_holds_focus_rehomes_to_visible_control_and_enter_
     cx: &mut TestAppContext,
 ) {
     let (backend, _requests) = Backend::test_lines();
-    let (shell, cx) = open(backend, cx);
+    let (shell, mut cx) = open(backend, cx);
     cx.update(|window, cx| {
         window.activate_window();
         shell.update(cx, |shell, cx| {
             shell.set_view(View::Grid, window, cx);
         });
     });
-    draw(cx);
+    draw(&mut cx);
     // Focus Search (index 2) in the wide Grid toolbar.
     cx.update(|window, cx| {
         let search = {
@@ -303,13 +304,13 @@ fn shrinking_grid_while_search_holds_focus_rehomes_to_visible_control_and_enter_
         };
         window.focus(&search, cx);
     });
-    draw(cx);
-    assert_eq!(read(&shell, cx, "focusStop", &[]), "chrome:search");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "focusStop", &[]), "chrome:search");
 
     // Shrink the window so Grid hides Search; focus must move cleanly to visible Filter (index 3).
     cx.simulate_resize(size(px(500.), px(600.)));
-    draw(cx);
-    shell.read_with(cx, |shell, cx| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
         let frame = chrome.frame.borrow();
         assert!(!frame.controls[2].visible, "Search hides at 500 px");
@@ -318,13 +319,13 @@ fn shrinking_grid_while_search_holds_focus_rehomes_to_visible_control_and_enter_
             "Filter stays visible"
         );
     });
-    assert_eq!(read(&shell, cx, "focusView", &[]), "chrome");
-    assert_eq!(read(&shell, cx, "focusStop", &[]), "chrome:filter");
+    assert_eq!(read(&shell, &mut cx, "focusView", &[]), "chrome");
+    assert_eq!(read(&shell, &mut cx, "focusStop", &[]), "chrome:filter");
 
     // Pressing Enter activates the rehomed Filter control directly.
     cx.simulate_keystrokes("enter");
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         assert!(
             shell.panes[0].as_ref().unwrap().filter.owner.up(),
             "Enter on rehomed Filter opens the filter strip"

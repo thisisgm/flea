@@ -9,19 +9,19 @@ use std::time::Duration;
 // v0.3.12 CompareView.qml:33: Preview's status stays "loading" until the backend answers the diff.
 #[gpui::test]
 fn fixcards_ey502_a_held_compare_reply_reads_loading_after_the_hold(cx: &mut gpui::TestAppContext) {
-    let (shell, cx, mut requests) = opened(cx);
-    pair(&shell, cx);
+    let (shell, mut cx, mut requests) = opened(cx);
+    pair(&shell, &mut cx);
     let opened =
         cx.update(|window, cx| shell.update(cx, |shell, cx| shell.open_compare(0, window, cx)));
     assert!(opened, "two selected regular files open Compare");
-    draw(cx);
+    draw(&mut cx);
     let asked = sent(&mut requests, "compare");
     assert_eq!(asked.len(), 1, "one diff asked per open");
-    cx.executor().advance_clock(Duration::from_millis(HOLD_MS));
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewKind", &[]), "compare");
+    cx.advance_clock(Duration::from_millis(HOLD_MS));
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewKind", &[]), "compare");
     assert_eq!(
-        read(&shell, cx, "previewState", &[]),
+        read(&shell, &mut cx, "previewState", &[]),
         "loading",
         "past HOLD_MS with the diff still out, the card shows its loading state, not an empty refusal"
     );
@@ -29,9 +29,9 @@ fn fixcards_ey502_a_held_compare_reply_reads_loading_after_the_hold(cx: &mut gpu
         r#"{{"t":"compare","token":{},"state":"identical","patch":""}}"#,
         token(&asked[0])
     );
-    answer(&shell, cx, line);
+    answer(&shell, &mut cx, line);
     assert_eq!(
-        read(&shell, cx, "previewState", &[]),
+        read(&shell, &mut cx, "previewState", &[]),
         "The two files are identical.",
         "the answer replaces the loading state"
     );
@@ -41,7 +41,7 @@ fn fixcards_ey502_a_held_compare_reply_reads_loading_after_the_hold(cx: &mut gpu
 fn quick_look_compare_keeps_the_first_subjects_hidden_state(cx: &mut gpui::TestAppContext) {
     use flea::protocol::RowFacts;
 
-    let (shell, cx, mut requests) = opened(cx);
+    let (shell, mut cx, mut requests) = opened(cx);
     for (name, rule_hidden, hidden, state) in [
         ("plain.txt", false, false, "diff"),
         (".dotfile", false, true, "diff"),
@@ -73,7 +73,7 @@ fn quick_look_compare_keeps_the_first_subjects_hidden_state(cx: &mut gpui::TestA
         assert_eq!(asked.len(), 1);
         answer(
             &shell,
-            cx,
+            &mut cx,
             format!(
                 r#"{{"t":"compare","token":{},"state":"{state}","patch":"@@ -1 +1 @@\n-old\n+new"}}"#,
                 token(&asked[0])

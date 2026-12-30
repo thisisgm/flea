@@ -39,7 +39,7 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
     use flea::protocol::RowFacts;
     use gpui::WindowBackgroundAppearance;
 
-    let window = cx.add_empty_window();
+    let mut window = cx.add_empty_window();
     window.update(|window, cx| {
         let colors = "mode='light'\nbackground='#eff1f5'\ndark_background='#e3e4e8'\nforeground='#4c4f69'\nmuted='#acb0be'";
         let theme = Theme {
@@ -277,7 +277,7 @@ fn grid_element_sets_jump_hit_only_during_active_jump_matches(cx: &mut gpui::Tes
                 window.refresh();
             })
             .unwrap();
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     };
 
     // Plain view: no jump active.

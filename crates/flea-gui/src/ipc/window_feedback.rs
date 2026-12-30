@@ -39,7 +39,7 @@ impl Adapter for FeedbackAdapter<'_> {
             // GPUI-only: v0.3.12 kept Pane.clipboardText off IPC; this answers the system clipboard's text, "" with none.
             "clipboardText" => self
                 .cx
-                .read_from_clipboard()
+                .read_clipboard(gpui::ClipboardKind::Standard)
                 .and_then(|item| item.text())
                 .unwrap_or_default(),
             "shareBrowserOpen" | "shareBrowserEntries" => {

@@ -5,7 +5,7 @@ use super::*;
 fn fixlist_crcmpd1_marks_stay_distinct_from_the_other_pane_cursor(cx: &mut TestAppContext) {
     for (name, theme) in [("catppuccin-latte", LATTE), ("sunset", SUNSET)] {
         let mut app = cx.clone();
-        let (shell, cx) = mounted(&mut app, theme, true);
+        let (shell, mut cx) = mounted(&mut app, theme, true);
         for cursor in [2, 5] {
             cx.update(|_, cx| {
                 shell.update(cx, |shell, _| {
@@ -15,7 +15,7 @@ fn fixlist_crcmpd1_marks_stay_distinct_from_the_other_pane_cursor(cx: &mut TestA
                     }
                 })
             });
-            draw(cx);
+            draw(&mut cx);
             cx.update(|window, cx| {
                 let shell = shell.read(cx);
                 for side in 0..2 {

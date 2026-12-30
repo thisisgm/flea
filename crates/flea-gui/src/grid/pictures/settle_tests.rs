@@ -69,7 +69,7 @@ fn answers(
     });
     cx.run_until_parked();
     if let Some(window) = window {
-        cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))
+        cx.update_window(window, |_, window, cx| window.run_next_frame_callbacks(cx))
             .unwrap();
     }
     let map = pictures.map.borrow();

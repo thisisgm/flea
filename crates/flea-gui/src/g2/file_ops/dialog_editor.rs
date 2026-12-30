@@ -189,7 +189,10 @@ impl Shell {
             "a" if command && !held.alt => entry.select_all(),
             "c" | "x" if command && !held.alt => {
                 if let Some(text) = entry.copyable() {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        gpui::ClipboardItem::new_string(text.to_owned()),
+                    );
                     if key == "x" {
                         entry.ime_replace(None, "");
                     }

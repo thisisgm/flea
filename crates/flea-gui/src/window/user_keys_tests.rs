@@ -60,7 +60,7 @@ pub(super) fn settings_open(
 pub(super) fn mount(
     cx: &mut TestAppContext,
     file: PathBuf,
-) -> (gpui::Entity<Shell>, &mut VisualTestContext) {
+) -> (gpui::Entity<Shell>, VisualTestContext) {
     mount_with(cx, file, Shell::follow_user_keys)
 }
 
@@ -68,7 +68,7 @@ pub(super) fn mount_with(
     cx: &mut TestAppContext,
     file: PathBuf,
     follow: impl FnOnce(&mut Shell, &mut gpui::Window, &mut gpui::Context<Shell>),
-) -> (gpui::Entity<Shell>, &mut VisualTestContext) {
+) -> (gpui::Entity<Shell>, VisualTestContext) {
     let (backend, _requests) = Backend::test_channel();
     mount_with_backend(cx, file, backend, follow)
 }
@@ -78,8 +78,8 @@ pub(super) fn mount_with_backend(
     file: PathBuf,
     backend: Backend,
     follow: impl FnOnce(&mut Shell, &mut gpui::Window, &mut gpui::Context<Shell>),
-) -> (gpui::Entity<Shell>, &mut VisualTestContext) {
-    cx.executor().allow_parking();
+) -> (gpui::Entity<Shell>, VisualTestContext) {
+    cx.scheduler().allow_parking();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.launch.settings.data = flea::uistate::from_file("{}");
@@ -109,14 +109,14 @@ fn user_keys_load_reload_and_vanish_with_their_file(cx: &mut TestAppContext) {
     let root = scratch();
     let file = root.join("keys.toml");
     std::fs::write(&file, "[[ctrlshift]]\nkey = \"Y\"\naction = \"settings\"\n").unwrap();
-    let (shell, cx) = mount(cx, file.clone());
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mount(cx, file.clone());
+    shell.update(&mut cx, |shell, _| {
         assert_eq!(shell.user_keys.facts.keys.bindings.len(), 1)
     });
     std::fs::write(&file, "[[ctrlshift]]\nkey = \"Y\"\naction = \"settings\"\n[[ctrlshift]]\nkey = \"U\"\naction = \"toggleHidden\"\n").unwrap();
     await_keys(|| {
         cx.run_until_parked();
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.user_keys.facts.keys.bindings.len() == 2
         })
     });
@@ -129,7 +129,7 @@ fn user_keys_load_reload_and_vanish_with_their_file(cx: &mut TestAppContext) {
     std::fs::rename(root.join("next.toml"), &file).unwrap();
     await_keys(|| {
         cx.run_until_parked();
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.user_keys.facts.keys.bindings[0].mods == "ctrl"
         })
     });
@@ -137,7 +137,7 @@ fn user_keys_load_reload_and_vanish_with_their_file(cx: &mut TestAppContext) {
     std::fs::remove_file(&file).unwrap();
     await_keys(|| {
         cx.run_until_parked();
-        shell.update(cx, |shell, _| {
+        shell.update(&mut cx, |shell, _| {
             shell.user_keys.facts.keys.bindings.is_empty()
         })
     });
@@ -149,8 +149,8 @@ fn a_bound_builtin_runs_through_the_key_path_and_a_taken_chord_never_does(cx: &m
     let root = scratch();
     let file = root.join("keys.toml");
     std::fs::write(&file, "[[ctrlshift]]\nkey = \"Y\"\naction = \"settings\"\n[[ctrl]]\nkey = \"C\"\naction = \"settings\"\n").unwrap();
-    let (shell, cx) = mount(cx, file);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mount(cx, file);
+    shell.update(&mut cx, |shell, _| {
         let verdicts = shell.user_keys.facts.current_verdicts("default").unwrap();
         assert_eq!(verdicts, &[Verdict::Live, Verdict::Taken("copy")]);
         assert_eq!(
@@ -160,11 +160,11 @@ fn a_bound_builtin_runs_through_the_key_path_and_a_taken_chord_never_does(cx: &m
         );
     });
     cx.simulate_keystrokes("ctrl-c");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(settings_open(shell, window, cx), Reply::value("false"));
     });
     cx.simulate_keystrokes("ctrl-shift-y");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(settings_open(shell, window, cx), Reply::value("true"))
     });
     cleanup(&root);
@@ -179,7 +179,7 @@ fn a_plugin_binding_lives_only_while_its_plugin_contributes(cx: &mut TestAppCont
         "[[ctrlshift]]\nkey = \"K\"\naction = \"example.checksums:sha256\"\n",
     )
     .unwrap();
-    let (shell, cx) = mount(cx, file);
+    let (shell, mut cx) = mount(cx, file);
     let pressed = |shell: &Shell| {
         let event = gpui::KeyDownEvent {
             keystroke: gpui::Keystroke::parse("ctrl-shift-k").unwrap(),
@@ -188,7 +188,7 @@ fn a_plugin_binding_lives_only_while_its_plugin_contributes(cx: &mut TestAppCont
         };
         shell.user_key("default", &event, gpui::Modifiers::default())
     };
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update_in(&mut cx, |shell, window, cx| {
         assert_eq!(pressed(shell), None, "no plugin declares it yet");
         let installed = vec![checksums()];
         shell.user_keys.facts.plugins = plugin_actions(&installed, &shell.launch.settings.data);
@@ -241,8 +241,8 @@ fn settings_keys_lists_the_binding_and_states_each_refusal(cx: &mut TestAppConte
         "[[ctrlshift]]\nkey = \"K\"\naction = \"example.checksums:sha256\"\n[[ctrl]]\nkey = \"C\"\naction = \"example.checksums:sha256\"\n[[ctrl]]\nkey = \"Nope\"\naction = \"copy\"\n",
     )
     .unwrap();
-    let (shell, cx) = mount(cx, file);
-    shell.update(cx, |shell, _| {
+    let (shell, mut cx) = mount(cx, file);
+    shell.update(&mut cx, |shell, _| {
         assert_eq!(
             shell.user_keys.said.len(),
             1,
@@ -251,7 +251,7 @@ fn settings_keys_lists_the_binding_and_states_each_refusal(cx: &mut TestAppConte
         assert!(shell.user_keys.said[0].contains(":7:"));
     });
     cx.simulate_keystrokes(",");
-    shell.update_in(cx, |shell, _, cx| {
+    shell.update_in(&mut cx, |shell, _, cx| {
         shell.user_keys.facts.plugins = plugin_actions(&[checksums()], &shell.launch.settings.data);
         shell.user_keys.resolve("default");
         shell.sync_settings_user_keys(cx);

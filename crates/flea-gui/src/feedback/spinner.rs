@@ -5,6 +5,9 @@ use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, LayoutId, Pixels, Style, Window,
 };
+#[cfg(test)]
+pub(crate) use player::pending_frame;
+pub(crate) use player::request_frame_for;
 pub use player::{device_side, Mode, Motion, OMI_GRID_PX};
 use std::{
     cell::{Cell, RefCell},
@@ -128,6 +131,19 @@ impl Crawl {
     }
     /// Samples upstream rects before paint; the pinned and reduced-motion arms never schedule.
     pub fn prepare(&self, moving: bool, pinned: Option<f32>, window: &mut Window, cx: &mut App) {
+        self.prepare_with(moving, pinned, window, cx, |window, cx| {
+            request_frame_for(window.current_view(), window, cx);
+        });
+    }
+
+    pub(crate) fn prepare_with(
+        &self,
+        moving: bool,
+        pinned: Option<f32>,
+        window: &mut Window,
+        cx: &mut App,
+        request: impl FnOnce(&Window, &mut App),
+    ) {
         if !self.shown.get() || !window.is_visible() {
             return;
         }
@@ -154,7 +170,7 @@ impl Crawl {
             bump(&self.counters.writes);
             if moving && pinned.is_none() && !cx.reduce_motion() {
                 bump(&self.counters.requests);
-                player::request_frame(window, cx);
+                request(window, cx);
             }
             return;
         }
@@ -173,7 +189,7 @@ impl Crawl {
         bump(&self.counters.writes);
         if moving && pinned.is_none() && !cx.reduce_motion() {
             bump(&self.counters.requests);
-            player::request_frame(window, cx);
+            request(window, cx);
         }
     }
     /// Paints the prepared rects without player work or heap allocation.

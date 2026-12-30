@@ -5,21 +5,21 @@ use super::{
 };
 use gpui::{Entity, PlatformInputHandler, PlatformWindow, TestAppContext, VisualTestContext};
 
-pub(super) fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, &mut VisualTestContext) {
-    let (view, cx) = cx.add_window_view(|window, cx| {
+pub(super) fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, VisualTestContext) {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         let view = SettingsView::new(panel("{}"), cx);
         window.activate_window();
         window.focus(&view.focus, cx);
         view
     });
     cx.simulate_keystrokes("/");
-    draw(cx);
+    draw(&mut cx);
     (view, cx)
 }
 
 pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 pub(super) fn platform<R>(
@@ -27,7 +27,7 @@ pub(super) fn platform<R>(
     f: impl FnOnce(&mut PlatformInputHandler) -> R,
 ) -> R {
     let handle = cx.update(|window, _| window.window_handle());
-    let mut window = cx.cx.test_window(handle);
+    let mut window = cx.cx.platform().window(handle).unwrap();
     let mut handler = window
         .take_input_handler()
         .expect("focused field registers platform text input");
@@ -39,8 +39,8 @@ pub(super) fn platform<R>(
 
 #[gpui::test]
 fn i50_settings_preedit(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
-    platform(cx, |input| {
+    let (view, mut cx) = settings(cx);
+    platform(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "a\u{1d11e}語", Some(1..3));
         assert_eq!(input.marked_text_range(), Some(0..4));
         assert_eq!(input.selected_text_range(false).unwrap().range, 1..3);
@@ -51,34 +51,34 @@ fn i50_settings_preedit(cx: &mut TestAppContext) {
         );
         assert_eq!(adjusted, Some(1..3));
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some(""))
     });
-    draw(cx);
-    platform(cx, |input| {
+    draw(&mut cx);
+    platform(&mut cx, |input| {
         let band = input.bounds_for_range(1..3).unwrap();
         assert!(band.size.width > gpui::px(0.));
         assert!(band.size.height > gpui::px(0.));
     });
     cx.deactivate_window();
-    draw(cx);
-    view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| {
         let editor = &view.editor;
         assert!(editor.entry.marked.is_some());
         let drawn = editor.drawn.borrow();
         assert!(drawn.marked.is_none() && drawn.selection.is_none() && drawn.caret.is_none());
     });
     cx.update(|window, _| window.activate_window());
-    draw(cx);
-    view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| {
         let drawn = view.editor.drawn.borrow();
         assert!(drawn.marked.is_some() && drawn.selection.is_some());
     });
     cx.simulate_keystrokes("enter down up tab");
-    platform(cx, |input| {
+    platform(&mut cx, |input| {
         assert_eq!(input.marked_text_range(), Some(0..4))
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some(""));
         assert!(view.panel.requests.is_empty());
     });
@@ -86,17 +86,17 @@ fn i50_settings_preedit(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_settings_query_commit(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
-    platform(cx, |input| {
+    let (view, mut cx) = settings(cx);
+    platform(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "thu", None);
         input.replace_text_in_range(None, "thumb");
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("thumb"));
         assert!(view.panel.hit_target().is_some());
     });
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert!(view.panel.query.is_none());
         assert_eq!(view.panel.section, "preview");
     });
@@ -104,53 +104,67 @@ fn i50_settings_query_commit(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_settings_escape_order(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
-    platform(cx, |input| {
+    let (view, mut cx) = settings(cx);
+    platform(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "検索", None)
     });
     cx.simulate_keystrokes("escape");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some(""))
     });
-    platform(cx, |input| assert_eq!(input.marked_text_range(), None));
+    platform(&mut cx, |input| assert_eq!(input.marked_text_range(), None));
     let handle = cx.update(|window, _| window.window_handle());
-    let mut retained = cx.cx.test_window(handle).take_input_handler().unwrap();
+    let mut retained = cx
+        .cx
+        .platform()
+        .window(handle)
+        .unwrap()
+        .take_input_handler()
+        .unwrap();
     cx.simulate_keystrokes("escape");
-    view.read_with(cx, |view, _| assert!(view.panel.query.is_none()));
+    view.read_with(&cx, |view, _| assert!(view.panel.query.is_none()));
     retained.replace_text_in_range(None, "late");
     assert!(retained.selected_text_range(false).is_none());
-    view.read_with(cx, |view, _| assert!(view.panel.query.is_none()));
+    view.read_with(&cx, |view, _| assert!(view.panel.query.is_none()));
 }
 
 #[gpui::test]
 fn i50_settings_retained_handler_cannot_write_reopened_query(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
+    let (view, mut cx) = settings(cx);
     let handle = cx.update(|window, _| window.window_handle());
-    let mut retained = cx.cx.test_window(handle).take_input_handler().unwrap();
+    let mut retained = cx
+        .cx
+        .platform()
+        .window(handle)
+        .unwrap()
+        .take_input_handler()
+        .unwrap();
     cx.simulate_keystrokes("escape");
-    view.read_with(cx, |view, _| assert!(view.panel.query.is_none()));
+    view.read_with(&cx, |view, _| assert!(view.panel.query.is_none()));
     cx.simulate_keystrokes("/");
-    draw(cx);
+    draw(&mut cx);
     retained.replace_text_in_range(None, "old");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some(""));
     });
     assert!(retained.selected_text_range(false).is_none());
-    platform(cx, |input| input.replace_text_in_range(None, "current"));
-    view.read_with(cx, |view, _| {
+    platform(&mut cx, |input| {
+        input.replace_text_in_range(None, "current")
+    });
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("current"));
     });
 }
 
 #[gpui::test]
 fn i50_settings_key_capture_not_text(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
-    let before = view.read_with(cx, |view, _| view.panel.document().clone());
-    platform(cx, |input| {
+    let (view, mut cx) = settings(cx);
+    let before = view.read_with(&cx, |view, _| view.panel.document().clone());
+    platform(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "ctrl-x", None)
     });
     cx.simulate_keystrokes("ctrl-x enter");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(*view.panel.document(), before);
         assert_eq!(view.panel.query.as_deref(), Some(""));
     });
@@ -158,31 +172,31 @@ fn i50_settings_key_capture_not_text(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_settings_locale_active_query(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         let view = SheetView::new(Sheet::new("default", english(), Sources::default()), cx);
         window.focus(&view.focus, cx);
         view
     });
-    draw(cx);
-    platform(cx, |input| input.replace_text_in_range(None, "mute"));
-    draw(cx);
-    platform(cx, |input| {
+    draw(&mut cx);
+    platform(&mut cx, |input| input.replace_text_in_range(None, "mute"));
+    draw(&mut cx);
+    platform(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "語", Some(1..1))
     });
-    draw(cx);
-    let old_line = view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    let old_line = view.read_with(&cx, |view, _| {
         view.editor.drawn.borrow().line.run.clone().unwrap()
     });
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.sheet.set_catalog(french());
         cx.notify();
     });
-    draw(cx);
-    platform(cx, |input| {
+    draw(&mut cx);
+    platform(&mut cx, |input| {
         assert_eq!(input.marked_text_range(), Some(4..5));
         assert_eq!(input.selected_text_range(false).unwrap().range, 5..5);
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.sheet.query, "mute");
         assert_eq!(view.sheet.catalog.language(), "fr");
         assert!(!std::rc::Rc::ptr_eq(
@@ -196,90 +210,94 @@ fn i50_settings_locale_active_query(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn i50_settings_sheet_commit_and_candidate_keys(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         let view = SheetView::new(Sheet::new("default", english(), Sources::default()), cx);
         window.activate_window();
         window.focus(&view.focus, cx);
         view
     });
-    draw(cx);
-    platform(cx, |input| {
+    draw(&mut cx);
+    platform(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "perm", None)
     });
-    draw(cx);
-    view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| {
         assert!(view.sheet.query.is_empty());
         assert!(view.sheet.ranked.is_empty());
         assert!(view.editor.drawn.borrow().marked.is_some());
     });
     cx.deactivate_window();
-    draw(cx);
-    view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| {
         let editor = &view.editor;
         assert_eq!(editor.entry.text, "perm");
         assert!(editor.entry.marked.is_some());
         assert!(editor.drawn.borrow().marked.is_none());
     });
     cx.update(|window, _| window.activate_window());
-    draw(cx);
-    view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| {
         assert!(view.editor.drawn.borrow().marked.is_some())
     });
     cx.simulate_keystrokes("enter up down tab");
-    view.read_with(cx, |view, _| assert!(view.sheet.decided.is_none()));
-    platform(cx, |input| input.replace_text_in_range(None, "mute"));
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| assert!(view.sheet.decided.is_none()));
+    platform(&mut cx, |input| input.replace_text_in_range(None, "mute"));
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.sheet.query, "mute");
         assert_eq!(view.sheet.ranked.len(), 1);
     });
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| assert!(view.sheet.decided.is_some()));
+    view.read_with(&cx, |view, _| assert!(view.sheet.decided.is_some()));
 }
 
 #[gpui::test]
 fn i50_settings_edit_selection_unicode_and_no_duplicate_raw_text(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
+    let (view, mut cx) = settings(cx);
     cx.simulate_keystrokes("a b c");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("abc"))
     });
     cx.simulate_keystrokes("ctrl-a");
-    platform(cx, |input| input.replace_text_in_range(None, "\u{1d11e}語"));
+    platform(&mut cx, |input| {
+        input.replace_text_in_range(None, "\u{1d11e}語")
+    });
     cx.simulate_keystrokes("left backspace");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("語"))
     });
-    platform(cx, |input| input.replace_text_in_range(Some(0..1), "thumb"));
+    platform(&mut cx, |input| {
+        input.replace_text_in_range(Some(0..1), "thumb")
+    });
     cx.simulate_keystrokes("ctrl-a ctrl-c end ctrl-v");
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("thumbthumb"))
     });
 }
 
 #[gpui::test]
 fn i50_settings_unmark_commits_and_clear_cancels_preedit(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
-    platform(cx, |input| {
+    let (view, mut cx) = settings(cx);
+    platform(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "thumb", None);
         input.unmark_text();
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("thumb"))
     });
-    platform(cx, |input| {
+    platform(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "語", None)
     });
-    draw(cx);
-    let clear = view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    let clear = view.read_with(&cx, |view, _| {
         view.probe.bounds("search-clear").unwrap().center()
     });
     cx.simulate_click(clear, gpui::Modifiers::none());
-    draw(cx);
-    platform(cx, |input| {
+    draw(&mut cx);
+    platform(&mut cx, |input| {
         assert_eq!(input.marked_text_range(), None);
         assert_eq!(input.selected_text_range(false).unwrap().range, 0..0);
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some(""));
         assert!(view.editor.entry.text.is_empty());
     });
@@ -321,10 +339,10 @@ fn french() -> std::sync::Arc<flea::i18n::I18n> {
 
 #[gpui::test]
 fn i50_settings_locale_settings_query(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
-    platform(cx, |input| input.replace_text_in_range(None, "thumb"));
-    draw(cx);
-    platform(cx, |input| {
+    let (view, mut cx) = settings(cx);
+    platform(&mut cx, |input| input.replace_text_in_range(None, "thumb"));
+    draw(&mut cx);
+    platform(&mut cx, |input| {
         input.replace_and_mark_text_in_range(None, "語", None)
     });
     let hits = |view: &SettingsView| {
@@ -334,17 +352,17 @@ fn i50_settings_locale_settings_query(cx: &mut TestAppContext) {
             .map(|group| group.hits.len().max(1))
             .sum::<usize>()
     };
-    let before = view.update(cx, |view, _| {
+    let before = view.update(&mut cx, |view, _| {
         let count = hits(view);
         view.panel.hit = count - 1;
         count
     });
-    view.update(cx, |view, cx| {
+    view.update(&mut cx, |view, cx| {
         view.panel.set_catalog(french());
         cx.notify();
     });
-    draw(cx);
-    view.read_with(cx, |view, _| {
+    draw(&mut cx);
+    view.read_with(&cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("thumb"));
         assert_eq!(view.panel.catalog.language(), "fr");
         let (section, index) = view.panel.hit_target().expect("a remaining match");
@@ -355,34 +373,11 @@ fn i50_settings_locale_settings_query(cx: &mut TestAppContext) {
         assert!(hits(view) < before);
         assert_eq!(view.editor.entry.text, "thumb語");
     });
-    platform(cx, |input| {
+    platform(&mut cx, |input| {
         assert_eq!(input.marked_text_range(), Some(5..6));
         assert_eq!(input.selected_text_range(false).unwrap().range, 6..6);
     });
 }
 
-#[gpui::test]
-fn settings_query_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
-    let (view, cx) = settings(cx);
-    cx.update(|_, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-            "th\u{1}u\u{85}mb\nignored".into(),
-        ));
-    });
-    cx.simulate_keystrokes("shift-insert ctrl-shift-v");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.panel.query.as_deref(), Some("thumbthumb"));
-    });
-    cx.simulate_keystrokes("super-a super-c end super-v");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.panel.query.as_deref(), Some("thumbthumbthumbthumb"));
-    });
-    cx.simulate_keystrokes("super-a super-x");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.panel.query.as_deref(), Some(""));
-    });
-    cx.simulate_keystrokes("super-v");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.panel.query.as_deref(), Some("thumbthumbthumbthumb"));
-    });
-}
+#[path = "ime_tests_clipboard.rs"]
+mod clipboard;

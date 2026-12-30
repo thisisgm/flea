@@ -3,7 +3,7 @@ use super::super::{doc, worker, Faces, MarkdownView, Palette, Status, Tokens, Vi
 use flea::ui_logic_doc_preview::markdown::{markdown_layout as layout, Block};
 use gpui::{
     div, point, prelude::*, px, size, AppContext, Context, Entity, FocusHandle, Modifiers,
-    MouseButton, Render, TestAppContext, TestDispatcher, VisualTestContext, Window,
+    MouseButton, Render, TestAppContext, VisualTestContext, Window,
 };
 use std::sync::Arc;
 
@@ -68,11 +68,10 @@ fn mount(
     gpui::WindowHandle<Host>,
     Entity<MarkdownView>,
 ) {
-    let mut cx = TestAppContext::build_with_text_system(
-        TestDispatcher::new(0),
-        None,
-        gpui_platform::current_platform(true).text_system(),
-    );
+    let mut cx = TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .build();
     let handle = cx.open_window(size(px(600.), px(400.)), |window, cx| {
         let view = cx.new(|cx| {
             let tokens = tokens(column);
@@ -132,7 +131,7 @@ fn mount(
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let view = handle
@@ -171,7 +170,10 @@ fn gm_prevsel_markdown_rendered_and_source_drag_copy_in_columns_and_quick_look()
             visual.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
             visual.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
             visual.simulate_keystrokes("ctrl-c");
-            let copied = visual.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+            let copied = visual.update(|_, cx| {
+                cx.read_clipboard(gpui::ClipboardKind::Standard)
+                    .and_then(|c| c.text())
+            });
             assert_eq!(
                 copied.as_deref(),
                 Some(if source {
@@ -278,7 +280,7 @@ fn gm_prevsel_a_long_drag_cuts_only_the_shown_text_per_move() {
     view.update(&mut visual, |view, cx| view.scroll_rows(100_000, cx));
     visual.update(|window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let (far, near) = view.read_with(&visual, |view, _| {
         let last = view.selection.spans.last().expect("a run at the bottom");
@@ -308,7 +310,10 @@ fn gm_prevsel_a_long_drag_cuts_only_the_shown_text_per_move() {
     visual.simulate_mouse_up(near, MouseButton::Left, Modifiers::none());
     visual.simulate_keystrokes("ctrl-c");
     let copied = visual
-        .update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()))
+        .update(|_, cx| {
+            cx.read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|c| c.text())
+        })
         .unwrap_or_default();
     assert!(
         copied.starts_with("paragraph 0\nparagraph 1\n") && copied.contains("\nparagraph 150\n"),
@@ -362,7 +367,7 @@ fn ey260_preview_table_reads_the_sideways_table_view_row_and_shift() {
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })
     .unwrap();
     let (shift, moved, after) = read(&cx);

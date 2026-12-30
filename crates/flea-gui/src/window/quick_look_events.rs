@@ -14,7 +14,10 @@ impl Shell {
             // CompareView copyPatch: the whole patch, headers included, goes to the clipboard.
             Event::CopyPatch => {
                 if let Some(host) = self.quick_look.as_ref().filter(|h| !h.patch.is_empty()) {
-                    cx.write_to_clipboard(ClipboardItem::new_string(host.patch.clone()));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(host.patch.clone()),
+                    );
                 }
             }
             Event::PictureReady => self.prefetch_quick_look(window, cx),

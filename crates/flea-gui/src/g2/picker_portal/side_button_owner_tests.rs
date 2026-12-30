@@ -6,7 +6,7 @@ use super::{
 };
 use gpui::{NavigationDirection, TestAppContext};
 
-fn seed<'a>(cx: &'a mut TestAppContext, request: &str) -> Fixture<'a> {
+fn seed(cx: &mut TestAppContext, request: &str) -> Fixture {
     let mut f = fixture(cx, request, None);
     landed(&mut f, "/d");
     f.update(|p, cx| p.open_folder("/d/sub", cx));
@@ -67,6 +67,7 @@ fn owner_preserved(cx: &mut TestAppContext, direction: NavigationDirection) {
             _ => String::new(),
         };
         let input = f.update(|p, cx| field_text(p, cx));
+        f.cx.run_until_parked_with_frame();
         let focus = f.cx.update(|w, cx| w.focused(cx));
         let trails = f.read(|p| (p.chrome.history.clone(), p.chrome.ahead.clone()));
         let requests = (f.listing.sent().len(), f.checks.sent().len());

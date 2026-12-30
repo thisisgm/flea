@@ -29,7 +29,7 @@ fn reply(visual: &mut VisualTestContext, handle: WindowHandle<Root>, text: &str)
         })
         .unwrap();
     visual.run_until_parked();
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
 }
 
 fn click(visual: &mut VisualTestContext, selector: &'static str) {
@@ -63,7 +63,7 @@ fn u13_fix3_mounted_ime_uses_utf16_selection_and_replaces_marked_text(cx: &mut T
         assert_eq!(adjusted, Some(1..3));
     });
     assert_eq!(state(&view, &visual).0, "/\u{1d11e}n");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     input(&mut visual, &view, |view, window, cx| {
         let slot = view.editor.drawn.borrow().bounds.unwrap();
         let band = view.bounds_for_range(1..3, slot, window, cx).unwrap();
@@ -211,7 +211,7 @@ fn i50_ime_utf16_surrogate(cx: &mut TestAppContext) {
         );
     });
     assert_eq!(state(&view, &visual).0, "/x\u{1d11e}n");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     input(&mut visual, &view, |view, window, cx| {
         let slot = view.editor.drawn.borrow().bounds.unwrap();
         let whole = view.bounds_for_range(2..4, slot, window, cx).unwrap();
@@ -297,7 +297,7 @@ fn i50_ime_stale_field_generation(cx: &mut TestAppContext) {
         })
         .unwrap();
     assert_eq!(state(&view, &visual).0, "/again");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     input(&mut visual, &view, |view, window, cx| {
         assert_eq!(
             view.selected_text_range(false, window, cx).unwrap().range,
@@ -358,7 +358,7 @@ fn i50_ime_preedit_underline(cx: &mut TestAppContext) {
         view.replace_text_in_range(Some(1..1), "", window, cx);
         view.replace_and_mark_text_in_range(None, "\u{30e1}\u{30e2}", None, window, cx);
     });
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     let painted = |visual: &VisualTestContext| {
         view.read_with(visual, |view, _| {
             let drawn = view.editor.drawn.borrow();
@@ -382,7 +382,7 @@ fn i50_ime_preedit_underline(cx: &mut TestAppContext) {
     input(&mut visual, &view, |view, window, cx| {
         view.replace_text_in_range(None, "\u{30e1}\u{30e2}", window, cx)
     });
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(
         painted(&visual).0.marked.is_none(),
         "a committed draft draws no underline"

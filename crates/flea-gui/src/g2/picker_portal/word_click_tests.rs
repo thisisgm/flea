@@ -5,7 +5,7 @@ use super::tests::fixture::{fixture, Fixture};
 use super::text::EntryHost;
 use gpui::{Entity, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext};
 
-fn seeded<'a>(cx: &'a mut TestAppContext, name: &str) -> Fixture<'a> {
+fn seeded(cx: &mut TestAppContext, name: &str) -> Fixture {
     let request = format!(r#"{{"mode":"save","folder":"/d","name":"{name}"}}"#);
     let f = fixture(cx, &request, None);
     f.listing
@@ -17,6 +17,7 @@ fn seeded<'a>(cx: &'a mut TestAppContext, name: &str) -> Fixture<'a> {
 
 // Presses the field 1, 2 and 3 times a few pixels into its first word and returns the selected text after each.
 fn presses(f: &mut Fixture, field: Entity<Filename>) -> Vec<String> {
+    f.cx.run_until_parked_with_frame();
     let at = f.cx.update(|_, cx| {
         let bounds = field
             .read(cx)
@@ -69,6 +70,7 @@ fn a_double_click_in_the_save_name_selects_one_word(cx: &mut TestAppContext) {
 
 // Double-clicks `across` of the way over the glyph at byte `at` and returns the selected text.
 fn word_at(f: &mut Fixture, field: &Entity<Filename>, at: usize, across: f32) -> String {
+    f.cx.run_until_parked_with_frame();
     let point = f.cx.update(|_, cx| {
         let drawn = field.read(cx).drawn().borrow();
         let bounds = drawn.bounds.expect("the field drew");

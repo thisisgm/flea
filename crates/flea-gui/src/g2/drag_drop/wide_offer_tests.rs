@@ -23,7 +23,9 @@ pub(super) fn offers(
     cx: &TestAppContext,
     handle: WindowHandle<Shell>,
 ) -> Vec<(Vec<String>, usize)> {
-    cx.test_window(handle.into())
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
         .external_drag_payloads()
         .iter()
         .map(|payload| {
@@ -103,7 +105,9 @@ where
         })
         .unwrap();
     frame(cx, handle);
-    cx.test_window(handle.into())
+    cx.platform()
+        .window(handle.into())
+        .unwrap()
         .set_start_external_drag_result(true);
     let (press, to) = gesture(cx, handle);
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
@@ -210,7 +214,11 @@ fn a_release_queued_behind_the_handover_lands_inside_flea() {
         let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
         answer(&mut vcx, handle, Event::Paths(paths(&root)));
         assert_eq!(offers(&vcx, handle), all(WIDE), "handed to the platform");
-        vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        vcx.simulate_event(gpui::FileDropEvent::OwnDragEntered {
+            position: to,
+            paths: gpui::ExternalPaths(Default::default()),
+        });
+        vcx.simulate_event(gpui::FileDropEvent::Submit { position: to });
         vcx.run_until_parked();
         let sent = transfer(&mut vcx, handle, &mut lines);
         assert_eq!(moved(&sent, &root), WIDE, "sidebar {sidebar}");
@@ -246,7 +254,9 @@ fn a_click_after_a_wide_drag_ended_lands_nothing() {
     answer(&mut vcx, handle, Event::Paths(paths(&root)));
     drain(&mut lines);
     vcx.simulate_event(gpui::FileDropEvent::Ended);
-    vcx.test_window(handle.into())
+    vcx.platform()
+        .window(handle.into())
+        .unwrap()
         .set_cancel_external_drag_handler(|_| false);
     vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
     vcx.run_until_parked();

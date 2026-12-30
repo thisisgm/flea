@@ -62,22 +62,22 @@ fn fixreaders_ey190_picture_and_surface_rects_read_the_open_quick_look(cx: &mut 
     image::RgbaImage::from_pixel(PHOTO.0, PHOTO.1, image::Rgba([40, 120, 200, 255]))
         .save(root.join("photo.png"))
         .unwrap();
-    let (shell, cx, mut requests) = opened_at(cx, &root);
+    let (shell, mut cx, mut requests) = opened_at(cx, &root);
     land(
         &shell,
-        cx,
+        &mut cx,
         &root.to_string_lossy(),
         vec![file("photo.png", "image-png")],
         1,
     );
-    set_cursor(&shell, cx, 0);
-    assert_eq!(read(&shell, cx, "previewPictureRect", &[]), "");
-    press(cx, "space");
+    set_cursor(&shell, &mut cx, 0);
+    assert_eq!(read(&shell, &mut cx, "previewPictureRect", &[]), "");
+    press(&mut cx, "space");
     let asks = sent(&mut requests, "meta");
     assert_eq!(asks.len(), 1);
     answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"meta","row":0,"token":{},"w":{},"h":{},"orient":1,"target":""}}"#,
             token(&asks[0]),
@@ -87,8 +87,8 @@ fn fixreaders_ey190_picture_and_surface_rects_read_the_open_quick_look(cx: &mut 
     );
     let start = std::time::Instant::now();
     loop {
-        draw(cx);
-        if shell.read_with(cx, |shell, cx| {
+        draw(&mut cx);
+        if shell.read_with(&cx, |shell, cx| {
             shell
                 .quick_look
                 .as_ref()
@@ -108,8 +108,14 @@ fn fixreaders_ey190_picture_and_surface_rects_read_the_open_quick_look(cx: &mut 
         .debug_bounds("pv1-surface")
         .expect("the picture area draws");
     let picture = cx.debug_bounds("pv1-picture").expect("the picture draws");
-    assert_eq!(read(&shell, cx, "previewPictureRect", &[]), rect(picture));
-    assert_eq!(read(&shell, cx, "previewSurfaceRect", &[]), rect(surface));
+    assert_eq!(
+        read(&shell, &mut cx, "previewPictureRect", &[]),
+        rect(picture)
+    );
+    assert_eq!(
+        read(&shell, &mut cx, "previewSurfaceRect", &[]),
+        rect(surface)
+    );
     let [sx, sy, sw, sh] = edges(&rect(surface));
     let [px, py, pw, ph] = edges(&rect(picture));
     let [cx0, cy0, cw, ch] = edges(&rect(card));
@@ -129,7 +135,7 @@ fn fixreaders_ey190_picture_and_surface_rects_read_the_open_quick_look(cx: &mut 
         .map(keystroke)
         .expect("default binds zoomIn");
     cx.simulate_event(zoom_in);
-    draw(cx);
+    draw(&mut cx);
     let zoomed_card = cx.debug_bounds("pv1-card").expect("the zoomed card draws");
     assert_eq!(
         rect(zoomed_card),
@@ -142,9 +148,12 @@ fn fixreaders_ey190_picture_and_surface_rects_read_the_open_quick_look(cx: &mut 
     let zoomed_picture = cx
         .debug_bounds("pv1-picture")
         .expect("the zoomed picture draws");
-    assert_eq!(read(&shell, cx, "previewSurfaceRect", &[]), rect(surface));
     assert_eq!(
-        read(&shell, cx, "previewPictureRect", &[]),
+        read(&shell, &mut cx, "previewSurfaceRect", &[]),
+        rect(surface)
+    );
+    assert_eq!(
+        read(&shell, &mut cx, "previewPictureRect", &[]),
         rect(zoomed_picture)
     );
     assert_ne!(rect(zoomed_picture), rect(picture), "zoomIn took effect");
@@ -155,11 +164,11 @@ fn fixreaders_ey190_picture_and_surface_rects_read_the_open_quick_look(cx: &mut 
         "the caption bar takes only the card's foot"
     );
     // A closed Quick Look answers no box, never the last one drawn.
-    press(cx, "escape");
-    draw(cx);
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
-    assert_eq!(read(&shell, cx, "previewPictureRect", &[]), "");
-    assert_eq!(read(&shell, cx, "previewSurfaceRect", &[]), "");
-    close(&shell, cx);
+    press(&mut cx, "escape");
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, "previewOpen", &[]), "false");
+    assert_eq!(read(&shell, &mut cx, "previewPictureRect", &[]), "");
+    assert_eq!(read(&shell, &mut cx, "previewSurfaceRect", &[]), "");
+    close(&shell, &mut cx);
     drop(sandbox);
 }

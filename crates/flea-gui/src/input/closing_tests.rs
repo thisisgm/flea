@@ -2,7 +2,7 @@ use super::*;
 use gpui::{Entity, ScrollDelta, ScrollEvent};
 use std::time::Duration;
 
-fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestContext) {
+fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, gpui::VisualTestContext) {
     let (backend, _) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
@@ -16,9 +16,9 @@ fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestCont
 
 #[gpui::test]
 fn closing_bar_hides_at_the_hold_deadline_without_an_animation_frame(cx: &mut TestAppContext) {
-    let (shell, cx) = mounted(cx);
+    let (shell, mut cx) = mounted(cx);
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    let frame = shell.read_with(cx, |shell, _| {
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let at = point(
@@ -31,18 +31,17 @@ fn closing_bar_hides_at_the_hold_deadline_without_an_animation_frame(cx: &mut Te
         delta: ScrollDelta::Lines(gpui::point(0., -1.)),
         ..Default::default()
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     // The notch's OutCubic glide owns frames until it lands; the hold is measured from the notch.
     let glide = Duration::from_millis(crate::input::scroll::RETURN_MS as u64);
-    cx.executor().advance_clock(glide);
-    cx.update(|window, cx| window.simulate_next_frame(cx));
-    cx.run_until_parked();
-    let before = cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.advance_clock(glide);
+    cx.run_until_parked_with_frame();
+    let before = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     assert_eq!(before, 0, "the hold correctly needs no animation frames");
     let rest = Duration::from_millis(1000) - glide;
-    cx.executor().advance_clock(rest);
+    cx.advance_clock(rest);
     cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
+    shell.read_with(&cx, |shell, cx| {
         let input = &shell.panes[0].as_ref().unwrap().input;
         let now = cx.background_executor().now();
         assert_eq!(input.opacity(now, false), 0.);
@@ -52,13 +51,16 @@ fn closing_bar_hides_at_the_hold_deadline_without_an_animation_frame(cx: &mut Te
             "the deadline callback clears the hold"
         );
     });
-    assert_eq!(cx.update(|window, cx| window.simulate_next_frame(cx)), 0);
+    assert_eq!(
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx)),
+        0
+    );
 }
 
 #[gpui::test]
 fn closing_refresh_cancels_an_edge_band_before_advancing_it(cx: &mut TestAppContext) {
     let (backend, _receiver) = Backend::test_channel();
-    let (shell, cx) = cx.add_window_view(|window, cx| {
+    let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell_with(backend, cx);
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.held = Rc::new(crate::list::pane::Held {
@@ -72,10 +74,10 @@ fn closing_refresh_cancels_an_edge_band_before_advancing_it(cx: &mut TestAppCont
         shell
     });
     cx.simulate_resize(size(px(900.), px(600.)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.simulate_keystrokes("end");
-    cx.run_until_parked();
-    let frame = shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
     let at = point(
@@ -88,14 +90,13 @@ fn closing_refresh_cancels_an_edge_band_before_advancing_it(cx: &mut TestAppCont
         delta: ScrollDelta::Lines(gpui::point(0., -1.)),
         ..Default::default()
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     // Finish the notch glide before the real gesture targets the empty footer below the last row.
-    cx.executor().advance_clock(Duration::from_millis(
+    cx.advance_clock(Duration::from_millis(
         crate::input::scroll::RETURN_MS as u64,
     ));
-    cx.update(|window, cx| window.simulate_next_frame(cx));
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    cx.run_until_parked_with_frame();
+    shell.read_with(&cx, |shell, _| {
         let input = &shell.panes[0].as_ref().unwrap().input;
         assert!(
             !input.moving(),
@@ -103,14 +104,14 @@ fn closing_refresh_cancels_an_edge_band_before_advancing_it(cx: &mut TestAppCont
         );
         assert_eq!(input.hit(at), None, "the gesture starts below the last row");
     });
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         *host.selected = vec![2, 4];
         host.input.selection.sync(&host.selected);
     });
     let outside = point(frame.bounds.left() + px(50.), frame.bounds.top() - px(40.));
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         eprintln!(
             "CLOSING gesture start frame={:?} hit={:?} busy={} stopped={}",
@@ -123,7 +124,7 @@ fn closing_refresh_cancels_an_edge_band_before_advancing_it(cx: &mut TestAppCont
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(outside, Some(MouseButton::Left), Modifiers::none());
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host
             .input
@@ -136,7 +137,7 @@ fn closing_refresh_cancels_an_edge_band_before_advancing_it(cx: &mut TestAppCont
             "the real pointer gesture changed the marks"
         );
     });
-    let (scroll_before_refresh, cursor_before_gesture) = shell.read_with(cx, |shell, _| {
+    let (scroll_before_refresh, cursor_before_gesture) = shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         (host.pane.scroll_y, host.input.band.as_ref().unwrap().cursor)
     });
@@ -148,13 +149,13 @@ fn closing_refresh_cancels_an_edge_band_before_advancing_it(cx: &mut TestAppCont
             assert!(shell.panes[0].as_ref().unwrap().pane.busy());
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     for _ in 0..3 {
-        cx.executor().advance_clock(Duration::from_millis(8));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.advance_clock(Duration::from_millis(8));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.run_until_parked();
     }
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         eprintln!(
             "CLOSING refresh busy={} band_active={} scroll={} selected={:?}",

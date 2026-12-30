@@ -226,7 +226,11 @@ fn an_animation_crosses_in_chunks_frame_for_frame() {
     assert_eq!(sharp.frame_count(), here.frame_count());
     for index in 0..here.frame_count() {
         assert_eq!(sharp.size(index), here.size(index), "frame {index} size");
-        assert_eq!(sharp.delay(index), here.delay(index), "frame {index} delay");
+        assert_eq!(
+            sharp.frame_duration(index),
+            here.frame_duration(index),
+            "frame {index} delay"
+        );
         assert!(
             sharp.as_bytes(index) == here.as_bytes(index),
             "frame {index} pixels"
@@ -344,7 +348,7 @@ fn a_final_answer_answers_its_repeat_and_nothing_else_does() {
     );
     for index in 0..sharp.frame_count() {
         assert_eq!(again.as_bytes(index), sharp.as_bytes(index));
-        assert_eq!(again.delay(index), sharp.delay(index));
+        assert_eq!(again.frame_duration(index), sharp.frame_duration(index));
     }
     // A host-decoded picture asked for twice at one size is one decode too, and another size decodes.
     let svg = dir.path("shape.svg");
@@ -385,13 +389,5 @@ fn a_final_answer_answers_its_repeat_and_nothing_else_does() {
     }
 }
 
-#[test]
-fn the_window_binary_links_no_decoder_library() {
-    let needed = elf::needed(Path::new(env!("CARGO_BIN_EXE_flea-gui")));
-    assert!(
-        !needed.is_empty(),
-        "flea-gui names no libraries, so the reader is wrong"
-    );
-    let linked: Vec<&String> = needed.iter().filter(|name| is_decoder(name)).collect();
-    assert!(linked.is_empty(), "flea-gui links {linked:?}");
-}
+#[path = "g2_pv1_jail_native_links.rs"]
+mod native_links;

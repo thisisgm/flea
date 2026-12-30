@@ -35,7 +35,7 @@ fn u13_join_backend_failure_then_queued_modal_restores_listing_focus(cx: &mut Te
         })
         .unwrap();
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(first.read_with(&visual, |view, _| matches!(
         view.drawn_dialog(),
         Some(Dialog::CopyTo { menu: 71, .. })
@@ -46,7 +46,7 @@ fn u13_join_backend_failure_then_queued_modal_restores_listing_focus(cx: &mut Te
     visual.simulate_input("/destination");
     visual.simulate_keystrokes("enter");
     visual.run_until_parked();
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(!first.read_with(&visual, |view, _| view.model.open()));
     assert!(second.read_with(&visual, |view, _| matches!(
         view.drawn_dialog(),
@@ -56,7 +56,7 @@ fn u13_join_backend_failure_then_queued_modal_restores_listing_focus(cx: &mut Te
     assert!(visual.update(|window, _| second_focus.is_focused(window)));
 
     visual.simulate_keystrokes("escape");
-    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.update(|window, cx| window.draw(cx));
     assert!(!second.read_with(&visual, |view, _| view.model.open()));
     let closed = second_lines().expect("the queued card closes on its own backend");
     assert!(closed.contains("\"id\":73") && closed.contains("\"op\":\"close\""));

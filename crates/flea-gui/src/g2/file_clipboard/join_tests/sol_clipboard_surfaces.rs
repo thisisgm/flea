@@ -177,7 +177,7 @@ fn sol_clipboard_disconnect_reconciles_the_other_panes_deferred_offer(cx: &mut T
         assert_eq!(clip.token, "foreign-A");
         lines();
         let offer = super::super::paste_offer_tests::files(&["/files/a.txt"], true);
-        cx.update(|cx| cx.write_to_clipboard(offer));
+        cx.update(|cx| cx.write_clipboard(gpui::ClipboardKind::Standard, offer));
         key(cx, handle, "ctrl-v");
         // The offer was named before the watcher reached this window's last cut, so it is read again.
         assert!(lines().iter().any(|line| line.contains("clipGet")));
@@ -207,10 +207,9 @@ fn sol_clipboard_open_menu_tracks_foreign_changes(cx: &mut TestAppContext) {
         r#"{"t":"clip","op":"changed","clip":"none","paths":[],"token":""}"#,
     );
     super::super::menu(cx, handle, &mut lines, "m");
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(
-            crate::pane::swap::MIN_SHOW_MS + 1,
-        ));
+    cx.advance_clock(std::time::Duration::from_millis(
+        crate::pane::swap::MIN_SHOW_MS + 1,
+    ));
     cx.run_until_parked();
     frame(cx, handle);
     let disabled = |cx: &mut TestAppContext| {

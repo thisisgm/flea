@@ -9,7 +9,7 @@ fn listed_window(f: &mut Fixture, names: &[String], stamp: usize) {
     reply_rows(f, 0, &names[..count], stamp);
 }
 
-fn open_folder<'a>(cx: &'a mut TestAppContext, names: &[String], grid: bool) -> Fixture<'a> {
+fn open_folder(cx: &mut TestAppContext, names: &[String], grid: bool) -> Fixture {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();
     listed_window(&mut f, names, 1);

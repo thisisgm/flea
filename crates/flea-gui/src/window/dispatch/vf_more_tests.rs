@@ -11,9 +11,9 @@ use crate::{
 use flea::protocol::Reply;
 use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
-fn far_ready(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    let (shell, cx) = open_root(cx, "default");
-    super::test_shell::land(&shell, cx, "/files", vec![row("f0000.txt", false)], 1);
+fn far_ready(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    let (shell, mut cx) = open_root(cx, "default");
+    super::test_shell::land(&shell, &mut cx, "/files", vec![row("f0000.txt", false)], 1);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             assert_eq!(shell.step(0, Step::Refresh(None), window, cx), Ok(true));
@@ -21,7 +21,7 @@ fn far_ready(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext)
     });
     land_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/files",
         (0..320)
@@ -30,7 +30,7 @@ fn far_ready(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext)
         1800,
         2,
     );
-    shell.read_with(cx, |shell, _| {
+    shell.read_with(&cx, |shell, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         assert_eq!(
             (pane.held.start, pane.held.rows.len(), pane.held.total),
@@ -44,9 +44,9 @@ fn far_ready(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext)
 
 #[gpui::test]
 fn vf_more_far_select_locates_a_target_missing_from_the_landed_window(cx: &mut TestAppContext) {
-    let (shell, cx) = far_ready(cx);
+    let (shell, mut cx) = far_ready(cx);
     let (backend, lines) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     let mut lines: super::rename_tests::Lines = Box::new(lines);
@@ -65,7 +65,7 @@ fn vf_more_far_select_locates_a_target_missing_from_the_landed_window(cx: &mut T
     });
     land_on(
         &shell,
-        cx,
+        &mut cx,
         0,
         "/files",
         (1..321)
@@ -93,7 +93,7 @@ fn vf_more_far_select_locates_a_target_missing_from_the_landed_window(cx: &mut T
         .unwrap() as u64;
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Located(crate::backend::Located {
             directory: "/files".into(),
             path: String::new(),
@@ -105,12 +105,12 @@ fn vf_more_far_select_locates_a_target_missing_from_the_landed_window(cx: &mut T
         }),
     );
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+        shell.read_with(&cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
         0
     );
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Located(crate::backend::Located {
             directory: "/files".into(),
             path: "/files/zz-last.txt".into(),
@@ -121,7 +121,7 @@ fn vf_more_far_select_locates_a_target_missing_from_the_landed_window(cx: &mut T
             matches: vec![("/files/zz-last.txt".into(), 1799)],
         }),
     );
-    let (start, count) = shell.read_with(cx, |shell, _| {
+    let (start, count) = shell.read_with(&cx, |shell, _| {
         let request = shell.panes[0]
             .as_ref()
             .unwrap()
@@ -134,7 +134,7 @@ fn vf_more_far_select_locates_a_target_missing_from_the_landed_window(cx: &mut T
     assert!(start <= 1799 && start + count > 1799 && count < 1800);
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Reply(Reply::Rows {
             start,
             listing: 3,
@@ -152,15 +152,15 @@ fn vf_more_far_select_locates_a_target_missing_from_the_landed_window(cx: &mut T
                 .collect(),
         }),
     );
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 1799);
         assert_eq!(host.pane.held.row(1799).unwrap().name, "zz-last.txt");
         assert_eq!(host.selected, [1799]);
         assert!(host.nav.pending_select.is_none());
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[test]
@@ -207,22 +207,27 @@ fn vf_more_actions_default_on_preserves_saved_off_and_run_script_off() {
 
 #[gpui::test]
 fn vf_more_extracting_keeps_the_painted_cursor_accented(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     // The cursor keeps its accent only in the active window; a TestWindow starts inactive.
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    super::test_shell::land(&shell, cx, "/files", vec![row("backup.tar.zst", false)], 1);
-    draw(cx);
-    receive(&shell, cx, Event::Operations(r#"{"t":"job","job":{"id":7,"kind":"extract","head":"Extracting","file":"backup.tar.zst","state":"running"}}"#.into()));
+    super::test_shell::land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![row("backup.tar.zst", false)],
+        1,
+    );
+    draw(&mut cx);
+    receive(&shell, &mut cx, Event::Operations(r#"{"t":"job","job":{"id":7,"kind":"extract","head":"Extracting","file":"backup.tar.zst","state":"running"}}"#.into()));
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Operations(r#"{"t":"extractstarted","id":7,"n":1}"#.into()),
     );
-    cx.executor()
-        .advance_clock(std::time::Duration::from_secs(1));
-    draw(cx);
-    shell.read_with(cx, |shell, cx| {
+    cx.advance_clock(std::time::Duration::from_secs(1));
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, cx| {
         assert!(shell.overlay.is_some());
         let overlay = shell.overlay.as_ref().unwrap().read(cx);
         assert!(overlay.model.wire.transfer.extract && overlay.model.wire.transfer.running);
@@ -233,20 +238,20 @@ fn vf_more_extracting_keeps_the_painted_cursor_accented(cx: &mut TestAppContext)
             "extracting keeps the archive's accent wash and 2px edge"
         );
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn vf_more_rename_waits_for_an_older_reread_before_selecting_the_far_row(cx: &mut TestAppContext) {
-    let (shell, cx) = far_ready(cx);
-    set_cursor(&shell, cx, 0);
+    let (shell, mut cx) = far_ready(cx);
+    set_cursor(&shell, &mut cx, 0);
     let (backend, lines) = Backend::test_lines();
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     let mut lines: super::rename_tests::Lines = Box::new(lines);
     cx.simulate_keystrokes("f2");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_input("zz-last");
     cx.simulate_keystrokes("enter");
     assert!(sent(&mut lines)
@@ -261,7 +266,7 @@ fn vf_more_rename_waits_for_an_older_reread_before_selecting_the_far_row(cx: &mu
     sent(&mut lines);
     receive(
         &shell,
-        cx,
+        &mut cx,
         Event::Producer(r#"{"t":"renamed","ok":true,"path":"/files/zz-last.txt"}"#.into()),
     );
     for reply in [
@@ -277,7 +282,7 @@ fn vf_more_rename_waits_for_an_older_reread_before_selecting_the_far_row(cx: &mu
                 .collect(),
         },
     ] {
-        receive(&shell, cx, Event::Reply(reply));
+        receive(&shell, &mut cx, Event::Reply(reply));
     }
     let requests = sent(&mut lines);
     assert!(
@@ -308,10 +313,10 @@ fn vf_more_rename_waits_for_an_older_reread_before_selecting_the_far_row(cx: &mu
                 .collect(),
         },
     ] {
-        receive(&shell, cx, Event::Reply(reply));
+        receive(&shell, &mut cx, Event::Reply(reply));
     }
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    shell.read_with(&cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!((host.pane.cursor, host.pane.held.start), (1799, 1480));
         assert_eq!(
@@ -321,22 +326,22 @@ fn vf_more_rename_waits_for_an_older_reread_before_selecting_the_far_row(cx: &mu
         assert_eq!(host.selected, [1799]);
         assert!(host.nav.pending_select.is_none());
     });
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }
 
 #[gpui::test]
 fn vf_more_rename_field_right_click_opens_edit_actions(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
-    super::test_shell::land(&shell, cx, "/files", vec![row("notes.txt", false)], 1);
+    let (shell, mut cx) = open_root(cx, "default");
+    super::test_shell::land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 1);
     cx.simulate_keystrokes("f2");
-    draw(cx);
-    let frame = shell.read_with(cx, |shell, _| {
+    draw(&mut cx);
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.rename.edit.as_ref().unwrap().line.frame.unwrap()
     });
     cx.simulate_mouse_down(frame.center(), MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(frame.center(), MouseButton::Right, Modifiers::none());
-    draw(cx);
-    let entries = crate::window::u07_tests::read(&shell, cx, "contextMenuEntries", &[]);
+    draw(&mut cx);
+    let entries = crate::window::u07_tests::read(&shell, &mut cx, "contextMenuEntries", &[]);
     for label in ["Undo", "Cut", "Copy", "Paste", "Select All"] {
         assert!(
             entries.contains(label),
@@ -344,7 +349,7 @@ fn vf_more_rename_field_right_click_opens_edit_actions(cx: &mut TestAppContext) 
         );
     }
     assert!(!entries.contains("Open With"));
-    assert!(shell.read_with(cx, |shell, _| shell
+    assert!(shell.read_with(&cx, |shell, _| shell
         .rename
         .edit
         .as_ref()
@@ -352,12 +357,16 @@ fn vf_more_rename_field_right_click_opens_edit_actions(cx: &mut TestAppContext) 
         .entry
         .editing));
     let cut = entries.split('|').position(|label| label == "Cut").unwrap();
-    let centre =
-        crate::window::u07_tests::read(&shell, cx, "contextMenuRowCentre", &[&cut.to_string()]);
-    crate::window::u07_tests::press(cx, &centre, 1);
-    draw(cx);
+    let centre = crate::window::u07_tests::read(
+        &shell,
+        &mut cx,
+        "contextMenuRowCentre",
+        &[&cut.to_string()],
+    );
+    crate::window::u07_tests::press(&mut cx, &centre, 1);
+    draw(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell
+        shell.read_with(&cx, |shell, _| shell
             .rename
             .edit
             .as_ref()
@@ -367,17 +376,17 @@ fn vf_more_rename_field_right_click_opens_edit_actions(cx: &mut TestAppContext) 
             .clone()),
         ".txt"
     );
-    let frame = shell.read_with(cx, |shell, _| {
+    let frame = shell.read_with(&cx, |shell, _| {
         shell.rename.edit.as_ref().unwrap().line.frame.unwrap()
     });
     cx.simulate_mouse_down(frame.center(), MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(frame.center(), MouseButton::Right, Modifiers::none());
-    draw(cx);
-    let centre = crate::window::u07_tests::read(&shell, cx, "contextMenuRowCentre", &["0"]);
-    crate::window::u07_tests::press(cx, &centre, 1);
-    draw(cx);
+    draw(&mut cx);
+    let centre = crate::window::u07_tests::read(&shell, &mut cx, "contextMenuRowCentre", &["0"]);
+    crate::window::u07_tests::press(&mut cx, &centre, 1);
+    draw(&mut cx);
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell
+        shell.read_with(&cx, |shell, _| shell
             .rename
             .edit
             .as_ref()
@@ -387,5 +396,5 @@ fn vf_more_rename_field_right_click_opens_edit_actions(cx: &mut TestAppContext) 
             .clone()),
         "notes.txt"
     );
-    close(&shell, cx);
+    close(&shell, &mut cx);
 }

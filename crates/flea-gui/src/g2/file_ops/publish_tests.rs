@@ -31,7 +31,7 @@ fn fold(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
 fn spiral_frame(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
     let delivered = cx
         .update_window(handle.into(), |_, window, cx| {
-            window.simulate_next_frame(cx)
+            window.run_next_frame_callbacks(cx)
         })
         .unwrap();
     assert!(delivered > 0, "a running spiral asks for its next frame");

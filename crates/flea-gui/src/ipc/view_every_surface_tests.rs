@@ -7,8 +7,7 @@ fn uish_misc_empty_directory_background_readers_follow_each_painted_view() {
         let mut cx = context();
         let (window, _requests) = open(&mut cx, view);
         ready(&mut cx, window, "empty", 0);
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(401));
+        cx.advance_clock(std::time::Duration::from_millis(401));
         cx.run_until_parked();
         draw(&mut cx, window);
         let area = call(&mut cx, window, "listAreaRect", &[]);

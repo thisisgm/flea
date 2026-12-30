@@ -55,10 +55,7 @@ impl FakeDevices {
     }
 }
 
-fn open<'a>(
-    cx: &'a mut TestAppContext,
-    state: &flea::jsondoc::Json,
-) -> (Fixture<'a>, Rc<FakeDevices>) {
+fn open(cx: &mut TestAppContext, state: &flea::jsondoc::Json) -> (Fixture, Rc<FakeDevices>) {
     let service = Rc::new(FakeDevices::default());
     let runner = service.clone();
     cx.update(|cx| {

@@ -10,20 +10,20 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn pb_fileops_duplicate_is_hidden_over_a_multiple_selection(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("a.txt", "text-plain"), file("b.txt", "text-plain")],
         1,
     );
-    shell.update(cx, |shell, _| {
+    shell.update(&mut cx, |shell, _| {
         *shell.panes[0].as_mut().unwrap().selected = vec![0, 1]
     });
     cx.simulate_keystrokes("m");
-    answer(&shell, cx, &[0o100644, 0o100644]);
-    let rows = jsondoc::parse(&read(&shell, cx, "contextMenuModel", &[])).unwrap();
+    answer(&shell, &mut cx, &[0o100644, 0o100644]);
+    let rows = jsondoc::parse(&read(&shell, &mut cx, "contextMenuModel", &[])).unwrap();
     let actions: Vec<&str> = rows
         .as_array()
         .unwrap()
@@ -38,7 +38,7 @@ fn pb_fileops_duplicate_is_hidden_over_a_multiple_selection(cx: &mut TestAppCont
         !actions.contains(&"duplicate"),
         "Duplicate acts on one item, so a wider selection hides it (HIG CHANGES.md, GM 2026-10-17)"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn rectangle(bounds: gpui::Bounds<gpui::Pixels>) -> String {
@@ -54,26 +54,26 @@ fn rectangle(bounds: gpui::Bounds<gpui::Pixels>) -> String {
 #[gpui::test]
 #[ignore = "REMAINING PB-FILEOPS: convertCardRect and convertTitleCentre need observations.rs mounted and a conversion model"]
 fn pb_fileops_convert_geometry_reads_the_mounted_menu_card(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("photo.png", "image-x-generic")],
         1,
     );
     for name in ["convertCardRect", "convertTitleCentre"] {
         assert_eq!(
-            read(&shell, cx, name, &[]),
+            read(&shell, &mut cx, name, &[]),
             "",
             "no conversion card has been built"
         );
     }
     cx.simulate_keystrokes("m");
-    answer(&shell, cx, &[0o100644]);
-    choose(&shell, cx, "convert");
-    validated(&shell, cx, "convert", &["/files/photo.png"]);
-    draw(cx);
+    answer(&shell, &mut cx, &[0o100644]);
+    choose(&shell, &mut cx, "convert");
+    validated(&shell, &mut cx, "convert", &["/files/photo.png"]);
+    draw(&mut cx);
     for (name, selector, centre) in [
         ("convertCardRect", "op4-card", false),
         ("convertTitleCentre", "op4-title", true),
@@ -89,38 +89,38 @@ fn pb_fileops_convert_geometry_reads_the_mounted_menu_card(cx: &mut TestAppConte
             rectangle(bounds)
         };
         assert_eq!(
-            read(&shell, cx, name, &[]),
+            read(&shell, &mut cx, name, &[]),
             expected,
             "{name} reads the actual frame"
         );
     }
-    let before = read(&shell, cx, "convertCardRect", &[]);
+    let before = read(&shell, &mut cx, "convertCardRect", &[]);
     cx.simulate_resize(gpui::size(gpui::px(720.), gpui::px(600.)));
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "convertCardRect", &[]),
+        read(&shell, &mut cx, "convertCardRect", &[]),
         rectangle(cx.debug_bounds("op4-card").unwrap())
     );
     assert_ne!(
-        read(&shell, cx, "convertCardRect", &[]),
+        read(&shell, &mut cx, "convertCardRect", &[]),
         before,
         "resizing updates the reader"
     );
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     assert!(
-        !read(&shell, cx, "convertCardRect", &[]).is_empty(),
+        !read(&shell, &mut cx, "convertCardRect", &[]).is_empty(),
         "the built dialog retains its geometry"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn pb_fileops_preview_archive_names_follow_space_and_metadata(cx: &mut TestAppContext) {
-    let (shell, cx, mut requests) = preview_tests::opened(cx);
+    let (shell, mut cx, mut requests) = preview_tests::opened(cx);
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![
             file("pack.zip", "package-x-generic"),
@@ -128,73 +128,73 @@ fn pb_fileops_preview_archive_names_follow_space_and_metadata(cx: &mut TestAppCo
         ],
         1,
     );
-    assert_eq!(read(&shell, cx, "previewArchiveNames", &[]), "");
-    set_cursor(&shell, cx, 0);
+    assert_eq!(read(&shell, &mut cx, "previewArchiveNames", &[]), "");
+    set_cursor(&shell, &mut cx, 0);
     cx.simulate_keystrokes("space");
-    draw(cx);
+    draw(&mut cx);
     let asks = preview_tests::sent(&mut requests, "meta");
     let token = preview_tests::token(asks.last().expect("Quick Look asks for the archive index"));
     preview_tests::answer(
         &shell,
-        cx,
+        &mut cx,
         format!(
             r#"{{"t":"meta","row":0,"entries":3,"unpacked":12,"afailed":false,"names":[{{"n":"docs","d":true}},{{"n":"a.txt","d":false}},{{"n":"a|b.txt","d":false}}],"token":{token}}}"#
         ),
     );
     assert_eq!(
-        read(&shell, cx, "previewArchiveNames", &[]),
+        read(&shell, &mut cx, "previewArchiveNames", &[]),
         "docs|a.txt|a|b.txt"
     );
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     cx.simulate_keystrokes("down space");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, "previewArchiveNames", &[]),
+        read(&shell, &mut cx, "previewArchiveNames", &[]),
         "",
         "a text preview never reuses archive names"
     );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 fn retained_setting(cx: &mut TestAppContext, name: &str, initial: &str, edited: &str, keys: &str) {
-    let (shell, cx) = open_root(cx, "default");
+    let (shell, mut cx) = open_root(cx, "default");
     land(
         &shell,
-        cx,
+        &mut cx,
         "/files",
         vec![file("photo.png", "image-x-generic")],
         1,
     );
     assert_eq!(
-        read(&shell, cx, name, &[]),
+        read(&shell, &mut cx, name, &[]),
         if name == "convertFormat" { "" } else { "false" }
     );
     cx.simulate_keystrokes("m");
-    answer(&shell, cx, &[0o100644]);
-    choose(&shell, cx, "convert");
-    validated(&shell, cx, "convert", &["/files/photo.png"]);
-    draw(cx);
-    assert_eq!(read(&shell, cx, name, &[]), initial);
+    answer(&shell, &mut cx, &[0o100644]);
+    choose(&shell, &mut cx, "convert");
+    validated(&shell, &mut cx, "convert", &["/files/photo.png"]);
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, name, &[]), initial);
     cx.simulate_keystrokes(keys);
-    draw(cx);
-    assert_eq!(read(&shell, cx, name, &[]), edited);
+    draw(&mut cx);
+    assert_eq!(read(&shell, &mut cx, name, &[]), edited);
     cx.simulate_keystrokes("escape");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, name, &[]),
+        read(&shell, &mut cx, name, &[]),
         edited,
         "the closed dialog retains its last setting"
     );
     cx.simulate_keystrokes("ctrl-p");
-    draw(cx);
+    draw(&mut cx);
     assert_eq!(
-        read(&shell, cx, name, &[]),
+        read(&shell, &mut cx, name, &[]),
         edited,
         "Print cannot replace conversion settings"
     );
     cx.simulate_keystrokes("escape");
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]

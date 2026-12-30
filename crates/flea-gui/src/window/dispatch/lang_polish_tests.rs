@@ -19,13 +19,13 @@ fn catalog(root: &Root, code: &str) -> std::sync::Arc<flea::i18n::I18n> {
 }
 
 fn long_kind(cx: &mut TestAppContext, code: &str, kind: &str) {
-    cx.executor().allow_parking();
+    cx.scheduler().allow_parking();
     let root = Root::new(&format!("lang-polish-{code}"));
     std::fs::write(root.0.join("sample.md"), "# Notes\n\n".repeat(120)).unwrap();
     let path = root.0.to_string_lossy().into_owned();
-    let (shell, cx) = open_at(cx, &path, Some(14.));
+    let (shell, mut cx) = open_at(cx, &path, Some(14.));
     let catalog = catalog(&root, code);
-    shell.update(cx, |shell, cx| {
+    shell.update(&mut cx, |shell, cx| {
         shell.apply_locale(
             crate::window::locale::Snapshot {
                 revision: 2,
@@ -36,14 +36,14 @@ fn long_kind(cx: &mut TestAppContext, code: &str, kind: &str) {
     });
     let mut row = file("sample.md", "text-markdown", kind, 0o100644);
     row.size = 9285;
-    super::super::test_shell::land(&shell, cx, &path, vec![row], 1);
-    let lines = local(&shell, cx, &path);
-    meta(&shell, cx, &lines, r#","lines":481"#);
-    pump(cx);
+    super::super::test_shell::land(&shell, &mut cx, &path, vec![row], 1);
+    let lines = local(&shell, &mut cx, &path);
+    meta(&shell, &mut cx, &lines, r#","lines":481"#);
+    pump(&mut cx);
     let value = cx
         .debug_bounds("column-preview-value-0")
         .expect("overflow uses the approved full-facts table");
-    let face = shell.read_with(cx, |shell, cx| {
+    let face = shell.read_with(&cx, |shell, cx| {
         shell.selection_preview(0).unwrap().read(cx).face.clone()
     });
     let width = cx.update(|window, _| {
@@ -59,7 +59,7 @@ fn long_kind(cx: &mut TestAppContext, code: &str, kind: &str) {
         width <= f32::from(value.size.width),
         "the entire kind fits at caption size: {kind}"
     );
-    super::assert_fits(&shell, cx, "localized full facts");
+    super::assert_fits(&shell, &mut cx, "localized full facts");
 }
 
 #[gpui::test]
@@ -76,8 +76,8 @@ fn lang_polish_french_markdown_kind_fits_in_full_facts(cx: &mut TestAppContext) 
 fn lang_polish_arabic_compact_tail_keeps_the_separator_beside_the_kind(cx: &mut TestAppContext) {
     let root = Root::new("lang-polish-ar");
     let catalog = catalog(&root, "ar");
-    let (shell, cx) = open_at(cx, "/files", Some(14.));
-    shell.update(cx, |shell, cx| {
+    let (shell, mut cx) = open_at(cx, "/files", Some(14.));
+    shell.update(&mut cx, |shell, cx| {
         shell.apply_locale(
             crate::window::locale::Snapshot {
                 revision: 2,
@@ -88,10 +88,10 @@ fn lang_polish_arabic_compact_tail_keeps_the_separator_beside_the_kind(cx: &mut 
     });
     let mut row = file("sample.rs", "text-x-rust", "مستند مارك داون", 0o100644);
     row.size = 9285;
-    super::super::test_shell::land(&shell, cx, "/files", vec![row], 1);
-    let lines = local(&shell, cx, "/files");
-    meta(&shell, cx, &lines, r#","lines":481"#);
-    let tail = shell.read_with(cx, |shell, cx| {
+    super::super::test_shell::land(&shell, &mut cx, "/files", vec![row], 1);
+    let lines = local(&shell, &mut cx, "/files");
+    meta(&shell, &mut cx, &lines, r#","lines":481"#);
+    let tail = shell.read_with(&cx, |shell, cx| {
         let preview = shell.selection_preview(0).unwrap().read(cx);
         let frame = preview.pending.as_ref().or(preview.drawn.as_ref()).unwrap();
         preview.compact(frame, cx).1
