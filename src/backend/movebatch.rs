@@ -233,6 +233,7 @@ pub(crate) fn stage_copy(
             if let Some(path) = fail.partial {
                 match fail.published.and_then(|id| stage::copy_step(src, &path, &source, &id)) {
                     Some(step) => steps.push(step),
+                    None if crate::backend::collide::cancelled(&fail.error.msg) => {}
                     None => fail.error.msg = crate::backend::ops::unjournaled_partial(
                         &fail.error.msg, &path, "the destination could not be verified",
                     ),

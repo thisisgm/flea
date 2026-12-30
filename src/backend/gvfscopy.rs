@@ -8,6 +8,8 @@ use super::{cancel_err, cancelled, copy_err, keep_mtime, At, Progress};
 use crate::backend::{
     copyread::FUSE_MAGIC,
     copystage::{self, Stage},
+    durable::fat_magic_is_durable,
+    extclass::magic_is_network,
     opsreq::destdir,
     regfile::RegularFile,
     unheld::{self, Kind},
@@ -84,12 +86,9 @@ pub(super) fn try_copy(req: Request<'_>, p: &mut Progress<'_>) -> Option<Result<
     let dst_parent = req.dst.at.parent()?;
     match req.route {
         GvfsRoute::Download => {
-            if !copystage::stages(req.dest_magic) {
-                return None;
-            }
-            // If dst_parent is a local alias onto the same FUSE mount, keep the streaming path.
-            if req.dest_magic == Some(FUSE_MAGIC)
-                && fs::metadata(dst_parent).is_ok_and(|dir| dir.dev() == req.src_meta.dev())
+            // Filesystems with synthetic directory permissions cannot promise a private stage.
+            if !copystage::stages(req.dest_magic)
+                || req.dest_magic.is_some_and(|magic| fat_magic_is_durable(magic) || magic_is_network(magic))
             {
                 return None;
             }
@@ -98,7 +97,10 @@ pub(super) fn try_copy(req: Request<'_>, p: &mut Progress<'_>) -> Option<Result<
         GvfsRoute::Upload => {
             // A helper-created upload cannot give Move a held writer or protect a private
             // file's mode if the server stops before applying the source metadata.
-            if p.for_move || req.mode & 0o044 != 0o044 {
+            if p.for_move
+                || req.mode & 0o044 != 0o044
+                || req.src_meta.permissions().mode() & 0o7777 != req.mode
+            {
                 return None;
             }
             let dst_named = destdir::spelled(req.dst.named);
@@ -236,9 +238,11 @@ fn local_stage(req: &Request<'_>, dst_parent: &Path, p: &mut Progress<'_>) -> Re
         let held = super::open_dir(&dir_at).map_err(|e| {
             retain_unverified(p, Some(destdir::spelled(&dir_at).into_owned()), io_error(e))
         })?;
+        // SAFETY: geteuid takes no arguments and returns the effective uid of this process.
+        let uid = unsafe { libc::geteuid() };
         let safe = held.metadata().is_ok_and(|meta| {
-            meta.is_dir() && meta.uid() == unsafe { libc::geteuid() }
-                && meta.mode() & 0o7777 == 0o700
+            // A setgid parent can pass its setgid bit to an otherwise private directory.
+            meta.is_dir() && meta.uid() == uid && meta.mode() & 0o5777 == 0o700
         });
         if !safe {
             return Err(retain_unverified(p, Some(destdir::spelled(&dir_at).into_owned()),

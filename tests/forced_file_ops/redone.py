@@ -276,6 +276,9 @@ def shown_differently(fixture, other, label, target, answer, drive=SSHFS, told=T
         for nested in (False, True):
             name = f"shown-{label}-{op}-{redo}-{nested}"
             source, at = link_source(other, name, target, nested)
+            if nested:
+                source.chmod(0o755)
+                (source / "nested").chmod(0o755)
             dest = landing(fixture.root, f"to-{name}")
             before = sorted(os.listdir(source)) if nested else None
             fixture.env["FLEA_FAULT_SHOWN"] = f"{target}={answer(nested)}"
@@ -300,7 +303,8 @@ def shown_differently(fixture, other, label, target, answer, drive=SSHFS, told=T
                 with drive_table(fixture, dest, drive), fixture.backend() as wire:
                     reply = wire.undo()
                 assert os.readlink(dest / at) == target, (name, reply)
-                assert op == "move" or "did not show where a copied link leads" in reply["msg"], (name, reply)
+                why = "could not verify every item" if nested else "did not show where a copied link leads"
+                assert op == "move" or why in reply["msg"], (name, reply)
             if op == "copy" or not told:
                 assert os.readlink(other / at) == target and (not nested or sorted(os.listdir(source)) == before), name
 

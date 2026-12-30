@@ -290,6 +290,7 @@ fn read_result(
 fn poll_output(pidfd: &OwnedFd, stdout: Option<&UnixStream>, stderr: Option<&UnixStream>) -> io::Result<()> {
     let mut fds = [pidfd.as_raw_fd(), stdout.map_or(-1, AsRawFd::as_raw_fd), stderr.map_or(-1, AsRawFd::as_raw_fd)]
         .map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+    // SAFETY: The pointer and count cover the writable array, and the borrowed descriptors live through poll.
     if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, POLL_MS) } < 0 {
         let error = io::Error::last_os_error();
         if error.kind() != io::ErrorKind::Interrupted {

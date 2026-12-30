@@ -129,6 +129,15 @@ fn unclaimed(path: &Path, why: io::Error, expected: &ItemIdentity, remove: impl 
     direct_remove(path, expected, remove)
 }
 
+// A fresh server look still needs a parent whose entries other users cannot swap.
+pub(crate) fn check_share_parent(path: &Path) -> Result<(), Refused> {
+    if path.parent().and_then(|parent| parent.metadata().ok()).is_some_and(|meta| privatedir::place::keeps_names(&meta)) {
+        Ok(())
+    } else {
+        Err(Refused::Io(io::Error::other(NO_PLACE)))
+    }
+}
+
 const NO_PLACE: &str = "others can write to this folder and its drive has no private place to undo the copy from";
 
 impl CopyClaims {

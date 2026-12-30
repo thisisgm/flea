@@ -184,11 +184,17 @@ fn finish_upload(
             }
             None
         }).flatten();
-        match landed.filter(|meta| checked.unedited(&ItemIdentity::record(meta))) {
-            Some(meta) => meta,
-            None => return Err(discard_stage(p, req.dst.named, stage_ref, error, kind)),
+        match landed {
+            Some(_) if cancelled(p) => {
+                return Err(retain_unverified(p, Some(stage.dst_named.to_path_buf()), cancel_err(req.dst.named)));
+            }
+            Some(meta) if checked.unedited(&ItemIdentity::record(&meta)) => meta,
+            _ => return Err(discard_stage(p, req.dst.named, stage_ref, error, kind)),
         }
     } else {
+        if cancelled(p) {
+            return Err(retain_unverified(p, Some(stage.dst_named.to_path_buf()), cancel_err(req.dst.named)));
+        }
         let meta = landed::await_landed(req.dst.at, len, p.cancel)
             .map_err(|e| landed::unverified(p, req.dst, e))?;
         if !checked.unedited(&ItemIdentity::record(&meta)) {
@@ -196,17 +202,15 @@ fn finish_upload(
         }
         meta
     };
+    let verified = proof.verify(None, req.dst.at, p.cancel).is_ok_and(|after| {
+        ItemIdentity::record(&meta).unchanged_for_move(&ItemIdentity::record(&after))
+    });
+    if !verified {
+        let error = if cancelled(p) { cancel_err(req.dst.named) } else { torn_error(p, req.dst) };
+        return Err(retain_unverified(p, Some(stage.dst_named.to_path_buf()), error));
+    }
     // A helper-created inode has no exclusive writer. Even matching bytes confer no Undo ownership.
     p.note_unverified_remnant();
-    if !cancelled(p) {
-        let verified = proof.verify(None, req.dst.at, p.cancel).is_ok_and(|after| {
-            ItemIdentity::record(&meta).unchanged_for_move(&ItemIdentity::record(&after))
-        });
-        if !verified {
-            let error = if cancelled(p) { cancel_err(req.dst.named) } else { torn_error(p, req.dst) };
-            return Err(retain_unverified(p, Some(stage.dst_named.to_path_buf()), error));
-        }
-    }
     if p.tree.is_none() && let Some(durability) = p.durability.as_mut() {
         durability.landed = Some(ItemIdentity::record(&meta).unproven());
     }

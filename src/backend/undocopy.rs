@@ -1,5 +1,5 @@
 // Copy Undo validates the landing before claiming it or removing any of its children.
-use super::{Freed, ItemIdentity, Refused, Share};
+use super::{Freed, ItemIdentity, Refused, Share, leafclaim};
 use crate::backend::copyfile::deep;
 use crate::backend::copymanifest::{self, Handle, Outcome, Tree};
 use crate::error::{FleaError, from_io};
@@ -23,6 +23,8 @@ pub(super) fn remove_copied(
     if created.is_unproven() {
         let why = if created.is_file() {
             "the copy could not be identified as the file this operation created, so undo left it in place"
+        } else if created.is_dir() {
+            "could not verify every item in the copied folder, so undo left it in place"
         } else {
             "the drive did not show where a copied link leads, so undo left the copy in place"
         };
@@ -49,7 +51,10 @@ pub(super) fn remove_copied(
         .map_err(|e| from_io("undo", &to.to_string_lossy(), &e))?;
     let mut detail = None;
     let mut partial_done = false;
-    let mut children = super::leafclaim::CopyClaims::default();
+    if share != Share::Other {
+        leafclaim::check_share_parent(to).map_err(|e| copymanifest::undo_err(to, e.to_string()))?;
+    }
+    let mut children = leafclaim::CopyClaims::default();
     let removed = freed
         .copies
         .remove_checked(to, to, &current, share != Share::Other, |at, claimed| {
@@ -85,6 +90,7 @@ pub(super) fn remove_copied(
                     }
                 },
                 Outcome::Done(mut report) => {
+                    freed.unsaved |= report.unsaved;
                     if let Some(kept) = report.retained.take() {
                         return Err(Refused::Kept(kept));
                     }

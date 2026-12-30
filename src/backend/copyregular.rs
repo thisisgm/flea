@@ -2,7 +2,7 @@ use super::{
     cancel_err, cancelled, copy_err, keep_mtime, landed, mode_for_source, mtp, stamps,
     touch, At, Progress,
 };
-use super::proof::{hasher, Proof};
+use super::proof::Proof;
 use super::{kernel, space, stream};
 use crate::backend::{
     copyread::{Reader, FUSE_MAGIC},
@@ -18,7 +18,7 @@ use std::fs::{File, Metadata};
 mod discard;
 pub(super) use discard::torn_error;
 pub(super) use discard::{discard_copy, retain_unverified};
-use discard::{left_half_written, torn};
+use discard::{left_half_written, unfinished};
 
 pub(super) struct TreeFile<'a> {
     pub buffer: &'a mut Vec<u8>,
@@ -27,36 +27,6 @@ pub(super) struct TreeFile<'a> {
     pub dest_dev: Option<u64>,
 }
 
-pub(super) struct Target<'a> {
-    pub dst: At<'a>,
-    stage: &'a Stage,
-}
-
-impl Target<'_> {
-    pub(super) fn failure(
-        &self,
-        p: &mut Progress,
-        w: &File,
-        named: At,
-        e: std::io::Error,
-    ) -> FleaError {
-        let seen = w.metadata();
-        left_half_written(
-            p,
-            self.dst,
-            self.stage,
-            seen,
-            from_io("copy", &named.named.to_string_lossy(), &e),
-        )
-    }
-
-    pub(super) fn sync_failure(&self, p: &mut Progress, w: &File, e: std::io::Error) -> FleaError {
-        if let Some(durability) = p.durability.as_mut() {
-            durability.note_file_failed();
-        }
-        self.failure(p, w, self.dst, e)
-    }
-}
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
@@ -143,33 +113,46 @@ pub(super) fn copy_file_with(
         && kernel::local(source_magic)
         && kernel::local(dest_magic)
         && !stream::test_uses_stream();
-    let target = Target { dst, stage: &stage };
-    let mut digest = (p.for_move && stage.settles_on_close()).then(hasher);
+    let mut prefix = (p.for_move && stage.settles_on_close()).then(stream::Prefix::new);
     let transfer = stream::Transfer {
-        target: &target,
-        source: src,
+        dst,
         meta: &src_meta,
         total,
         durable,
         fast,
         holes_kept: dest_magic.is_some_and(|magic| magic != FUSE_MAGIC),
-        proof: digest.as_mut(),
+        prefix: prefix.as_mut(),
     };
     let result = transfer.run(&mut r, &mut w, buffer, p);
     learned
         .space
         .charge(result.as_ref().map_or(src_meta.len(), |&(done, _)| done));
-    let (done, inflight) = result?;
+    let proof = prefix.map(stream::Prefix::finish);
+    let (done, inflight) = match result {
+        Ok(copied) => copied,
+        Err(error) => {
+            let (at, error) = match error {
+                stream::Failure::Read(e) => (src, e),
+                stream::Failure::Write(e) => (dst, e),
+                stream::Failure::Sync(e) => {
+                    note_file_failed(p);
+                    (dst, e)
+                }
+            };
+            let e = from_io("copy", &at.named.to_string_lossy(), &error);
+            return Err(unfinished(p, dst, &stage, &w, proof.as_ref(), e, false));
+        }
+    };
     if cancelled(p) {
-        // Open until the name is compared, so its number cannot be another file's by then.
-        let error = discard_copy(p, dst, &stage, w.metadata().as_ref().ok(), cancel_err(dst.named));
-        drop(w);
-        return Err(error);
+        return Err(unfinished(p, dst, &stage, &w, proof.as_ref(), cancel_err(dst.named), true));
     }
-    w.flush().map_err(|e| target.failure(p, &w, dst, e))?;
-    // A source another program cut short or rewrote while it was read gives a torn copy, so the copy goes and the item fails.
+    w.flush().map_err(|error| {
+        let e = from_io("copy", &dst.named.to_string_lossy(), &error);
+        unfinished(p, dst, &stage, &w, proof.as_ref(), e, false)
+    })?;
+    // A source another program cut short or rewrote while it was read gives a torn copy.
     if r.changed(&src_meta, src.at) {
-        return Err(torn(p, dst, &stage, w));
+        return Err(unfinished(p, dst, &stage, &w, proof.as_ref(), torn_error(p, dst), true));
     }
     if super::gvfs::streams_with_mode(src.named, dst.named, src_meta.len(), dest_magic) {
         let _ = w.set_permissions(std::fs::Permissions::from_mode(mode));
@@ -204,7 +187,7 @@ pub(super) fn copy_file_with(
             durable,
             inflight,
             send_final_bytes: false,
-            proof: digest.map(|digest| Proof::new(done, digest)),
+            proof,
         },
         w,
         p,
@@ -225,10 +208,6 @@ pub(super) struct Commit<'a> {
 }
 
 pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Result<(), FleaError> {
-    let target = Target {
-        dst: commit.dst,
-        stage: commit.stage,
-    };
     // A batch_syncfs stick confirms 64 files with one syncfs, so a small file skips its own fsync.
     let batch = commit.durable && !commit.stage.settles_on_close()
         && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
@@ -237,25 +216,23 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     } else {
         Ok(())
     };
-    let seen = if let Some(proof) = commit.proof.as_ref().filter(|_| commit.stage.private_folder()) {
-        let checked = proof.verify(Some(&w), commit.stage.at(), p.cancel);
-        if let Err(e) = synced {
-            if let Some(durability) = p.durability.as_mut() {
-                durability.note_file_failed();
-            }
-            let error = from_io("copy", &commit.dst.named.to_string_lossy(), &e);
-            return Err(match checked {
-                Ok(meta) => discard_copy(p, commit.dst, commit.stage, Some(&meta), error),
-                Err(_) => retain_unverified(p, commit.stage.reported_folder(), error),
-            });
-        }
-        Ok(checked.map_err(|_| {
+    let checked = commit.proof.as_ref().filter(|_| commit.stage.private_folder())
+        .map(|proof| proof.verify(Some(&w), commit.stage.at(), p.cancel));
+    if let Err(error) = synced {
+        note_file_failed(p);
+        let e = from_io("copy", &commit.dst.named.to_string_lossy(), &error);
+        return Err(match checked {
+            Some(Ok(meta)) => discard_copy(p, commit.dst, commit.stage, Some(&meta), e),
+            Some(Err(_)) => retain_unverified(p, commit.stage.reported_folder(), e),
+            None => unfinished(p, commit.dst, commit.stage, &w, commit.proof.as_ref(), e, false),
+        });
+    }
+    let seen = match checked {
+        Some(checked) => Ok(checked.map_err(|_| {
             let error = proof_error(p, commit.dst);
             retain_unverified(p, commit.stage.reported_folder(), error)
-        })?)
-    } else {
-        synced.map_err(|e| target.sync_failure(p, &w, e))?;
-        w.metadata()
+        })?),
+        None => w.metadata(),
     };
     // Settling writes can take their final size and date on close.
     let settling = commit.stage.settles_on_close() || !p.for_move && p.manifest.is_none() && commit.stage.own_times();
@@ -283,9 +260,7 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
                 held = Some(meta);
             }
             Err(e) => {
-                if let Some(durability) = p.durability.as_mut() {
-                    durability.note_file_failed();
-                }
+                note_file_failed(p);
                 if commit.proof.is_some() {
                     return Err(landed::unverified(p, commit.dst, e));
                 }
@@ -315,6 +290,12 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
         *carried += commit.done;
     }
     Ok(())
+}
+
+fn note_file_failed(p: &mut Progress) {
+    if let Some(durability) = p.durability.as_mut() {
+        durability.note_file_failed();
+    }
 }
 
 fn proof_error(p: &Progress, dst: At) -> FleaError {

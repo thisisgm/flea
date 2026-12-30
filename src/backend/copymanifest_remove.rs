@@ -4,7 +4,7 @@ use super::{Decoded, Handle, Kept, Outcome, Report, decode};
 use crate::backend::fsinfo::folder_magic;
 use crate::backend::statx::fresh::{Share, left_by};
 use crate::backend::undo::ItemIdentity;
-use crate::backend::undo::leafclaim::{CopyClaims, Refused};
+use crate::backend::undo::leafclaim::{CopyClaims, Refused, check_share_parent};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -162,7 +162,9 @@ pub(super) fn remove_one(
             reason: "it was modified after the copy",
         });
     }
-    let removed = if meta.is_dir() {
+    let removed = if share != Share::Other && !claimed && let Err(error) = check_share_parent(&abs) {
+        Err(error)
+    } else if meta.is_dir() {
         copies.forget_below(&shown);
         abs.symlink_metadata()
             .map(|m| ItemIdentity::record(&m))

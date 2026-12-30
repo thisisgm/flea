@@ -292,6 +292,8 @@ ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
     if (fd_path(fd, path)) {
         if (matches("pread", path) && fault("pread", 0))
             return -1;
+        if (matches("verify-read", path) && getenv("FLEA_FAULT_FORBID_READ"))
+            _exit(125);
         if (matches("verify-read", path) && strstr(path, "/.flea-part-")) {
             const char *ready = getenv("FLEA_FAULT_VERIFY_READY");
             int mark = open(ready, O_WRONLY | O_CREAT | O_EXCL, 0600);
@@ -432,10 +434,11 @@ static int type_fails(const char *path) {
 // does the same for the kernel's SMB client, which stages a folder and renames it.
 static void name_type(const char *path, struct statfs *out) {
     const char *smb = getenv("FLEA_FAULT_SMB");
-    const char *folder = smb ? smb : getenv("FLEA_FAULT_FUSE");
+    const char *fat = getenv("FLEA_FAULT_FAT");
+    const char *folder = smb ? smb : fat ? fat : getenv("FLEA_FAULT_FUSE");
     char *real = folder ? realpath(path, NULL) : NULL;
     if (real && !strncmp(real, folder, strlen(folder)))
-        out->f_type = smb ? 0xFF534D42 : 0x65735546;
+        out->f_type = smb ? 0xFF534D42 : fat ? 0x4D44 : 0x65735546;
     free(real);
 }
 
@@ -596,6 +599,8 @@ int fchmod(int fd, mode_t mode) {
 int fsync(int fd) {
     int (*next)(int) = dlsym(RTLD_NEXT, "fsync");
     char path[PATH_MAX];
+    if (fd_path(fd, path) && matches("file-sync", path) && fault("file-sync", 0))
+        return -1;
     if (getenv("FLEA_FAULT_DOWNLOAD_SYNC") && fd_path(fd, path) && strstr(path, "/.flea-part-")
             && injected_errno("FLEA_FAULT_DOWNLOAD_SYNC"))
         return -1;

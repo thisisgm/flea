@@ -197,4 +197,19 @@ cases! {
     r17_cancel_download_readback
     r17_cancel_upload_readback
     r17_cancel_stderr_flood
+    r18_fuse_move_edited_prefix_enospc
+    r18_fuse_move_edited_sync_failure
+    r18_fuse_move_edited_prefix_cancel
+    r18_fuse_move_owned_prefix_undo
+    r18_upload_narrows_mode
+    r18_upload_edited_after_rename_cancel
+    r18_undo_nfs_checks_child_parent
+    r18_verify_interrupted_without_progress
+    r18_download_setgid_parent
+    r18_sftp_download_setgid_parent
+    r18_download_fat_fallback
+    r18_download_smb_fallback
+    r18_undo_upload_tree_explains_unverified_file
+    r18_cancelled_child_does_not_use_previous_landing
+    r18_partial_copy_undo_retries_unsaved_child
 }

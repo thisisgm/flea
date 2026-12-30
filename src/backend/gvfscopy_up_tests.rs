@@ -182,7 +182,7 @@ fn b5_move_failed_or_cancelled_after_server_rename_recognizes_landed_file() {
         assert_eq!(fs::read(&dst1).unwrap(), payload);
         assert_eq!(ticks.last(), Some(&(payload.len() as u64, payload.len() as u64)));
 
-        // 2. Server completed rename before gio move was cancelled -> recognized as landed Ok(()).
+        // 2. Cancellation after rename preserves the file and reports that it was left unverified.
         unsafe { env::set_var("REVIEW_GIO_MODE", "move_renamed_then_cancel") };
         let dst2 = remote_dir.join("done2.bin");
         let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -197,15 +197,15 @@ fn b5_move_failed_or_cancelled_after_server_rename_recognizes_landed_file() {
                 std::thread::sleep(Duration::from_millis(10));
             }
         });
-        let mut ticks2 = Vec::new();
+        let mut sink = |_: u64, _: u64| {};
         {
-            let mut sink = |d: u64, t: u64| ticks2.push((d, t));
             let mut p = plain_progress(&cancel_flag, &mut sink);
-            copy_any(&src, &dst2, &mut p).unwrap();
+            let err = copy_any(&src, &dst2, &mut p).unwrap_err();
+            assert!(crate::backend::collide::cancelled(&err.msg), "{err:?}");
+            assert!(err.msg.contains(&*dst2.to_string_lossy()), "{err:?}");
         }
         waiter.join().unwrap();
         assert_eq!(fs::read(&dst2).unwrap(), payload);
-        assert_eq!(ticks2.last(), Some(&(payload.len() as u64, payload.len() as u64)));
 
         // 3. Failure before the rename reports the remote stage.
         unsafe { env::set_var("REVIEW_GIO_MODE", "move_fail_stuck") };

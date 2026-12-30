@@ -5,7 +5,7 @@ from pathlib import Path
 import threading
 import time
 
-from ownership import landing
+from ownership import landing, mounted
 from round15 import assert_cleanup_faults
 from transfers import DATA
 
@@ -31,7 +31,7 @@ elif cmd == "copy":
     stage = Path(sys.argv[-1])
     data = src.read_bytes()
     stage.write_bytes(data)
-    stage.chmod(0o666)
+    stage.chmod(src.stat().st_mode & 0o7777)
     if mode == "replace":
         before = stage.stat().st_ino
         stage.rename(stage.with_name("original"))
@@ -46,20 +46,27 @@ elif cmd == "move":
         os.utime(src, ns=(before.st_atime_ns, before.st_mtime_ns))
         assert src.stat().st_ino == before.st_ino
         report.write_text("edited before rename, mtime restored")
-    src.rename(sys.argv[-1])
+    target = Path(sys.argv[-1])
+    src.rename(target)
+    if mode == "edit-cancel":
+        before = target.stat()
+        target.write_bytes(b"r" * before.st_size)
+        os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
+        report.write_text("edited after rename, mtime restored")
+        time.sleep(30)
 else:
     raise AssertionError(sys.argv)
 """
 
 
-def paths(fixture, other, *, upload=False, mode="regular"):
-    mount = "sftp:host=test" if upload else "smb-share:server=test,share=test"
+def paths(fixture, other, *, upload=False, mode="regular", sftp=False):
+    mount = "sftp:host=test" if upload or sftp else "smb-share:server=test,share=test"
     remote = Path(fixture.env["XDG_RUNTIME_DIR"]) / "gvfs" / mount
     remote.mkdir(parents=True)
     local = landing(other, "local")
     source = (local if upload else remote) / "file"
     source.write_bytes(PAYLOAD)
-    source.chmod(0o666 if upload else 0o644)
+    source.chmod(0o644)
     helpers = landing(fixture.root, "bin")
     helper = helpers / "gio"
     helper.write_text(GIO)
@@ -85,7 +92,8 @@ def replace_bytes(file, data):
 def late_download(fixture, other, *, sync):
     source, dest, _ = paths(fixture, other)
     if sync:
-        fixture.env.update(FLEA_FAULT_SMB=str(dest), FLEA_FAULT_DOWNLOAD_SYNC=str(errno.EIO))
+        fixture.env.update(FLEA_FAULT_MOUNTS=mounted(fixture, dest),
+                           FLEA_FAULT_DOWNLOAD_SYNC=str(errno.EIO))
     fixture.env["FLEA_FAULT_ONCE"] = "1"
     target = dest / source.name
     with fixture.backend("download-mode", f"{dest}/", "resume") as wire:
@@ -213,14 +221,14 @@ def r17_manifest_keeps_retained_child_path(fixture, other):
 
 def r17_download_refuses_public_stage(fixture, other):
     source, dest, _ = paths(fixture, other)
-    with fixture.backend("download-public", f"{dest}/", 0) as wire:
+    with fixture.backend("download-public", f"{dest}/", 0, before=lambda: os.umask(0)) as wire:
         wire.transfer("copy", source, dest)
         done, seen = wire.until("transferdone")
     stages = list(dest.glob(".flea-part-*"))
     print(f"public stage: {stages} done={done}", flush=True)
     assert not done["ok"] and not (dest / source.name).exists(), seen
     stage, = stages
-    assert stage.stat().st_mode & 0o022 and not list(stage.iterdir()), stage
+    assert stage.stat().st_mode & 0o777 == 0o777 and not list(stage.iterdir()), stage
     assert any(str(stage) in row.get("err", "") for row in seen), seen
 
 

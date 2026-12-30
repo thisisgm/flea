@@ -1,5 +1,8 @@
 // How a copied file that did not finish goes: only the file this copy wrote, never another item that has its name by now.
 use super::{At, FleaError, Progress, Stage};
+use crate::backend::copyfile::{cancelled, proof::Proof};
+use crate::backend::opsreq::destdir;
+use crate::backend::undo::ItemIdentity;
 use crate::backend::copyfile::{left_partial, remember_landed, root::set_aside};
 use crate::backend::undo::leafclaim::Refused;
 use crate::backend::unheld;
@@ -101,15 +104,41 @@ pub(in crate::backend::copyfile) fn torn_error(p: &Progress, dst: At) -> FleaErr
     )
 }
 
-pub(super) fn torn(p: &mut Progress, dst: At, stage: &Stage, w: File) -> FleaError {
-    let e = torn_error(p, dst);
-    let e = discard_copy(p, dst, stage, w.metadata().as_ref().ok(), e);
-    drop(w);
-    e
+// The open inode may have been edited in place. Its metadata alone cannot authorize cleanup.
+pub(super) fn unfinished(
+    p: &mut Progress,
+    dst: At,
+    stage: &Stage,
+    w: &File,
+    proof: Option<&Proof>,
+    e: FleaError,
+    discard: bool,
+) -> FleaError {
+    let seen = if p.for_move && stage.settles_on_close() {
+        let checked = proof
+            .and_then(|proof| proof.verify(None, stage.at(), p.cancel).ok())
+            .filter(|meta| w.metadata().is_ok_and(|held| {
+                ItemIdentity::record(meta).unchanged_for_move(&ItemIdentity::record(&held))
+            }));
+        match checked {
+            Some(meta) if !cancelled(p) => Ok(meta),
+            _ => return retain_unverified(p, Some(destdir::spelled(stage.at()).into_owned()), e),
+        }
+    } else {
+        w.metadata()
+    };
+    if discard {
+        discard_copy(p, dst, stage, seen.as_ref().ok(), e)
+    } else {
+        left_half_written(p, dst, stage, seen, e)
+    }
 }
 
 pub(in crate::backend::copyfile) fn retain_unverified(p: &mut Progress<'_>, path: Option<std::path::PathBuf>, mut e: FleaError) -> FleaError {
     p.note_unverified_remnant();
+    if let Some(durability) = p.durability.as_mut() {
+        durability.landed = None;
+    }
     e.where_ = unheld::RETAINED.to_string();
     if let Some(path) = path {
         if crate::backend::collide::cancelled(&e.msg) {

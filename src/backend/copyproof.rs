@@ -69,17 +69,15 @@ impl Proof {
             let mut offset = 0;
             while offset < len {
                 let n = (len - offset).min(CHUNK as u64) as usize;
-                check.progress()?;
-                source.read_exact_at(&mut from[..n], offset)?;
-                check.progress()?;
-                file.as_file().read_exact_at(&mut to[..n], offset)?;
+                read_exact_at(&source, &mut from[..n], offset, check)?;
+                read_exact_at(file.as_file(), &mut to[..n], offset, check)?;
                 if from[..n] != to[..n] {
                     return Err(changed());
                 }
                 digest.update(&from[..n]);
                 offset += n as u64;
             }
-            check.progress()?;
+            check.running()?;
             Ok((Self::new(len, digest), verified_meta(file.as_file(), &at, before, len)?))
         })
     }
@@ -105,20 +103,30 @@ fn digest_file(file: &File, len: u64, check: &Check) -> io::Result<Context> {
     let mut buf = [0; CHUNK];
     let mut offset = 0;
     while offset < len {
-        check.progress()?;
-        let wanted = (len - offset).min(CHUNK as u64) as usize;
-        match file.read_at(&mut buf[..wanted], offset) {
+        let n = (len - offset).min(CHUNK as u64) as usize;
+        read_exact_at(file, &mut buf[..n], offset, check)?;
+        digest.update(&buf[..n]);
+        offset += n as u64;
+    }
+    check.running()?;
+    Ok(digest)
+}
+
+fn read_exact_at(file: &File, mut buf: &mut [u8], mut offset: u64, check: &Check) -> io::Result<()> {
+    while !buf.is_empty() {
+        check.running()?;
+        match file.read_at(buf, offset) {
             Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
             Ok(n) => {
-                digest.update(&buf[..n]);
+                check.chunks.fetch_add(1, Relaxed);
                 offset += n as u64;
+                buf = &mut buf[n..];
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(e),
         }
     }
-    check.progress()?;
-    Ok(digest)
+    Ok(())
 }
 
 #[derive(Default)]
@@ -128,11 +136,10 @@ struct Check {
 }
 
 impl Check {
-    fn progress(&self) -> io::Result<()> {
+    fn running(&self) -> io::Result<()> {
         if self.stopped.load(Relaxed) {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        self.chunks.fetch_add(1, Relaxed);
         Ok(())
     }
 }
@@ -150,7 +157,7 @@ fn bounded<T: Send + 'static>(
     let (send, recv) = mpsc::channel();
     copyread::spawn_reader(move || {
         let _slot = slot;
-        let result = worker.progress().and_then(|()| verify(&worker));
+        let result = worker.running().and_then(|()| verify(&worker));
         let _ = send.send(result);
     })?;
     let mut last = 0;
