@@ -108,7 +108,9 @@ pub(super) fn start(
         return answer(out, st, pool, tb, &paths, first, line);
     }
     let picker = crate::json::field_usize(line, "pickerGen");
-    finish_search(&mut super::listwork::requestgen::Writer::new(out, picker), st, true);
+    if finish_search(&mut super::listwork::requestgen::Writer::new(out, picker), st, true) {
+        forget_rows(st, pool);
+    }
     let (line, mime) = (line.to_owned(), Arc::clone(&tb.mime));
     // This permit bounds whole history builds. Row readers enforce each server's own cap.
     gate.read("listpaths", BASE.into(), BASE.into(), picker, move |_permit| {

@@ -114,13 +114,9 @@ impl Shell {
         let folder = parent(path);
         if folder != host.pane.path()
             && let Some(columns) = host.columns.as_ref().filter(|c| c.area.visible)
-            && columns
-                .area
-                .peeks
-                .source(folder)
-                .is_some_and(|s| !s.writable)
+            && let Some(writable) = columns.area.peeks.landed_writable(folder)
         {
-            return true;
+            return !writable;
         }
         host.backend
             .as_ref()

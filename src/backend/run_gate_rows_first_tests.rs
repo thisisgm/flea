@@ -245,3 +245,37 @@ fn capped_remote_sort_first_window_answers_sort_error_and_leaves_listing_intact(
     );
     assert_eq!(l.st.generation, before_gen + 1);
 }
+
+#[test]
+fn refused_listpaths_invalidates_rows_reordered_by_search_cancellation() {
+    let mut l = Loop::new("listpaths-search-order");
+    let _body = crate::backend::iomount::test_hold_body(remote_body(&l.dir.join("share")));
+    // The weaker root match arrives first. Leave enough descendants to keep the walk open.
+    l.dir.dir("local/sub/a/b/c/d");
+    l.dir.file("local/xhit", "");
+    l.dir.file("local/sub/hit", "");
+    let path = crate::json::escape(&text(&l.dir.join("local")));
+    l.request(&format!(r#"{{"c":"search","path":"{path}","query":"hit"}}"#));
+    assert_eq!(kinds(&l.said()), ["listed"]);
+    assert!(!l.st.search.as_mut().unwrap().step(&mut l.st.listing));
+    assert_eq!(l.st.listing.name(0), "xhit");
+    let before = l.st.generation;
+
+    let mut held = Vec::new();
+    while let Some(permit) = l.gate.acquire_row_permit("/".into()) {
+        held.push(permit);
+    }
+    l.request(r#"{"c":"listpaths","paths":[],"first":10}"#);
+    assert_eq!(kinds(&l.said()), ["searched"]);
+    assert_eq!(l.st.listing.name(0), "sub/hit");
+    let failed = l.wait(is_rows);
+    assert!(l.feed(failed) == Control::Continue);
+    let error = l.said();
+    assert_eq!(field_str(&error, "where").as_deref(), Some("listpaths"));
+    assert_eq!(l.st.generation, before + 1);
+
+    l.request(&format!(r#"{{"c":"paths","rows":[0],"listing":{before}}}"#));
+    let refused = l.said();
+    assert_eq!(kinds(&refused), ["error"]);
+    assert_eq!(field_str(&refused, "where").as_deref(), Some("stale"));
+}

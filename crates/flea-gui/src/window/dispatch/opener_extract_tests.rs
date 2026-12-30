@@ -357,43 +357,5 @@ fn read_only_neighbour_archive_previews_the_requested_path(cx: &mut TestAppConte
     quit(&shell, &mut cx);
 }
 
-#[gpui::test]
-fn neighbour_archive_uses_the_peek_permission_before_a_listing(cx: &mut TestAppContext) {
-    use crate::{columns::peeks::Peeked, window::columns_tests::host};
-    use flea::keys::Context as Keys;
-    let (shell, mut cx, _, _keep) = shell(cx);
-    switch(&shell, &mut cx, true, true);
-    set_cursor(&shell, &mut cx, 1);
-    cx.update(|window, cx| {
-        shell.update(cx, |shell, cx| {
-            shell.set_view(crate::window::startup::View::Columns, window, cx);
-            let mut doc = host::document(shell, "/other", &[("requested.zip", false)], false);
-            if let Json::Obj(fields) = &mut doc {
-                fields.push(("w".into(), Json::Bool(false)));
-            }
-            let peek = Peeked::from_json(&doc).unwrap().unwrap();
-            let pane = shell.panes[0].as_mut().unwrap();
-            let peeks = &mut pane.columns.as_mut().unwrap().area.peeks;
-            peeks.pending.track(&peek.path, &peek.sent());
-            shell.columns_event(0, &crate::backend::Event::Peeked(doc), window, cx);
-            shell.open_file(0, "/other/requested.zip".into(), window, cx);
-        });
-    });
-    assert_eq!(looking(&shell, &mut cx), "true");
-    assert!(extracts().is_empty());
-    assert!(launched().is_empty());
-    shell.read_with(&cx, |s, _| {
-        assert_eq!(s.keyboard.context, Keys::Preview);
-        assert_ne!(s.quick_look.as_ref().unwrap().meta, 0);
-    });
-    cx.simulate_keystrokes("escape");
-    assert_eq!(looking(&shell, &mut cx), "false");
-    shell.read_with(&cx, |s, _| {
-        assert_eq!(s.keyboard.context, Keys::Listing);
-        assert_eq!(s.quick_look.as_ref().unwrap().meta, 0);
-    });
-    assert_eq!(read(&shell, &mut cx, "cursor", &[]), "1");
-    cx.simulate_keystrokes("down");
-    assert_eq!(read(&shell, &mut cx, "cursor", &[]), "2");
-    quit(&shell, &mut cx);
-}
+#[path = "opener_extract_peek_tests.rs"]
+mod peek;
