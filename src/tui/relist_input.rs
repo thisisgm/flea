@@ -108,7 +108,7 @@ fn is_plain_text_key(key: &Key) -> bool {
         )
 }
 
-fn modal_or_focus_open(model: &Model) -> bool {
+fn live_modal_open(model: &Model) -> bool {
     model.choose_pending
         || model.combining.card.is_some()
         || model.converting.card.is_some()
@@ -120,9 +120,24 @@ fn modal_or_focus_open(model: &Model) -> bool {
         || model.places.is_open()
         || model.sheet
         || model.prompts.trash.is_some()
+}
+
+fn modal_or_focus_open(model: &Model) -> bool {
+    live_modal_open(model)
         || model.editor.is_some()
         || model.preview_focus
         || model.quicklook
+}
+
+fn clear_for_live_modal(model: &mut Model) -> bool {
+    if !live_modal_open(model) {
+        return false;
+    }
+    model.relist.input.clear_queued_keys();
+    if !waiting_for_relist(model) {
+        model.relist.input.start(false);
+    }
+    true
 }
 
 fn handles_directly(model: &Model, key: &Key, map: &Map, action: &str) -> bool {
@@ -141,6 +156,9 @@ pub(in crate::tui) fn buffer_key(model: &mut Model, key: &Key, map: &Map) -> boo
         model.relist.input.jump_wait = JumpWait::Idle;
     } else if model.relist.input.jump_wait != JumpWait::AwaitingReply {
         model.relist.input.clear_keys();
+        return false;
+    }
+    if clear_for_live_modal(model) {
         return false;
     }
     if model.relist.input.keys.is_empty() && !waiting_for_relist(model) {
@@ -251,6 +269,9 @@ pub(in crate::tui) fn replay_keys(
     map: &Map,
     wire: &mut Wire,
 ) -> io::Result<bool> {
+    if clear_for_live_modal(model) {
+        return Ok(false);
+    }
     let mut replayed = false;
     let mut steps = 0;
     while steps < MAX_REPLAY_PER_TURN
@@ -261,6 +282,9 @@ pub(in crate::tui) fn replay_keys(
         && (model.editor.is_some()
             || (!model.name_filter.waiting && !model.fuzzy_jump.holds() && rows_ready(model)))
     {
+        if clear_for_live_modal(model) {
+            break;
+        }
         let Some(queued) = model.relist.input.keys.pop_front() else {
             if !replayed {
                 model.relist.input.start(false);
@@ -336,6 +360,9 @@ pub(in crate::tui) fn replay_keys(
             return Ok(true);
         }
         replayed = true;
+        if clear_for_live_modal(model) {
+            break;
+        }
         if expected_editor.is_some() && model.editor.is_none() {
             model.relist.input.start(false);
             break;

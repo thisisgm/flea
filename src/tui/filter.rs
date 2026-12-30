@@ -21,6 +21,16 @@ pub struct Matches {
     pub(super) located_restore: Option<usize>,
 }
 impl Matches {
+    pub(in crate::tui) fn request_id(&self) -> usize {
+        self.id
+    }
+
+    pub(in crate::tui) fn answered_rows<'a>(&'a self, query: &str) -> Option<&'a [usize]> {
+        self.rows
+            .as_deref()
+            .filter(|_| !query.is_empty() && !self.waiting)
+    }
+
     // A renumbered listing or a cleared query leaves no answer standing.
     pub fn reset(&mut self) {
         self.rows = None;
@@ -123,6 +133,9 @@ pub fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<()> {
     let selected_before = m.selected.len();
     let cursor_before = m.cursor;
     m.selected.retain(|i| rows.binary_search(i).is_ok());
+    if m.selected.len() != selected_before {
+        m.relist.input.sync_marks(&m.selected);
+    }
     if rows.binary_search(&m.cursor).is_err() { m.cursor = rows.first().copied().unwrap_or(m.top); }
     if m.selected.len() != selected_before || m.cursor != cursor_before {
         m.clear_key_arm();

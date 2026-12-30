@@ -1,7 +1,10 @@
 use super::*;
 use crate::jsondoc::{self, Json};
-use crate::tui::{keymap::Map, render, theme::Theme, wire};
-use std::time::Duration;
+use crate::tui::{
+    action_key_tests::drain, actions, input::Key, keymap::Map, model::Model,
+    render::{self, DrawnSurface}, theme::Theme, wire,
+};
+use std::{path::PathBuf, time::Duration};
 
 #[test]
 fn screen_drawn_surface_and_note_painted_reuse_snapshot() {
@@ -114,5 +117,126 @@ fn screen_drawn_surface_and_note_painted_reuse_snapshot() {
 
     screen.clear();
     assert_eq!(screen.drawn_surface(), DrawnSurface::Hidden);
+    wire::finish(wire, reader);
+}
+
+#[test]
+fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
+    let (mut wire, reader) = wire::echo_wire();
+    let mut m = Model::new(PathBuf::from("/w"), &Json::Null);
+    m.track_paint();
+    m.preview_visible = false;
+    m.resize_body(render::body_height(5));
+    m.columns = 80;
+    assert_eq!(m.file_capacity(), 1);
+    m.open(PathBuf::from("/w"), &mut wire).unwrap();
+    m.receive(
+        jsondoc::parse(r#"{"t":"listed","path":"/w","listing":1,"n":100000}"#).unwrap(),
+        &mut wire,
+    )
+    .unwrap();
+    m.receive(
+        jsondoc::parse(
+            r#"{"t":"rows","listing":1,"start":0,"rows":[{"n":"r0.txt","source":"1:0:32768"}]}"#,
+        )
+        .unwrap(),
+        &mut wire,
+    )
+    .unwrap();
+    drain(&mut wire);
+
+    let theme = Theme::from_text("");
+    let map = Map::load();
+    let now = Instant::now();
+    let mut screen = render::Screen::new();
+    let mut out = Vec::new();
+    let size = render::TerminalSize {
+        columns: 80,
+        lines: 5,
+    };
+
+    screen
+        .draw_to(&m, &theme, &map, size, Duration::ZERO, now, &mut out)
+        .unwrap();
+    m.note_painted_surface(screen.drawn_surface());
+    let _ = m.relist.input.take_unseen_probes();
+
+    // K growth-only Shift+J extensions before painting must do zero unseen-set retain walks.
+    const K: usize = 500;
+    for _ in 0..K {
+        actions::key(&mut m, &Key::character('J', "shift"), &map, &mut wire).unwrap();
+    }
+    drain(&mut wire);
+    assert_eq!(m.selected.len(), K + 1);
+    assert_eq!(m.relist.input.unseen_marks_len(), K);
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, 0),
+        "growth-only Shift+J extensions must never walk unseen_marks"
+    );
+
+    // Deliver only the last 1-row window and paint once: only the 1 visible slot is probed.
+    m.receive(
+        jsondoc::parse(&format!(
+            r#"{{"t":"rows","listing":1,"start":{K},"rows":[{{"n":"r{K}.txt","source":"1:{K}:32768"}}]}}"#
+        ))
+        .unwrap(),
+        &mut wire,
+    )
+    .unwrap();
+    out.clear();
+    screen
+        .draw_to(
+            &m,
+            &theme,
+            &map,
+            render::TerminalSize {
+                columns: 80,
+                lines: 5,
+            },
+            Duration::ZERO,
+            now,
+            &mut out,
+        )
+        .unwrap();
+    let surface = screen.drawn_surface();
+    m.note_painted_surface(surface);
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, 1),
+        "changed 1-slot paint probes only the single visible slot"
+    );
+    assert_eq!(m.relist.input.unseen_marks_len(), K - 1);
+
+    // Repeated unchanged paints with K - 1 offscreen unseen marks must hit O(1) reuse.
+    for _ in 0..50 {
+        m.note_painted_surface(surface);
+    }
+    assert_eq!(
+        m.relist.input.take_unseen_probes(),
+        (0, 0),
+        "unchanged frames must skip unseen-set and viewport walks"
+    );
+
+    // Bulk removal via filter reply reconciles unseen_marks cleanly.
+    m.apply_filter("r0".into(), &mut wire).unwrap();
+    let req = drain(&mut wire)
+        .into_iter()
+        .rev()
+        .find(|line| wire::text(line, "c") == "filter")
+        .expect("filter request sent");
+    m.receive(
+        jsondoc::parse(&format!(
+            r#"{{"t":"filtered","id":{},"query":"r0","n":100000,"rows":[0],"listing":1}}"#,
+            wire::count(&req, "id")
+        ))
+        .unwrap(),
+        &mut wire,
+    )
+    .unwrap();
+    assert_eq!(m.selected.len(), 1);
+    assert_eq!(m.relist.input.unseen_marks_len(), 0);
+    let (sync_probes, _) = m.relist.input.take_unseen_probes();
+    assert_eq!(sync_probes, K - 1);
     wire::finish(wire, reader);
 }

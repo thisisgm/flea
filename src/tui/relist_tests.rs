@@ -207,3 +207,9 @@ mod r6;
 mod r6_surface;
 #[path = "relist_r7_tests.rs"]
 mod r7;
+#[path = "relist_r8_tests.rs"]
+mod r8;
+#[path = "relist_r8_cursor_tests.rs"]
+mod r8_cursor;
+#[path = "relist_r8_modal_tests.rs"]
+mod r8_modal;

@@ -211,6 +211,7 @@ impl Model {
                 if let Some(row) = self.restore_marks.remove(&path) { self.selected_rows.insert(index as usize, row); }
             }
             if let Some(index) = self.selected.first() { self.cursor = *index; }
+            self.relist.input.mark_bulk_selection(self.selected.is_empty());
             self.clear_key_arm();
         } else { self.fail_text(tui::words::args("tui.model.restore_deletion", vec![text(value, "error").into()])); }
         self.restore_selection.clear();
@@ -267,7 +268,6 @@ impl Model {
     pub fn remember_selection(&mut self) {
         self.selected_rows.retain(|i, _| self.selected.contains(i));
         self.find.marks.retain(|i, _| self.selected.contains(i));
-        self.relist.input.sync_marks(&self.selected);
         self.remember_visible_selection();
     }
     pub(in crate::tui) fn clear_key_arm(&mut self) {

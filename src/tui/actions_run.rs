@@ -231,7 +231,7 @@ pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Resu
                 .into_iter()
                 .filter(|i| !m.selected.contains(i))
                 .collect();
-            m.relist.input.clear_marks_paint();
+            m.relist.input.mark_bulk_selection(m.selected.is_empty());
         }
         "selectAll" => {
             m.selected = if m.filter.is_empty() {
@@ -239,7 +239,7 @@ pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Resu
             } else {
                 m.shown().into_iter().collect()
             };
-            m.relist.input.clear_marks_paint();
+            m.relist.input.mark_bulk_selection(m.selected.is_empty());
         }
         "toggleHidden" => {
             m.hidden = !m.hidden;

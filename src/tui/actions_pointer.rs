@@ -3,6 +3,22 @@ use super::super::input::{WHEEL_DOWN, WHEEL_UP};
 use super::{act, navigate, tab, Key, Map, Model, Wire};
 use std::io;
 
+fn select_range(m: &mut Model, a: usize, a_painted: bool, b: usize, b_painted: bool) {
+    let (lo, hi) = (a.min(b), a.max(b));
+    m.selected = if m.filter.is_empty() {
+        (lo..=hi).collect()
+    } else {
+        m.shown().into_iter().filter(|i| *i >= lo && *i <= hi).collect()
+    };
+    m.relist.input.mark_bulk_selection(m.selected.is_empty());
+    if m.selected.contains(&a) && !a_painted {
+        m.relist.input.mark_row(a, false);
+    }
+    if m.selected.contains(&b) && !b_painted {
+        m.relist.input.mark_row(b, false);
+    }
+}
+
 pub(super) fn pointer_key(
     m: &mut Model,
     key: &Key,
@@ -129,14 +145,9 @@ pub(super) fn pointer_key(
     m.sort_anchor = None;
     if pointer.motion {
         if let Some(anchor) = m.drag_anchor {
-            m.selected = if m.filter.is_empty() {
-                (anchor.min(index)..=anchor.max(index)).collect()
-            } else {
-                m.shown()
-                    .into_iter()
-                    .filter(|i| *i >= anchor.min(index) && *i <= anchor.max(index))
-                    .collect()
-            };
+            let anchor_painted = m.relist.input.row_is_painted(m, anchor);
+            let index_painted = m.relist.input.row_is_painted(m, index);
+            select_range(m, anchor, anchor_painted, index, index_painted);
             m.cursor = index;
             m.remember_selection();
         }
@@ -146,6 +157,7 @@ pub(super) fn pointer_key(
         m.cursor = index;
         if !m.selected.contains(&index) {
             m.selected.clear();
+            m.relist.input.clear_marks_paint();
         }
         return act(m, "menu", w);
     }
@@ -153,6 +165,8 @@ pub(super) fn pointer_key(
         return Ok(());
     }
     let old = m.cursor;
+    let old_painted = m.relist.input.row_is_painted(m, old);
+    let index_painted = m.relist.input.row_is_painted(m, index);
     m.cursor = index;
     if key.mods == "ctrl" || key.mods == "super" {
         // Only a row the last plain click chose joins Ctrl+click's selection; a cursor left by keys or a reload, or a row Ctrl+click took out, does not.
@@ -163,21 +177,19 @@ pub(super) fn pointer_key(
         let drawn = m.filter.is_empty() || m.shown().contains(&old);
         if m.selected.is_empty() && old != index && clicked && drawn {
             m.selected.insert(old);
+            m.relist.input.mark_row(old, old_painted);
         }
-        if !m.selected.remove(&index) {
+        if m.selected.remove(&index) {
+            m.relist.input.unmark_row(index, m.selected.is_empty());
+        } else {
             m.selected.insert(index);
+            m.relist.input.mark_row(index, index_painted);
         }
     } else if key.mods == "shift" {
-        m.selected = if m.filter.is_empty() {
-            (old.min(index)..=old.max(index)).collect()
-        } else {
-            m.shown()
-                .into_iter()
-                .filter(|i| *i >= old.min(index) && *i <= old.max(index))
-                .collect()
-        };
+        select_range(m, old, old_painted, index, index_painted);
     } else if key.mods.is_empty() {
         m.selected.clear();
+        m.relist.input.clear_marks_paint();
         m.drag_anchor = Some(index);
         if let Some(path) = m.current_path() {
             const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(400);

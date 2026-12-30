@@ -266,6 +266,7 @@ pub(super) fn run(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
                 ])?;
             } else {
                 m.selected.clear();
+                m.relist.input.clear_marks_paint();
             }
         }
         "quit" => m.quit = true,
