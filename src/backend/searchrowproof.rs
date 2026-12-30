@@ -23,10 +23,20 @@ impl Cache {
         self.recount();
     }
 
-    pub(in crate::backend) fn has_unchanged_inode(&self, path: &Path, shown: &Meta) -> bool {
-        self.reuse_rendered && self.inodes.covered(path) && shown.watch.is_some()
+    // Only a published listing can start a new coverage interval. Every eviction drops its proof.
+    pub(in crate::backend) fn publish_coverage(&mut self, generation: u64) {
+        if self.published_generation == Some(generation) { return; }
+        self.published_generation = Some(generation);
+        for entry in self.entries.values_mut() {
+            entry.published = self.reuse_rendered;
+        }
+    }
+
+    pub(in crate::backend) fn has_unchanged_inode(&self, generation: u64, path: &Path, shown: &Meta) -> bool {
+        self.published_generation == Some(generation)
+            && self.reuse_rendered && self.inodes.covered(path) && shown.watch.is_some()
             && self.entries.get(path).is_some_and(|entry| {
-                entry.meta.ino == shown.ino && entry.meta.dev == shown.dev
+                entry.published && entry.meta.ino == shown.ino && entry.meta.dev == shown.dev
             })
     }
 }

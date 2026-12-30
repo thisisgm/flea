@@ -14,6 +14,9 @@ fn recursive_attrib_overflow_reports_only_coverage() {
     fs::write(f.scope().join("needle.txt"), b"x").unwrap();
     let mut wire = Wire::new(&f);
     let listing = settled_search(&mut wire, &f.scope(), &f.scope(), "needle");
+    wire.send(r#"{"c":"window","start":0,"count":1}"#);
+    let batch = wire.until(|line| kind(line) == "rows");
+    assert_eq!(field_usize(batch.last().unwrap(), "listing"), Some(listing));
     let max: usize = fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")
         .unwrap()
         .trim()
@@ -48,6 +51,14 @@ fn saturated_attrib_on_displayed_hard_link_refreshes() {
 }
 
 fn assert_saturated_attrib(alias: Option<bool>) {
+    let capacity = fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")
+        .ok()
+        .and_then(|value| value.trim().parse::<usize>().ok());
+    if capacity.is_none_or(|capacity| capacity < 4098) {
+        eprintln!("SKIP path-cap saturation requires fs.inotify.max_queued_events >= 4098, found {capacity:?}");
+        return;
+    }
+
     let f = Fixture::new();
     let deep = f.scope().join("deep");
     fs::create_dir(&deep).unwrap();

@@ -325,8 +325,8 @@ fn round5_refused_nfs_snapshot_stays_out_of_local_watch_retries() {
 
     let dir = TestDir::new("refused-nested-nfs");
     dir.dir("local");
-    dir.file("needle", "");
-    dir.file(".hidden", "nas\n");
+    dir.isolated_write("needle", "");
+    dir.isolated_write(".hidden", "nas\n");
     let denied = dir.dir("nas/denied");
     dir.assert_contains(&denied);
     std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).expect("deny directory reads");
@@ -355,7 +355,7 @@ fn round5_refused_nfs_snapshot_stays_out_of_local_watch_retries() {
     };
 
     let before = epoch(&h);
-    std::fs::write(dir.join(".hidden"), b"").expect("reveal the NFS subtree");
+    dir.isolated_write(".hidden", "");
     let (initial, reads) = apply(&mut h);
     assert!(reads > 1, "the reveal reads the nested snapshot");
     assert_eq!(initial.matches(r#""t":"listed""#).count(), 1, "{initial}");
@@ -364,12 +364,12 @@ fn round5_refused_nfs_snapshot_stays_out_of_local_watch_retries() {
 
     let mut noise = Vec::new();
     for i in 0..6 {
-        dir.file(&format!("local/unrelated_{i}"), "");
+        dir.isolated_write(&format!("local/unrelated_{i}"), "");
         let (out, reads) = apply(&mut h);
         noise.push((out.is_empty(), reads, epoch(&h) - before));
     }
 
-    dir.file("local/needle2", "");
+    dir.isolated_write("local/needle2", "");
     let (matched, _) = apply(&mut h);
     assert_eq!(matched.matches(r#""t":"listed""#).count(), 1, "{matched}");
     assert!(matched.contains("local/needle2"), "{matched}");

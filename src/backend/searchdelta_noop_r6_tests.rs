@@ -19,20 +19,20 @@ fn added_tag_rewrite_after_new_query(swap_membership: bool) {
     let dir = TestDir::new("query-during-tag-hold");
     let work = ["work".to_string()];
     for i in 0..51 {
-        let path = dir.file(&format!("needle_{i:03}"), "");
+        let path = dir.isolated_write(&format!("needle_{i:03}"), "");
         if i != 50 {
             tags::write_names(&path, &work).expect("tag a match");
         }
     }
     dir.dir("local");
-    let noise = dir.file("local/scratch", "");
+    let noise = dir.isolated_write("local/scratch", "");
     let mut h = R2NoopHarness::open(&dir, "tag:work need", 5, false);
     h.settle_initial_tags();
     assert_eq!(h.st.search_session.as_ref().expect("open session").pending_rest_count(), 45);
 
     let hold = tagreadprobe::Hold::new(dir.path().to_path_buf());
     for (name, tagged) in [("needle_049", !swap_membership), ("needle_050", swap_membership)] {
-        let file = dir.file(".incoming", "");
+        let file = dir.isolated_write(".incoming", "");
         if tagged {
             tags::write_names(&file, &work).expect("tag the replacement");
         }
@@ -109,13 +109,13 @@ fn queued_tag_reads(swap_membership: bool) {
     let dir = TestDir::new("queued-tag-reads");
     let work = ["work".to_string()];
     for i in 0..51 {
-        let path = dir.file(&format!("needle_{i:03}"), "");
+        let path = dir.isolated_write(&format!("needle_{i:03}"), "");
         if i != 50 {
             tags::write_names(&path, &work).expect("tag a match");
         }
     }
     dir.dir("local");
-    let noise = dir.file("local/scratch", "");
+    let noise = dir.isolated_write("local/scratch", "");
 
     let initial_read = tagreadprobe::Hold::new(dir.join("needle_000"));
     let mut h = R2NoopHarness::open(&dir, "tag:work zzzzzzzzz", 5, false);
@@ -126,7 +126,7 @@ fn queued_tag_reads(swap_membership: bool) {
 
     let first_read = tagreadprobe::Hold::new(dir.join("needle_049"));
     for (name, tagged) in [("needle_049", !swap_membership), ("needle_050", swap_membership)] {
-        let file = dir.file(".incoming", "");
+        let file = dir.isolated_write(".incoming", "");
         if tagged {
             tags::write_names(&file, &work).expect("tag the replacement");
         }
@@ -147,7 +147,7 @@ fn queued_tag_reads(swap_membership: bool) {
     let stamp = h.st.generation;
 
     let second_read = tagreadprobe::Hold::new(dir.join("local/fresh"));
-    dir.file("local/fresh", "");
+    dir.isolated_write("local/fresh", "");
     h.watch_core().wait_structural();
     assert!(h.drain_worker_delta().is_empty(), "queueing the read leaves the listing alone");
     first_read.release();
@@ -216,7 +216,7 @@ fn refused_remote_reset_probe_is_reported_once_and_never_queued() {
 fn tagged_destination_already_shown_stays_quiet_on_late_moved_to() {
     let dir = TestDir::new("tagged-late-moved-to");
     dir.dir("other");
-    let path = dir.file("other/needle", "");
+    let path = dir.isolated_write("other/needle", "");
     tags::write_names(&path, &["work".to_string()]).expect("tag the destination");
     let mut h = R2NoopHarness::open(&dir, "tag:work needle", 10, false);
     h.settle_initial_tags();
@@ -265,9 +265,13 @@ fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
         let (mut shown, _) = windowreq::window_metas(&mut h.st, 0, 1).unwrap();
 
         let burst = || {
-            for i in 0..TOUCHED_CAP {
-                dir.file(&format!("noise/item_{i:04}"), "");
-            }
+            let status = std::process::Command::new("sh")
+                .args(["-c", r#"for path do : > "$path" || exit; done"#, "sh"])
+                .args((0..TOUCHED_CAP).map(|i| format!("noise/item_{i:04}")))
+                .current_dir(dir.path())
+                .status()
+                .unwrap();
+            assert!(status.success(), "fixture writer exited with {status}");
             h.watch_core().wait_touched(Path::new("only-a-saturated-batch-can-report-this-path"));
         };
         if burst_after_rewrite == Some(false) {
@@ -275,7 +279,7 @@ fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
         }
         std::fs::rename(&needle, &stage).unwrap();
         if before_bytes != after_bytes {
-            std::fs::write(&stage, after_bytes).unwrap();
+            dir.isolated_write(".stage", after_bytes);
         }
         std::fs::rename(&stage, &needle).unwrap();
         assert_eq!(std::fs::read(&needle).unwrap(), after_bytes.as_bytes());

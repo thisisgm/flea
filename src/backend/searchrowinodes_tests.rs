@@ -19,6 +19,29 @@ fn requested<const N: usize>(paths: [PathBuf; N]) -> collections::HashSet<PathBu
 }
 
 #[test]
+fn inode_drain_returns_each_hard_link_path_once_across_reads() {
+    let (reader, writer) = std::os::unix::net::UnixDatagram::pair().unwrap();
+    reader.set_nonblocking(true).unwrap();
+    let mut inodes = Inodes::default();
+    // Two inode descriptors, each with two armed names. Each datagram takes a separate read.
+    for (path, wd) in [("a", 1), ("a-link", 1), ("b", 2), ("b-link", 2)] {
+        inodes.paths.insert(path.into(), wd);
+        *inodes.refs.entry(wd).or_default() += 1;
+    }
+    inodes.fd = Some(reader.into());
+    let burst = [event(1, IN_MODIFY, b""), event(2, IN_MODIFY, b"")].concat().repeat(32);
+    writer.send(&burst).unwrap();
+    writer.send(&burst).unwrap();
+
+    let Change::Dirty(mut dirty) = inodes.unchanged_change() else {
+        panic!("the armed inodes must be dirty");
+    };
+    assert_eq!(dirty.len(), inodes.paths.len());
+    dirty.sort_unstable();
+    assert_eq!(dirty, ["a", "a-link", "b", "b-link"].map(PathBuf::from));
+}
+
+#[test]
 fn search_fs3ra_inode_own_ignored_is_consumed_without_invalidation() {
     let root = Fixture::new();
     let a = root.isolated_file("a", "a");
@@ -252,7 +275,7 @@ fn search_fs3ra_inode_split_delete_and_ignored_keep_replacement_armed() {
     let count = unsafe { read(fd, first.as_mut_ptr().cast(), first.len()) };
     assert_eq!(count, first.len() as isize);
     assert_eq!(first.as_slice(), [event(old, IN_ATTRIB, b""), event(old, IN_DELETE_SELF, b"")].concat());
-    assert!(matches!(inodes.burst_change(&first), Change::Lost));
+    assert!(!inodes.collect_dirty(&first, &mut HashSet::default()));
     assert!(inodes.retired.contains(&old), "EINVAL still leaves IN_IGNORED pending");
 
     root.isolated_file("row", "replacement");

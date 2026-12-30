@@ -113,15 +113,14 @@ impl Inodes {
     }
 
     // Own removals are bookkeeping; content/attribute writes on a known wd dirty only its path(s); lost/foreign events fail closed.
-    fn burst_change(&mut self, bytes: &[u8]) -> Change {
+    fn collect_dirty(&mut self, bytes: &[u8], dirty: &mut HashSet<i32>) -> bool {
         let mut at = 0;
-        let mut dirty = Vec::new();
         let mut lost = false;
         while at + super::inotifyburst::EVENT_HEADER <= bytes.len() {
             let wd = i32::from_ne_bytes(word(bytes, at, WD_AT));
             let mask = u32::from_ne_bytes(word(bytes, at, MASK_AT));
             let len = u32::from_ne_bytes(word(bytes, at, LEN_AT)) as usize;
-            if len > bytes.len() - at - super::inotifyburst::EVENT_HEADER { self.clear(); return Change::Lost; }
+            if len > bytes.len() - at - super::inotifyburst::EVENT_HEADER { self.clear(); return false; }
             at += super::inotifyburst::EVENT_HEADER + len;
             // Even after loss, acknowledge removals in the bytes already dequeued.
             if lost || (self.retired.contains(&wd) && !self.refs.contains_key(&wd) && mask & (IN_Q_OVERFLOW | IN_UNMOUNT) == 0) {
@@ -134,45 +133,41 @@ impl Inodes {
                 lost = true;
                 continue;
             }
-            for (path, &watch) in &self.paths {
-                if watch == wd { dirty.push(path.clone()); }
-            }
+            dirty.insert(wd);
         }
-        if at != bytes.len() { self.clear(); return Change::Lost; }
-        if lost {
-            if self.retired.is_empty() { self.retired = HashSet::default(); }
-            return Change::Lost;
-        }
-        if dirty.is_empty() { Change::Clean } else { Change::Dirty(dirty) }
+        if at != bytes.len() { self.clear(); return false; }
+        if lost && self.retired.is_empty() { self.retired = HashSet::default(); }
+        !lost
     }
 
     #[cfg(test)]
     fn burst(&mut self, bytes: &[u8]) -> bool {
-        matches!(self.burst_change(bytes), Change::Clean)
+        let mut dirty = HashSet::default();
+        self.collect_dirty(bytes, &mut dirty) && dirty.is_empty()
     }
 
     pub(super) fn unchanged_change(&mut self) -> Change {
         let Some(fd) = self.fd.as_ref().map(AsRawFd::as_raw_fd) else { return Change::Lost };
         let mut buffer = [0u8; READ_BUFFER_BYTES];
-        let mut dirty = Vec::new();
+        let mut dirty = HashSet::default();
         for _ in 0..DRAIN_READ_LIMIT {
             let count = unsafe { read(fd, buffer.as_mut_ptr().cast(), buffer.len()) };
             if count < 0 {
                 match std::io::Error::last_os_error().kind() {
                     std::io::ErrorKind::WouldBlock => {
                         self.retired = HashSet::default();
-                        return if dirty.is_empty() { Change::Clean } else { Change::Dirty(dirty) };
+                        if dirty.is_empty() { return Change::Clean; }
+                        return Change::Dirty(self.paths.iter()
+                            .filter(|&(_, wd)| dirty.contains(wd))
+                            .map(|(path, _)| path.clone())
+                            .collect());
                     }
                     std::io::ErrorKind::Interrupted => continue,
                     _ => break,
                 }
             }
             if count == 0 { break; }
-            match self.burst_change(&buffer[..count as usize]) {
-                Change::Clean => {}
-                Change::Dirty(paths) => dirty.extend(paths),
-                Change::Lost => return Change::Lost,
-            }
+            if !self.collect_dirty(&buffer[..count as usize], &mut dirty) { return Change::Lost; }
         }
         self.discard_descriptor();
         Change::Lost

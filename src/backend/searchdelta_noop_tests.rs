@@ -326,7 +326,7 @@ fn open_dir_watch_race_and_displayed_row_touch_behave_accurately() {
     let g1 = h.st.generation;
 
     // 1. Unrelated file in scope root patched by say_changed BEFORE SearchDelta is still suppressed.
-    std::fs::write(dir.join("root_scratch.tmp"), "x").unwrap();
+    dir.isolated_write("root_scratch.tmp", "x");
     let mut changed = Vec::new();
     super::super::run::say_changed(&mut changed, &mut h.st);
     h.wait_structural();
@@ -339,8 +339,8 @@ fn open_dir_watch_race_and_displayed_row_touch_behave_accurately() {
     );
 
     // 2. Unrelated create in the SAME burst as a content write to a displayed row MUST still emit.
-    std::fs::write(dir.join("root_scratch2.tmp"), "y").unwrap();
-    std::fs::write(dir.join("needle_000.txt"), "updated-payload-size").unwrap();
+    dir.isolated_write("root_scratch2.tmp", "y");
+    dir.isolated_write("needle_000.txt", "updated-payload-size");
     h.wait_structural();
     let out = h.drain_worker_delta();
     assert!(

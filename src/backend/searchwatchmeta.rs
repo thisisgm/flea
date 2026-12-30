@@ -51,7 +51,7 @@ impl ShownWindow {
         let Some(session) = &mut st.search_session else { return false };
         let cache = &mut session.row_cache;
         cache.check_window_inodes();
-        files.all(|(row, shown)| cache.has_unchanged_inode(&st.listing.path(&st.base, row), shown))
+        files.all(|(row, shown)| cache.has_unchanged_inode(st.generation, &st.listing.path(&st.base, row), shown))
     }
 
     pub(super) fn changed(

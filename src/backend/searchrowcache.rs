@@ -57,6 +57,7 @@ struct Entry {
     stamp: stamp::Stamp,
     directory: bool,
     rendered: Option<(String, String)>,
+    published: bool,
 }
 
 impl Entry {
@@ -82,6 +83,7 @@ pub(crate) struct Cache {
     last: HashSet<u64>,
     // A cold response reads current facts without changing the armed entries underneath it.
     reuse_rendered: bool,
+    published_generation: Option<u64>,
     kind_revision: u64,
     bytes: usize,
     #[cfg(test)]
@@ -335,7 +337,7 @@ impl Cache {
             if let Some(stamp) = stamp.filter(|_| self.fd.is_some() && self.inodes.covered(&path) && self.requested.contains(&path) && meta.mode != 0 && meta.mode & S_IFMT != S_IFLNK
                 && !device_blind && self.bytes + bytes <= BYTE_CAP) {
                 self.bytes += bytes;
-                self.entries.insert(path, Entry { meta: meta.clone(), stamp, directory, rendered: None });
+                self.entries.insert(path, Entry { meta: meta.clone(), stamp, directory, rendered: None, published: false });
             }
             metas.push(meta);
         }
