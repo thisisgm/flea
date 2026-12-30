@@ -5,7 +5,8 @@ use super::dirsizewatch::{Pins, TreeWatch};
 use super::proto::dircount::{CachedCount, CountStamp, DirSizeMode};
 use super::{dirsize, events::Event};
 use pool::{Job, Pool, Walk};
-use std::collections::{HashMap, VecDeque};
+use foldhash::{HashMap, HashMapExt};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::mpsc::channel;

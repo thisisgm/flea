@@ -1,7 +1,7 @@
 // Side table for GVFS row metadata from gio list; stays empty and unallocated for local walks.
 use super::super::searchread::{Directory, GioStat};
 use super::{Index, Refusal};
-use std::collections::HashMap;
+use foldhash::HashMap;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 

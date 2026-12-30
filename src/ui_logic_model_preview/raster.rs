@@ -4,6 +4,7 @@ use super::color::{from_bytes, mix, tone_index, Ink, Palette, Rgb};
 use pixels::{pack, unpack};
 use super::scene::{cell_mm, Edge, PlateRect, Scene};
 use super::vec::{dot, V3};
+use foldhash::quality::RandomState;
 use std::collections::HashMap;
 
 #[cfg(test)]
@@ -48,7 +49,7 @@ impl Prepared {
     pub fn new(scene: &Scene, palette: Palette) -> Self {
         let normals = (0..scene.triangles.len()).map(|t| scene.normal(t)).collect();
         let mut inks = vec![Ink::from_theme(palette.foreground)];
-        let mut index: HashMap<[u8; 3], u32> = HashMap::new();
+        let mut index: HashMap<[u8; 3], u32, RandomState> = HashMap::default();
         let ink_of = (0..scene.triangles.len())
             .map(|t| match scene.colors.get(t).copied().flatten() {
                 Some(c) => {

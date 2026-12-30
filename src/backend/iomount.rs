@@ -73,7 +73,6 @@ pub(crate) use mount_cache::{
 };
 #[path = "iomount_cache.rs"]
 mod mount_cache;
-
 // A mount whose syscalls can wedge: gvfs, network fstypes and any FUSE daemon.
 pub fn is_remote(path: &Path, body: &str) -> bool {
     if let Some(table) = cached_table_for(body) {
@@ -96,7 +95,6 @@ fn classify_body(path: &Path, body: &str) -> (PathBuf, bool) {
     }
     classify_resolved_in_body(path, body, super::mountinfo::resolve_in)
 }
-
 fn classify_body_nofollow(path: &Path, body: &str) -> (PathBuf, bool) {
     if let Some(table) = cached_table_for(body) {
         let (mount, remote) = table.classify_io_nofollow(path);
@@ -181,9 +179,13 @@ pub(crate) fn call_classified<T: Send + 'static>(path: &Path, mount: Cow<'_, Pat
 }
 // Counts silence like call_paced_in and also ends on stop; a cancel says nothing about the mount, so it is not marked stuck.
 pub(crate) fn call_paced_until<T: Send + 'static>(path: &Path, table: &MountTable, where_: &str, silence: Duration, stop: &dyn Fn() -> bool, f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static) -> Result<T, FleaError> {
+    call_paced_until_with_mount(path, table, where_, silence, stop, |_| f)
+}
+pub(crate) fn call_paced_until_with_mount<T: Send + 'static, F: FnOnce(&Arc<Pace>) -> T + Send + 'static>(path: &Path, table: &MountTable, where_: &str, silence: Duration, stop: &dyn Fn() -> bool, with_mount: impl FnOnce(Option<&Path>) -> F) -> Result<T, FleaError> {
     let (mount, remote) = table.classify_io(path);
     let sshfs = remote && is_sshfs_in(path, table);
-    run_paced(path, mount, remote, sshfs, where_, silence, Some(STUCK_TTL), None, Some(stop), |_: T| {}, f, None)
+    let read = with_mount(remote.then_some(mount.as_ref()));
+    run_paced(path, mount, remote, sshfs, where_, silence, Some(STUCK_TTL), None, Some(stop), |_: T| {}, read, None)
 }
 // A read that probes even after a stuck mark. It ends at the caller's silence limit, and at its stop before that.
 pub(super) fn read_remote_until<T: Send + 'static>(path: &Path, mount: &Path, where_: &str, (stop, silence): (Option<&dyn Fn() -> bool>, Duration), launch: Option<ReadLaunch<'_>>, read: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {

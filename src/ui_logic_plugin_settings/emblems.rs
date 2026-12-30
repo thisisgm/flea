@@ -259,7 +259,7 @@ pub fn validate_invalidation(value: &Json) -> Result<Option<Vec<String>>, String
 /// the plugin overrides any `user.sync.status` xattr on that path.
 pub fn sanitize_response(
     value: &Json,
-    viewport_paths: &HashSet<String>,
+    viewport_paths: &HashSet<String, impl std::hash::BuildHasher>,
 ) -> HashMap<String, EmblemPair> {
     let mut out = HashMap::new();
     let Some(entries) = value.get("emblems").and_then(Json::as_object) else {
@@ -290,9 +290,9 @@ pub fn sanitize_response(
 
 /// Resolve effective emblems for one path: earlier plugin entry wins over later plugins and xattr;
 /// omitted paths fall back to `user.sync.status` xattr; result is clamped to `max_count`.
-pub fn resolve<'a>(
+pub fn resolve<'a, S: std::hash::BuildHasher + 'a>(
     path: &str,
-    plugins: impl IntoIterator<Item = &'a HashMap<String, EmblemPair>>,
+    plugins: impl IntoIterator<Item = &'a HashMap<String, EmblemPair, S>>,
     xattr: EmblemPair,
     max_count: usize,
 ) -> EmblemPair {

@@ -38,7 +38,7 @@ pub fn path_text(path: &Path) -> Cow<'_, str> {
 // The exact path a text names. A component whose tail is not the canonical spelling keeps its NUL, so the OS refuses it.
 // Sample input: "/d/col\u{fffd}\u{0}636f6cff" answers the path /d/col<0xff>; "/d/a.txt" answers itself, borrowed.
 pub fn text_path(text: &str) -> Cow<'_, Path> {
-    if !text.as_bytes().contains(&MARK) {
+    if memchr::memchr(MARK, text.as_bytes()).is_none() {
         return Cow::Borrowed(Path::new(text));
     }
     let mut out = Vec::with_capacity(text.len());
@@ -73,7 +73,7 @@ pub fn args<'a, S: AsRef<str> + ?Sized + 'a>(
 // What a person reads: the lossy spelling alone, with every exact tail dropped.
 // Sample input: "/d/col\u{fffd}\u{0}636f6cff/x" answers "/d/col\u{fffd}/x"; text with no NUL answers itself, borrowed.
 pub fn display(text: &str) -> Cow<'_, str> {
-    if !text.as_bytes().contains(&MARK) {
+    if memchr::memchr(MARK, text.as_bytes()).is_none() {
         return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len());

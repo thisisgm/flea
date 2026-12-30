@@ -2,7 +2,7 @@
 use super::folder_state::Order;
 use super::history::{join, select_match};
 use crate::pane::Pane;
-use std::collections::{HashMap, HashSet};
+use foldhash::{HashMap, HashSet, HashSetExt};
 use std::rc::Rc;
 
 #[path = "anchor_mark_merge.rs"]

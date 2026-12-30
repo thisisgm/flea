@@ -130,6 +130,8 @@ impl SelectionPreview {
             return;
         };
         match &frame.mounted {
+            Mounted::Doc(Doc::Font(view))
+                if self.loading_frame(frame) || !view.read(cx).drawn() => {}
             Mounted::Pdf(view) => view.update(cx, |view, cx| view.select_all_text(window, cx)),
             Mounted::Doc(doc) => doc.select_all_text(window, cx),
             _ => {}
@@ -181,6 +183,7 @@ impl Doc {
                 }
             }
             Self::Office(view) => select_office_text(view, window, cx),
+            Self::Font(view) => view.update(cx, |view, cx| view.select_all_text(window, cx)),
         }
     }
 }

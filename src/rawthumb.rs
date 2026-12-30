@@ -66,13 +66,10 @@ pub fn pack_bgra_and_png(
     out.extend_from_slice(&h.to_le_bytes());
     out.extend_from_slice(&(bgra_len as u32).to_le_bytes());
     if channels == 4 {
-        for px in upright.as_chunks::<4>().0 {
-            out.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
-        }
+        out.extend_from_slice(upright);
+        crate::pixel_simd::rgba_to_bgra_in_place(&mut out[PAK_HEADER_LEN..]);
     } else {
-        for px in upright.as_chunks::<3>().0 {
-            out.extend_from_slice(&[px[2], px[1], px[0], 255]);
-        }
+        crate::pixel_simd::append_rgb_as_bgra(upright, &mut out);
     }
     out.extend_from_slice(png);
     Some(out)

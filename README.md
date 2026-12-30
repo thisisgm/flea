@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/instal
 </p>
 
 - **Four views.** List, columns, grid, and dual pane, with tabs and natural sorting.
-- **Quick Look.** `Space` previews images, PDFs, text, media, archives, and 3D models (STL, OBJ, 3MF, glTF, GLB).
+- **Quick Look.** `Space` previews images, PDFs, text, fonts, media, archives, and 3D models (STL, OBJ, 3MF, glTF, GLB).
 - **File operations.** Copy, move, rename, bulk rename, and trash with undo; compress and extract archives.
 - **Tags and search.** Seven theme-colored tags, searchable with `tag:red`, and ranked filename and content search as you type.
 - **Network and sharing.** SMB, SFTP, FTPS, WebDAV, NFS, Dropbox, Google Drive (plugin), Taildrop, AirDrop, and LocalSend.
@@ -136,6 +136,12 @@ See [docs/install.md](docs/install.md) for dependencies, Nix flake outputs, desk
 </p>
 
 `Space` opens Quick Look in any view.
+
+Select a `.ttf`, `.otf`, or `.ttc` file to compare fonts in the preview column or Quick Look
+without installing them. Outline fonts up to 64 MiB with full printable ASCII coverage show letters,
+punctuation, a sample sentence and one static syntax-highlighted code sample. The code sample
+uses the medium specimen size and scales with Flea's text size in both views. Other fonts show
+samples chosen from the characters they support.
 
 <p align="center">
   <img src="docs/images/pdf.png" alt="PDF preview with page navigation">

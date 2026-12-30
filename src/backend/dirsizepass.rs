@@ -2,7 +2,7 @@
 // so the next re-list walks only what changed, whether or not a row is drawn.
 use super::{walk_display_with, CachedSize, DirSize, Stop};
 use crate::backend::dirsizewatch::{walk_pinned, Pins, Settled, TreeWatch};
-use std::collections::HashMap;
+use foldhash::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};

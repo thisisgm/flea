@@ -1,7 +1,6 @@
 // Name/type enumeration with explicit read failures and a stat fallback only for DT_UNKNOWN.
 use super::scan::dot_hidden;
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
-use std::collections::HashSet;
 use std::ffi::{c_char, c_int, CStr, CString, OsStr};
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -63,7 +62,7 @@ pub(crate) struct Directory {
     pub partial: Option<&'static str>,
     pub skipped: bool,
     pub watch_failed: bool,
-    dot_hidden: Option<HashSet<Vec<u8>>>,
+    dot_hidden: Option<dot_hidden::Names>,
     #[cfg(test)]
     pub stats: usize,
 }

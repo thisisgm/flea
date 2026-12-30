@@ -5,8 +5,8 @@ use super::{
 use crate::backend::{jail, sandbox};
 use flea::bytename::ExactText as _;
 use flea::ui_logic_file_search::ContentsMatch;
-use foldhash::HashMap;
-use std::collections::HashSet;
+use foldhash::quality::RandomState;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::io::Read;
 use std::os::fd::AsRawFd;
@@ -276,12 +276,12 @@ fn collect(
     // The stderr line still arriving, and whether a finished one named anything but a path rg skipped.
     let mut line = Vec::new();
     let mut foreign = false;
-    let mut hits: HashMap<Vec<u8>, Hit> = HashMap::default();
+    let mut hits = HashMap::<Vec<u8>, (usize, String), RandomState>::default();
     let mut bytes = 0usize;
     let mut summary = None;
     let mut eof = false;
     let mut err_eof = false;
-    let mut chunk = [0u8; 32768];
+    let mut chunk = [0u8; 65536];
     loop {
         if stop.load(Ordering::Acquire) {
             return Ok(None);
@@ -296,12 +296,10 @@ fn collect(
                 progress = true;
                 let within = records.feed(&chunk[..n], |line| {
                     match parse::parse(line)? {
-                        Record::Hit(hit) => {
-                            if let std::collections::hash_map::Entry::Vacant(slot) =
-                                hits.entry(hit.path.clone())
-                            {
-                                bytes = bytes.saturating_add(hit.path.len() + hit.text.len());
-                                slot.insert(hit);
+                        Record::Hit(Hit { path, line_no, text }) => {
+                            if let std::collections::hash_map::Entry::Vacant(slot) = hits.entry(path) {
+                                bytes = bytes.saturating_add(slot.key().len() + text.len());
+                                slot.insert((line_no, text));
                             }
                         }
                         Record::End { path, binary: true } => {
@@ -359,7 +357,8 @@ fn collect(
                 if let (Some(skipped), Some(searches), true) =
                     (skipped, summary, records.is_empty())
                 {
-                    return Ok(Some((hits.into_values().collect(), searches, skipped)));
+                    let hits = hits.into_iter().map(|(path, (line_no, text))| Hit { path, line_no, text });
+                    return Ok(Some((hits.collect(), searches, skipped)));
                 }
                 return Err(format!(
                     "ripgrep {status}: {}",

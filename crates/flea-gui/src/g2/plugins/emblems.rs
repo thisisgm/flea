@@ -9,6 +9,7 @@ use flea::{
         clamp_pair, resolve, stored_max_count, valid_path, EmblemCorner, EmblemPair, MAX_PER_PATH,
     },
 };
+use foldhash::quality::RandomState;
 use gpui::{AnyWindowHandle, App, Context, Entity, Global, Task, Window};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Instant;
@@ -96,7 +97,7 @@ pub(super) enum FetchState {
     Dirty(DirtyReason),
     InFlight {
         request_id: u64,
-        paths: HashSet<String>,
+        paths: HashSet<String, RandomState>,
         rerun: Rerun,
     },
 }
@@ -104,7 +105,7 @@ pub(super) enum FetchState {
 pub(super) struct PluginSlot {
     pub id: String,
     pub fingerprint: u64,
-    pub cache: HashMap<String, EmblemPair>,
+    pub cache: HashMap<String, EmblemPair, RandomState>,
     pub pending_batches: VecDeque<Vec<String>>,
     pub state: FetchState,
     pub busy_retries: u8,
@@ -117,7 +118,7 @@ impl PluginSlot {
         Self {
             id,
             fingerprint,
-            cache: HashMap::new(),
+            cache: HashMap::default(),
             pending_batches: VecDeque::new(),
             state,
             busy_retries: 0,
@@ -144,7 +145,7 @@ pub(super) enum CloseListener {
 #[derive(Default)]
 pub(super) struct WindowViewport {
     pub frame_paths: Vec<String>,
-    pub frame_seen: HashSet<String>,
+    pub frame_seen: HashSet<String, RandomState>,
     pub last_viewport: Vec<String>,
     pub flush: FlushState,
 }
@@ -155,7 +156,7 @@ pub(crate) struct EmblemService {
     pub(super) plugins: Vec<PluginSlot>,
     pub(super) windows: HashMap<AnyWindowHandle, WindowViewport>,
     pub(super) close_listener: CloseListener,
-    pub(super) remote_roots: HashSet<String>,
+    pub(super) remote_roots: HashSet<String, RandomState>,
 }
 
 impl Global for EmblemService {}
@@ -190,7 +191,7 @@ pub(crate) fn record_folder_class(path: &str, class: &str, cx: &mut App) {
     }
 }
 
-pub(super) fn path_is_remote(path: &str, remote_roots: &HashSet<String>) -> bool {
+pub(super) fn path_is_remote(path: &str, remote_roots: &HashSet<String, RandomState>) -> bool {
     if !gvfs_paths::plainly_local(path) && gvfs_paths::split(path).is_some() {
         return true;
     }
@@ -355,7 +356,7 @@ pub(crate) fn install_for_test(entries: Vec<(String, HashMap<String, EmblemPair>
         .into_iter()
         .map(|(id, cache)| {
             let mut slot = PluginSlot::new(id, 1, FetchState::Idle);
-            slot.cache = cache;
+            slot.cache = cache.into_iter().collect();
             slot
         })
         .collect();

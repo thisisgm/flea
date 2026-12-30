@@ -174,7 +174,7 @@ pub(crate) fn names_carry(have: &[String], tags: &[String]) -> bool {
 
 type DirectoryEntries = (
     Vec<(std::ffi::OsString, bool)>,
-    Option<std::collections::HashSet<Vec<u8>>>,
+    Option<super::scan::dot_hidden::Names>,
 );
 
 // One directory as (name, is_dir) pairs plus optional .hidden names; d_type answers is_dir with no stat.

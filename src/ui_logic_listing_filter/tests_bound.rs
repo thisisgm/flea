@@ -25,12 +25,79 @@ fn a_pattern_is_tested_once_per_name_from_its_start() {
             let (found, cost) = counted(|| narrow(query, rows(&names)).unwrap());
             assert!(found.exact.is_empty() && found.close.is_empty(), "{query} matches no name");
             let bound = 1_000 * (2 * len + 2 * query.len() + 4) as u64;
+            assert!(cost > 0, "{query} recorded no glob work");
             assert!(cost <= bound, "{query} over {len}-char names took {cost} steps, linear allows {bound}");
         }
     }
     let names = ["Report 2025.pdf", "notes.txt", "draft.PDF.bak", "pdf"].map(String::from);
     assert_eq!(narrow("*.pdf", rows(&names)).unwrap().exact, vec![0, 2], "a pattern still matches anywhere in the name");
     assert_eq!(narrow("rep*5", rows(&names)).unwrap().exact, vec![0], "and spans the stretch a star takes");
+}
+
+#[test]
+fn overlapping_glob_segments_stay_within_the_linear_bound() {
+    for len in [255usize, 127, 63, 31] {
+        let names: Vec<_> = (0..1_000)
+            .map(|row| format!("{row:05}{}", "x".repeat(len - 5)))
+            .collect();
+        for (case, query) in [
+            ("leading questions", format!("*{}b", "?".repeat(len / 2))),
+            ("repeated literals", format!("*{}b", "x".repeat(len / 2 - 7))),
+            ("interior questions", format!("*{}b", "x?".repeat(len / 4 - 3))),
+            ("wide interior questions", format!("*{}b", "x?".repeat((len + 15) / 4))),
+        ] {
+            assert_bounded_glob(case, &query, &names);
+        }
+
+        let patterned: Vec<_> = names
+            .iter()
+            .map(|name| format!("{}{}", &name[..5], &"axbx".repeat(len.div_ceil(4))[..len - 5]))
+            .collect();
+        let query = format!("*{}c", "a?b?".repeat(len / 8));
+        assert_bounded_glob("alternating literals", &query, &patterned);
+    }
+}
+
+#[test]
+fn repeated_short_literals_stay_within_the_linear_bound() {
+    let name = format!("00000{}", "x".repeat(250));
+    let cases = ["*xxb", "*xxxb"].map(|query| {
+        let mut matcher = Matcher::new(query).unwrap();
+        let (found, cost) = counted(|| matcher.holds(&name));
+        let bound = (2 * name.len() + 2 * query.len() + 4) as u64;
+        assert!(!found);
+        eprintln!("{query}: {cost} / {bound} steps");
+        (cost, bound)
+    });
+    assert!(cases.into_iter().all(|(cost, bound)| cost > 0 && cost <= bound));
+}
+
+#[test]
+fn overlapping_glob_segments_keep_the_first_match_and_shortest_span() {
+    for questions in [65, 130] {
+        let part = format!("X{}B", "?X".repeat(questions));
+        let name = format!("---{part}..done.done{part}");
+        for (query, start, len) in [
+            (format!("{part}*.DONE*"), 3, part.len() + 6),
+            (format!("*{part}*.DONE*"), 0, part.len() + 9),
+            ("*???.DONE***".to_string(), 0, part.len() + 9),
+            ("*???".to_string(), 0, 3),
+        ] {
+            let mut matcher = Matcher::new(&query).unwrap();
+            assert!(matcher.holds(&name));
+            assert_eq!(matcher.exact(&name), Some(Run { start, len }), "{query}");
+        }
+    }
+}
+
+fn assert_bounded_glob(case: &str, query: &str, names: &[String]) {
+    let (found, cost) = counted(|| narrow(query, rows(names)).unwrap());
+    assert!(found.exact.is_empty() && found.close.is_empty(), "{case} matches no name");
+    let len = names[0].len();
+    let bound = (names.len() * (2 * len + 2 * query.len() + 4)) as u64;
+    assert!(cost > 0, "{case} over {len}-byte names recorded no glob work");
+    assert!(cost <= bound, "{case} over {len}-byte names took {cost} steps, linear allows {bound}");
+    eprintln!("{case}, {len} bytes: {cost} / {bound} steps");
 }
 
 // Unit-cost optimal string alignment as an approximate substring: replace, insert, delete and swap neighbours all cost one.

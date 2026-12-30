@@ -144,7 +144,7 @@ fn stat_workers() -> usize {
 // `taskset -c 0` is how the serial figure is taken from the same binary.
 pub fn stat_all(base: &Path, l: &Listing) -> (Vec<Stat>, f64) {
     let t = Instant::now();
-    let flat = l.gio_meta.is_empty() && l.len() > 1 && !l.names.as_bytes().contains(&b'/');
+    let flat = l.gio_meta.is_empty() && l.len() > 1 && memchr::memchr(b'/', l.names.as_bytes()).is_none();
     let open = (flat && netfs_pass::reads_plus(base))
         .then(|| netfs_pass::warm_readdirplus(base, window::current_pace().as_deref()))
         .flatten();

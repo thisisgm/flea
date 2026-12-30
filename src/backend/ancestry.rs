@@ -5,7 +5,7 @@ use crate::backend::watch::{
     nearest_parent, BUF, COALESCE, IN_CLOEXEC, IN_DELETE_SELF, IN_MOVE_SELF, IN_ONLYDIR,
     IN_Q_OVERFLOW,
 };
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::io;
 use std::os::unix::fs::MetadataExt;

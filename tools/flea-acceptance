@@ -170,6 +170,7 @@ declare -a REQUEST_DRIVERS=(
   'duplicate|duplicated|{"c":"duplicate","path":"@SB@/a.txt"}'
   'mkdir|made|{"c":"mkdir","path":"@SB@","name":"made-here"}'
   'meta|meta|{"c":"meta","row":0,"text":true,"media":false,"archive":false}'
+  'fontlook|fontlooked|{"c":"fontlook","id":4,"slot":"look","specimen":"sheet","inks":["#f7768e","#9ece6a","#e0af68","#7aa2f7","#bb9af7","#7dcfff"],"path":"@SB@/Mono.ttf","fg":"#c0caf5","bg":"#1a1b26","sizes":[22,15,12],"text":"The quick brown fox jumps over the lazy dog"}'
   'jump|jumped|{"c":"jump","id":1,"favourites":["@SB@/sub"],"recent":["@SB@/a.txt"]}'
   'devs|devs|{"c":"devs","paths":["@SB@","@SB@/a.txt"]}'
   'undo|undone|{"c":"trash","paths":["@SB@/b.txt"]}
@@ -327,6 +328,9 @@ fresh_dir() {
   mkdir -p "$d/dest" "$d/sub" || return 1
   printf 'alpha' > "$d/a.txt" || return 1
   printf 'beta' > "$d/b.txt" || return 1
+  if [[ $1 == fontlook ]]; then
+    cp "$REPO/crates/flea-gui/tests/fonts/JetBrainsMono-Regular.ttf" "$d/Mono.ttf" || return 1
+  fi
   printf '%s' "$d"
 }
 

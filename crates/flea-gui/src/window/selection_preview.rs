@@ -35,6 +35,8 @@ mod fitted;
 #[path = "selection_preview_folder.rs"]
 mod folder;
 pub(super) use folder::folder_facts;
+#[path = "selection_preview_font.rs"]
+mod font;
 #[path = "selection_preview_frames.rs"]
 mod frame_feedback;
 #[path = "selection_preview_host.rs"]
@@ -93,6 +95,7 @@ pub enum Kind {
     Model,
     Archive,
     Office,
+    Font,
     Symlink,
     Facts,
     Folder,
@@ -110,23 +113,15 @@ impl Kind {
             Self::Model => "model3d",
             Self::Archive => "archive",
             Self::Office => "office",
+            Self::Font => "font",
             Self::Symlink => "symlink",
             Self::Facts => "unsupported",
             Self::Folder => "folder",
         }
     }
-    /// Facts.js tall(): text, code, an archive list and a PDF fill the column down to the name.
+    /// Tall documents fill the column down to the name.
     pub(crate) fn tall(self) -> bool {
-        matches!(
-            self,
-            Self::Text
-                | Self::Code
-                | Self::Markdown
-                | Self::Table
-                | Self::Html
-                | Self::Archive
-                | Self::Pdf
-        )
+        facts::tall(self.state())
     }
     /// PreviewColumn.qml wantsThumb: the states whose frame draws a thumbnail when one exists.
     pub(crate) fn thumbed(self) -> bool {
@@ -145,6 +140,7 @@ impl Kind {
             Self::Video => State::Video,
             Self::Audio => State::Audio,
             Self::Archive => State::Archive,
+            Self::Font => State::Font,
             Self::Symlink => State::Symlink,
             Self::Model | Self::Office | Self::Facts | Self::Folder => State::Unsupported,
         }
@@ -155,6 +151,9 @@ impl Kind {
         let ext = name.rsplit('.').next().unwrap_or("");
         if state == State::Symlink {
             return Self::Symlink;
+        }
+        if kinds::is_font(&row.name) {
+            return Self::Font;
         }
         if flea::ui_logic_model_preview::is_model(&name) {
             return Self::Model;

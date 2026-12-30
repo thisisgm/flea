@@ -15,6 +15,7 @@ impl Doc {
             Doc::Html(view) => view.read(cx).fail_sentence(catalog, cx),
             Doc::Archive(view) => view.read(cx).fail_sentence(catalog),
             Doc::Office(view) => view.read(cx).failure(catalog).map(|f| f.sentence),
+            Doc::Font(view) => view.read(cx).fail_sentence(catalog),
             Doc::Table(view) => {
                 use flea::ui_logic_doc_preview::csv_feed::Answer;
                 let key = match view.read(cx).feed.answer {

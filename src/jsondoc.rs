@@ -1,5 +1,5 @@
 // One whole JSON document in and out, which src/json.rs deliberately is not: it scans one wire line.
-use crate::json::escape;
+use crate::json::write_escaped;
 
 #[path = "jsondoc_parse.rs"]
 mod parser;
@@ -110,7 +110,7 @@ fn write_value(out: &mut String, value: &Json, depth: Option<usize>) {
         Json::Num(n) => out.push_str(n),
         Json::Str(s) => {
             out.push('"');
-            out.push_str(&escape(s));
+            write_escaped(out, s);
             out.push('"');
         }
         Json::Arr(items) => write_items(out, items.iter().map(|v| (None, v)), depth, '[', ']'),
@@ -147,7 +147,7 @@ fn write_items<'a>(
         }
         if let Some(k) = key {
             out.push('"');
-            out.push_str(&escape(k));
+            write_escaped(out, k);
             out.push_str("\":");
             if depth.is_some() {
                 out.push(' ');

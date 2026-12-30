@@ -40,7 +40,7 @@ fn a_failed_job_or_a_wrong_output_leaves_nothing_in_the_cache() {
         &root,
         "magick",
         turn(),
-        &mut |_, _, _| {
+        &mut |_, _, _, _| {
             Err(op_err(
                 "font",
                 "magick",
@@ -59,7 +59,7 @@ fn a_failed_job_or_a_wrong_output_leaves_nothing_in_the_cache() {
         &root,
         "magick",
         turn(),
-        &mut |_, _, work| {
+        &mut |_, _, work, _| {
             for i in 0..SAMPLES {
                 std::fs::write(work.dir.join(format!("{}.png", i)), b"not a png at all")
                     .expect("write");
@@ -75,7 +75,7 @@ fn a_failed_job_or_a_wrong_output_leaves_nothing_in_the_cache() {
         &root,
         "magick",
         turn(),
-        &mut |_, _, work| {
+        &mut |_, _, work, _| {
             std::fs::write(work.dir.join("0.png"), PNG).expect("write");
             std::fs::write(work.dir.join("1.png"), PNG).expect("write");
             Ok(())

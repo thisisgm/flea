@@ -82,6 +82,19 @@ pub fn reduce<const N: usize>(
     reduce_opaque(N, source, size, target, order)
 }
 
+/// Reduces four independent channels in their existing order with image's Catmull-Rom rounding.
+#[inline(never)]
+pub fn reduce_exact(source: &[u8], size: (u32, u32), target: (u32, u32)) -> Vec<u8> {
+    reduce_with::<4>(
+        source,
+        size,
+        target,
+        [0, 1, 2, 3],
+        bands(size),
+        Kernel::detect_exact(),
+    )
+}
+
 /// Filters straight RGBA in premultiplied space and restores straight color before quantizing.
 #[inline(never)]
 pub fn reduce_alpha(

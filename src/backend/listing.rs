@@ -1,8 +1,10 @@
 // One buffer plus a span each, see AGENTS.md "Why the listing is an arena".
+use foldhash::quality::RandomState;
 use super::scan::{S_IFMT, S_IFREG};
-use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
+
+type HashMap<K, V> = std::collections::HashMap<K, V, RandomState>;
 
 // One gio row's figures in 24 bytes, keyed by its span's name offset, which every sort carries along.
 #[derive(Clone, Copy, Debug)]
@@ -299,7 +301,7 @@ impl Listing {
             return vec![one];
         }
         let mut by_name: HashMap<std::borrow::Cow<'_, str>, Vec<usize>> =
-            HashMap::with_capacity(paths.len());
+            HashMap::with_capacity_and_hasher(paths.len(), RandomState::default());
         for (slot, path) in paths.iter().enumerate() {
             if let Some(name) = relative_name(base, Path::new(path)) {
                 by_name.entry(name).or_default().push(slot);

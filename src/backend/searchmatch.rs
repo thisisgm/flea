@@ -211,6 +211,22 @@ impl Matcher {
             .then(|| self.compact(WORD, letters.len()))
     }
 
+    pub(crate) fn ascii_needle(&self) -> Option<&[u8]> {
+        self.ascii.as_deref()
+    }
+
+    pub(crate) fn literal_name_ascii(&self, name: &[u8], query: &[u8]) -> Option<i32> {
+        let text = ascii::Ascii(name);
+        let mut matches = ascii::matched_starts(name, query);
+        match matches.next()? {
+            0 => Some(self.prefix_score(text)),
+            start => std::iter::once(start)
+                .chain(matches)
+                .any(|at| ascii::Text::boundary(text, at))
+                .then(|| self.compact(WORD, name.len())),
+        }
+    }
+
     pub(crate) fn name(
         &self,
         letters: &[Letter],

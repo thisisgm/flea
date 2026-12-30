@@ -4,7 +4,7 @@ use crate::backend::dirsize;
 use crate::backend::dirsizewatch::Pins;
 use crate::backend::events::{self, Event};
 use crate::backend::proto::dircount::{self, CachedCount, DirSizeMode};
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},

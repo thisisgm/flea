@@ -1,5 +1,6 @@
 // File-inode coverage catches writes through any hard link while directory coverage guards path replacement.
-use std::collections::{HashMap, HashSet};
+use foldhash::{HashMap, HashSet, quality::RandomState as PathState};
+use std::collections;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -68,7 +69,7 @@ pub(super) fn remove_watch(fd: c_int, wd: i32, refs: &mut HashMap<i32, usize>, r
 #[derive(Default)]
 pub(crate) struct Inodes {
     fd: Option<OwnedFd>,
-    paths: HashMap<PathBuf, i32>,
+    paths: collections::HashMap<PathBuf, i32, PathState>,
     refs: HashMap<i32, usize>,
     retired: HashSet<i32>,
     #[cfg(test)]
@@ -105,9 +106,9 @@ impl Inodes {
 
     // Closing the descriptor drops its watches and queued events, so no acknowledgment stays pending.
     fn discard_descriptor(&mut self) {
-        self.paths = HashMap::new();
+        self.paths = collections::HashMap::default();
         self.refs.clear();
-        self.retired = HashSet::new();
+        self.retired = HashSet::default();
         close_later(self.fd.take(), #[cfg(test)] &self.counts);
     }
 
@@ -139,7 +140,7 @@ impl Inodes {
         }
         if at != bytes.len() { self.clear(); return Change::Lost; }
         if lost {
-            if self.retired.is_empty() { self.retired = HashSet::new(); }
+            if self.retired.is_empty() { self.retired = HashSet::default(); }
             return Change::Lost;
         }
         if dirty.is_empty() { Change::Clean } else { Change::Dirty(dirty) }
@@ -159,7 +160,7 @@ impl Inodes {
             if count < 0 {
                 match std::io::Error::last_os_error().kind() {
                     std::io::ErrorKind::WouldBlock => {
-                        self.retired = HashSet::new();
+                        self.retired = HashSet::default();
                         return if dirty.is_empty() { Change::Clean } else { Change::Dirty(dirty) };
                     }
                     std::io::ErrorKind::Interrupted => continue,
@@ -178,12 +179,12 @@ impl Inodes {
     }
 
     #[cfg(test)]
-    pub(crate) fn cover(&mut self, paths: &HashSet<PathBuf>) -> bool {
+    pub(crate) fn cover(&mut self, paths: &collections::HashSet<PathBuf, PathState>) -> bool {
         matches!(self.cover_change(paths), Change::Clean)
     }
 
     // Add before removing, then drain the handoff before the caller reads any row.
-    pub(super) fn cover_change(&mut self, paths: &HashSet<PathBuf>) -> Change {
+    pub(super) fn cover_change(&mut self, paths: &collections::HashSet<PathBuf, PathState>) -> Change {
         let first = self.unchanged_change();
         if self.paths.len() == paths.len() && self.paths.keys().all(|path| paths.contains(path)) { return first; }
         if paths.len() > ROW_CAP { self.clear(); return Change::Lost; }

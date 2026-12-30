@@ -55,29 +55,24 @@ impl<'a> Scanner<'a> {
             return Err("invalid ripgrep JSON string".into());
         }
         let start = self.at + 1;
-        let mut i = start;
-        while let Some(&b) = self.bytes.get(i) {
-            if b == b'"' {
+        let i = start + crate::jsonstring::special::find_string_run(&self.bytes[start..]);
+        match self.bytes.get(i) {
+            Some(b'"') => {
                 self.at = i + 1;
-                return Ok(Cow::Borrowed(&self.text[start..i]));
+                Ok(Cow::Borrowed(&self.text[start..i]))
             }
-            if b == b'\\' {
-                // Ripgrep normally ends lines.text with an escaped newline.
-                if self.bytes.get(i + 1..i + 3) == Some(b"n\"") {
-                    let mut value = String::with_capacity(i - start + 1);
-                    value.push_str(&self.text[start..i]);
-                    value.push('\n');
-                    self.at = i + 3;
-                    return Ok(Cow::Owned(value));
-                }
-                return crate::jsonstring::parse_string(self.bytes, &mut self.at).map(Cow::Owned);
+            // Ripgrep normally ends lines.text with an escaped newline.
+            Some(b'\\') if self.bytes.get(i + 1..i + 3) == Some(b"n\"") => {
+                let mut value = String::with_capacity(i - start + 1);
+                value.push_str(&self.text[start..i]);
+                value.push('\n');
+                self.at = i + 3;
+                Ok(Cow::Owned(value))
             }
-            if b < 0x20 {
-                return Err("unescaped control byte in ripgrep JSON".into());
-            }
-            i += 1;
+            Some(b'\\') => crate::jsonstring::parse_string(self.bytes, &mut self.at).map(Cow::Owned),
+            Some(_) => Err("unescaped control byte in ripgrep JSON".into()),
+            None => Err("unterminated ripgrep JSON string".into()),
         }
-        Err("unterminated ripgrep JSON string".into())
     }
 
     pub(super) fn read_uint(&mut self) -> Result<Option<usize>, String> {

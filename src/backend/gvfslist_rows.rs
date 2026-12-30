@@ -1,6 +1,5 @@
 use super::super::listing::{GioMeta, GioTarget, Listing};
 use super::super::{iomount, mountinfo, scan::dot_hidden};
-use std::collections::HashSet;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::Instant;
@@ -186,7 +185,7 @@ pub(crate) fn parse_raw_line(line: &str) -> Result<RawGvfsRow, String> {
 fn parse_row(
     line: &str,
     hidden: bool,
-    hidden_names: Option<&HashSet<Vec<u8>>>,
+    hidden_names: Option<&dot_hidden::Names>,
 ) -> Result<Option<GvfsRow>, String> {
     let raw = parse_raw_line(line)?;
     let rule_hidden = hidden_names.is_some_and(|names| names.contains(&raw.name));
@@ -218,7 +217,7 @@ fn is_rule_row(line: &str) -> bool {
         && fields.nth(1) == Some("(regular)")
 }
 
-fn read_rules(path: &Path, deadline: Instant) -> Option<HashSet<Vec<u8>>> {
+fn read_rules(path: &Path, deadline: Instant) -> Option<dot_hidden::Names> {
     if Instant::now() >= deadline {
         return None;
     }
@@ -229,7 +228,7 @@ pub(crate) fn read_rules_with_body(
     path: &Path,
     body: &str,
     deadline: Instant,
-) -> Option<HashSet<Vec<u8>>> {
+) -> Option<dot_hidden::Names> {
     let remaining = deadline.checked_duration_since(Instant::now())?;
     let dir = path.to_path_buf();
     iomount::call_with(

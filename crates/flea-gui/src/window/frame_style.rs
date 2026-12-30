@@ -1,6 +1,11 @@
 //! Refresh every retained card palette from the same presentation roles.
 use crate::{
-    g2::{file_ops::palette::CardPalette, quick_look_overlay::Look},
+    g2::{
+        doc_preview::font,
+        file_ops::palette::CardPalette,
+        quick_look_overlay::{doc::View, Look},
+    },
+    list::{Palette, Typeface},
     palette::Theme,
     state::Shell,
 };
@@ -39,6 +44,44 @@ impl Shell {
             view.update(cx, |view, cx| view.set_tokens(tokens, corner, cx));
         }
         self.restyle_quick_look(window, cx);
+        self.restyle_quick_look_font(&self.active_typeface(), Some(window), cx);
+    }
+
+    pub(super) fn restyle_quick_look_font(
+        &self,
+        face: &Typeface,
+        window: Option<&Window>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(view) = self
+            .quick_look
+            .as_ref()
+            .and_then(|host| host.view.read(cx).subject())
+            .and_then(|subject| subject.body.doc())
+            .and_then(|doc| match &doc.view {
+                View::Font(view) => Some(view.clone()),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        let current = view.read(cx);
+        let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+        // A face change keeps the mounted card's caption ink.
+        let muted = window.map_or(current.theme.muted, |window| {
+            Palette::inherited(&window.text_style(), theme).caption(false)
+        });
+        let style = font::Theme::for_face(theme.foreground, theme.surface, muted, face);
+        let metrics = font::Metrics::from(face);
+        if window.is_none()
+            && current.theme.size_ratio == style.size_ratio
+            && current.metrics == metrics
+        {
+            return;
+        }
+        view.update(cx, |view, cx| {
+            view.restyle(style, metrics, theme.code_inks, cx)
+        });
     }
 
     // Opening Quick Look needs only its own card restyled, never the other retained cards.

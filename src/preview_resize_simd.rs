@@ -7,14 +7,20 @@ use std::arch::x86_64::*;
 #[path = "preview_resize_horizontal.rs"]
 mod horizontal;
 #[cfg(target_arch = "x86_64")]
-use horizontal::{horizontal_avx2, horizontal_sse2};
+use horizontal::{horizontal_avx2, horizontal_fma, horizontal_sse2};
+#[cfg(target_arch = "aarch64")]
+#[path = "preview_resize_neon.rs"]
+mod neon;
 
 #[derive(Clone, Copy)]
 pub(super) struct Kernel(Kind);
 
 #[derive(Clone, Copy)]
 enum Kind {
+    #[cfg(any(test, not(target_arch = "aarch64")))]
     Scalar,
+    #[cfg(target_arch = "aarch64")]
+    Neon,
     #[cfg(target_arch = "x86_64")]
     Sse2,
     #[cfg(target_arch = "x86_64")]
@@ -25,28 +31,43 @@ enum Kind {
 
 impl Kernel {
     pub(super) fn detect() -> Self {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(target_arch = "aarch64")]
         {
-            if is_x86_feature_detected!("avx2") {
-                return Self(if is_x86_feature_detected!("fma") {
-                    Kind::Avx2Fma
-                } else {
-                    Kind::Avx2
-                });
-            }
-            if is_x86_feature_detected!("sse2") {
-                return Self(Kind::Sse2);
-            }
+            Self(Kind::Neon)
         }
-        Self(Kind::Scalar)
+        #[cfg(not(target_arch = "aarch64"))]
+        {
+            #[cfg(target_arch = "x86_64")]
+            {
+                if is_x86_feature_detected!("avx2") {
+                    return Self(if is_x86_feature_detected!("fma") {
+                        Kind::Avx2Fma
+                    } else {
+                        Kind::Avx2
+                    });
+                }
+                if is_x86_feature_detected!("sse2") {
+                    return Self(Kind::Sse2);
+                }
+            }
+            Self(Kind::Scalar)
+        }
+    }
+
+    pub(super) fn detect_exact() -> Self {
+        let kernel = Self::detect();
+        #[cfg(target_arch = "x86_64")]
+        if matches!(kernel.0, Kind::Avx2Fma) {
+            return Self(Kind::Avx2);
+        }
+        kernel
     }
 
     #[cfg(test)]
     pub(super) fn available() -> Vec<(&'static str, Self)> {
-        let kernels = vec![("scalar", Self(Kind::Scalar))];
+        let mut kernels = vec![("scalar", Self(Kind::Scalar))];
         #[cfg(target_arch = "x86_64")]
-        let kernels = {
-            let mut kernels = kernels;
+        {
             if is_x86_feature_detected!("sse2") {
                 kernels.push(("sse2", Self(Kind::Sse2)));
             }
@@ -56,8 +77,9 @@ impl Kernel {
                     kernels.push(("avx2-fma", Self(Kind::Avx2Fma)));
                 }
             }
-            kernels
-        };
+        }
+        #[cfg(target_arch = "aarch64")]
+        kernels.push(("neon", Self(Kind::Neon)));
         kernels
     }
 
@@ -68,7 +90,10 @@ impl Kernel {
         sums: &mut [f32],
     ) {
         match self.0 {
+            #[cfg(any(test, not(target_arch = "aarch64")))]
             Kind::Scalar => vertical_scalar::<ALPHA>(source, weights, sums),
+            #[cfg(target_arch = "aarch64")]
+            Kind::Neon => neon::vertical::<ALPHA>(source, weights, sums),
             #[cfg(target_arch = "x86_64")]
             Kind::Sse2 => {
                 // SAFETY: SSE2 is detected before selecting this kernel. The band provides all tap rows.
@@ -103,8 +128,19 @@ impl Kernel {
     ) {
         #[cfg(target_arch = "x86_64")]
         if matches!(N, 3 | 4) && matches!(self.0, Kind::Avx2 | Kind::Avx2Fma) {
-            // SAFETY: Both variants detect AVX2. The row includes a pad for N=3.
-            unsafe { horizontal_avx2::<N, ALPHA>(sums, columns, line, order, alpha) };
+            // SAFETY: Both variants detect AVX2, and only Avx2Fma enables fusion.
+            unsafe {
+                if !ALPHA
+                    && matches!(self.0, Kind::Avx2Fma)
+                    && line.len() / 4 >= 128
+                    && (N == 4 || alpha.is_none())
+                    && matches!(order, [0, 1, 2, 3] | [2, 1, 0, 3])
+                {
+                    horizontal_fma::<N>(sums, columns, line, order, alpha);
+                } else {
+                    horizontal_avx2::<N, ALPHA, false>(sums, columns, line, order, alpha);
+                }
+            }
             return;
         }
         #[cfg(target_arch = "x86_64")]
@@ -113,10 +149,16 @@ impl Kernel {
             unsafe { horizontal_sse2::<N, ALPHA>(sums, columns, line, order, alpha) };
             return;
         }
+        #[cfg(target_arch = "aarch64")]
+        if matches!(N, 3 | 4) && matches!(self.0, Kind::Neon) {
+            neon::horizontal::<N, ALPHA>(sums, columns, line, order, alpha);
+            return;
+        }
         horizontal_scalar::<N, ALPHA>(sums, columns, line, order, alpha);
     }
 }
 
+#[cfg(any(test, not(target_arch = "aarch64")))]
 fn vertical_scalar<const ALPHA: bool>(source: &[u8], weights: &[f32], sums: &mut [f32]) {
     const SCALAR_STRIP_WIDTH: usize = 512;
     let stride = sums.len();

@@ -141,6 +141,7 @@ fn main() {
     // These entry points own their arguments before global flag or display parsing.
     match args.get(1).map(String::as_str) {
         Some("--plugin-host") => exit(backend::pluginhost::run()),
+        Some("--font-specimen-worker") => exit(backend::fontinfo::specimen::run(&args[2..])),
         Some("ipc") => exit(flea::ipc::client::run(&args[2..])),
         Some("mcp") => exit(flea::mcp::run(&args[2..])),
         _ => {}

@@ -49,9 +49,11 @@ pub(super) fn decode_embedded_and_encode(
 ) -> Result<DecodedThumb, DecodeError> {
     let (mut decoded, orient) =
         decode_pixels(codecs, bytes, size, format, MAX_EMBEDDED_PIXELS, true)?;
-    if swap_rb && matches!(decoded.channels, 3 | 4) {
-        for pixel in decoded.pixels.chunks_exact_mut(decoded.channels) {
-            pixel.swap(0, 2);
+    if swap_rb {
+        match decoded.channels {
+            3 => flea::pixel_simd::swap_rgb_bgr_in_place(&mut decoded.pixels),
+            4 => flea::pixel_simd::rgba_to_bgra_in_place(&mut decoded.pixels),
+            _ => {}
         }
     }
     encode_thumb(codecs, decoded, size, orient)

@@ -49,6 +49,7 @@ impl Doc {
             }
             Self::Table(view) => view.update(cx, |_, cx| cx.notify()),
             Self::Office(view) => view.update(cx, |_, cx| cx.notify()),
+            Self::Font(view) => view.update(cx, |view, cx| view.set_catalog(catalog.clone(), cx)),
         }
     }
 }

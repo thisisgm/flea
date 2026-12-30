@@ -66,9 +66,11 @@ fn tags_on_a_silent_server_are_left_out_and_on_an_answering_one_are_the_disks() 
     append_marks(&mut disk, &file, 45, &mut Vec::new());
     assert!(disk.contains("synced"));
     let answered = served(dir.path(), &listing, 0, &metas);
-    assert_eq!(answered, HashMap::from([(0, disk)]), "only the server's row is read ahead");
+    assert_eq!(answered.len(), 1, "only the server's row is read ahead");
+    assert_eq!(answered.get(&0), Some(&disk));
     let hold = crate::backend::tagreadprobe::Hold::new(share);
     let silent = served(dir.path(), &listing, 0, &metas);
-    assert_eq!(silent, HashMap::from([(0, String::new())]));
+    assert_eq!(silent.len(), 1);
+    assert_eq!(silent.get(&0).map(String::as_str), Some(""));
     assert_eq!(hold.reads(), 1);
 }

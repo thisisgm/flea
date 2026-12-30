@@ -4,7 +4,7 @@ use crate::jsondoc::{parse, Json};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-pub(super) type ReadHidden = Box<dyn FnOnce(&Path) -> Option<HashSet<Vec<u8>>> + Send>;
+pub(super) type ReadHidden = Box<dyn FnOnce(&Path) -> Option<crate::backend::scan::dot_hidden::Names> + Send>;
 
 pub(super) struct CompareHook {
     pub(super) mounts: String,

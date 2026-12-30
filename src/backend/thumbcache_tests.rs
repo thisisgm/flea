@@ -298,7 +298,10 @@ fn split_keys_across_head_boundary_both_survive_full_read() {
     std::fs::create_dir_all(fail.parent().unwrap()).unwrap();
 
     for (label, bytes) in [
-        ("mtime-in-head", png(&[mtime.clone(), pad.clone(), table.clone(), image.clone()])),
+        (
+            "mtime-in-head",
+            png(&[mtime.clone(), pad.clone(), table.clone(), image.clone()]),
+        ),
         ("table-in-head", png(&[table, pad, mtime, image])),
     ] {
         std::fs::write(&fail, &bytes).unwrap();
@@ -312,4 +315,22 @@ fn split_keys_across_head_boundary_both_survive_full_read() {
             "{label}: valid split-key failure marker must not be retried"
         );
     }
+}
+
+#[test]
+fn the_uri_literal_table_matches_escaping_for_every_byte() {
+    let path: Vec<u8> = (0..=255).collect();
+    let expected = path.iter().fold(String::from("file://"), |mut out, &b| {
+        if b.is_ascii_alphanumeric() || b"!$&'()*+,-./:=@_~".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            use std::fmt::Write;
+            write!(out, "%{b:02X}").unwrap();
+        }
+        out
+    });
+    assert_eq!(
+        uri_for(Path::new(std::ffi::OsStr::from_bytes(&path))),
+        expected
+    );
 }

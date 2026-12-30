@@ -293,8 +293,10 @@ fn a_transient_metadata_error_keeps_the_known_folder_armed() {
     let dir = TestDir::new("ancestry-transient-stat");
     let open = dir.dir("open-me");
     let id = identity(&open).unwrap();
+    // SAFETY: IN_CLOEXEC is a valid inotify_init1 flag.
     let fd = unsafe { inotify_init1(IN_CLOEXEC) };
     assert!(fd >= 0, "this box has no inotify to test with");
+    // SAFETY: inotify_init1 succeeded and fd has no other owner.
     let _owned = unsafe { OwnedFd::from_raw_fd(fd) };
     let mut follower = Follower {
         fd,
