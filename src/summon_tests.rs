@@ -143,7 +143,13 @@ fn a_legacy_summon_file_without_epoch_increments_and_rejects_bad_epochs() {
     assert_eq!(upgraded.get("summon").and_then(Json::as_f64), Some(8.0));
     assert!(upgraded.get("epoch").is_none());
 
-    for bad in ["{\"summon\":1,\"epoch\":\"\"}", "{\"summon\":1,\"epoch\":123}", "{\"summon\":1,\"schemaVersion\":999}"] {
+    let overlong = format!("{{\"summon\":1,\"epoch\":\"{}\"}}", "a".repeat(65));
+    for bad in [
+        "{\"summon\":1,\"epoch\":\"\"}",
+        "{\"summon\":1,\"epoch\":123}",
+        "{\"summon\":1,\"schemaVersion\":999}",
+        overlong.as_str(),
+    ] {
         fs::write(&summon.summon, bad).unwrap();
         assert!(summon.ring().unwrap_err().contains("left unchanged"), "expected refusal for {}", bad);
         assert_eq!(fs::read_to_string(&summon.summon).unwrap(), bad);

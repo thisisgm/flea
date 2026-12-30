@@ -272,8 +272,8 @@ run_qs_case() {
     fi
 }
 
-run_qs_case fresh 17
-run_qs_case primed 10
+run_qs_case fresh 19
+run_qs_case primed 13
 run_qs_case nodir 3
 
 [ "$verdict" -eq 0 ] && echo "PASS shelf-toggle.sh"

@@ -2,51 +2,59 @@
 
 // Shared summon.json ring coordinator across all monitor Panel instances in omarchy-shell.
 
+var MAX_EPOCH_LEN = 64
 var panels = []
 var lastRing = -1
 var lastEpoch = ""
 var primedMissing = false
-var sawMissing = false
-var retiredEpochs = []
-var legacyRetired = false
-var MAX_RETIRED = 64
+var seqGen = 0
+var confirmSeq = 0
+var pending = null
+var pendingResult = null
+var invalidReads = 0
+var missingReads = 0
+var confirmedMissings = 0
 
 function clearState() {
-  lastRing = -1
-  lastEpoch = ""
-  primedMissing = false
-  sawMissing = false
-  retiredEpochs = []
-  legacyRetired = false
+  lastRing = -1; lastEpoch = ""; primedMissing = false; seqGen = 0; pending = null; pendingResult = null
 }
 
-function register(panel, service, screenOf) {
+function register(panel, service, screenOf, confirmBell) {
   if (!panel) return
+  var cb = typeof confirmBell === "function" ? confirmBell : null
   for (var i = 0; i < panels.length; i++) {
     if (panels[i].panel === panel) {
-      panels[i].service = service
-      panels[i].screenOf = screenOf
+      panels[i].service = service; panels[i].screenOf = screenOf; panels[i].confirm = cb
       return
     }
   }
-  panels.push({ panel: panel, service: service, screenOf: screenOf, seen: -1, missing: false })
+  panels.push({ panel: panel, service: service, screenOf: screenOf, confirm: cb })
 }
 
 function unregister(panel) {
   for (var i = panels.length - 1; i >= 0; i--) {
     if (panels[i].panel === panel) panels.splice(i, 1)
   }
-  if (panels.length === 0) clearState()
+  if (panels.length === 0) { clearState(); return }
+  if (pending && pending.panel === panel) {
+    var focus = pending.focus
+    pending = null
+    requestConfirm(null, focus)
+  }
 }
 
 function reset() {
-  panels = []
-  clearState()
+  panels = []; clearState()
+  confirmSeq = 0; invalidReads = 0; missingReads = 0; confirmedMissings = 0
 }
 
 function registeredCount() { return panels.length }
 function currentRing() { return lastRing }
 function currentEpoch() { return lastEpoch }
+function pendingConfirm() { return pending ? pending.id : 0 }
+function invalidCount() { return invalidReads }
+function missingCount() { return missingReads }
+function confirmedMissingCount() { return confirmedMissings }
 
 function screenOf(bar, panel, win) {
   var sources = [bar, panel, win]
@@ -57,73 +65,58 @@ function screenOf(bar, panel, win) {
   return ""
 }
 
-function monitorName(monitor) {
-  return monitor && monitor.name ? String(monitor.name) : ""
-}
+function monitorName(monitor) { return monitor && monitor.name ? String(monitor.name) : "" }
 
 function isValidCount(n) {
-  return typeof n === "number" && isFinite(n) && n >= 0 && Math.floor(n) === n
+  return typeof n === "number" && isFinite(n) && n >= 0 && n <= 9007199254740991 && Math.floor(n) === n
+}
+
+function isValidEpoch(ep) {
+  return typeof ep === "string" && ep.length > 0 && ep.length <= MAX_EPOCH_LEN
 }
 
 function parse(text) {
   var doc
   try { doc = JSON.parse(String(text || "")) } catch (e) { return null }
-  if (!doc || typeof doc !== "object" || Array.isArray(doc) || !isValidCount(doc.summon)) return null
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null
+  var keys = Object.keys(doc)
+  if (keys.length < 1 || keys.length > 2) return null
+  for (var i = 0; i < keys.length; i++) {
+    if (keys[i] !== "summon" && keys[i] !== "epoch") return null
+  }
+  if (!Object.prototype.hasOwnProperty.call(doc, "summon") || !isValidCount(doc.summon)) return null
   var epoch = ""
-  if (doc.epoch !== undefined) {
-    if (typeof doc.epoch === "string" && doc.epoch.length > 0) epoch = doc.epoch
-    else if (isValidCount(doc.epoch)) epoch = String(doc.epoch)
-    else return null
+  if (Object.prototype.hasOwnProperty.call(doc, "epoch")) {
+    if (!isValidEpoch(doc.epoch)) return null
+    epoch = doc.epoch
   }
   return { count: doc.summon, epoch: epoch }
 }
 
-function findEntry(panel) {
-  if (!panel) return null
+function pickConfirmRunner(panel) {
+  var fallback = null
   for (var i = 0; i < panels.length; i++) {
-    if (panels[i].panel === panel) return panels[i]
+    if (!panels[i].confirm) continue
+    if (panel && panels[i].panel === panel) return panels[i]
+    if (!fallback) fallback = panels[i]
   }
-  return null
+  return fallback
 }
 
-function markSequence(entry, count, clearOtherSeen) {
-  for (var i = 0; i < panels.length; i++) {
-    panels[i].missing = false
-    if (clearOtherSeen && panels[i] !== entry) panels[i].seen = -1
+function requestConfirm(panel, focusedMonitor) {
+  confirmSeq += 1
+  var id = confirmSeq
+  var runner = pickConfirmRunner(panel)
+  pending = { id: id, panel: runner ? runner.panel : null, focus: focusedMonitor }
+  pendingResult = null
+  if (!runner) return "confirming"
+  runner.confirm(id)
+  if (!pending || pending.id !== id) {
+    var res = pendingResult
+    pendingResult = null
+    return res
   }
-  if (entry) entry.seen = count
-}
-
-function isRetired(ep) {
-  if (ep === "") return legacyRetired
-  return retiredEpochs.indexOf(ep) >= 0
-}
-
-function retire(ep) {
-  if (ep === "") {
-    legacyRetired = true
-    return
-  }
-  if (retiredEpochs.indexOf(ep) >= 0) return
-  retiredEpochs.push(ep)
-  if (retiredEpochs.length > MAX_RETIRED) retiredEpochs.shift()
-}
-
-// Prime baseline 0 on initial FileNotFound, or record deletion on a panel that already loaded a ring.
-function missing(panel) {
-  if (lastRing < 0) {
-    lastRing = 0
-    lastEpoch = ""
-    primedMissing = true
-    return true
-  }
-  var entry = findEntry(panel)
-  if (entry) {
-    if (entry.seen >= 0) entry.missing = true
-  } else if (!primedMissing) {
-    sawMissing = true
-  }
-  return false
+  return "confirming"
 }
 
 function isEnabled(entry) {
@@ -151,69 +144,7 @@ function pickTarget(enabled, focusedMonitor) {
   return enabled.length > 0 ? enabled[0] : null
 }
 
-function ringText(text, focusedMonitor, panel) {
-  var parsed = parse(text)
-  if (!parsed) return "ignored"
-  return ring(parsed.count, focusedMonitor, panel, parsed.epoch)
-}
-
-// Handle a parsed ring count. Returns: "ignored", "primed", "stale", "disabled", "noop", "closed", "opened".
-function ring(count, focusedMonitor, panel, epoch) {
-  if (!isValidCount(count)) return "ignored"
-  var ep = epoch === undefined || epoch === null ? ""
-    : (typeof epoch === "string" ? epoch : (isValidCount(epoch) ? String(epoch) : null))
-  if (ep === null) return "ignored"
-  var entry = findEntry(panel)
-
-  if (lastRing < 0) {
-    lastRing = count
-    lastEpoch = ep
-    primedMissing = false
-    sawMissing = false
-    markSequence(entry, count, false)
-    return "primed"
-  }
-
-  var delta = 0
-  if (primedMissing) {
-    primedMissing = false
-    sawMissing = false
-    lastEpoch = ep
-    lastRing = count
-    markSequence(entry, count, true)
-    if (count === 0) return "primed"
-    delta = count
-  } else if (ep !== lastEpoch) {
-    if (isRetired(ep)) return "stale"
-    retire(lastEpoch)
-    lastEpoch = ep
-    lastRing = count
-    sawMissing = false
-    markSequence(entry, count, true)
-    if (count === 0) return "primed"
-    delta = count
-  } else {
-    var legacyReset = ep === "" && (
-      ((entry ? entry.missing : sawMissing) && (count < lastRing || count === 1))
-      || (!!entry && entry.seen === lastRing && count === 1 && count < lastRing)
-    )
-    if (legacyReset) {
-      lastRing = count
-      sawMissing = false
-      markSequence(entry, count, true)
-      if (count === 0) return "primed"
-      delta = count
-    } else if (count <= lastRing) {
-      if (entry && count > entry.seen) entry.seen = count
-      return "stale"
-    } else {
-      delta = count - lastRing
-      lastRing = count
-      sawMissing = false
-      markSequence(entry, count, false)
-    }
-  }
-
+function applyDelta(delta, focusedMonitor) {
   var live = panels.slice()
   var enabled = []
   for (var i = 0; i < live.length; i++) {
@@ -237,4 +168,99 @@ function ring(count, focusedMonitor, panel, epoch) {
   if (!target) return "disabled"
   target.panel.open()
   return "opened"
+}
+
+// Prime baseline 0 on initial FileNotFound, or confirm deletion against a fresh ordered read.
+function missing(panel, focusedMonitor) {
+  missingReads += 1
+  if (lastRing < 0) {
+    lastRing = 0; lastEpoch = ""; primedMissing = true; seqGen = 1
+    return true
+  }
+  if (primedMissing && lastRing === 0 && lastEpoch === "") return false
+  requestConfirm(panel, focusedMonitor === undefined ? null : focusedMonitor)
+  return false
+}
+
+function confirmText(panel, id, text, focusedMonitor) { return confirm(panel, id, "ok", text, focusedMonitor) }
+function confirmMissing(panel, id) { return confirm(panel, id, "missing", "", null) }
+
+// Apply the authoritative result of a fresh ordered disk read for pending.id.
+function confirm(panel, id, kind, text, focusedMonitor) {
+  if (!id || !pending || id !== pending.id) return "stale"
+  var focus = focusedMonitor !== undefined && focusedMonitor !== null ? focusedMonitor : pending.focus
+  pending = null
+  function finish(res) { pendingResult = res; return res }
+
+  if (kind === "missing") {
+    confirmedMissings += 1
+    if (lastRing < 0 || !primedMissing || lastRing !== 0 || lastEpoch !== "") {
+      lastRing = 0; lastEpoch = ""; primedMissing = true; seqGen += 1
+      return finish("reset")
+    }
+    return finish("missing")
+  }
+  if (kind !== "ok") return finish("ignored")
+
+  var parsed = parse(text)
+  if (!parsed) { invalidReads += 1; return finish("ignored") }
+  var count = parsed.count
+  var ep = parsed.epoch
+
+  if (lastRing < 0) {
+    lastRing = count; lastEpoch = ep; primedMissing = false; seqGen += 1
+    return finish("primed")
+  }
+
+  var delta = 0
+  if (primedMissing || ep !== lastEpoch || (ep === "" && count < lastRing)) {
+    primedMissing = false; lastEpoch = ep; lastRing = count; seqGen += 1
+    if (count === 0) return finish("primed")
+    delta = count
+  } else if (count <= lastRing) {
+    return finish("stale")
+  } else {
+    delta = count - lastRing
+    lastRing = count
+  }
+  return finish(applyDelta(delta, focus))
+}
+
+function ringText(text, focusedMonitor, panel) {
+  var parsed = parse(text)
+  if (!parsed) { invalidReads += 1; return "ignored" }
+  return ring(parsed.count, focusedMonitor, panel, parsed.epoch)
+}
+
+// Handle a parsed ring count. Returns: "ignored", "primed", "stale", "confirming", "disabled", "noop", "closed", "opened".
+function ring(count, focusedMonitor, panel, epoch) {
+  if (!isValidCount(count)) { invalidReads += 1; return "ignored" }
+  var ep = ""
+  if (epoch !== undefined) {
+    if (typeof epoch !== "string" || epoch.length > MAX_EPOCH_LEN) { invalidReads += 1; return "ignored" }
+    ep = epoch
+  }
+
+  if (lastRing < 0) {
+    lastRing = count; lastEpoch = ep; primedMissing = false; seqGen = 1
+    return "primed"
+  }
+  if (primedMissing && seqGen === 1) {
+    primedMissing = false; lastEpoch = ep; lastRing = count; pending = null
+    return count === 0 ? "primed" : applyDelta(count, focusedMonitor)
+  }
+  if (primedMissing || ep !== lastEpoch) return requestConfirm(panel, focusedMonitor)
+
+  if (ep === "") {
+    if (count < lastRing) return pickConfirmRunner(panel) ? requestConfirm(panel, focusedMonitor) : "stale"
+    if (count === lastRing) return "stale"
+    if (seqGen > 1) return requestConfirm(panel, focusedMonitor)
+  } else if (count <= lastRing) {
+    return "stale"
+  }
+
+  var delta = count - lastRing
+  lastRing = count
+  pending = null
+  return applyDelta(delta, focusedMonitor)
 }

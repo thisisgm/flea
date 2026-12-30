@@ -368,7 +368,15 @@ Item {
   // Summon: keybind, CLI and card meet in the state directory; every write is one ring.
   signal summoned(string text)
   signal summonMissing()
+  signal summonChecked(int id, string kind, string text)
   signal cleared(int count)
+  function confirmBell(id) { bellConfirm.request(id) }
+
+  SummonConfirm {
+    id: bellConfirm
+    path: root.stateDir + "/summon.json"
+    onFinished: function (id, kind, text) { root.summonChecked(id, kind, text) }
+  }
 
   FileView {
     id: bell
