@@ -8,7 +8,7 @@ use crate::backend::searchreq::finish_search;
 use crate::backend::state::{Held, State, Tables};
 use crate::backend::thumbs::Pool;
 use flea::bytename::ExactText as _;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -29,7 +29,7 @@ enum Kind {
 fn kind(path: &Path) -> Kind {
     match super::statx::entry_result(path) {
         Ok(meta) => Kind::Entry(meta.is_dir(), meta.is_symlink()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Kind::Gone,
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Kind::Gone,
         Err(_) => Kind::Unanswered,
     }
 }
@@ -38,6 +38,7 @@ fn kind(path: &Path) -> Kind {
 pub fn listing_of(paths: &[String]) -> (Listing, f64) {
     let t = Instant::now();
     let mut l = Listing::new();
+    l.named_paths = true;
     let table = super::iomount::mount_table().ok();
     let mut rows = Vec::new();
     let mut jobs = Vec::new();
@@ -103,7 +104,7 @@ pub(super) fn start(
     first: usize,
     line: &str,
 ) {
-    if !super::iomount::mount_table().is_ok_and(|table| reach::has_server(&table)) {
+    if !super::iomount::mount_table().is_ok_and(|table| reach::has_blocking_mount(&table)) {
         return answer(out, st, pool, tb, &paths, first, line);
     }
     let picker = crate::json::field_usize(line, "pickerGen");

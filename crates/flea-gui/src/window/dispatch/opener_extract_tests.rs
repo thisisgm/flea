@@ -329,3 +329,71 @@ fn archive_open_respects_parent_permissions(cx: &mut TestAppContext) {
         quit(&shell, &mut cx);
     }
 }
+
+#[gpui::test]
+fn read_only_neighbour_archive_previews_the_requested_path(cx: &mut TestAppContext) {
+    let (shell, mut cx, _, _keep) = shell(cx);
+    switch(&shell, &mut cx, true, true);
+    set_cursor(&shell, &mut cx, 1);
+    shell.read_with(&cx, |s, _| {
+        let host = s.panes[0].as_ref().unwrap();
+        host.backend
+            .as_ref()
+            .unwrap()
+            .test_writable("/other", false);
+    });
+    sent();
+    let path = "/other/backup.tar.zst";
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_file(0, path.into(), window, cx))
+    });
+    cx.run_until_parked();
+    assert_eq!(looking(&shell, &mut cx), "true");
+    let view = shell.read_with(&cx, |s, cx| {
+        let host = s.quick_look.as_ref().unwrap();
+        assert_eq!(host.row, None);
+        assert_eq!(host.view.read(cx).subject().unwrap().name, "backup.tar.zst");
+        host.view.clone()
+    });
+    let lines = sent();
+    assert!(lines.iter().any(|line| {
+        field_str(line, "c").as_deref() == Some("meta")
+            && field_str(line, "path").as_deref() == Some(path)
+            && flea::json::field_bool(line, "archive")
+    }));
+    assert!(!lines
+        .iter()
+        .any(|line| field_str(line, "c").as_deref() == Some("archive")));
+    assert!(launched().is_empty());
+    use crate::g2::quick_look_overlay::Hit;
+    cx.update(|_, cx| view.update(cx, |ql, cx| ql.activate(Hit::OpenWith, cx)));
+    cx.run_until_parked();
+    shell.read_with(&cx, |s, _| assert!(s.open_with.is_none()));
+    quit(&shell, &mut cx);
+}
+
+#[gpui::test]
+fn neighbour_archive_uses_the_peek_permission_before_a_listing(cx: &mut TestAppContext) {
+    use crate::{columns::peeks::Peeked, window::columns_tests::host};
+    let (shell, mut cx, _, _keep) = shell(cx);
+    switch(&shell, &mut cx, true, true);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.set_view(crate::window::startup::View::Columns, window, cx);
+            let mut doc = host::document(shell, "/other", &[("requested.zip", false)], false);
+            if let Json::Obj(fields) = &mut doc {
+                fields.push(("w".into(), Json::Bool(false)));
+            }
+            let peek = Peeked::from_json(&doc).unwrap().unwrap();
+            let pane = shell.panes[0].as_mut().unwrap();
+            let peeks = &mut pane.columns.as_mut().unwrap().area.peeks;
+            peeks.pending.track(&peek.path, &peek.sent());
+            shell.columns_event(0, &crate::backend::Event::Peeked(doc), window, cx);
+            shell.open_file(0, "/other/requested.zip".into(), window, cx);
+        });
+    });
+    assert_eq!(looking(&shell, &mut cx), "true");
+    assert!(extracts().is_empty());
+    assert!(launched().is_empty());
+    quit(&shell, &mut cx);
+}

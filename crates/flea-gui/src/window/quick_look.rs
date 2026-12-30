@@ -236,7 +236,7 @@ impl Shell {
             .or_else(|| empty_text.then_some(mount::Mount::Text))
             .or_else(|| text?.pick(mount::Mount::Text, mount::Mount::Code));
         if let Some(mount) = mount
-            && self.show_doc(side, index, row, &path, mount, window, cx)
+            && self.show_doc(side, Some(index), row, &path, mount, window, cx)
         {
             return;
         }

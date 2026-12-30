@@ -27,3 +27,23 @@ pub(super) fn archive_path(path: &str) -> bool {
     quick_look_kind("", path, false) == State::Archive
         && !path.to_ascii_lowercase().ends_with(".appimage")
 }
+
+impl Shell {
+    /// Opener.qml open: one flea --open per pane at a time; a second press while one is out says so and runs nothing.
+    pub(crate) fn open_file(
+        &mut self,
+        side: usize,
+        path: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if path.starts_with('/')
+            && archive_path(&path)
+            && self.archive_parent_read_only(side, &path)
+        {
+            self.preview_archive_path(side, &path, window, cx);
+        } else if !self.extract_opened(side, &path, window, cx) {
+            self.open_paths(side, vec![path], false, window, cx);
+        }
+    }
+}

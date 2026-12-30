@@ -6,6 +6,7 @@ use crate::backend::undo::ItemIdentity;
 use crate::error::{FleaError, from_io};
 #[cfg(test)]
 use std::io;
+use flea::bytename::path_text;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -21,7 +22,7 @@ pub(crate) fn case_twin_move(from: &Path, to: &Path) -> Result<(), FleaError> {
 
 pub(super) fn case_twin_move_with_retry(from: &Path, to: &Path, expected: Option<&ItemIdentity>, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
     let current = from.symlink_metadata().map(|meta| ItemIdentity::record(&meta))
-        .map_err(|e| from_io("rename", &from.to_string_lossy(), &e))?;
+        .map_err(|e| from_io("rename", &path_text(from), &e))?;
     if expected.is_some_and(|expected| !expected.unchanged_for_move(&current)) {
         return Err(replaced(from));
     }
@@ -50,7 +51,7 @@ pub(super) fn case_twin_move_with_retry(from: &Path, to: &Path, expected: Option
                 *retry_safe = false;
                 return Err(kept_temp(&temp, from, back));
             }
-            return Err(FleaError { where_: "rename".to_string(), path: from.to_string_lossy().to_string(), msg: "an item with that name is already here".to_string() });
+            return Err(FleaError { where_: "rename".to_string(), path: path_text(from).into_owned(), msg: "an item with that name is already here".to_string() });
         }
         #[cfg(test)]
         if let Some(hook) = AFTER_FIRST.with(|slot| slot.take()) {
@@ -67,14 +68,14 @@ pub(super) fn case_twin_move_with_retry(from: &Path, to: &Path, expected: Option
             }
         };
     }
-    Err(FleaError { where_: "rename".to_string(), path: from.to_string_lossy().to_string(), msg: "an item with that name is already here".to_string() })
+    Err(FleaError { where_: "rename".to_string(), path: path_text(from).into_owned(), msg: "an item with that name is already here".to_string() })
 }
 
 // The move-back a twin strands on, injectable in tests so a failed restore needs no sick filesystem.
 fn move_back(temp: &Path, from: &Path, expected: &ItemIdentity, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
     #[cfg(test)]
     if FAIL_TWIN_BACK.with(|flag| flag.replace(false)) {
-        return Err(from_io("rename", &from.to_string_lossy(), &io::Error::from_raw_os_error(EIO)));
+        return Err(from_io("rename", &path_text(from), &io::Error::from_raw_os_error(EIO)));
     }
     if !temp.symlink_metadata().is_ok_and(|meta| expected.unchanged_for_move(&ItemIdentity::record(&meta))) {
         return Err(replaced(temp));
@@ -86,7 +87,7 @@ fn move_back(temp: &Path, from: &Path, expected: &ItemIdentity, retry_safe: &mut
 fn move_forward(temp: &Path, to: &Path, expected: Option<&ItemIdentity>, retry_safe: &mut bool) -> Result<Option<Landed>, FleaError> {
     #[cfg(test)]
     if FAIL_TWIN_FORWARD.with(|flag| flag.replace(false)) {
-        return Err(from_io("rename", &to.to_string_lossy(), &io::Error::from_raw_os_error(EIO)));
+        return Err(from_io("rename", &path_text(to), &io::Error::from_raw_os_error(EIO)));
     }
     rename_inner(temp, to, expected, retry_safe)
 }
@@ -106,14 +107,14 @@ pub(super) fn test_fail_twin_forward() {
 fn replaced(at: &Path) -> FleaError {
     FleaError {
         where_: "rename".into(),
-        path: at.to_string_lossy().into(),
+        path: path_text(at).into(),
         msg: "the moved item was replaced, so it was left in place".into(),
     }
 }
 
 // A stranded twin answers its own kind with the source path, so the rename request closes and msg names the temp leaf.
 fn kept_temp(temp: &Path, from: &Path, back: FleaError) -> FleaError {
-    FleaError { where_: STRANDED.to_string(), path: from.to_string_lossy().to_string(), msg: format!("the file was left as {} in this folder: {}", temp.file_name().unwrap_or_default().to_string_lossy(), back.msg) }
+    FleaError { where_: STRANDED.to_string(), path: path_text(from).into_owned(), msg: format!("the file was left as {} in this folder: {}", temp.file_name().unwrap_or_default().to_string_lossy(), back.msg) }
 }
 
 #[cfg(test)]

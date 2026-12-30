@@ -297,18 +297,18 @@ impl Gate {
         let (answers, loop_tx) = (self.answers.clone(), self.answers.clone());
         let fate = Arc::new(AtomicU8::new(READING));
         self.fate = Arc::clone(&fate);
+        let failed_path = path.clone();
+        let failure = |path: &str| ListErr {
+            error: internal_failure("scan", &flea::bytename::view(path)),
+            mode: 0,
+            watch_wd: -1,
+        };
         let run: Work = Box::new(move || {
             // A queued scan replaced before it started never touches the old device.
             if fate.load(Ordering::SeqCst) == LET_GO {
                 return;
             }
-            let result = catch_unwind(AssertUnwindSafe(|| work(loop_tx))).unwrap_or_else(|_| {
-                Err(ListErr {
-                    error: internal_failure("scan", &flea::bytename::view(&path)),
-                    mode: 0,
-                    watch_wd: -1,
-                })
-            });
+            let result = catch_unwind(AssertUnwindSafe(|| work(loop_tx))).unwrap_or_else(|_| Err(failure(&path)));
             if fate
                 .compare_exchange(READING, ANSWERED, Ordering::SeqCst, Ordering::SeqCst)
                 .is_ok()
@@ -330,9 +330,11 @@ impl Gate {
                 let _ = answers.send(Event::AbandonWatch(wd));
             }
         });
-        self.scanner
-            .get_or_insert_with(Scanner::default)
-            .send(mount, run);
+        if !self.scanner.get_or_insert_with(Scanner::default).send(mount, run) {
+            self.fate.store(ANSWERED, Ordering::SeqCst);
+            let result = Err(failure(&failed_path));
+            let _ = self.answers.send(Event::List(Done { result }));
+        }
     }
 
     pub fn take(&mut self) -> Option<Job> { self.job.take() }

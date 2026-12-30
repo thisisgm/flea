@@ -300,3 +300,12 @@ fn picker_recent_frames_echo_the_request_generation() {
         .lines()
         .all(|line| crate::json::field_usize(line, "pickerGen") == Some(19)));
 }
+
+#[test]
+fn history_drops_a_child_when_its_parent_is_now_a_file() {
+    let d = TestDir::new("listpaths-notdir");
+    let parent = d.file("former-folder", "file");
+    let (listing, _) = listing_of(&[parent.join("old.txt").exact_text().into_owned(), parent.exact_text().into_owned()]);
+    assert_eq!(listing.len(), 1);
+    assert_eq!(listing.path(Path::new(BASE), 0), parent);
+}

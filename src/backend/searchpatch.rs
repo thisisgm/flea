@@ -194,9 +194,15 @@ impl Session {
         let mut own_impact = impact.is_none().then(|| {
             PatchImpact::new(self.standing.as_ref().map(|(_, query, _)| query.as_str()))
         });
+        let partial = index.partial_epoch;
+        let asynchronous = ready.is_some();
         let outcome = index.patch_watched_inner(
             &self.scope, rel, self.hidden, &self.body, watch, impact.or(own_impact.as_mut()), ready,
         );
+        // A failed async read can change coverage without changing a single row.
+        if asynchronous && index.partial_epoch != partial && self.answer_debt == AnswerDebt::Clean {
+            self.answer_debt = AnswerDebt::Owed(false);
+        }
         if outcome != Patch::Changed {
             return outcome;
         }

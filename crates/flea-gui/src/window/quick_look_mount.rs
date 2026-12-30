@@ -122,7 +122,7 @@ impl Shell {
     pub(super) fn show_doc(
         &mut self,
         side: usize,
-        index: usize,
+        index: Option<usize>,
         row: &RowFacts,
         path: &str,
         kind: Mount,
@@ -142,7 +142,9 @@ impl Shell {
         let catalog = self.locale.catalog.clone();
         let prepared = self.take_quick_prepared(side, row, path, cx);
         let was_prepared = prepared.is_some();
-        let (poster, media_box) = self.quick_look_media(side, index, row, kind, window, cx);
+        let (poster, media_box) = index.map_or((None, (1, 1)), |index| {
+            self.quick_look_media(side, index, row, kind, window, cx)
+        });
         let host = self.quick_look_host(side, window, cx);
         let mounting = Mounting {
             path,
@@ -164,14 +166,16 @@ impl Shell {
         if let View::Code(code) = &doc.view
             && let Some(hit) = self.panes[side]
                 .as_ref()
-                .and_then(|host| host.search.owner.match_line(host.pane.held.listing, index))
+                .and_then(|host| host.search.owner.match_line(host.pane.held.listing, index?))
         {
             code.update(cx, |code, cx| {
                 code.reveal_match(hit.number, &hit.text, hit.run, theme.accent, cx)
             });
         }
         super::docs::wrap_saved(&doc.view, &self.launch.settings.data, cx);
-        self.lend_quick_prepared(side, index, row, &doc, cx);
+        if let Some(index) = index {
+            self.lend_quick_prepared(side, index, row, &doc, cx);
+        }
         if was_prepared && let crate::g2::quick_look_overlay::doc::View::Markdown(view) = &doc.view
         {
             let wire = self.quick_look.as_ref().unwrap().wire.clone();
@@ -202,14 +206,12 @@ impl Shell {
         let host = self.quick_look.as_mut().expect("built above");
         host.token = 0;
         host.previewer = None;
-        host.row = Some(index);
+        host.row = index;
         host.ask = super::Ask::Nothing;
         host.meta = 0;
         let line = kind.meta().map(|(media, archive)| {
             host.meta = token;
-            format!(
-                r#"{{"c":"meta","consumer":"quickLook","row":{index},"token":{token},"text":false,"media":{media},"archive":{archive}}}"#
-            )
+            super::wire::doc_meta(token, index, path, media, archive)
         });
         let revealed = doc.ready(cx);
         self.show(subject, revealed, line, window, cx);

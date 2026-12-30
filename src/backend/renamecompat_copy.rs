@@ -4,6 +4,7 @@ use crate::backend::copyfile::{all_shown, copy_any, sync, take_back_copy, Made, 
 use crate::backend::undo::ItemIdentity;
 use crate::backend::durable::Durability;
 use crate::error::{from_io, FleaError};
+use flea::bytename::path_text;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
@@ -46,7 +47,7 @@ pub(super) fn copy_then_remove_with(
             // It holds an item that can be another program's, so none of it goes.
             Some(partial) if unverified => {
                 let mut error = rename_error(error);
-                error.msg.push_str(&format!("; the partial copy was left as {}", flea::bytename::path_text(partial)));
+                error.msg.push_str(&format!("; the partial copy was left as {}", path_text(partial)));
                 error
             }
             Some(partial) if partial == to => rollback(to, (landed.as_ref(), progress.made()), rename_error(error), "the partial copy could not be removed", retry_safe),
@@ -67,7 +68,7 @@ pub(super) fn copy_then_remove_with(
         let landed = progress.durability.as_deref_mut().and_then(|durability| durability.landed.take());
         let replaced = FleaError {
             where_: "undo".into(),
-            path: flea::bytename::path_text(from).into_owned(),
+            path: path_text(from).into_owned(),
             msg: "the moved item was replaced, so undo left it in place".into(),
         };
         return Err(rollback(to, (landed.as_ref(), progress.made()), replaced, LEFT_BEHIND, retry_safe));
@@ -88,7 +89,7 @@ pub(super) fn copy_then_remove_with(
         };
         return Err(FleaError {
             where_: "rename".to_string(),
-            path: to.to_string_lossy().to_string(),
+            path: path_text(to).into_owned(),
             msg,
         });
     }
@@ -127,7 +128,7 @@ pub(super) fn remove_source(
         return Err(undo_the_copy(to, (published, made), error, retry_safe));
     }
     if let Err(e) = seen.map_or(Ok(()), |seen| seen.unchanged(from, &AtomicBool::new(false))) {
-        return Err(undo_the_copy(to, (published, made), from_io("rename", &from.to_string_lossy(), &e), retry_safe));
+        return Err(undo_the_copy(to, (published, made), from_io("rename", &path_text(from), &e), retry_safe));
     }
     use crate::backend::copyfile::Unremoved;
     match crate::backend::copyfile::remove_moved(from, seen) {
@@ -172,11 +173,11 @@ fn take_back(to: &Path, (published, made): (Option<&ItemIdentity>, Made<'_>)) ->
     if FAIL_TAKE_BACK.with(|fail| fail.replace(false)) {
         return Err(FleaError {
             where_: "rename".to_string(),
-            path: to.to_string_lossy().to_string(),
+            path: path_text(to).into_owned(),
             msg: "test refused the take-back".to_string(),
         });
     }
-    let path = to.to_string_lossy().into_owned();
+    let path = path_text(to).into_owned();
     let error = |msg| FleaError { where_: "rename".into(), path: path.clone(), msg };
     let Some(published) = published else {
         return Err(error("the destination could not be verified".into()));
@@ -188,7 +189,7 @@ fn take_back(to: &Path, (published, made): (Option<&ItemIdentity>, Made<'_>)) ->
 fn kept_error(from: &Path, error: FleaError) -> FleaError {
     FleaError {
         where_: KEPT.to_string(),
-        path: from.to_string_lossy().to_string(),
+        path: path_text(from).into_owned(),
         msg: error.msg,
     }
 }
@@ -203,7 +204,7 @@ const LEFT_BEHIND: &str = "the copy left behind could not be removed";
 fn rollback(to: &Path, ours: (Option<&ItemIdentity>, Made<'_>), mut error: FleaError, reason: &str, retry_safe: &mut bool) -> FleaError {
     if let Err(cleanup) = take_back(to, ours) {
         *retry_safe = false;
-        error.path = to.to_string_lossy().to_string();
+        error.path = path_text(to).into_owned();
         error.msg = format!("{}; {reason}: {}", error.msg, cleanup.msg);
     }
     error

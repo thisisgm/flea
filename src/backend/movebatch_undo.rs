@@ -9,6 +9,7 @@ use crate::backend::renamecompat::{is_same_item_for_move, rename_path_with_retry
 use crate::backend::undo::ItemIdentity;
 use crate::error::FleaError;
 use std::os::unix::fs::MetadataExt;
+use flea::bytename::path_text;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -106,7 +107,7 @@ impl UndoBatch {
             self.flush(mounts, on_moved)?;
             return Err(FleaError {
                 where_: "undo".into(),
-                path: flea::bytename::path_text(to).into_owned(),
+                path: path_text(to).into_owned(),
                 msg: "the moved item was replaced, so undo left it in place".into(),
             });
         }
@@ -164,7 +165,7 @@ impl UndoBatch {
                     Some(partial) if partial == from && !fail.unverified_remnant => {
                         if let Err(cleanup) = take_back(from, fail.published.as_ref()) {
                             self.retry_safe = false;
-                            fail.error.path = from.to_string_lossy().into();
+                            fail.error.path = path_text(from).into();
                             fail.error.msg = format!("{}; the partial copy could not be removed: {}", fail.error.msg, cleanup);
                         }
                     }
@@ -191,7 +192,7 @@ impl UndoBatch {
         };
         let dsts: Vec<PathBuf> = self.pending.iter().map(|i| i.staged.dst.clone()).collect();
         if confirm_run(durability, &dsts).is_err() {
-            let first = dsts.first().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+            let first = dsts.first().map(|p| path_text(p).into_owned()).unwrap_or_default();
             let mut cleanup_err: Option<String> = None;
             for item in self.pending.drain(..) {
                 match take_back(&item.staged.dst, Some(&item.staged.published)) {
@@ -225,7 +226,7 @@ impl UndoBatch {
                 StagedFinish::Moved if item.rebase => on_moved(s.source, s.published),
                 StagedFinish::Moved => {}
                 StagedFinish::Changed(reason) | StagedFinish::Gone(reason) | StagedFinish::Unverified(reason) => {
-                    first_err.get_or_insert(FleaError { where_: "move".into(), path: s.src.to_string_lossy().into(), msg: reason });
+                    first_err.get_or_insert(FleaError { where_: "move".into(), path: path_text(&s.src).into(), msg: reason });
                 }
                 StagedFinish::Failed(failure) => { first_err.get_or_insert(failure.error); }
             }

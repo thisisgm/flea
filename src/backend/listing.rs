@@ -59,6 +59,8 @@ pub struct Listing {
     pub outline_watches: Vec<i32>,
     pub(super) search_reset: Option<super::listwork::folder::Stamp>,
     pub(super) search_links: bool,
+    // A history row can name a file on any mount, including a local FUSE drive.
+    pub(super) named_paths: bool,
     // The figures the last size or date sort read, kept while the folder stays unchanged.
     pub(super) sort_stats: Option<std::sync::Arc<super::meta::SortStats>>,
     pub names: String,
@@ -99,6 +101,7 @@ impl Listing {
             outline_watches: Vec::new(),
             search_reset: None,
             search_links: false,
+            named_paths: false,
             sort_stats: None,
             names: String::with_capacity(names),
             spans: Vec::with_capacity(rows),

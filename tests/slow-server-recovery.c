@@ -1,5 +1,7 @@
 #define _GNU_SOURCE
+#include <dlfcn.h>
 #include <errno.h>
+#include <pthread.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -123,4 +125,17 @@ int statx(int dir, const char *path, int flags, unsigned int mask, struct statx 
         }
     }
     return syscall(SYS_statx, dir, path, flags, mask, out);
+}
+
+int pthread_create(pthread_t *thread, const pthread_attr_t *attrs, void *(*start)(void *), void *arg) {
+    const char *root = getenv("FLEA_TEST_HOLD");
+    if (root && gettid() == getpid()) {
+        char path[4096], failed[4096];
+        snprintf(path, sizeof path, "%s/fail-spawn", root);
+        snprintf(failed, sizeof failed, "%s/spawn-failed", root);
+        if (rename(path, failed) == 0)
+            return EAGAIN;
+    }
+    int (*real)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *) = dlsym(RTLD_NEXT, "pthread_create");
+    return real(thread, attrs, start, arg);
 }

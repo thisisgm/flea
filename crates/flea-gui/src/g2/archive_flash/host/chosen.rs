@@ -107,6 +107,26 @@ impl Shell {
         Effect::Send(line)
     }
 
+    pub(crate) fn archive_parent_read_only(&self, side: usize, path: &str) -> bool {
+        let Some(host) = &self.panes[side] else {
+            return false;
+        };
+        let folder = parent(path);
+        if folder != host.pane.path()
+            && let Some(columns) = host.columns.as_ref().filter(|c| c.area.visible)
+            && columns
+                .area
+                .peeks
+                .source(folder)
+                .is_some_and(|s| !s.writable)
+        {
+            return true;
+        }
+        host.backend
+            .as_ref()
+            .is_some_and(|backend| !backend.dir_writable(folder))
+    }
+
     /// Settings > View > Opening: an opened real archive extracts beside itself; false leaves the open to its usual route.
     pub(crate) fn extract_opened(
         &mut self,
@@ -123,10 +143,7 @@ impl Shell {
         if !pages::not_false(&self.launch.settings.data, &["extractOnOpen"])
             || !formats.known
             || !archive::can_extract_on_open(&leaf, formats.caps)
-            || self.panes[side]
-                .as_ref()
-                .and_then(|host| host.backend.as_ref())
-                .is_some_and(|backend| !backend.dir_writable(parent(path)))
+            || self.archive_parent_read_only(side, path)
         {
             return false;
         }

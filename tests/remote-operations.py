@@ -20,6 +20,20 @@ Backend = runpy.run_path(str(HERE / "transfer-cancel-sshfs.py"))["Backend"]
 wait_for_file = runpy.run_path(str(HERE / "slow-server-recovery.py"))["wait_for_file"]
 
 
+def sftp_server():
+    override = os.environ.get("FLEA_SFTP_SERVER")
+    candidates = [override] if override else [
+        "/usr/lib/openssh/sftp-server",
+        "/usr/lib/ssh/sftp-server",
+        "/usr/libexec/openssh/sftp-server",
+        "sftp-server",
+    ]
+    for candidate in candidates:
+        if server := shutil.which(candidate):
+            return server
+    raise FileNotFoundError(f"No executable SFTP server found in {candidates}")
+
+
 class Operations(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="flea-remote-operations-")
@@ -51,7 +65,7 @@ class Operations(unittest.TestCase):
 
     def connect(self, cached=False):
         wrapper = self.script("server", f"echo $$ > {shlex.quote(str(self.pidfile))}\n"
-                              "exec /usr/lib/openssh/sftp-server")
+                              f"exec {shlex.quote(sftp_server())}")
         options = f"ssh_command={wrapper}"
         if not cached:
             options += ",dir_cache=no,attr_timeout=0,entry_timeout=0,negative_timeout=0"
@@ -148,6 +162,36 @@ class Operations(unittest.TestCase):
         self.wire.send(c="undo")
         self.assertTrue(self.received("undone", "error").get("ok"))
         self.assertEqual((self.backing / "first").read_text(), "payload")
+
+    def test_cancelled_write_retries_share_one_probe(self):
+        self.connect()
+        (self.backing / "first").write_text("payload")
+        for number in range(4):
+            (self.backing / f"retry-{number}").write_text("payload")
+        self.pause()
+        path = str(self.mount / "first")
+        self.wire.send(c="rename", path=path, to="last")
+        self.assertIn("not responding", str(self.received("error", "renamed")))
+        baseline = self.wire.threads()
+        for number in range(4):
+            retry = self.mount / f"retry-{number}"
+            self.wire.send(c="taildrop", id=number + 1, peer="nas", name="NAS", paths=[str(retry)])
+            job = self.received("roots")["id"]
+            self.wire.running(job)
+            time.sleep(0.15)
+            self.wire.send(c="jobs", op="cancel", id=job)
+            self.assertTrue(self.received("taildropsent", seconds=1)["cancelled"])
+            time.sleep(0.1)
+            # A second lookup can sleep on the inode lock before it reaches SSHFS.
+            self.assertEqual(self.wire.threads() - baseline, 1, job)
+
+    def test_sftp_override(self):
+        marker = self.root / "override-used"
+        server = self.script("custom server", f"touch {shlex.quote(str(marker))}\n"
+                             f"exec {shlex.quote(sftp_server())}")
+        with patch.dict(os.environ, FLEA_SFTP_SERVER=str(server)):
+            self.connect()
+        self.assertTrue(marker.is_file())
 
     def test_retry_rename(self):
         self.connect()

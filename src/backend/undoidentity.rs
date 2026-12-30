@@ -102,7 +102,7 @@ impl ItemIdentity {
             owned
                 .symlink_metadata()
                 .map(|meta| (Self::record(&meta), meta.nlink()))
-                .map_err(|e| from_io("journal", &owned.to_string_lossy(), &e))
+                .map_err(|e| from_io("journal", &flea::bytename::path_text(&owned), &e))
         })
         .unwrap_or_else(Err)
     }

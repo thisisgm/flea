@@ -370,3 +370,26 @@ fn cross_device_undo_on_sshfs_refuses_a_same_size_same_date_swap() {
         assert!(copied.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound));
     }
 }
+
+#[test]
+fn raw_folder_undo_names_a_staged_file_after_a_failed_lookup() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = TestDir::new("undo-raw-landed");
+    let folder = dir.path().join(std::ffi::OsStr::from_bytes(b"raw-\xff"));
+    fs::create_dir(&folder).unwrap();
+    let staged = folder.join(".flea-bulk-7-0-1");
+    let (a, b) = (folder.join("a"), folder.join("b"));
+    fs::write(&a, "ours").unwrap();
+    let mut steps = rename(&a, &staged).steps;
+    steps.extend(rename(&staged, &b).steps);
+    let mut journal = Journal::new();
+    journal.push(Entry { op: "bulkrename".into(), steps });
+    let saved = dir.join("saved");
+    let (at, aside) = (staged.clone(), saved.clone());
+    let _hook = preflight::on_after_rename(move |_| fs::rename(&at, &aside).unwrap());
+    let error = journal.undo().unwrap_err();
+    assert_eq!(fs::read_to_string(saved).unwrap(), "ours");
+    assert!(error.msg.contains("files may remain under hidden names:"), "{error:?}");
+    assert!(error.msg.ends_with(&crate::error::path_in_message(&staged)));
+    assert_eq!(error.path, flea::bytename::path_text(&staged));
+}

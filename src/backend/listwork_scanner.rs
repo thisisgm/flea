@@ -44,7 +44,7 @@ impl Scanner {
             .spare = true;
     }
 
-    pub(super) fn send(&self, mount: PathBuf, work: Work) {
+    pub(super) fn send(&self, mount: PathBuf, work: Work) -> bool {
         let mut queue = self
             .shared
             .queue
@@ -55,9 +55,8 @@ impl Scanner {
         queue.pending = Some((mount, work));
         // Only a let-go read earns a new thread, so ordinary lists keep their one reader and their order.
         if !idle && (queue.workers == 0 || (queue.spare && on_device < READERS_PER_DEVICE)) {
-            queue.workers += 1;
             let shared = self.shared.clone();
-            std::thread::spawn(move || loop {
+            let worker = std::thread::Builder::new().spawn(move || loop {
                 let (mount, work) = {
                     let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
                     loop {
@@ -84,9 +83,16 @@ impl Scanner {
                     queue.reading.swap_remove(at);
                 }
             });
+            if worker.is_err() {
+                // Dropping an unstarted local scan hands its watch back to the loop.
+                queue.pending = None;
+                return false;
+            }
+            queue.workers += 1;
         }
         queue.spare = false;
         self.shared.changed.notify_one();
+        true
     }
 
     #[cfg(test)]

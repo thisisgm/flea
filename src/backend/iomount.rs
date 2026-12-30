@@ -129,7 +129,7 @@ pub(crate) fn mount_key_nofollow(path: &Path, body: &str) -> PathBuf {
 pub(crate) fn not_responding(where_: &str, path: &Path, mount: &Path) -> FleaError {
     FleaError {
         where_: where_.to_string(),
-        path: path.to_string_lossy().to_string(),
+        path: flea::bytename::path_text(path).into_owned(),
         msg: format!("{} is not responding.", mount.display()),
     }
 }
@@ -179,7 +179,7 @@ pub(super) fn read_remote_until<T: Send + 'static>(path: &Path, mount: &Path, wh
 pub(crate) fn internal_failure(where_: &str, path: &Path) -> FleaError {
     FleaError {
         where_: where_.to_string(),
-        path: path.to_string_lossy().to_string(),
+        path: flea::bytename::path_text(path).into_owned(),
         msg: "the operation stopped without answering.".to_string(),
     }
 }

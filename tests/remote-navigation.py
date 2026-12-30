@@ -16,7 +16,9 @@ Backend = runpy.run_path(str(HERE / "transfer-cancel-sshfs.py"))["Backend"]
 wait_for_file = runpy.run_path(str(HERE / "slow-server-recovery.py"))["wait_for_file"]
 
 
-class Navigation(unittest.TestCase):
+class Fixture(unittest.TestCase):
+    mount_kind = "fuse.sshfs"
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="flea-navigation-")
         self.addCleanup(tmp.cleanup)
@@ -30,7 +32,7 @@ class Navigation(unittest.TestCase):
         (self.share / "data.txt").write_text("payload")
         mounts = self.root / "mountinfo"
         mounts.write_text(f"1 0 8:1 / / rw - ext4 /dev/a rw\n"
-                          f"30 1 0:45 / {self.share} rw - fuse.sshfs test:/ rw\n")
+                          f"30 1 0:45 / {self.share} rw - {self.mount_kind} test:/ rw\n")
         library = self.root / "delay.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-o", library, HERE / "slow-server-recovery.c"],
                        check=True)
@@ -64,6 +66,40 @@ class Navigation(unittest.TestCase):
         self.assertFalse((self.root / "released").exists())
         return elapsed
 
+
+class FuseNavigation(Fixture):
+    mount_kind = "fuse.gocryptfs"
+
+    def test_silent_fuse_recents(self):
+        self.hold("data.txt")
+        paths = [str(self.share / "data.txt")]
+        self.wire.send(c="listpaths", paths=paths, first=10)
+        wait_for_file(self.root / "blocked")
+        for _ in range(2):
+            rows = self.wire.wait(lambda e: e["t"] == "rows", 3)
+            self.assertTrue(rows, self.wire.seen[-3:])
+            self.assertEqual([row["n"] for row in rows["rows"]], [paths[0].lstrip("/")])
+            self.wire.send(c="window", start=0, count=1)
+        self.assertLess(self.navigate(), 0.3)
+        self.wire.send(c="listpaths", paths=paths, first=10)
+        self.wire.send(c="quit")
+        self.assertEqual(self.wire.proc.wait(timeout=2), 0)
+        self.assertFalse((self.root / "released").exists())
+
+    def test_leave_blocked_window(self):
+        data = self.share / "data.txt"
+        self.wire.send(c="listpaths", paths=[str(data)], first=1)
+        rows = self.wire.wait(lambda e: e["t"] == "rows", 3)
+        self.assertEqual(rows["rows"][0]["s"], len("payload"))
+        self.hold("data.txt")
+        self.wire.send(c="window", start=0, count=1)
+        self.assertLess(self.navigate(), 0.3)
+        self.assertEqual(sum(e["t"] == "rows" for e in self.wire.seen), 1)
+        self.wire.send(c="quit")
+        self.assertEqual(self.wire.proc.wait(timeout=2), 0)
+
+
+class Navigation(Fixture):
     def repeated(self, folder, leaf):
         waits = []
         for hold in (0.72, 1.23, 2.25, 4.25, 5.30):
@@ -78,6 +114,49 @@ class Navigation(unittest.TestCase):
             self.assertTrue(self.listed(folder))
             self.assertTrue(self.listed(self.local))
         self.assertLess(max(waits), 0.3, waits)
+
+    def test_scanner_spawn_failure_releases_the_listing(self):
+        self.assertTrue(self.listed(self.local))
+        links = self.root / "links"
+        links.mkdir()
+        (links / "link").symlink_to(self.share)
+        self.wire.send(c="window", start=0, count=1)
+        self.assertTrue(self.wire.wait(lambda e: e["t"] == "rows", 2))
+        self.assertTrue(self.wire.wait(lambda e: e["t"] == "rows", 2))
+        (self.root / "fail-spawn").touch()
+        self.wire.send(c="list", path=str(links), first=30)
+        wait_for_file(self.root / "spawn-failed")
+        error = self.wire.wait(lambda e: e["t"] == "error", 2)
+        self.assertTrue(error, self.wire.seen[-3:])
+        self.assertEqual(error["path"], str(links))
+        self.assertTrue(self.listed(links))
+        self.assertTrue(self.listed(self.parent))
+
+    def test_search_failed_read_updates_coverage(self):
+        self.hold_search_patch(changes=1)
+        self.addCleanup(self.share.chmod, 0o700)
+        self.share.chmod(0o111)
+        self.wire.send(c="searchquery", query="data", gen=3, count=25)
+
+        def current(e):
+            return e["t"] in ("searched", "searchcoverage") and e["gen"] == 3
+
+        before = self.wire.wait(current, 2)
+        self.assertTrue(before and not before["partial"], self.wire.seen[-3:])
+        self.release()
+        after = self.wire.wait(current, 3)
+        self.assertTrue(after and after["partial"], self.wire.seen[-3:])
+        self.assertEqual(after["partial_reason"], "unreadable")
+
+    def test_archive_by_path_ignores_the_cursor(self):
+        self.assertTrue(self.listed(self.share))
+        path = self.local / 'neighbour "archive".zip'
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("only-in-neighbour.txt", "payload")
+        self.wire.send(c="meta", consumer="quickLook", token=777, path=str(path), archive=True)
+        reply = self.wire.wait(lambda e: e["t"] == "meta" and e["token"] == 777, 3)
+        self.assertTrue(reply, self.wire.seen[-3:])
+        self.assertEqual([item["n"] for item in reply["names"]], ["only-in-neighbour.txt"])
 
     def test_parent(self):
         self.repeated(self.parent, "remote")
