@@ -315,6 +315,7 @@ pub(crate) fn trash_held(
     item: &Path,
     cancel: &AtomicBool,
     unsynced: &mut BTreeSet<PathBuf>,
+    pinned: Option<&mut homerestore::PinnedSyncSet>,
     durable: &mut Option<bool>,
     mounts: &mut Option<topdirtrash::Batch>,
 ) -> Result<trash::Entry, String> {
@@ -322,13 +323,14 @@ pub(crate) fn trash_held(
     let Ok(metadata) = target.path().symlink_metadata() else {
         return Err(TRASH_REFUSED.to_string());
     };
-    hometrash::rename_to_home(item, unsynced, durable)
+    let mut pinned = pinned;
+    hometrash::rename_to_home_batched(item, unsynced, pinned.as_deref_mut(), durable)
         .or_else(|| {
             let mounts = mounts.get_or_insert_with(topdirtrash::Batch::read);
             if metadata.is_file() && metadata.len() >= HELD_MOUNT_TRASH_MIN_BYTES {
-                topdirtrash::rename_for_replace(mounts, item, unsynced, cancel)
+                topdirtrash::rename_for_replace_batched(mounts, item, unsynced, pinned, cancel)
             } else {
-                topdirtrash::rename_to_replace_topdir(mounts, item, unsynced)
+                topdirtrash::rename_to_replace_topdir_batched(mounts, item, unsynced, pinned)
             }
         })
         .unwrap_or_else(|| hometrash::trash_to_home(item, cancel))
@@ -337,7 +339,7 @@ pub(crate) fn trash_held(
 // A link's one replaced item, whose folders sync at once.
 pub(crate) fn trash_one_held(item: &Path) -> Result<trash::Entry, String> {
     let (cancel, mut unsynced) = (AtomicBool::new(false), BTreeSet::new());
-    let moved = trash_held(item, &cancel, &mut unsynced, &mut None, &mut None);
+    let moved = trash_held(item, &cancel, &mut unsynced, None, &mut None, &mut None);
     hometrash::sync_folders(&mut unsynced);
     moved
 }
@@ -389,3 +391,6 @@ mod walk_tests;
 #[cfg(test)]
 #[path = "destwalk_guard_tests.rs"]
 mod walk_guard_tests;
+#[cfg(test)]
+#[path = "destwalk_durability_tests.rs"]
+mod walk_durability_tests;

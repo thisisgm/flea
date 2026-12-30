@@ -1,6 +1,7 @@
 // The copy primitives every transfer is built from: streaming, symlink-preserving, and refusing to overwrite.
 use crate::error::{from_io, FleaError};
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
@@ -64,13 +65,16 @@ impl Progress<'_> {
     }
 }
 
+pub(crate) fn is_fd_path(path: &Path) -> bool { path.as_os_str().as_bytes().starts_with(b"/proc/self/fd/") }
+
 // The one durable call every copy path makes: a no-op unless the destination needs confirming.
-fn touch(p: &mut Progress, dir: &Path) {
-    if let Some(durability) = p.durability.as_mut() { durability.touch(dir); }
-}
+fn touch(p: &mut Progress, dir: &Path) { if let Some(d) = p.durability.as_mut() { d.touch(dir); } }
+fn touch_pinned_file(p: &mut Progress, dir: &std::fs::File, named: &Path) { if let Some(d) = p.durability.as_mut() { d.touch_pinned_file(dir, named); } }
 
 fn touch_parent(p: &mut Progress, dst: At<'_>) {
-    if let Some(parent) = if p.tree.is_none() { dst.at } else { dst.named }.parent() { touch(p, parent); }
+    if dst.at != dst.named && is_fd_path(dst.named) {
+        if let (Some(pin), Some(named)) = (dst.at.parent(), dst.named.parent()) && let Some(d) = p.durability.as_mut() { d.touch_pinned_path(pin, named); }
+    } else if let Some(parent) = if p.tree.is_none() { dst.at } else { dst.named }.parent() { touch(p, parent); }
 }
 
 // A path the filesystem is asked about, beside the path an error names. Inside a tree the first is a
@@ -190,10 +194,7 @@ pub fn copy_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaErro
 // The same for a source the caller just saw to be a regular file of this length; its open checks that again.
 pub(crate) fn copy_seen(src: &Path, dst: &Path, p: &mut Progress, file: Option<u64>) -> Result<(), FleaError> {
     let pinned = crate::backend::opsreq::destdir::resolve_held_existing(dst).map_err(|e| e.to_write_error("copy", dst))?;
-    let dst_at = At { at: pinned.path(), named: dst };
-    let outcome = copy_seen_at(src, dst_at, p, file);
-    if pinned.is_pinned() { sync::release_pinned_durability(p, dst_at); }
-    outcome
+    copy_seen_at(src, At { at: pinned.path(), named: dst }, p, file)
 }
 
 pub(crate) fn copy_seen_at(src: &Path, dst: At<'_>, p: &mut Progress, file: Option<u64>) -> Result<(), FleaError> {

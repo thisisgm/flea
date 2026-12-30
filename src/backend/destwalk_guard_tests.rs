@@ -311,3 +311,49 @@ fn cross_device_move_confirm_dest_stays_pinned_across_mid_move_symlink_swap() {
         let _ = PathBuf::from(&dst);
     }
 }
+
+// Round 3 extra: readable 0o700 trip/child with simulated per-inode fsync I/O failure on child while trip succeeds
+// must NOT let trip's sync erase child's failure; staged move fails with DIR_UNCONFIRMED and preserves source.
+#[test]
+fn held_merge_exdev_move_per_inode_child_fsync_error_preserves_source() {
+    let _g = Guard;
+    let d = TestDir::new("held-merge-per-inode-fail");
+    let dest = d.dir("dest");
+    let child_dir = d.dir("dest/trip/child");
+    let child_meta = child_dir.metadata().unwrap();
+    let src_top = d.dir("src/trip");
+    d.dir("src/trip/child");
+    let src_child = d.file("src/trip/child/c.txt", "child bytes");
+    let src_parent = d.file("src/trip/p.txt", "parent bytes");
+    durable::test_mark_durable(&dest);
+    durable::test_set_fail_dir_id(Some((child_meta.dev(), child_meta.ino())));
+    test_force_exdev(true);
+
+    let held = DestDir::recorded(&dest).unwrap();
+    let dst_top = held.at().join("trip");
+    let mut seen = HashMap::new();
+    seen.insert(src_top.clone(), ItemIdentity::inspect(&dest.join("trip")).unwrap());
+    let outer = Question { id: 23, dest: held.at().to_path_buf(), seen, twins: Default::default(), menu: None, fat: None };
+    let paths = vec![src_top.to_string_lossy().into_owned()];
+    let q = crate::backend::merge::combine(outer, crate::backend::merge::walk(&paths, held.at(), None));
+    let inner = Ask { word: Some("merge".into()), id: 23, inner: Some("replace".into()), fat: None }
+        .policy(Some(q), held.at())
+        .inner();
+    let cancel = AtomicBool::new(false);
+    let (tx, _rx) = channel();
+    let settled = AtomicU64::new(0);
+    let mut ctx = Durability::begin(&dest);
+    let mut counts = Counts::default();
+    let mut steps = Vec::new();
+
+    let err = mergeapply::merge_folder(
+        1, &src_top, &dst_top, held.at(), true, &inner, &mut steps, &cancel, &tx, 0, "trip",
+        &settled, &mut ctx, &mut counts,
+    )
+    .expect_err("failed child fsync must fail the staged batch");
+    assert!(err.msg.contains(durable::DIR_UNCONFIRMED), "got: {}", err.msg);
+    assert_eq!(std::fs::read_to_string(&src_child).unwrap(), "child bytes", "child source must stay intact");
+    assert_eq!(std::fs::read_to_string(&src_parent).unwrap(), "parent bytes", "batch source must stay intact");
+    let fin = durable::finish(1, &tx, &mut ctx, held.at(), 1);
+    assert!(!fin.ok && fin.note == durable::DIR_UNCONFIRMED, "final finish must still report DIR_UNCONFIRMED");
+}

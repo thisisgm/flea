@@ -229,6 +229,15 @@ pub(crate) fn test_vanish_on_rename(path: Option<PathBuf>) {
 
 // Renames one item into the home Trash on its own filesystem, as gio does there; None means nothing moved and gio still runs.
 pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::BTreeSet<PathBuf>, durable: &mut Option<bool>) -> Option<Result<Entry, String>> {
+    rename_to_home_batched(original, unsynced, None, durable)
+}
+
+pub(crate) fn rename_to_home_batched(
+    original: &Path,
+    unsynced: &mut std::collections::BTreeSet<PathBuf>,
+    pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
+    durable: &mut Option<bool>,
+) -> Option<Result<Entry, String>> {
     let target = match crate::backend::opsreq::destdir::resolve_held_existing(original) {
         Ok(target) => target,
         Err(_) => return Some(Err(crate::backend::collide::TRASH_REFUSED.to_string())),
@@ -254,9 +263,12 @@ pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::B
         let gone = e.kind() == std::io::ErrorKind::NotFound && target.path().symlink_metadata().is_err();
         return gone.then(|| Err(crate::backend::collide::TRASH_REFUSED.to_string()));
     }
-    // The batch syncs the Trash folders once at its end; a pinned held parent syncs directly via its fd.
-    if let Some(dir) = target.pinned_dir() {
-        sync_pinned_dir(dir);
+    // The batch syncs Trash and pinned parents once at settle; a lone call syncs its pinned parent now.
+    if let Some(dir) = target.into_pinned_dir() {
+        match pinned {
+            Some(set) => set.push(dir),
+            None => sync_pinned_dir(&dir),
+        }
         unsynced.extend([files, info]);
     } else {
         unsynced.extend([files, info].into_iter().chain(original.parent().map(Path::to_path_buf)));

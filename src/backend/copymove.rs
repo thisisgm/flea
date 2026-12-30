@@ -35,17 +35,14 @@ pub(crate) fn force_exdev() -> bool { FORCE_EXDEV.with(|f| f.get()) }
 pub(crate) fn force_exdev() -> bool { false }
 
 fn touch_move_parents(p: &mut Progress, src: &Path, dst_at: At<'_>) {
-    if let Some(parent) = dst_at.at.parent() { touch(p, parent); }
+    super::touch_parent(p, dst_at);
     if let Some(parent) = src.parent() { touch(p, parent); }
 }
 
 // Same filesystem is a rename; a different one is copy-then-remove, and the source only goes once the copy is complete.
 pub fn move_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
     let pinned = crate::backend::opsreq::destdir::resolve_held_existing(dst).map_err(|e| e.to_write_error("move", dst))?;
-    let dst_at = At { at: pinned.path(), named: dst };
-    let outcome = move_any_at(src, dst_at, p);
-    if pinned.is_pinned() { sync::release_pinned_durability(p, dst_at); }
-    outcome
+    move_any_at(src, At { at: pinned.path(), named: dst }, p)
 }
 
 pub(crate) fn move_any_at(src: &Path, dst_at: At<'_>, p: &mut Progress) -> Result<(), FleaError> {
@@ -84,10 +81,7 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
         copy_to_undo: false,
         retry_safe: true,
     })?;
-    let dst_at = At { at: pinned.path(), named: dst };
-    let outcome = move_cross_device_checked_at(src, dst_at, p);
-    if pinned.is_pinned() { sync::release_pinned_durability(p, dst_at); }
-    outcome
+    move_cross_device_checked_at(src, At { at: pinned.path(), named: dst }, p)
 }
 
 pub(crate) fn move_cross_device_checked_at(src: &Path, dst: At<'_>, p: &mut Progress) -> Result<(), Unmoved> {
@@ -378,10 +372,8 @@ pub(crate) fn remove_moved(src: &Path, seen: Option<&Stamps>) -> Result<(), Unre
 
 // The folders copy_any touched; held files settle first so the source goes only after the bytes.
 fn confirm_dest(p: &mut Progress, dst: At<'_>) -> Result<(), FleaError> {
-    if dst.at != dst.named && let Some(parent) = dst.at.parent() { touch(p, parent); }
-    let settled = sync::settle(p.durability.as_deref_mut(), &[dst.at]).map_err(|_| unconfirmed(dst.named));
-    if dst.at != dst.named && let Some(d) = p.durability.as_deref_mut() && let Some(pp) = dst.at.parent() { d.forget_tree(pp); }
-    settled
+    let target = if p.durability.as_ref().is_some_and(|d| d.durable) { dst.named } else { dst.at };
+    sync::settle(p.durability.as_deref_mut(), &[target]).map_err(|_| unconfirmed(dst.named))
 }
 
 // One unconfirmed copy keeps its source, so a crash never loses the file.

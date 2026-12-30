@@ -78,6 +78,7 @@ pub(crate) struct Deferred {
     newest: HashMap<PathBuf, String>,
     // The Trash and parent folders an in-process rename left unsynced, synced once when the batch settles.
     unsynced: std::collections::BTreeSet<PathBuf>,
+    pinned_unsynced: crate::backend::homerestore::PinnedSyncSet,
     // Whether the first renamed item's folder, which shares the home Trash's filesystem, is on a drive Flea confirms.
     trash_durable: Option<bool>,
     // Mount table and per-mount checks reused across one Replace batch's topdir Trash renames.
@@ -96,6 +97,7 @@ impl Deferred {
             home: HashMap::default(),
             newest: HashMap::default(),
             unsynced: std::collections::BTreeSet::new(),
+            pinned_unsynced: crate::backend::homerestore::PinnedSyncSet::default(),
             trash_durable: None,
             topdir: None,
             folds_cache: HashMap::default(),
@@ -153,6 +155,7 @@ impl Deferred {
                 dst,
                 cancel,
                 &mut self.unsynced,
+                Some(&mut self.pinned_unsynced),
                 &mut self.trash_durable,
                 &mut self.topdir,
             )
@@ -165,9 +168,10 @@ impl Deferred {
                 .map(|entry| self.keep_home(dst, entry));
         }
         // An item on the home Trash's own filesystem is renamed there in-process, which also names its own entry.
-        if let Some(moved) = crate::backend::hometrash::rename_to_home(
+        if let Some(moved) = crate::backend::hometrash::rename_to_home_batched(
             dst,
             &mut self.unsynced,
+            Some(&mut self.pinned_unsynced),
             &mut self.trash_durable,
         ) {
             return moved.map(|entry| self.keep_home(dst, entry));
@@ -176,9 +180,13 @@ impl Deferred {
         let topdir = self
             .topdir
             .get_or_insert_with(crate::backend::topdirtrash::Batch::read);
-        if let Some(moved) =
-            crate::backend::topdirtrash::rename_for_replace(topdir, dst, &mut self.unsynced, cancel)
-        {
+        if let Some(moved) = crate::backend::topdirtrash::rename_for_replace_batched(
+            topdir,
+            dst,
+            &mut self.unsynced,
+            Some(&mut self.pinned_unsynced),
+            cancel,
+        ) {
             return moved.map(|entry| self.keep_home(dst, entry));
         }
         if !self.listed {
@@ -255,6 +263,7 @@ impl Deferred {
     }
     // The renames' folders sync once, then one list-after attributes every trashed path whose step is still journaled.
     pub(crate) fn settle(&mut self, steps: &mut [Step]) {
+        self.pinned_unsynced.sync_all();
         crate::backend::hometrash::sync_folders(&mut self.unsynced);
         if self.trashed.is_empty() {
             return;

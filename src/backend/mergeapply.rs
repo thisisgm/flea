@@ -5,7 +5,7 @@ pub(crate) use super::merge::Counts;
 use crate::backend::collide::{Place, Policy};
 use crate::backend::copyfile::{copy_seen_at, move_any_at, At, Progress};
 use crate::backend::copymanifest::Writer;
-use crate::backend::durable::{self, Durability};
+use crate::backend::durable::Durability;
 use crate::backend::opsreq::destdir::{open_child_held_dir, resolve_held_dir, HeldTarget};
 use crate::backend::undo::{self, ItemIdentity, Step};
 use crate::error::{from_io, FleaError};
@@ -290,11 +290,6 @@ fn merge_dir(fold: &mut Fold<'_>, src_dir: &Path, dst_dir: &Path, pinned_dir: &H
                 }
             }
         }
-    }
-    if pinned_dir.is_pinned() && fold.land.ctx.durable {
-        let failed = durable::fsync_dir(pinned_dir.path()).is_err();
-        fold.land.ctx.forget_tree(pinned_dir.path());
-        if !failed { fold.land.ctx.forget_tree(dst_dir); }
     }
     outcome
 }

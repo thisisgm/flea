@@ -157,9 +157,6 @@ pub(crate) fn stage_copy_file_at(
         copied_entries: 0,
     };
     let outcome = copy_seen_at(src, dst, &mut p, None);
-    if dst.at != dst.named {
-        sync::release_pinned_durability(&mut p, dst);
-    }
     if let Some(total) = carried {
         *total = p.tree.unwrap_or(*total);
     }

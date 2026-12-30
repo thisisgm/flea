@@ -188,34 +188,46 @@ pub(crate) fn rename_to_topdir(
     original: &Path,
     unsynced: &mut std::collections::BTreeSet<PathBuf>,
 ) -> Option<Result<Entry, String>> {
-    rename_in(batch, original, unsynced, false)
+    rename_in(batch, original, unsynced, None, false)
 }
 
 // Replace renames into the topdir Trash on whole local disks as well as subvolumes, keeping plain Trash unchanged.
+#[cfg(test)]
 pub(crate) fn rename_to_replace_topdir(
     batch: &mut Batch,
     original: &Path,
     unsynced: &mut std::collections::BTreeSet<PathBuf>,
 ) -> Option<Result<Entry, String>> {
-    rename_in(batch, original, unsynced, true)
+    rename_in(batch, original, unsynced, None, true)
 }
 
-pub(crate) fn rename_for_replace(
+pub(crate) fn rename_to_replace_topdir_batched(
     batch: &mut Batch,
     original: &Path,
     unsynced: &mut std::collections::BTreeSet<PathBuf>,
+    pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
+) -> Option<Result<Entry, String>> {
+    rename_in(batch, original, unsynced, pinned, true)
+}
+
+pub(crate) fn rename_for_replace_batched(
+    batch: &mut Batch,
+    original: &Path,
+    unsynced: &mut std::collections::BTreeSet<PathBuf>,
+    pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Option<Result<Entry, String>> {
     if let Some(mount) = batch.remote_trash_mount(original) {
         return remote_replace::rename(batch, original, mount, cancel);
     }
-    rename_to_replace_topdir(batch, original, unsynced)
+    rename_in(batch, original, unsynced, pinned, true)
 }
 
 fn rename_in(
     batch: &mut Batch,
     original: &Path,
     unsynced: &mut std::collections::BTreeSet<PathBuf>,
+    pinned: Option<&mut crate::backend::homerestore::PinnedSyncSet>,
     whole_local: bool,
 ) -> Option<Result<Entry, String>> {
     let target = match destdir::resolve_held_existing(original) {
@@ -250,8 +262,11 @@ fn rename_in(
         let files = location.root.join("files");
         let info = location.root.join("info");
         let uri = records::uri(&files.join(&candidate));
-        if let Some(dir) = target.pinned_dir() {
-            crate::backend::hometrash::sync_pinned_dir(dir);
+        if let Some(dir) = target.into_pinned_dir() {
+            match pinned {
+                Some(set) => set.push(dir),
+                None => crate::backend::hometrash::sync_pinned_dir(&dir),
+            }
             unsynced.extend([files, info]);
         } else {
             unsynced.extend(

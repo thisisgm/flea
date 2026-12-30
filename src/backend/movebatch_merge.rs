@@ -3,8 +3,8 @@ use super::stage::{
     confirm_run, finish_staged, is_remote_mount, rename_or_stage_at, StagedFile, StagedFinish,
 };
 use super::BATCH_ITEMS;
-use crate::backend::copyfile::{force_exdev, At};
-use crate::backend::durable::{self, Durability, DIR_UNCONFIRMED};
+use crate::backend::copyfile::{force_exdev, is_fd_path, At};
+use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
 use crate::backend::mergeapply::{self, Counts, LandCtx};
 use crate::backend::renamecompat::{case_twin_move, is_same_item_for_move};
 use crate::backend::undo::{self, ItemIdentity, Step};
@@ -14,13 +14,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 fn touch_pair(durability: &mut Durability, src: &Path, dst: At<'_>) {
-    if dst.at != dst.named {
-        if durability.durable
-            && let Some(pinned_parent) = dst.at.parent()
-            && durable::fsync_dir(pinned_parent).is_err()
-            && let Some(named_parent) = dst.named.parent()
-        {
-            durability.touch(named_parent);
+    if dst.at != dst.named && is_fd_path(dst.named) {
+        if let (Some(pinned), Some(named)) = (dst.at.parent(), dst.named.parent()) {
+            durability.touch_pinned_path(pinned, named);
         }
     } else if let Some(parent) = dst.named.parent() {
         durability.touch(parent);

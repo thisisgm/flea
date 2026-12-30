@@ -7,6 +7,12 @@ use std::sync::{Arc, Mutex};
 #[cfg(test)]
 use std::sync::Condvar;
 
+#[path = "durable_pinned.rs"]
+mod pinned;
+pub(crate) use pinned::fsync_dir_file;
+#[cfg(test)]
+pub(crate) use pinned::test_set_fail_dir_id;
+
 // Test builds only: forced-durable paths, injected mountinfo text, fsync fault flags, flush counts; a release build has none of it.
 #[cfg(test)]
 thread_local! {
@@ -251,6 +257,7 @@ pub struct Durability {
     wave: Wave,
     touched: HashSet<PathBuf>,
     last: Option<PathBuf>,
+    pinned: pinned::PinnedDirs,
     pub(crate) learned: super::copyfile::Learned,
     pub(crate) manifests: super::copymanifest::Batch,
     // A file copied by itself, as the look after its close and its naming saw it.
@@ -280,7 +287,7 @@ impl Durability {
             None => false,
         };
         Durability { durable, rclone, file_failed: false, batch_syncfs, rename_fat: false, unsettled: false, closes_failed: false, held: Vec::new(),
-            held_bytes: 0, wave: Wave::default(), touched: HashSet::new(), last: None, learned: Default::default(), manifests: Default::default(), landed: None, unverified_remnant: false }
+            held_bytes: 0, wave: Wave::default(), touched: HashSet::new(), last: None, pinned: pinned::PinnedDirs::default(), learned: Default::default(), manifests: Default::default(), landed: None, unverified_remnant: false }
     }
 
     // A landed file stays open until its batch confirms; 64 closes or one slice of still unconfirmed bytes land with one syncfs.
@@ -388,6 +395,7 @@ impl Durability {
     fn drain(&mut self) {
         self.release_held();
         self.join_wave();
+        self.pinned.clear_fds();
     }
 
     // A test pins the held count without touching the descriptors.
@@ -410,6 +418,18 @@ impl Durability {
         self.touched.insert(dir.to_path_buf());
     }
 
+    pub fn touch_pinned_path(&mut self, pinned_dir: &Path, named_dir: &Path) {
+        #[cfg(test)]
+        TOUCH_CALLS.with(|v| v.set(v.get() + 1));
+        if self.durable { self.pinned.touch_path(pinned_dir, named_dir); }
+    }
+
+    pub fn touch_pinned_file(&mut self, dir: &std::fs::File, named_dir: &Path) {
+        #[cfg(test)]
+        TOUCH_CALLS.with(|v| v.set(v.get() + 1));
+        if self.durable { self.pinned.touch_file(dir, named_dir); }
+    }
+
     pub fn note_file_failed(&mut self) {
         self.file_failed = true;
     }
@@ -420,9 +440,11 @@ impl Durability {
         if self.last.as_deref().is_some_and(|l| l == root || l.starts_with(root)) {
             self.last = None;
         }
+        self.pinned.forget_tree(root);
     }
 
     // Deepest first, so a child's entry is confirmed before its parent's.
+    #[cfg(test)]
     fn ordered(&self) -> Vec<PathBuf> {
         let mut dirs: Vec<PathBuf> = self.touched.iter().cloned().collect();
         dirs.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
@@ -432,34 +454,13 @@ impl Durability {
     // One confirm for a whole batch; held files settle first so no source goes before its bytes.
     pub fn flush_dirs_for_many(&mut self, dsts: &[PathBuf]) -> std::io::Result<()> {
         self.settle_held()?;
-        let mut first: Option<std::io::Error> = None;
-        for dir in self.ordered() {
-            let wanted = dsts.iter().any(|dst| dir.starts_with(dst) || Some(dir.as_path()) == dst.parent());
-            if wanted
-                && let Err(e) = fsync_dir(&dir) {
-                    first.get_or_insert(e);
-                }
-        }
-        match first {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
+        self.pinned.flush_matching(&mut self.touched, Some(dsts))
     }
 
     // Every touched directory, best effort; held files settle first so no source goes early.
     pub fn flush_dirs(&mut self) -> std::io::Result<()> {
         self.settle_held()?;
-        let mut first: Option<std::io::Error> = None;
-        for dir in self.ordered() {
-            if let Err(e) = fsync_dir(&dir)
-                && first.is_none() {
-                    first = Some(e);
-                }
-        }
-        match first {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
+        self.pinned.flush_matching(&mut self.touched, None)
     }
 }
 
@@ -549,11 +550,8 @@ pub fn fsync_dir(path: &Path) -> std::io::Result<()> {
     if seam_flush(true) {
         return Err(std::io::Error::other("simulated fsync failure"));
     }
-    // Logged after the counting seam, so a failed flush never reads as confirmed.
-    #[cfg(test)]
-    ORDER_LOG.with(|v| v.borrow_mut().push("dir".to_string()));
     // A folder deep in a copied tree can have a path past PATH_MAX; it is opened a stretch at a time.
-    crate::backend::copyfile::deep::open_long(path)?.sync_all()
+    pinned::fsync_dir_open(&crate::backend::copyfile::deep::open_long(path)?)
 }
 
 // One filesystem-wide confirm on the pre-write fd, before vfat's final writable closes.
@@ -672,6 +670,7 @@ pub fn test_reset() {
     crate::backend::extclass::test_reset_link_reads();
     FAIL_FILE.with(|v| v.set(false));
     FAIL_DIR.with(|v| v.set(false));
+    pinned::reset_fail_dir_id();
     FILE_FLUSHES.with(|v| v.set(0));
     DIR_FLUSHES.with(|v| v.set(0));
     FAIL_RANGE_WRITE.with(|v| v.set(false));
@@ -692,6 +691,7 @@ pub fn test_reset() {
 pub fn test_reset_counts() {
     FAIL_FILE.with(|v| v.set(false));
     FAIL_DIR.with(|v| v.set(false));
+    pinned::reset_fail_dir_id();
     FILE_FLUSHES.with(|v| v.set(0));
     DIR_FLUSHES.with(|v| v.set(0));
     FAIL_RANGE_WRITE.with(|v| v.set(false));

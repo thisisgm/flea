@@ -8,7 +8,7 @@ use crate::backend::trash::Entry;
 use crate::error::FleaError;
 use crate::paths::percent_decode_bytes;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsStr;
 use std::fs::File;
 use std::os::unix::ffi::OsStrExt;
@@ -131,27 +131,57 @@ fn move_back_at(
     )
 }
 
+// Caps simultaneously held open directory descriptors in RestoreBatch and Deferred trash sessions to prevent EMFILE.
+pub(crate) const MAX_OPEN_SYNC_DIRS: usize = 64;
+
+#[derive(Default)]
+pub(crate) struct PinnedSyncSet {
+    seen: HashSet<(u64, u64)>,
+    pinned: Vec<File>,
+}
+
+impl PinnedSyncSet {
+    pub(crate) fn push(&mut self, dir: File) {
+        if let Ok(meta) = dir.metadata() {
+            let key = (meta.dev(), meta.ino());
+            if self.seen.contains(&key) {
+                return;
+            }
+            if self.pinned.len() >= MAX_OPEN_SYNC_DIRS {
+                self.sync_all();
+            }
+            self.seen.insert(key);
+            self.pinned.push(dir);
+        } else {
+            if self.pinned.len() >= MAX_OPEN_SYNC_DIRS {
+                self.sync_all();
+            }
+            self.pinned.push(dir);
+        }
+    }
+
+    // Syncs in reverse insertion order so newly created ancestor chains flush deepest-first, then drops all fds.
+    pub(crate) fn sync_all(&mut self) {
+        self.seen.clear();
+        for dir in std::mem::take(&mut self.pinned).into_iter().rev() {
+            sync_pinned_dir(&dir);
+        }
+    }
+}
+
 #[derive(Default)]
 struct RestoreBatch {
     paths: BTreeSet<PathBuf>,
-    pinned: BTreeMap<(u64, u64), File>,
-    extra: Vec<File>,
+    pinned: PinnedSyncSet,
 }
 
 impl RestoreBatch {
     fn push_pinned(&mut self, dir: File) {
-        match dir.metadata() {
-            Ok(meta) => {
-                self.pinned.entry((meta.dev(), meta.ino())).or_insert(dir);
-            }
-            Err(_) => self.extra.push(dir),
-        }
+        self.pinned.push(dir);
     }
 
-    fn sync_pinned(&self) {
-        for dir in self.pinned.values().chain(self.extra.iter()) {
-            sync_pinned_dir(dir);
-        }
+    fn sync_pinned(&mut self) {
+        self.pinned.sync_all();
     }
 }
 

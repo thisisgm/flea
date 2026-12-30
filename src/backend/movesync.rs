@@ -1,5 +1,5 @@
 // The confirm every cross-device move waits for before a source goes.
-use super::{deep, At, Progress};
+use super::deep;
 use crate::backend::copyread::FUSE_MAGIC;
 use crate::backend::durable::{self, Durability};
 use crate::backend::opsreq::destdir::{self, HeldTarget, WalkError};
@@ -14,23 +14,6 @@ fn resolve_landed(path: &Path) -> io::Result<HeldTarget<'_>> {
     destdir::resolve_held_existing(path).map_err(WalkError::into_io)
 }
 
-// Flushes and drops ephemeral pinned parent entries from Durability before a HeldTarget closes its fd.
-pub(crate) fn release_pinned_durability(p: &mut Progress, dst: At<'_>) {
-    let Some(durability) = p.durability.as_deref_mut() else {
-        return;
-    };
-    let Some(pinned_parent) = dst.at.parent() else {
-        return;
-    };
-    if durability.durable
-        && durability.flush_dirs_for_many(&[dst.at.to_path_buf()]).is_err()
-        && let Some(named_parent) = dst.named.parent()
-    {
-        durability.touch(named_parent);
-    }
-    durability.forget_tree(pinned_parent);
-}
-
 // A durable copy confirmed its files as it wrote them and owes only its folders; any other destination confirms the bytes here.
 pub(crate) fn settle<P: AsRef<Path>>(
     durability: Option<&mut Durability>,
@@ -43,13 +26,25 @@ pub(crate) fn settle<P: AsRef<Path>>(
         }
         // Rclone holds the bytes in its own cache, and an fsync there would wait for the upload.
         Some(held) if held.rclone => {
-            let mut synced = HashSet::new();
+            let mut synced_paths: HashSet<PathBuf> = HashSet::new();
+            let mut synced_ids: HashSet<(u64, u64)> = HashSet::new();
             for at in landed {
                 let target = resolve_landed(at.as_ref())?;
                 let folder = folder_of(target.path());
-                let key = (folder.metadata()?.dev(), folder.metadata()?.ino());
-                if synced.insert(key) {
-                    durable::fsync_dir(folder)?;
+                if !target.is_pinned() {
+                    if synced_paths.contains(folder) {
+                        continue;
+                    }
+                    let meta = folder.metadata()?;
+                    synced_paths.insert(folder.to_path_buf());
+                    if synced_ids.insert((meta.dev(), meta.ino())) {
+                        durable::fsync_dir(folder)?;
+                    }
+                } else if let Some(dir) = target.pinned_dir() {
+                    let meta = dir.metadata()?;
+                    if synced_ids.insert((meta.dev(), meta.ino())) {
+                        durable::fsync_dir_file(dir)?;
+                    }
                 }
             }
             Ok(())
