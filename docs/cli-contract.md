@@ -149,7 +149,7 @@ public `flea` argv remain unchanged.
 | `shelf-toggle` | `shelf toggle` | 0 | empty |
 | `shelf-bad` | `shelf bad` | 2 | empty |
 
-The desktop entry is `flea --gui %f`. FileManager1 `ShowItems` deduplicates by parent and invokes
+The desktop entry is `flea --gui %u`. FileManager1 `ShowItems` deduplicates by parent and invokes
 `flea --select <path>`; `ShowFolders` invokes `flea <dir>`. Its URI validation and NotSupported
 property request remain covered by `tests/filemanager1.sh`. The helper source and registration are
 unchanged.

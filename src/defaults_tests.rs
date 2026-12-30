@@ -340,3 +340,40 @@ fn trash_scheme_handler_shadowing_and_drop_match_directory_rules() {
         )
     );
 }
+
+#[test]
+fn user_handlers_and_prepend_default_preserve_ordered_lists_and_release_detects_desktop_flea() {
+    let text = "[Default Applications]\ninode/directory=chosen.desktop;backup.desktop;\nx-scheme-handler/trash=com.thisisgm.flea.desktop;chosen.desktop;backup.desktop;\nimage/png=imv.desktop\n\n[Added Associations]\nx-scheme-handler/trash=other.desktop;\n";
+    assert_eq!(
+        user_handlers(text, MIME, DESKTOP_ID),
+        vec!["chosen.desktop", "backup.desktop"]
+    );
+    assert_eq!(
+        user_handlers(text, TRASH_MIME, DESKTOP_ID),
+        vec!["chosen.desktop", "backup.desktop"]
+    );
+    let after_xdg = "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nimage/png=imv.desktop\n";
+    let prepended = prepend_default(
+        after_xdg,
+        MIME,
+        DESKTOP_ID,
+        &["chosen.desktop".into(), "backup.desktop".into()],
+    );
+    assert_eq!(
+        prepended,
+        "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;chosen.desktop;backup.desktop;\nimage/png=imv.desktop\n"
+    );
+    assert_eq!(
+        drop_default(&prepended, MIME, DESKTOP_ID),
+        Some("[Default Applications]\ninode/directory=chosen.desktop;backup.desktop\nimage/png=imv.desktop\n".to_string())
+    );
+    let dir = crate::backend::testdir::TestDir::new("release-desktop-shadow");
+    let hypr = dir.file(
+        "hyprland-mimeapps.list",
+        "[Default Applications]\nx-scheme-handler/trash=com.thisisgm.flea.desktop;\n",
+    );
+    assert_eq!(
+        desktop_mimeapps_for(dir.path(), "Hyprland", TRASH_MIME, DESKTOP_ID),
+        Some(hypr)
+    );
+}

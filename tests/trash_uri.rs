@@ -301,3 +301,74 @@ fn trash_subpath_uri_is_refused_cleanly() {
         );
     }
 }
+
+#[test]
+fn unsupported_schemes_and_nonlocal_file_uris_are_refused_even_with_local_decoys() {
+    let sandbox = Sandbox::new("uri-decoy");
+    let cwd = sandbox.path("home");
+    // Local decoy directories matching the buggy fallback paths (`smb:/host/share` and `remote/tmp/a`).
+    fs::create_dir_all(cwd.join("smb:/host/share")).unwrap();
+    fs::create_dir_all(cwd.join("remote/tmp/a")).unwrap();
+    fs::create_dir_all(cwd.join("foo:bar")).unwrap();
+    fs::write(cwd.join("remote/tmp/a/file.txt"), "decoy\n").unwrap();
+    fs::write(cwd.join("foo:bar/item.txt"), "ok\n").unwrap();
+
+    // Stub flea-gui so any erroneous launch records argv and exits 0 instead of refusing with 2.
+    let marker = sandbox.path("gui-launched.txt");
+    script(
+        &sandbox.root,
+        "flea-gui",
+        &format!("printf '%s\\n' \"$@\" > '{}'\nexit 0\n", marker.display()),
+    );
+    let path_env = format!("{}:/usr/bin:/bin", sandbox.path("bin").display());
+    let run_in_cwd = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_flea"))
+            .args(args)
+            .current_dir(&cwd)
+            .env_clear()
+            .env("HOME", &cwd)
+            .env("WAYLAND_DISPLAY", "decoy-test")
+            .env("FLEA_FRONTEND", "gpui")
+            .env("PATH", &path_env)
+            .env("LC_ALL", "C")
+            .output()
+            .unwrap()
+    };
+
+    for args in [
+        &["smb://host/share"][..],
+        &["file://remote/tmp/a"][..],
+        &["--select", "file://remote/tmp/a"][..],
+        &["--print-target", "--select", "file://remote/tmp/a"][..],
+        &["--print-target", "--select", "smb://host/share"][..],
+    ] {
+        let out = run_in_cwd(args);
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{args:?}: stdout={} stderr={}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            !marker.exists(),
+            "{args:?}: launched flea-gui against decoy instead of refusing"
+        );
+    }
+
+    // Ordinary local paths (including names with `:` that are not `<scheme>://`) still work.
+    let local = run_in_cwd(&["--print-target", "--select", "foo:bar/item.txt"]);
+    assert!(
+        local.status.success(),
+        "ordinary colon path failed: {}",
+        String::from_utf8_lossy(&local.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&local.stdout),
+        format!(
+            "{} {}\n",
+            cwd.join("foo:bar").display(),
+            cwd.join("foo:bar/item.txt").display()
+        )
+    );
+}

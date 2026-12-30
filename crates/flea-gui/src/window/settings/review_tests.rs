@@ -262,6 +262,7 @@ fn u11_advreview_make_default_preserves_the_reader_contract(cx: &mut TestAppCont
             shell.settings.about_open = true;
             shell.settings.claim = crate::g2::settings_pages::claim::Claim {
                 handler: crate::g2::settings_pages::claim::DESKTOP.into(),
+                trash_handler: crate::g2::settings_pages::claim::DESKTOP.into(),
                 packaged: true,
                 probed: true,
                 ..Default::default()

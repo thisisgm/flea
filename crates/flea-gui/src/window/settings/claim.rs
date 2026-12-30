@@ -23,17 +23,24 @@ mod udiskie_tests;
 // DefaultClaim.qml readBusy/readAgain: a claim's fresh read waits for the outstanding About read.
 static READ: Mutex<()> = Mutex::new(());
 
-fn handler() -> String {
-    let _one = READ
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+fn query_handler(mime: &str) -> String {
     Command::new("xdg-mime")
-        .args(["query", "default", "inode/directory"])
+        .args(["query", "default", mime])
         .output()
         .ok()
         .filter(|out| out.status.success())
         .map(|out| String::from_utf8_lossy(&out.stdout).trim().into())
         .unwrap_or_default()
+}
+
+fn handlers() -> (String, String) {
+    let _one = READ
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    (
+        query_handler("inode/directory"),
+        query_handler("x-scheme-handler/trash"),
+    )
 }
 fn packaged() -> bool {
     let home = std::env::var_os("XDG_DATA_HOME")
@@ -84,12 +91,14 @@ pub(super) fn completed(mut claim: Claim, binary: PathBuf) -> Claim {
         Ok(output) => {
             let status = output.status.code().unwrap_or(1);
             let stderr = String::from_utf8_lossy(&output.stderr);
-            let read = std::thread::spawn(handler);
+            let read = std::thread::spawn(handlers);
             let restart = output
                 .status
                 .success()
                 .then(|| std::thread::spawn(flea::chooser_startup::restart));
-            claim.handler = read.join().unwrap_or_default();
+            let (directory, trash) = read.join().unwrap_or_default();
+            claim.handler = directory;
+            claim.trash_handler = trash;
             claim.name = handler_name(&claim.handler);
             let restarted = restart.is_none_or(|job| job.join().unwrap_or(false));
             claim.note = if status == 3 {
@@ -208,18 +217,19 @@ impl Shell {
             .detach();
         }
         cx.spawn_in(window, async move |this, cx| {
-            let (handler, name, (owner, package, standalone)) = cx
+            let (handler, trash_handler, name, (owner, package, standalone)) = cx
                 .background_executor()
                 .spawn(async {
-                    let handler = handler();
+                    let (handler, trash_handler) = handlers();
                     let name = handler_name(&handler);
-                    (handler, name, super::provenance::probe())
+                    (handler, trash_handler, name, super::provenance::probe())
                 })
                 .await;
             let _ = this.update(cx, |shell, cx| {
                 shell.settings_owner(&owner, &package, standalone, cx);
                 if shell.settings.claim.revision == revision {
                     shell.settings.claim.handler = handler;
+                    shell.settings.claim.trash_handler = trash_handler;
                     shell.settings.claim.name = name;
                 }
                 shell.sync_settings_claim(cx);

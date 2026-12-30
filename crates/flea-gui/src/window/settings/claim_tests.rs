@@ -50,7 +50,7 @@ esac"#,
     script(
         &root,
         "xdg-mime",
-        r#"printf '%s\n' "$@" > "$GH123_ROOT/mime.args"
+        r#"printf '%s\n' "$@" >> "$GH123_ROOT/mime.args"
 echo ASKED >> "$GH123_ROOT/events.log"
 # The held case's first read answers only once the test opens the gate.
 if [ "$GH123_CASE" = held ] && [ ! -e "$GH123_ROOT/asked-once" ]; then
@@ -135,6 +135,12 @@ fn isolated_completed() {
             "before.desktop"
         }
         .into(),
+        trash_handler: if case == "release" {
+            DESKTOP
+        } else {
+            "before.desktop"
+        }
+        .into(),
         packaged: true,
         probed: true,
         ..Claim::default()
@@ -185,16 +191,15 @@ fn isolated_completed() {
     );
     assert_eq!(
         fs::read_to_string(root.join("mime.args")).unwrap(),
-        "query\ndefault\ninode/directory\n"
+        "query\ndefault\ninode/directory\nquery\ndefault\nx-scheme-handler/trash\n"
     );
-    assert_eq!(
-        claim.handler,
-        if case == "release" {
-            "org.example.Files.desktop"
-        } else {
-            DESKTOP
-        }
-    );
+    let expected_handler = if case == "release" {
+        "org.example.Files.desktop"
+    } else {
+        DESKTOP
+    };
+    assert_eq!(claim.handler, expected_handler);
+    assert_eq!(claim.trash_handler, expected_handler);
     let child_failed = matches!(
         case.as_str(),
         "uninstalled" | "child_error" | "child_status"
@@ -236,12 +241,13 @@ fn isolated_held_read() {
     let root = PathBuf::from(std::env::var_os("GH123_ROOT").unwrap());
     assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
     let events = || fs::read_to_string(root.join("events.log")).unwrap_or_default();
-    let about = std::thread::spawn(handler);
+    let about = std::thread::spawn(handlers);
     while !root.join("asked-once").exists() {
         std::thread::sleep(Duration::from_millis(10));
     }
     let mut claim = Claim {
         handler: "before.desktop".into(),
+        trash_handler: "before.desktop".into(),
         packaged: true,
         probed: true,
         ..Claim::default()
@@ -259,10 +265,14 @@ fn isolated_held_read() {
         "the claim's re-read started beside the held read"
     );
     fs::write(root.join("gate"), "").unwrap();
-    assert_eq!(about.join().unwrap(), DESKTOP);
+    assert_eq!(about.join().unwrap(), (DESKTOP.into(), DESKTOP.into()));
     let claim = run.join().unwrap();
-    assert_eq!(events(), "ASKED\nANSWERED\nASKED\nANSWERED\n");
+    assert_eq!(
+        events(),
+        "ASKED\nANSWERED\nASKED\nANSWERED\nASKED\nANSWERED\nASKED\nANSWERED\n"
+    );
     assert_eq!(claim.handler, DESKTOP);
+    assert_eq!(claim.trash_handler, DESKTOP);
     assert!(!claim.running);
 }
 

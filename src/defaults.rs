@@ -22,7 +22,9 @@ pub const DESKTOP_ID: &str = "com.thisisgm.flea.desktop";
 // Directories and trash:// only: a file manager that takes image or archive types is a bad citizen.
 const MIME: &str = "inode/directory";
 #[cfg(test)]
-use mime::{exited, missing_xdg_mime, shadowing_mimeapps, shadowing_mimeapps_for, TRASH_MIME};
+use drop::{drop_default, prepend_default, user_handlers};
+#[cfg(test)]
+use mime::{desktop_mimeapps_for, exited, missing_xdg_mime, shadowing_mimeapps, shadowing_mimeapps_for, TRASH_MIME};
 // The bus name a desktop's "Show in folder" calls, which folio, nautilus, dolphin, thunar and nemo register for too.
 const BUS_NAME: &str = "org.freedesktop.FileManager1";
 // Flea's own packaged registration, read for its Exec so this never invents an install path.
@@ -71,7 +73,7 @@ fn claim_with(entry: Option<PathBuf>, udiskie: bool) -> i32 {
         );
         return EXIT_UNINSTALLED;
     }
-    let mimes = mime::CLAIMED_MIMES.map(mime::claim_mime_for);
+    let mimes = mime::claim_mimes();
     let mut rest = vec![claim_service(), hyprkeys::claim()];
     if udiskie {
         rest.push(udiskierule::claim());
@@ -91,7 +93,7 @@ pub fn release_without_udiskie() -> i32 {
 }
 
 fn release_with(udiskie: bool) -> i32 {
-    let mimes = mime::CLAIMED_MIMES.map(mime::release_mime_for);
+    let mimes = mime::release_mimes();
     let mut rest = vec![release_service(), hyprkeys::release()];
     if udiskie {
         rest.push(udiskierule::release());
@@ -249,7 +251,6 @@ fn installed_entry() -> Option<PathBuf> {
 
 #[path = "defaults/drop.rs"]
 mod drop;
-pub use drop::drop_default;
 
 #[cfg(test)]
 #[path = "defaults_tests.rs"]

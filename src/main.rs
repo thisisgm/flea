@@ -322,10 +322,12 @@ fn main() {
     if help {
         usage::help();
     }
-    if select_raw.as_deref().is_some_and(|s| flea::trash_uri::parse(s).is_some()) {
-        usage("--select cannot reveal a trash:// URI");
+    if let Some(sel) = select_raw.as_deref()
+        && let Err(e) = flea::trash_uri::validate_select_uri(sel)
+    {
+        usage(&e);
     }
-    let start = start.map(|s| paths::resolve_start(&s).unwrap_or_else(|e| usage(e)));
+    let start = start.map(|s| paths::resolve_start(&s).unwrap_or_else(|e| usage(&e)));
     let select_raw = select_raw.map(|s| paths::commandline_path(&s));
 
     // Test-only: prints the resolved (parent, target) pair and exits, so a reveal is testable without a window.

@@ -131,6 +131,7 @@ fn a_landed_default_run_keeps_the_drive_switch_as_it_stands_now() {
     let mut done = claim.clone();
     done.running = false;
     done.handler = DESKTOP.into();
+    done.trash_handler = DESKTOP.into();
     claim.udiskie.facts = Some(Facts {
         installed: true,
         ..Facts::default()
@@ -140,8 +141,61 @@ fn a_landed_default_run_keeps_the_drive_switch_as_it_stands_now() {
     claim.land(done);
     assert!(!claim.running);
     assert_eq!(claim.handler, DESKTOP);
+    assert_eq!(claim.trash_handler, DESKTOP);
     assert_eq!(claim.udiskie, now, "still running, at its own revision");
     assert_eq!(claim.revision, 2, "a read begun during the run is stale");
+}
+
+#[test]
+fn make_default_surfaces_full_partial_and_unclaimed_states_honestly() {
+    // Unclaimed: unchecked, toggling starts a claim.
+    let mut unclaimed = Claim {
+        handler: "folio.desktop".into(),
+        trash_handler: "folio.desktop".into(),
+        packaged: true,
+        probed: true,
+        ..Claim::default()
+    };
+    assert!(!unclaimed.claimed());
+    assert!(!unclaimed.rows()[0].on);
+    assert_eq!(unclaimed.start(), Some(true));
+
+    // Partial (upgraded user with inode/directory claimed, x-scheme-handler/trash not claimed):
+    // NOT shown as fully claimed, and toggling claims/repairs both without first releasing.
+    let mut partial_dir_only = Claim {
+        handler: DESKTOP.into(),
+        trash_handler: "folio.desktop".into(),
+        packaged: true,
+        probed: true,
+        ..Claim::default()
+    };
+    assert!(!partial_dir_only.claimed());
+    assert!(!partial_dir_only.rows()[0].on);
+    assert_eq!(partial_dir_only.start(), Some(true));
+
+    // Partial (trash-only): also unchecked, toggling claims both.
+    let mut partial_trash_only = Claim {
+        handler: "folio.desktop".into(),
+        trash_handler: DESKTOP.into(),
+        packaged: true,
+        probed: true,
+        ..Claim::default()
+    };
+    assert!(!partial_trash_only.claimed());
+    assert!(!partial_trash_only.rows()[0].on);
+    assert_eq!(partial_trash_only.start(), Some(true));
+
+    // Full: both MIME types are Flea -> checked, toggling releases.
+    let mut full = Claim {
+        handler: DESKTOP.into(),
+        trash_handler: DESKTOP.into(),
+        packaged: true,
+        probed: true,
+        ..Claim::default()
+    };
+    assert!(full.claimed());
+    assert!(full.rows()[0].on);
+    assert_eq!(full.start(), Some(false));
 }
 
 #[test]

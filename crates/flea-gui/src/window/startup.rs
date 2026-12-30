@@ -53,7 +53,12 @@ impl Arguments {
 
     pub fn absolutize(&mut self, cwd: &Path) {
         for value in [&mut self.path, &mut self.select].into_iter().flatten() {
-            if !value.is_empty() && !value.starts_with('/') && !value.contains("://") {
+            if let Some(local) = flea::trash_uri::local_file_uri(value) {
+                *value = flea::bytename::path_text(&local).into_owned();
+            } else if !value.is_empty()
+                && !value.starts_with('/')
+                && flea::trash_uri::authority_scheme(value).is_none()
+            {
                 *value = flea::bytename::path_text(&cwd.join(flea::bytename::view(&*value)))
                     .into_owned();
             }

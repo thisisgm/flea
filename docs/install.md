@@ -467,9 +467,11 @@ own passphrase dialog is back, and undoes the file-chooser step exactly
 as `flea --picker off` does. `flea --default off --no-udiskie` does the same without touching
 udiskie's rule; `flea --udiskie off` removes only that rule and restarts udiskie. Unticking
 "Make Flea the default" in Settings > About runs `flea --default off --no-udiskie`, and the
-independent drive switch runs `flea --udiskie off`. If you had pinned another handler in
-`~/.config/mimeapps.list` before running `flea --default`, the first run printed its id as
-`was <id>`; `xdg-mime default <id> inode/directory` puts that pin back.
+independent drive switch runs `flea --udiskie off`. Explicit user handler lists in
+`~/.config/mimeapps.list` are preserved behind Flea on claim and restored in order on `off`; if you
+ever need to restore a handler manually, the first run printed its id as `was <id>`, and
+`xdg-mime default <id> inode/directory` and `xdg-mime default <id> x-scheme-handler/trash` put
+those pins back.
 
 If Flea swapped a dock pin, undo restores the recorded app in Flea's current slot and removes
 the record. If you already pinned that app elsewhere, undo removes Flea and keeps the app where
@@ -490,7 +492,8 @@ the next section:
 - `inode/directory=com.thisisgm.flea.desktop` and `x-scheme-handler/trash=com.thisisgm.flea.desktop`
   in `~/.config/mimeapps.list`. Once the binary is gone, `xdg-mime query default` skips the entry
   when its `Exec` is missing from `PATH`. Delete those lines, or run
-  `xdg-mime default folio.desktop inode/directory` on Omarchy 4.6.
+  `xdg-mime default folio.desktop inode/directory` and
+  `xdg-mime default folio.desktop x-scheme-handler/trash` on Omarchy 4.6.
 - The block between `-- flea --default: begin` and `-- flea --default: end` in
   `~/.config/hypr/bindings.lua`. With no `flea` on `PATH` the two keys would do nothing. Delete the
   block and run `hyprctl reload`.
