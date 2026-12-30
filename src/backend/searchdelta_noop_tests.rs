@@ -253,7 +253,7 @@ fn matching_changes_and_off_window_matching_rename_still_emit() {
 fn partial_transition_updates_coverage_without_replacing_identical_results() {
     let dir = TestDir::new("noop-partial-emits");
     for i in 0..20 {
-        dir.file(&format!("needle_{i:02}.txt"), "v");
+        dir.isolated_file(&format!("needle_{i:02}.txt"), "v");
     }
     let mut h = NoopHarness::open(&dir, "needle_", 20);
     let g1 = h.st.generation;

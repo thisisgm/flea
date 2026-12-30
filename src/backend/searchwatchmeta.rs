@@ -1,5 +1,9 @@
 // Compare the rows actually sent to the last viewport after a recursive watch batch.
-use super::super::{iomount, meta, mountinfo::MountTable, searchwatch::{Delta, RowTouch}, state::State, statx, windowreq};
+use super::super::{
+    iomount, meta, mountinfo::MountTable, searchrowcache::ROW_CAP,
+    searchwatch::{Delta, RowTouch}, state::State, statx, windowreq,
+};
+use foldhash::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -15,6 +19,16 @@ pub(in crate::backend) struct ShownWindow {
     generation: u64,
     start: usize,
     rows: Vec<meta::Meta>,
+    // None records a row that was nonempty or changed identity in this generation.
+    empty_rows: HashMap<usize, Option<EmptyIdentity>>,
+}
+
+#[derive(PartialEq, Eq)]
+struct EmptyIdentity {
+    dev: u64,
+    ino: Option<u64>,
+    birth: Option<i64>,
+    mode: u32,
 }
 
 impl ShownWindow {
@@ -24,10 +38,34 @@ impl ShownWindow {
         start: usize,
         rows: &[meta::Meta],
     ) {
+        if self.generation != generation {
+            self.empty_rows.clear();
+        }
         self.generation = generation;
+        for (offset, shown) in rows.iter().enumerate() {
+            let row = start + offset;
+            let empty = (shown.mode & meta::S_IFMT == libc::S_IFREG && shown.size == 0).then_some(EmptyIdentity {
+                dev: shown.dev,
+                ino: shown.ino,
+                birth: shown.birth,
+                mode: shown.mode,
+            });
+            if let Some(prior) = self.empty_rows.get_mut(&row) {
+                if *prior != empty {
+                    *prior = None;
+                }
+            } else if self.empty_rows.len() < ROW_CAP {
+                self.empty_rows.insert(row, empty);
+            }
+        }
         self.start = start;
         self.rows.clear();
         self.rows.extend_from_slice(rows);
+    }
+
+    fn quiet_empty(&self, row: usize, shown: &meta::Meta) -> bool {
+        // Rows beyond the history cap have no proof of being empty for the whole generation.
+        shown.size == 0 && self.empty_rows.get(&row).is_some_and(Option::is_some)
     }
 
     fn outside<'a>(&self, st: &'a State, count: usize) -> impl Iterator<Item = usize> + 'a {
@@ -43,7 +81,7 @@ impl ShownWindow {
     pub(super) fn overflow_unchanged(st: &mut State) -> bool {
         let window = &st.search_remap.window;
         let mut files = (window.start..st.listing.len()).zip(&window.rows)
-            .filter(|(_, shown)| shown.mode & meta::S_IFMT == libc::S_IFREG && shown.size != 0)
+            .filter(|(row, shown)| shown.mode & meta::S_IFMT == libc::S_IFREG && !window.quiet_empty(*row, shown))
             .peekable();
         if files.peek().is_none() {
             return true;
@@ -51,7 +89,9 @@ impl ShownWindow {
         let Some(session) = &mut st.search_session else { return false };
         let cache = &mut session.row_cache;
         cache.check_window_inodes();
-        files.all(|(row, shown)| cache.has_unchanged_inode(st.generation, &st.listing.path(&st.base, row), shown))
+        files.all(|(row, shown)| {
+            shown.size != 0 && cache.has_unchanged_inode(st.generation, &st.listing.path(&st.base, row), shown)
+        })
     }
 
     pub(super) fn changed(
@@ -82,21 +122,21 @@ impl ShownWindow {
         let link = |m: &meta::Meta| m.mode & meta::S_IFMT == meta::S_IFLNK;
         let rows = window.zip(&self.rows).take_while(|(row, _)| *row < len);
         let mut mounts = None;
-        let direct_changed = |shown, rel: &Path, mounts: &mut _| {
-            touch_requires_refresh(shown, delta.row_touches.get(rel).copied())
+        let direct_changed = |row, shown, rel: &Path, mounts: &mut _| {
+            self.touch_requires_refresh(row, shown, delta.row_touches.get(rel).copied())
                 || entry_changed(shown, &st.base.join(rel), mounts)
         };
         // A direct hit settles a full check before any unrelated entry needs a stat.
         if all && (changed == WindowChange::Touched
             || delta.lost_touch.as_ref().is_some_and(|lost| rows.clone().any(|(row, shown)| {
-                touch_requires_refresh(shown, Some(lost.kind))
+                self.touch_requires_refresh(row, shown, Some(lost.kind))
                     && (lost.kind == RowTouch::OwnWrite
                         || !st.listing.is_dir(row) && shown.watch.is_some_and(|watch| watch.links > 1)
                         || rel_path(row).starts_with(&lost.dir))
             }))
             || !touched.is_empty() && rows.clone().any(|(row, shown)| {
                 let rel = rel_path(row);
-                touched.contains(rel.as_ref()) && direct_changed(shown, &rel, &mut mounts)
+                touched.contains(rel.as_ref()) && direct_changed(row, shown, &rel, &mut mounts)
             }))
         {
             return WindowChange::Touched;
@@ -104,7 +144,7 @@ impl ShownWindow {
         for (row, shown) in rows {
             let rel = rel_path(row);
             if touched.contains(rel.as_ref()) {
-                if !all && changed == WindowChange::Unchanged && direct_changed(shown, &rel, &mut mounts) {
+                if !all && changed == WindowChange::Unchanged && direct_changed(row, shown, &rel, &mut mounts) {
                     changed = WindowChange::Touched;
                 }
                 continue;
@@ -145,16 +185,16 @@ impl ShownWindow {
         }
         changed
     }
-}
 
-fn touch_requires_refresh(shown: &meta::Meta, touch: Option<RowTouch>) -> bool {
-    let regular = shown.mode & meta::S_IFMT == libc::S_IFREG;
-    // The same inode, size and timestamps can describe different bytes after a write or rename.
-    match touch {
-        Some(RowTouch::Changed | RowTouch::OwnWrite) => true,
-        Some(RowTouch::Close) => !regular || shown.size != 0,
-        Some(RowTouch::Destination) => regular && shown.size != 0,
-        None => false,
+    fn touch_requires_refresh(&self, row: usize, shown: &meta::Meta, touch: Option<RowTouch>) -> bool {
+        let regular = shown.mode & meta::S_IFMT == libc::S_IFREG;
+        // The same inode, size and timestamps can describe different bytes after a write or rename.
+        match touch {
+            Some(RowTouch::Changed | RowTouch::OwnWrite) => true,
+            Some(RowTouch::Close) => !regular || !self.quiet_empty(row, shown),
+            Some(RowTouch::Destination) => regular && !self.quiet_empty(row, shown),
+            None => false,
+        }
     }
 }
 
