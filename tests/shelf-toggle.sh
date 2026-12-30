@@ -272,7 +272,7 @@ run_qs_case() {
     fi
 }
 
-run_qs_case fresh 19
+run_qs_case fresh 21
 run_qs_case primed 13
 run_qs_case nodir 3
 

@@ -102,10 +102,17 @@ pub(crate) fn piles(doc: &Json) -> bool {
         })
 }
 
+// Matches JS Number.MAX_SAFE_INTEGER ((1 << 53) - 1) so CLI and QML share one exact integer bound.
+pub(crate) const MAX_SAFE_SUMMON: u64 = 9_007_199_254_740_991;
+
 pub(crate) fn summon(doc: &Json) -> bool {
     fields(doc, &["summon"], &["epoch"])
-        && count(doc, "summon")
-        && doc.get("epoch").is_none_or(|v| v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 64))
+        && doc.get("summon").and_then(Json::as_f64).is_some_and(|n| {
+            n.is_finite() && n >= 0.0 && n <= MAX_SAFE_SUMMON as f64 && n.fract() == 0.0
+        })
+        && doc
+            .get("epoch")
+            .is_none_or(|v| v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 64))
 }
 
 pub(crate) fn drags(doc: &Json) -> bool {

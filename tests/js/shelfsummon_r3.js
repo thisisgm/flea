@@ -1,6 +1,7 @@
 .pragma library
 
 .import "../../shelf/Summon.js" as Summon
+.import "shelfsummon_r4.js" as SummonR4
 
 // Round 3 regression coverage: delayed legacy snapshots, legacy recovery after named epochs,
 // unseen older epoch rejection in both orders, async confirmation handoff, and strict schema parity.
@@ -200,4 +201,6 @@ function run(check, makeDiskHost, stateOf) {
   check("invalid document read during confirmation leaves active E1 intact for next press",
         [badConfirm, recoverAfterBadConfirm, Summon.currentEpoch(), Summon.currentRing(), sa.opened].join("|"),
         "ignored|opened|E1|10|true")
+
+  SummonR4.run(check, makeDiskHost, stateOf)
 }

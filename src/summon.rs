@@ -48,17 +48,17 @@ impl Summon {
         };
         let had_summon = current.get("summon").is_some();
         let count = current.get("summon").and_then(Json::as_f64).map(|n| n as u64).unwrap_or(0);
-        let next = count.saturating_add(1);
-        let epoch = match current.get("epoch").and_then(Json::as_str).filter(|s| !s.is_empty()) {
-            Some(existing) => Some(existing.to_string()),
-            None if !had_summon => match mint_epoch() {
-                Ok(token) => Some(token),
+        let existing_epoch = current.get("epoch").and_then(Json::as_str).filter(|s| !s.is_empty());
+        let (next, epoch) = if !had_summon || count >= crate::persistdoc::MAX_SAFE_SUMMON {
+            match mint_distinct_epoch(existing_epoch) {
+                Ok(token) => (1, Some(token)),
                 Err(e) => {
                     self.give_back(lock);
                     return Err(e);
                 }
-            },
-            None => None,
+            }
+        } else {
+            (count + 1, existing_epoch.map(str::to_string))
         };
         let mut fields = vec![("summon".to_string(), Json::Num(next.to_string()))];
         if let Some(epoch) = epoch {
@@ -144,6 +144,15 @@ impl Summon {
 
 fn read_doc(path: &Path, shape: crate::persistdoc::Shape) -> Json {
     crate::persistdoc::read(path, shape).unwrap_or_else(|_| crate::persistdoc::empty())
+}
+
+fn mint_distinct_epoch(previous: Option<&str>) -> Result<String, String> {
+    loop {
+        let token = mint_epoch()?;
+        if previous != Some(token.as_str()) {
+            return Ok(token);
+        }
+    }
 }
 
 // Fresh summon.json files carry a random hex epoch so the shell plugin can tell a recreated

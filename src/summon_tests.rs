@@ -155,3 +155,56 @@ fn a_legacy_summon_file_without_epoch_increments_and_rejects_bad_epochs() {
         assert_eq!(fs::read_to_string(&summon.summon).unwrap(), bad);
     }
 }
+
+#[test]
+fn summon_epoch_limit_counts_utf8_bytes_at_64_and_rejects_66() {
+    let dir = TestDir::new("summon-utf8-epoch");
+    let summon = Summon::at(dir.path());
+    fs::create_dir_all(summon.summon.parent().unwrap()).unwrap();
+
+    let ok_epoch = "\u{00e9}".repeat(32);
+    assert_eq!(ok_epoch.len(), 64);
+    let ok_doc = format!("{{\"summon\":6,\"epoch\":\"{}\"}}\n", ok_epoch);
+    fs::write(&summon.summon, &ok_doc).unwrap();
+    assert_eq!(summon.ring().unwrap(), 7);
+    let kept = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    assert_eq!(kept.get("epoch").and_then(Json::as_str), Some(ok_epoch.as_str()));
+
+    let bad_epoch = "\u{00e9}".repeat(33);
+    assert_eq!(bad_epoch.len(), 66);
+    let bad_doc = format!("{{\"summon\":1,\"epoch\":\"{}\"}}\n", bad_epoch);
+    fs::write(&summon.summon, &bad_doc).unwrap();
+    assert!(summon.ring().unwrap_err().contains("left unchanged"));
+    assert_eq!(fs::read_to_string(&summon.summon).unwrap(), bad_doc);
+}
+
+#[test]
+fn summon_safe_integer_limit_rotates_epoch_at_max_and_rejects_overflow() {
+    let dir = TestDir::new("summon-safe-int");
+    let summon = Summon::at(dir.path());
+    fs::create_dir_all(summon.summon.parent().unwrap()).unwrap();
+
+    let at_max = format!("{{\"summon\":{},\"epoch\":\"ep-max\"}}\n", crate::persistdoc::MAX_SAFE_SUMMON);
+    fs::write(&summon.summon, &at_max).unwrap();
+    assert_eq!(summon.ring().unwrap(), 1);
+    let rotated = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    let new_epoch = rotated.get("epoch").and_then(Json::as_str).unwrap();
+    assert_eq!(new_epoch.len(), EPOCH_BYTES * 2);
+    assert_ne!(new_epoch, "ep-max");
+
+    let legacy_max = format!("{{\"summon\":{}}}\n", crate::persistdoc::MAX_SAFE_SUMMON);
+    fs::write(&summon.summon, &legacy_max).unwrap();
+    assert_eq!(summon.ring().unwrap(), 1);
+    let legacy_rotated = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    assert_eq!(legacy_rotated.get("epoch").and_then(Json::as_str).unwrap().len(), EPOCH_BYTES * 2);
+
+    for bad in [
+        "{\"summon\":9007199254740992}",
+        "{\"summon\":9007199254740992,\"epoch\":\"ep-over\"}",
+        "{\"summon\":9007199254740993,\"epoch\":\"ep-over\"}",
+    ] {
+        fs::write(&summon.summon, bad).unwrap();
+        assert!(summon.ring().unwrap_err().contains("left unchanged"), "expected refusal for {}", bad);
+        assert_eq!(fs::read_to_string(&summon.summon).unwrap(), bad);
+    }
+}

@@ -67,6 +67,7 @@ ShellRoot {
   property bool writerDone: true
   property int writerExitCode: 0
   property int markCount: 0
+  property string markInvalidText: ""
   property string injectedResult: ""
   Process {
     id: writer
@@ -79,6 +80,7 @@ ShellRoot {
   function epochNow() { return typeof Summon.currentEpoch === "function" ? Summon.currentEpoch() : "" }
   function pendingNow() { return typeof Summon.pendingConfirm === "function" ? Summon.pendingConfirm() : 0 }
   function invalidNow() { return typeof Summon.invalidCount === "function" ? Summon.invalidCount() : -1 }
+  function lastInvalidNow() { return typeof Summon.lastInvalid === "function" ? Summon.lastInvalid().trim() : "" }
   function missingNow() { return typeof Summon.confirmedMissingCount === "function" ? Summon.confirmedMissingCount() : -1 }
   function ringTextNow(text, focus, panel) {
     return typeof Summon.ringText === "function" ? Summon.ringText(text, focus, panel) : "missing-ringText"
@@ -138,7 +140,14 @@ ShellRoot {
 
   function writeInvalidStep(n, text) {
     shell.markCount = shell.invalidNow()
+    shell.markInvalidText = text
     shell.nextStep(n, function () { shell.writeAtomic(shell.summonPath, text) })
+  }
+
+  function observedInvalid() {
+    var matched = shell.invalidNow() > shell.markCount
+      && (typeof Summon.lastInvalid !== "function" || shell.lastInvalidNow() === shell.markInvalidText)
+    return matched || Summon.currentRing() !== 13 || shell.openCount() !== 0
   }
 
   function removeStep(n) {
@@ -192,45 +201,55 @@ ShellRoot {
       shell.check("ring 13 closes shelf cleanly", shell.openCount(), 0)
       shell.writeInvalidStep(10, '{"summon":13.5,"epoch":"e1"}')
     } else if (shell.step === 10) {
-      if (!shell.ready("fractional observed", shell.invalidNow() > shell.markCount, 150)) return
+      if (!shell.ready("fractional observed", shell.observedInvalid(), 150)) return
       shell.check("fractional summon.json is ignored", shell.openCount() + "|" + Summon.currentRing(), "0|13")
       shell.writeInvalidStep(11, '{oh no')
     } else if (shell.step === 11) {
-      if (!shell.ready("corrupt observed", shell.invalidNow() > shell.markCount, 150)) return
+      if (!shell.ready("corrupt observed", shell.observedInvalid(), 150)) return
       shell.check("corrupt summon.json does not open either panel", shell.openCount() + "|" + Summon.currentRing(), "0|13")
       shell.writeInvalidStep(12, '{"summon":1,"epoch":123}')
     } else if (shell.step === 12) {
-      if (!shell.ready("integer epoch observed", shell.invalidNow() > shell.markCount, 150)) return
+      if (!shell.ready("integer epoch observed", shell.observedInvalid(), 150)) return
       shell.check("integer epoch summon.json is ignored without retiring e1",
                   shell.openCount() + "|" + Summon.currentRing() + "|" + shell.epochNow(), "0|13|e1")
       shell.writeInvalidStep(13, '{"schemaVersion":999,"summon":0}')
     } else if (shell.step === 13) {
-      if (!shell.ready("foreign schema observed", shell.invalidNow() > shell.markCount, 150)) return
+      if (!shell.ready("foreign schema observed", shell.observedInvalid(), 150)) return
       shell.check("foreign schema summon.json is ignored without retiring e1",
                   shell.openCount() + "|" + Summon.currentRing() + "|" + shell.epochNow(), "0|13|e1")
-      shell.nextStep(14, function () { shell.writeAtomic(shell.uiPath, '{"shelf":{"enabled":false,"bar":true}}') })
+      shell.writeInvalidStep(14, '{"summon":1,"epoch":"' + String.fromCharCode(233).repeat(33) + '"}')
     } else if (shell.step === 14) {
-      if (!shell.ready("disable ui", !panelA.inBar && !panelB.inBar, 100)) return
-      shell.nextStep(15, function () { shell.writeAtomic(shell.summonPath, '{"summon":14,"epoch":"e1"}') })
+      if (!shell.ready("utf8 overlong epoch observed", shell.observedInvalid(), 150)) return
+      shell.check("66-byte utf8 epoch summon.json is ignored without retiring e1",
+                  shell.openCount() + "|" + Summon.currentRing() + "|" + shell.epochNow(), "0|13|e1")
+      shell.writeInvalidStep(15, '{"summon":9007199254740992,"epoch":"e1"}')
     } else if (shell.step === 15) {
+      if (!shell.ready("unsafe integer observed", shell.observedInvalid(), 150)) return
+      shell.check("unsafe integer summon.json is ignored without retiring e1",
+                  shell.openCount() + "|" + Summon.currentRing() + "|" + shell.epochNow(), "0|13|e1")
+      shell.nextStep(16, function () { shell.writeAtomic(shell.uiPath, '{"shelf":{"enabled":false,"bar":true}}') })
+    } else if (shell.step === 16) {
+      if (!shell.ready("disable ui", !panelA.inBar && !panelB.inBar, 100)) return
+      shell.nextStep(17, function () { shell.writeAtomic(shell.summonPath, '{"summon":14,"epoch":"e1"}') })
+    } else if (shell.step === 17) {
       if (!shell.ready("ring 14 disabled", Summon.currentRing() === 14, 150)) return
       shell.check("disabled master switch ignores ring 14", shell.openCount(), 0)
-      shell.nextStep(16, function () { shell.writeAtomic(shell.uiPath, '{"shelf":{"enabled":true,"bar":true}}') })
-    } else if (shell.step === 16) {
+      shell.nextStep(18, function () { shell.writeAtomic(shell.uiPath, '{"shelf":{"enabled":true,"bar":true}}') })
+    } else if (shell.step === 18) {
       if (!shell.ready("re-enable ui", panelA.inBar && panelB.inBar, 150)) return
       shell.check("re-enabling master switch does not replay stale ring 14", shell.openCount(), 0)
-      shell.nextStep(17, function () { shell.writeAtomic(shell.summonPath, '{"summon":15,"epoch":"e1"}') })
-    } else if (shell.step === 17) {
+      shell.nextStep(19, function () { shell.writeAtomic(shell.summonPath, '{"summon":15,"epoch":"e1"}') })
+    } else if (shell.step === 19) {
       if (!shell.ready("ring 15", Summon.currentRing() === 15, 150)) return
       shell.check("ring 15 after re-enable opens one panel", shell.openCount(), 1)
       if (!panelB.opened) panelB.open()
       loaderB.active = false
-      shell.nextStep(18, function () { shell.writeAtomic(shell.summonPath, '{"summon":16,"epoch":"e1"}') })
-    } else if (shell.step === 18) {
+      shell.nextStep(20, function () { shell.writeAtomic(shell.summonPath, '{"summon":16,"epoch":"e1"}') })
+    } else if (shell.step === 20) {
       if (!shell.ready("ring 16 unplug", Summon.currentRing() === 16, 150)) return
       shell.check("ring 16 after unplugging the open monitor opens surviving monitor cleanly", panelA.opened, true)
-      shell.nextStep(19, function () { shell.writeAtomic(shell.summonPath, '{"summon":17,"epoch":"e1"}') })
-    } else if (shell.step === 19) {
+      shell.nextStep(21, function () { shell.writeAtomic(shell.summonPath, '{"summon":17,"epoch":"e1"}') })
+    } else if (shell.step === 21) {
       if (!shell.ready("ring 17 unplug close", Summon.currentRing() === 17, 150)) return
       shell.check("ring 17 after unplugging second monitor closes surviving monitor cleanly", panelA.opened, false)
       shell.finish()
