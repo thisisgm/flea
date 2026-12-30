@@ -106,7 +106,7 @@ impl UndoBatch {
             self.flush(mounts, on_moved)?;
             return Err(FleaError {
                 where_: "undo".into(),
-                path: to.to_string_lossy().into(),
+                path: flea::bytename::path_text(to).into_owned(),
                 msg: "the moved item was replaced, so undo left it in place".into(),
             });
         }

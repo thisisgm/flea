@@ -160,7 +160,15 @@ impl Gate {
             .is_ok()
         {
             self.reading = Some(ticket);
+        } else {
+            self.clear_read();
         }
+    }
+
+    fn clear_read(&mut self) {
+        self.reading = None;
+        self.reading_paths = false;
+        self.reading_cap = None;
     }
 
     #[cfg(test)]
@@ -176,8 +184,7 @@ impl Gate {
     // The rows the gate still waits for; None for a read already let go.
     pub fn landed(&mut self, landing: Landing) -> Option<Rows> {
         (self.reading == Some(landing.ticket)).then(|| {
-            self.reading = None;
-            self.reading_cap = None;
+            self.clear_read();
             landing.rows
         })
     }
@@ -192,8 +199,7 @@ impl Gate {
         {
             return false;
         }
-        self.reading = None;
-        self.reading_cap = None;
+        self.clear_read();
         self.deferred.retain(|line| {
             !matches!(
                 parse_request(line),
@@ -272,8 +278,7 @@ impl Gate {
             scanner.abandon();
         }
         self.job = None;
-        self.reading = None;
-        self.reading_cap = None;
+        self.clear_read();
         self.deferred.clear();
         self.held.clear();
         self.changes.clear();

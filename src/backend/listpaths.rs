@@ -62,8 +62,8 @@ pub fn listing_of(paths: &[String]) -> (Listing, f64) {
         }
     }
     if !jobs.is_empty() {
-        let recovery = l.row_recovery.get_or_init(Arc::default);
-        let answers = reach::read(Path::new(BASE), Some(recovery), false, jobs,
+        // BASE joins absolute names here. A recovery notice would reload the root folder.
+        let answers = reach::read(Path::new(BASE), None, false, jobs,
             |_, path, _| kind(path), PathBuf::clone);
         for (at, answer) in remote.into_iter().zip(answers) {
             rows[at].1 = answer.unwrap_or_default();

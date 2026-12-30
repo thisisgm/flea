@@ -6,7 +6,7 @@ use crate::backend::iomount;
 use crate::backend::mountinfo::{ByParent, MountTable};
 use crate::backend::statx::fresh::Share;
 use crate::error::{from_io, io_message, path_in_message, FleaError};
-use flea::bytename::path_text;
+use flea::bytename::{path_text, text_path};
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::ErrorKind;
@@ -165,19 +165,20 @@ pub(super) fn name_hidden(entry: &Entry, done: usize, mut error: FleaError) -> F
             places.insert(to);
         }
     }
+    let failed = text_path(&error.path);
     if let Some(Step::Moved { from, to, .. }) = steps.last() {
         // An error about the name the failed step went to: the item may have moved before the answer was lost, unless the drive
         // said no to the rename. A "journal" error comes from the look at the item after its rename.
-        if error.path == from.to_string_lossy() && (error.where_ == "journal" || !said_no(&error.msg)) {
+        if failed.as_os_str() == from.as_os_str() && (error.where_ == "journal" || !said_no(&error.msg)) {
             places.insert(from);
         }
         // Somebody else's file is there now, and where ours went nobody knows.
-        if error.path == to.to_string_lossy() && error.msg == REPLACED {
+        if failed.as_os_str() == to.as_os_str() && error.msg == REPLACED {
             places.remove(to);
         }
     }
     let hidden = hidden_names(entry);
-    if done > 0 && error.msg == REPLACED && hidden.iter().any(|name| path_text(name) == error.path) {
+    if done > 0 && error.msg == REPLACED && hidden.iter().any(|name| name.as_os_str() == failed.as_os_str()) {
         error.msg = "the moved item was replaced and its replacement is under a temporary name".into();
     }
     places.retain(|place| hidden.contains(place.as_path()));

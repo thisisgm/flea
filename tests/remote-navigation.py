@@ -88,14 +88,14 @@ class Navigation(unittest.TestCase):
         (links / "link").symlink_to(self.share)
         self.repeated(links, "link")
 
-    def hold_search_patch(self):
+    def hold_search_patch(self, changes=12):
         self.assertTrue(self.listed(self.local))
         self.wire.send(c="searchopen", path=str(self.share), folder=str(self.share), hidden=False)
         self.assertTrue(self.wire.wait(lambda e: e["t"] == "searchopened", 2))
         self.wire.send(c="searchquery", query="data", gen=2, count=25)
         self.assertTrue(self.wire.wait(lambda e: e["t"] == "searched", 3), self.wire.seen[-4:])
         self.hold("remote")
-        for i in range(12):
+        for i in range(changes):
             (self.local / f"sibling{i}").write_text("change")
         wait_for_file(self.root / "blocked")
 
@@ -111,6 +111,43 @@ class Navigation(unittest.TestCase):
         self.release()
         answer = self.wire.wait(lambda e: e["t"] == "searched" and e["n"] == 2, 3)
         self.assertTrue(answer and answer["gen"] == 2, self.wire.seen[-5:])
+
+    def test_search_patch_follows_new_query(self):
+        def current(event):
+            return event["t"] == "searched" and event["gen"] == 3
+
+        self.hold_search_patch(changes=1)
+        (self.share / "data2.txt").write_text("new match")
+        self.wire.send(c="searchquery", query="data2", gen=3, count=25)
+        before = self.wire.wait(current, 2)
+        self.assertTrue(before and before["n"] == 0, self.wire.seen[-5:])
+        self.release()
+        rows = self.wire.wait(lambda e: e["t"] == "rows" and e.get("gen") == 3 and e["rows"], 3)
+        self.assertTrue(rows, self.wire.seen[-5:])
+        self.assertEqual([row["n"] for row in rows["rows"]], ["data2.txt"])
+        after = self.wire.wait(current, 2)
+        self.assertTrue(after and after["n"] == 1, self.wire.seen[-5:])
+
+    def test_recents_recovery_keeps_history(self):
+        self.hold("data.txt")
+        self.wire.send(c="listpaths", paths=[str(self.share / "data.txt")], first=20)
+        wait_for_file(self.root / "blocked")
+        rows = self.wire.wait(lambda e: e["t"] == "rows", 7)
+        self.assertEqual(len(rows["rows"]), 1)
+        self.release()
+        self.assertIsNone(self.wire.wait(lambda e: e["t"] == "changed" and e["path"] == "/", 2))
+        self.wire.send(c="window", start=0, count=1)
+        recovered = self.wire.wait(lambda e: e["t"] == "rows", 2)
+        self.assertEqual(recovered["rows"][0]["s"], len("payload"))
+
+    def test_folder_recovery_still_refreshes(self):
+        self.hold("remote")
+        self.assertTrue(self.listed(self.parent))
+        wait_for_file(self.root / "blocked")
+        self.assertTrue(self.wire.wait(lambda e: e["t"] == "rows", 2))
+        self.release()
+        changed = self.wire.wait(lambda e: e["t"] == "changed", 2)
+        self.assertTrue(changed and changed["path"] == str(self.parent), self.wire.seen[-5:])
 
     def test_recents(self):
         data = self.share / "data.txt"

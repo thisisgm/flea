@@ -13,7 +13,6 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 pub(super) type Read = Result<Option<super::searchread::Directory>, crate::error::FleaError>;
 
 struct Pending {
-    generation: usize,
     epoch: u64,
     reply: Receiver<Option<(PathBuf, Read)>>,
 }
@@ -54,12 +53,7 @@ impl Session {
         let events = self.folder_patch.events.clone();
         let Ok(epoch) = self.index.lock().map(|index| index.epoch) else { return };
         let (send, reply) = channel();
-        self.folder_patch.pending = Some(Pending {
-            generation: self.last_answered_gen,
-            epoch,
-            reply,
-        });
-        std::thread::spawn(move || {
+        let reader = std::thread::Builder::new().spawn(move || {
             let probe = folder.clone();
             let answer = iomount::call(&folder, &body, "search", move || {
                 probe.symlink_metadata().is_ok_and(|meta| meta.is_dir())
@@ -72,10 +66,14 @@ impl Session {
                 let _ = events.send(Event::SearchRefresh);
             }
         });
+        if reader.is_ok() {
+            self.folder_patch.pending = Some(Pending { epoch, reply });
+        } else {
+            self.folder_patch.dirty = true;
+        }
     }
 
-    // The search worker reconciles only a current snapshot, then takes one more
-    // read if changes arrived while the first was out.
+    // The snapshot belongs to the index. A query typed during the read uses the same index.
     pub(crate) fn finish_folder_read(&mut self) {
         let Some(pending) = self.folder_patch.pending.take() else { return };
         match pending.reply.try_recv() {
@@ -83,7 +81,7 @@ impl Session {
                 self.folder_patch.pending = Some(pending);
                 return;
             }
-            Ok(Some((rel, read))) if !self.unmounted && pending.generation == self.last_answered_gen => {
+            Ok(Some((rel, read))) if !self.unmounted => {
                 if !self.folder_patch.dirty && self.index.lock().is_ok_and(|index| index.epoch == pending.epoch) {
                     self.sizes.forget();
                     self.patch_now(&rel, None, Some(read));
