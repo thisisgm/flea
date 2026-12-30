@@ -157,7 +157,7 @@ pub(super) fn reverse_in(
             remove_empty(path)?;
         }
         Step::MadeFile { path, identity } => {
-            remove_new_file(path, identity, op == PASTE_OP, mounts)?
+            remove_new_file(path, identity, op == PASTE_OP, mounts, &mut freed.unsaved)?
         }
         Step::Trashed(entry) => freed.restore(name, entry)?,
         Step::Mode {
@@ -201,6 +201,7 @@ fn remove_new_file(
     identity: &ItemIdentity,
     pasted: bool,
     mounts: &str,
+    retry: &mut bool,
 ) -> Result<(), FleaError> {
     let refuse = |msg: String| FleaError {
         where_: "undo".into(),
@@ -213,7 +214,7 @@ fn remove_new_file(
             .symlink_metadata()
             .map(|meta| ItemIdentity::record(&meta))
             .map_err(|e| from_io("undo", &path.to_string_lossy(), &e))?,
-        _ => identity.asked_in(path, mounts)?,
+        _ => identity.asked_in(path, mounts, retry)?,
     };
     // New File reads its identity after creation, so a writer may already be in it: only an empty one goes.
     if !now.is_file() || (!pasted && now.len() != 0) || !identity.unchanged_for_move(&now)

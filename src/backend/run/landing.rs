@@ -44,8 +44,7 @@ pub(crate) fn say_changed(out: &mut impl Write, st: &mut State) {
     crate::backend::searchremap::freeze(st);
     if let Some(session) = st.search_session.as_mut() {
         session.row_cache.clear();
-        let folder = session.folder.clone();
-        session.patch_open_dir(&folder);
+        session.folder_changed();
     }
     if before_epoch.is_some() && crate::backend::searchremap::session_epoch(st) == before_epoch {
         crate::backend::searchremap::unfreeze_if_current(st);

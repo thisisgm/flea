@@ -52,6 +52,10 @@ fn is_server(mount: &MountRef<'_>) -> bool {
     mount.is_network() || mount.is_autofs() && !mount.mount().starts_with("/proc")
 }
 
+pub(in crate::backend) fn has_server(table: &MountTable) -> bool {
+    network(table).next().is_some()
+}
+
 fn network(table: &MountTable) -> impl Iterator<Item = &Path> {
     table.mounts().filter(is_server).filter_map(|mount| {
         let path = mount.mount();

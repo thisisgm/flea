@@ -6,7 +6,7 @@ use crate::backend::{ops, renamecompat};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
 fn step(from: &Path, to: &Path, before: ItemIdentity) -> Result<Step, FleaError> {
-    super::step(from, to, to, before)
+    super::step(from, to, to, before, false)
 }
 
 // The sandbox as a share of its own, under the device its files really have. No disk is 0:0, so the root never answers for it.

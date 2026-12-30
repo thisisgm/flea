@@ -1,6 +1,5 @@
 // The look a delete goes by, answered by the server: a client's cache can show an item another computer replaced since.
 use crate::backend::archivework::unguessable;
-use crate::error::FleaError;
 #[cfg(not(test))]
 use std::fs::{hard_link, read_dir, remove_file, symlink_metadata};
 use std::os::unix::fs::MetadataExt;
@@ -30,16 +29,11 @@ impl Share {
 
     // The item and its inode number. On any error it stays, "not found" too. rmdir takes only an empty folder, so no question is spent on one.
     pub(crate) fn look(self, at: &Path, folder: bool) -> io::Result<(Metadata, u64)> {
-        self.look_by(at, folder, || second_name(at))
-    }
-
-    // For a caller that may stop waiting: `second` hands out the second name before anything is asked, so the caller can know it.
-    pub(crate) fn look_by(self, at: &Path, folder: bool, second: impl FnOnce() -> PathBuf) -> io::Result<(Metadata, u64)> {
         if folder || self == Share::Other {
             return plain(at);
         }
         if self == Share::Sshfs {
-            return ask_sshfs(at, second());
+            return ask_sshfs(at, second_name(at));
         }
         let _ = plain(at);
         ask_nfs(at)
@@ -54,7 +48,7 @@ impl Share {
     }
 }
 
-pub(crate) fn second_name(at: &Path) -> PathBuf {
+fn second_name(at: &Path) -> PathBuf {
     at.with_file_name(format!(".flea-asked-{:x}", unguessable()))
 }
 
@@ -154,12 +148,6 @@ impl fmt::Display for Left {
     }
 }
 impl std::error::Error for Left {}
-
-// For a caller that stopped waiting: nobody hears any more whether the look took its second name away.
-pub(crate) fn unheard(second: &Path, mut stopped: FleaError) -> FleaError {
-    stopped.msg = format!("{}, and {}", stopped.msg.trim_end_matches('.'), Left(second.to_path_buf()));
-    stopped
-}
 
 // The path to show for a look that failed: the name it left behind, if any.
 pub(crate) fn left_by(e: &io::Error) -> Option<PathBuf> {

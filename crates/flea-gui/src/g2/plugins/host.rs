@@ -225,7 +225,8 @@ impl Host {
     }
 
     pub fn request(&mut self, plugin: &str, request: Json, cx: &mut Context<Self>) -> Option<u64> {
-        if self.pending.len() >= super::limits::PENDING {
+        let cancel = request.get("op").and_then(Json::as_str) == Some("cancel");
+        if self.pending.len() >= super::limits::PENDING + usize::from(cancel) {
             return None;
         }
         self.next = self.next.checked_add(1)?;

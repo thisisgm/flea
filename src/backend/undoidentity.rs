@@ -154,22 +154,19 @@ impl ItemIdentity {
     pub(crate) fn share(&self, mounts: &str) -> Share {
         Share::on(self.dev, mounts)
     }
-    // What has this item's name now, answered by the server of a share. Only Undo asks, and both windows show the text of an
-    // "undo" refusal as it is.
-    pub(crate) fn asked_in(&self, path: &std::path::Path, mounts: &str) -> Result<Self, FleaError> {
-        let (owned, share, folder) = (path.to_path_buf(), self.share(mounts), self.is_dir());
-        let asked = std::sync::Arc::new(std::sync::OnceLock::new());
-        let second = std::sync::Arc::clone(&asked);
-        crate::backend::iomount::call_nofollow(path, mounts, "undo", move || {
-            share
-                .look_by(&owned, folder, || second.get_or_init(|| fresh::second_name(&owned)).clone())
-                .map(|(meta, ino)| Self::looked(&meta, ino))
-                .map_err(|e| from_io("undo", &owned.display().to_string(), &e))
-        })
-        .unwrap_or_else(|stopped| Err(match asked.get() {
-            Some(second) => fresh::unheard(second, stopped),
-            None => stopped,
-        }))
+    // Undo owns its worker. Wait for the probe and its cleanup together, even through a server pause.
+    pub(crate) fn asked_in(&self, path: &std::path::Path, mounts: &str, retry: &mut bool) -> Result<Self, FleaError> {
+        self.share(mounts)
+            .look(path, self.is_dir())
+            .map(|(meta, ino)| Self::looked(&meta, ino))
+            .map_err(|e| {
+                // A second name left in doubt has its own error, never a retryable errno.
+                *retry |= matches!(e.raw_os_error(), Some(
+                    libc::ETIMEDOUT | libc::ENOTCONN | libc::ECONNRESET | libc::ECONNABORTED
+                    | libc::EHOSTUNREACH | libc::ENETUNREACH | libc::ESTALE | libc::EIO | libc::EPIPE
+                ));
+                from_io("undo", &path.display().to_string(), &e)
+            })
     }
     // The server probe can change ctime by briefly linking a file. Bind the fresh ctime to the same item and bytes.
     pub(crate) fn after_probe(self, path: &std::path::Path, share: Share) -> std::io::Result<Self> {

@@ -306,3 +306,26 @@ fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mu
     );
     quit(&shell, &mut cx);
 }
+
+#[gpui::test]
+fn archive_open_respects_parent_permissions(cx: &mut TestAppContext) {
+    for writable in [true, false] {
+        let (shell, mut cx, _, _keep) = shell(cx);
+        switch(&shell, &mut cx, true, true);
+        land(&shell, &mut cx, "/files", vec![row("backup.zip", false)], 2);
+        shell.read_with(&cx, |s, _| {
+            s.panes[0]
+                .as_ref()
+                .unwrap()
+                .backend
+                .as_ref()
+                .unwrap()
+                .test_writable("/files", writable);
+        });
+        set_cursor(&shell, &mut cx, 0);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(extracts().len(), usize::from(writable));
+        assert_eq!(looking(&shell, &mut cx), (!writable).to_string());
+        quit(&shell, &mut cx);
+    }
+}

@@ -1,7 +1,7 @@
 //! The remote scan gate, on the stage's extracted owner.
 use super::rowlimit::{RowLimit, RowPermit};
 use super::scanner::{Scanner, Work};
-use super::{Done, Job, Requested};
+use super::{Done, Job, Requested, Rows};
 use crate::backend::events::Event;
 use crate::backend::iomount::{internal_failure, not_responding, ListErr, ListOut, ReadCap};
 use crate::backend::proto::{parse_request, Request};
@@ -15,19 +15,6 @@ use std::sync::Arc;
 const READING: u8 = 0;
 const ANSWERED: u8 = 1;
 const LET_GO: u8 = 2;
-
-// What a sort or a window of a remote folder read off the loop.
-pub enum Rows {
-    Sort(Box<crate::backend::run::sort_request::Remote>),
-    Window(crate::backend::windowreq::away::Remote),
-    // The root of a plain search, which starts its walk once a server answered for it.
-    Search(Box<crate::backend::run::SearchRoot>),
-    // A reader thread panicked or could not start, so the gate still clears and answers once.
-    Failed {
-        error: crate::error::FleaError,
-        picker: Option<usize>,
-    },
-}
 
 pub struct Landing {
     ticket: u64,
@@ -45,6 +32,7 @@ pub struct Gate {
     job: Option<Job>,
     // The sort or window out, by ticket, so the late answer of one let go names nothing.
     reading: Option<u64>,
+    reading_paths: bool,
     reading_cap: Option<Arc<ReadCap>>,
     row_limit: RowLimit,
     tickets: u64,
@@ -70,6 +58,7 @@ impl Gate {
             fate: Arc::new(AtomicU8::new(ANSWERED)),
             job: None,
             reading: None,
+            reading_paths: false,
             reading_cap: None,
             row_limit: RowLimit::default(),
             tickets: 0,
@@ -141,6 +130,7 @@ impl Gate {
     ) where
         W: FnOnce(RowPermit) -> Rows + Send + 'static,
     {
+        self.reading_paths = where_ == "listpaths";
         self.tickets += 1;
         let ticket = self.tickets;
         let Some(permit) = self.row_limit.try_acquire(mount.clone()) else {
@@ -197,7 +187,7 @@ impl Gate {
     pub fn let_go_rows(&mut self, requested: &Requested, base: &Path) -> bool {
         if !self.reading()
             || self.quit.armed()
-            || *flea::bytename::text_path(&requested.path) == *base
+            || (!self.reading_paths && *flea::bytename::text_path(&requested.path) == *base)
             || self.deferred.iter().any(|line| crate::backend::rowguard::unnumbered(line))
         {
             return false;

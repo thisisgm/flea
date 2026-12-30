@@ -37,7 +37,7 @@ pub(crate) fn write_window_gen_touched(
 }
 
 // The answer a window's read makes, whichever thread read it.
-fn put_window(
+pub(super) fn put_window(
     out: &mut impl Write,
     st: &mut State,
     start: usize,

@@ -1,26 +1,27 @@
 // Whatever happens after the second name was asked for, it is removed or the reply names it.
 use super::*;
 
-// The server refuses to remove it only after Undo stopped waiting. A look that never starts makes no name, so it names none.
 #[test]
-fn a_second_name_that_is_refused_too_late_is_named() {
+fn a_timeout_before_the_link_keeps_undo_but_a_leftover_link_does_not() {
     let d = TestDir::new("fresh-look-stalls");
     let _mount = mounted(d.path(), "fuse.sshfs");
     let path = d.file("new.txt", "");
     let identity = ItemIdentity::inspect(&path).unwrap();
-    let again = identity.clone();
-    let stalls = serve(d.path(), Quirk::Stalls);
     let mut journal = journal("mkfile", Step::MadeFile { path: path.clone(), identity });
+    let offline = serve(d.path(), Quirk::TimedOut);
+    for _ in 0..2 {
+        let refused = journal.undo().unwrap_err();
+        assert!(!refused.msg.contains(".flea-asked-"));
+        assert!(!journal.is_empty());
+    }
+    drop(offline);
+    let _keeps = serve(d.path(), Quirk::Keeps);
     let refused = journal.undo().unwrap_err();
     assert!(journal.is_empty(), "a retry could leave another second name");
-    let unasked = again.asked_in(&path, &iomount::mount_body()).unwrap_err();
-    drop(stalls);
     let left: Vec<_> = names(d.path()).into_iter().filter(|name| name.starts_with(".flea-asked-")).collect();
     assert_eq!(left.len(), 1, "{left:?}");
-    assert!(refused.msg.contains("is not responding, and") && refused.msg.ends_with(&left[0]), "{}", refused.msg);
-    assert!(unasked.msg.ends_with("is not responding."), "{}", unasked.msg);
-    // Both windows replace the text of most other kinds.
-    assert_eq!((refused.where_.as_str(), unasked.where_.as_str()), ("undo", "undo"));
+    assert!(refused.msg.ends_with(&left[0]), "{}", refused.msg);
+    assert_eq!(refused.where_, "undo");
 }
 
 // A server can make the name and answer a general failure, or be gone before it answers. After no answer the name is in doubt

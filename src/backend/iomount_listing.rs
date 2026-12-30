@@ -156,6 +156,40 @@ pub(crate) fn list_dir_known(
     })
 }
 
+// A queued pass can be superseded before it starts. Return its watch in that case too.
+struct Unclaimed(i32, Sender<Event>);
+
+impl Drop for Unclaimed {
+    fn drop(&mut self) {
+        if self.0 >= 0 {
+            let _ = self.1.send(Event::AbandonWatch(self.0));
+        }
+    }
+}
+
+// d_type is available from the ordinary name scan. Only rows that could lead to
+// a server need the gate, so unrelated local folders still answer inline.
+pub(crate) fn prepare_local(
+    job: &crate::backend::listwork::Job, mime: Arc<Db>, watch: WatchLease, tx: Sender<Event>,
+    known: Arc<Known>, table: Arc<MountTable>,
+) -> Result<(bool, impl FnOnce() -> Result<ListOut, ListErr> + Send + 'static), ListErr> {
+    use crate::backend::meta::reach;
+    let (path, line, first) = (job.path.clone(), job.line.clone(), job.first);
+    let ask = Ask::new(&path, job.hidden, &line, mime, watch, tx.clone(), known, Some(table));
+    let (wd, listing, ms) = names(&path, &ask.base, &ask)?;
+    let mut guard = Unclaimed(wd, tx);
+    let away = listing.spans.iter().any(|span| span.is_symlink())
+        || !crate::backend::outline::open_paths(&line).is_empty()
+        || reach::with_mounts(ask.mounts(), || reach::served(&ask.base, &listing, 0..listing.len()));
+    Ok((away, move || {
+        let out = order_folder(path, &ask.base, &ask, wd, listing, ms)
+            .and_then(|out| finish_root(out, first, &line, &ask));
+        guard.0 = -1;
+        drop(guard);
+        out
+    }))
+}
+
 // A folder open in place, read under the same bound as the listed one; true when the folders open inside it are already drawn.
 pub(crate) fn list_open(path: &Path, ask: &Arc<Ask>) -> Result<(ListOut, bool), ListErr> {
     let mounts = ask.mounts();
@@ -245,7 +279,12 @@ pub(crate) fn scan_dir(
 // The listed folder alone answers a first window, a device and the mount its watch reports against.
 fn scan_root(path: String, first: usize, line: &str, ask: &Arc<Ask>) -> Result<ListOut, ListErr> {
     let base = &ask.base;
-    let mut out = scan_folder(path, base, ask)?;
+    let out = scan_folder(path, base, ask)?;
+    finish_root(out, first, line, ask)
+}
+
+fn finish_root(mut out: ListOut, first: usize, line: &str, ask: &Arc<Ask>) -> Result<ListOut, ListErr> {
+    let base = &ask.base;
     crate::backend::meta::reach::with_mounts(ask.mounts(), || {
         crate::backend::outline::expand(&mut out, base, ask);
     });
@@ -267,16 +306,27 @@ fn scan_root(path: String, first: usize, line: &str, ask: &Arc<Ask>) -> Result<L
 
 // One folder's own rows, filtered and ordered, before any folder open inside it joins them.
 fn scan_folder(path: String, base: &Path, ask: &Ask) -> Result<ListOut, ListErr> {
+    let (wd, listing, read_ms) = names(&path, base, ask)?;
+    order_folder(path, base, ask, wd, listing, read_ms)
+}
+
+fn names(path: &str, base: &Path, ask: &Ask) -> Result<(i32, crate::backend::listing::Listing, f64), ListErr> {
     let wd = crate::backend::watch::Watch::add_raw(ask.fd(), base);
     let failed = |error, mode| ListErr {
         error,
         mode,
         watch_wd: wd,
     };
-    let (mut listing, read_ms) = crate::backend::scan::scan(&path, ask.hidden).map_err(|error| {
-        let mode = crate::backend::scan::mode_after(&path, &error);
+    let (listing, read_ms) = crate::backend::scan::scan(path, ask.hidden).map_err(|error| {
+        let mode = crate::backend::scan::mode_after(path, &error);
         failed(error, mode)
     })?;
+    Ok((wd, listing, read_ms))
+}
+
+fn order_folder(
+    path: String, base: &Path, ask: &Ask, wd: i32, mut listing: crate::backend::listing::Listing, read_ms: f64,
+) -> Result<ListOut, ListErr> {
     let _ = listing.row_recovery.set(Arc::clone(&ask.recovery));
     if let Some(filter) = &ask.filter {
         filter.retain(&mut listing, &ask.mime);
@@ -300,7 +350,7 @@ fn scan_folder(path: String, base: &Path, ask: &Ask) -> Result<ListOut, ListErr>
             path: path.clone(),
             msg: msg.to_string(),
         };
-        failed(error, 0)
+        ListErr { error, mode: 0, watch_wd: wd }
     })?;
     // Only a GVFS listing keeps the answer; a local folder is asked again on every sort.
     let writable = listing

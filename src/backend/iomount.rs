@@ -373,13 +373,13 @@ pub fn test_reset() {
 use listing::hand_back_late;
 #[cfg(test)]
 pub use listing::list_dir;
-pub(crate) use listing::{list_dir_known, list_open, scan_dir, Ask};
+pub(crate) use listing::{list_dir_known, list_open, prepare_local, scan_dir, Ask};
 pub use listing::{ListErr, ListOut};
 #[path = "iomount_listing.rs"]
 mod listing;
 #[path = "iomount_until.rs"]
 mod until;
-pub(crate) use until::{call_nofollow_until, call_paced_until, call_paced_until_with_mount};
+pub(crate) use until::{probe_write, call_nofollow_until, call_paced_until, call_paced_until_with_mount};
 #[path = "iomount_pace.rs"]
 mod pace;
 use pace::{run_bounded, run_paced};

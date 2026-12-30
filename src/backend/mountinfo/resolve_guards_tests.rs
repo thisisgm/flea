@@ -48,12 +48,13 @@ fn b2_nofollow_link_ops_stay_local_when_target_mount_is_stuck() {
     assert_eq!(pinned.len(), 1);
     assert_eq!(pinned[0].path, link);
 
-    // listpaths::listing_of keeps the link in recent results while target mount is stuck.
     let (listing, _) = listpaths::listing_of(&[
         link.to_string_lossy().into_owned(),
         link.join("file.txt").to_string_lossy().into_owned(),
     ]);
-    assert_eq!(listing.len(), 1, "listpaths must keep the local symlink");
+    assert_eq!(listing.len(), 2, "silence does not mean the remote entry is gone");
+    assert!(listing.spans[0].is_symlink(), "the local link itself was read");
+    assert!(listing.name(1).ends_with("/nas/file.txt"));
 
     // Rename of the link itself and undo of that rename both succeed while the server is stuck.
     let (renamed, steps) = ops::rename(&link, "nas_renamed").expect("rename of local link");

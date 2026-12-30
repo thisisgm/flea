@@ -177,6 +177,9 @@ pub(super) fn name_hidden(entry: &Entry, done: usize, mut error: FleaError) -> F
         }
     }
     let hidden = hidden_names(entry);
+    if done > 0 && error.msg == REPLACED && hidden.iter().any(|name| path_text(name) == error.path) {
+        error.msg = "the moved item was replaced and its replacement is under a temporary name".into();
+    }
     places.retain(|place| hidden.contains(place.as_path()));
     let Some(place) = places.first() else {
         return error;

@@ -253,6 +253,9 @@ fn paths_behind_a_held_open(tag: &str, identity: bool) {
         scan.listing.base_ino = None;
     }
     assert!(l.feed(landed) == Control::Continue);
+    assert!(l.gate.reading(), "the remote history now has its own read");
+    let rows = l.wait(|event| matches!(event, Event::Rows(_)));
+    assert!(l.feed(rows) == Control::Continue);
     let said = l.said();
     drop(hold);
     let kinds: Vec<_> = said

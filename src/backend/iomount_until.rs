@@ -10,6 +10,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+// An explicit write can be the first request after a server comes back. Only its own
+// mount gets a fresh probe, and the regular identity checks still have to pass.
+pub(crate) fn probe_write(path: &Path, follow: bool, stop: Option<&dyn Fn() -> bool>) -> Result<(), FleaError> {
+    if super::STUCK_COUNT.load(Ordering::Acquire) == 0 {
+        return Ok(());
+    }
+    let Ok(table) = super::mount_table() else { return Ok(()) };
+    let (mount, remote) = if follow { table.classify_io(path) } else { table.classify_io_nofollow(path) };
+    if remote && is_stuck(&mount, STUCK_TTL) {
+        let owned = path.to_path_buf();
+        super::read_remote_until(path, &mount, "write", (stop, CALL_DEADLINE), None, move || {
+            drop(if follow { owned.metadata() } else { owned.symlink_metadata() });
+        })?;
+    }
+    Ok(())
+}
+
 // The one worker a drive has for these calls. A cancelled call leaves its syscall running there, and the slot stays taken
 // until the drive answers it, so repeated cancels never add a second thread.
 struct Slot(PathBuf);

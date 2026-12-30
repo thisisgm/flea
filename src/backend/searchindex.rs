@@ -344,7 +344,7 @@ pub(crate) use scoring::{
 pub(crate) use scoring::{score_all, TYPO_CLASS};
 
 // A patch distinguishes a vanished directory from a refused or incomplete read.
-fn read_bounded(
+pub(super) fn read_bounded(
     dir: &Path,
     body: &str,
     follow: bool,

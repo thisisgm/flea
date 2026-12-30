@@ -123,6 +123,10 @@ impl Shell {
         if !pages::not_false(&self.launch.settings.data, &["extractOnOpen"])
             || !formats.known
             || !archive::can_extract_on_open(&leaf, formats.caps)
+            || self.panes[side]
+                .as_ref()
+                .and_then(|host| host.backend.as_ref())
+                .is_some_and(|backend| !backend.dir_writable(parent(path)))
         {
             return false;
         }

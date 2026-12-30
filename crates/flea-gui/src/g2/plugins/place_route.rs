@@ -242,11 +242,21 @@ impl Place {
         let Some(plugin) = self.jobs.borrow_mut().cancel(id) else {
             return;
         };
-        let _ = cx.update(|_, cx| {
+        let sent = cx.update(|_, cx| {
             self.host.update(cx, |host, cx| {
-                host.request(&plugin, object(&[("op", string("cancel"))]), cx)
+                host.request_wait(&plugin, object(&[("op", string("cancel"))]), cx)
             })
         });
+        let Ok(Some(reply)) = sent else {
+            self.jobs.borrow_mut().cancel_answered(id, false);
+            return;
+        };
+        let jobs = self.jobs.clone();
+        cx.spawn(async move |_| {
+            let stopped = reply.recv().await.is_ok_and(|answer| answer.ok);
+            jobs.borrow_mut().cancel_answered(id, stopped);
+        })
+        .detach();
     }
 
     async fn ask(

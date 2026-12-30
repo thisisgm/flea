@@ -78,6 +78,7 @@ struct Job {
     plugin: String,
     /// The plugin has the request, so only stopping the plugin ends it.
     asked: bool,
+    stopping: bool,
     /// Dropped by a cancel, which wakes the job while it waits its turn.
     halt: Option<async_channel::Sender<()>>,
     /// Closed when the job leaves the list, which wakes whatever waits behind it.
@@ -96,6 +97,7 @@ impl Jobs {
             id,
             plugin: plugin.into(),
             asked: false,
+            stopping: false,
             halt: Some(halt),
             ended: async_channel::bounded(1),
         });
@@ -124,8 +126,24 @@ impl Jobs {
     /// The plugin to stop, when it already has the request.
     pub fn cancel(&mut self, id: u64) -> Option<String> {
         let job = self.0.iter_mut().find(|job| job.id == id)?;
-        job.halt.take()?;
-        job.asked.then(|| job.plugin.clone())
+        if !job.asked {
+            job.halt.take();
+            return None;
+        }
+        if job.stopping || job.halt.is_none() {
+            return None;
+        }
+        job.stopping = true;
+        Some(job.plugin.clone())
+    }
+
+    pub fn cancel_answered(&mut self, id: u64, stopped: bool) {
+        if let Some(job) = self.0.iter_mut().find(|job| job.id == id) {
+            job.stopping = false;
+            if stopped {
+                job.halt.take();
+            }
+        }
     }
 
     /// Ends the job and says whether it was cancelled.
@@ -135,6 +153,6 @@ impl Jobs {
         };
         let job = self.0.remove(at);
         job.ended.0.close();
-        job.halt.is_none()
+        job.stopping || job.halt.is_none()
     }
 }

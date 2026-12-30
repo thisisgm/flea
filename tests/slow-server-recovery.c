@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -37,6 +38,24 @@ static void held_until(const char *name) {
 static void stall(const char *leaf, int flags) {
     if ((flags & AT_STATX_DONT_SYNC) || (flags & AT_STATX_FORCE_SYNC))
         return;
+    const char *root = getenv("FLEA_TEST_HOLD");
+    if (root && (strcmp(leaf, "link") == 0 ? !(flags & AT_SYMLINK_NOFOLLOW) : (flags & AT_SYMLINK_NOFOLLOW))) {
+        char hold[4096], signal[4096], name[128] = {0};
+        snprintf(hold, sizeof hold, "%s/hold", root);
+        int fd = open64(hold, O_RDONLY);
+        if (fd >= 0) {
+            ssize_t n = read(fd, name, sizeof name - 1);
+            close(fd);
+            if (n > 0 && strcmp(name, leaf) == 0) {
+                snprintf(signal, sizeof signal, "%s/blocked", root);
+                mark(signal);
+                for (int i = 0; i < 6000 && access(hold, F_OK) == 0; ++i)
+                    usleep(2000);
+                snprintf(signal, sizeof signal, "%s/released", root);
+                mark(signal);
+            }
+        }
+    }
     if (strcmp(leaf, "z-bound") == 0) {
         usleep(700000);
         return;
@@ -83,7 +102,25 @@ static void stall(const char *leaf, int flags) {
 int statx(int dir, const char *path, int flags, unsigned int mask, struct statx *out) {
     if (path) {
         const char *leaf = strrchr(path, '/');
-        stall(leaf ? leaf + 1 : path, flags);
+        leaf = leaf ? leaf + 1 : path;
+        // Let the no-clobber check proceed after the first target lookup has
+        // stalled. The lookup after the rename must still wait for the server.
+        const char *hold = getenv("FLEA_TEST_HOLD");
+        if (hold && strcmp(leaf, "renamed") == 0) {
+            static atomic_int targets;
+            if (atomic_fetch_add(&targets, 1) > 0 && access(path, F_OK) != 0)
+                return syscall(SYS_statx, dir, path, flags, mask, out);
+        }
+        stall(leaf, flags);
+        const char *root = getenv("FLEA_TEST_HOLD");
+        if (root && strcmp(leaf, "item-2") == 0) {
+            char refuse[4096];
+            snprintf(refuse, sizeof refuse, "%s/refuse", root);
+            if (access(refuse, F_OK) == 0) {
+                errno = ETIMEDOUT;
+                return -1;
+            }
+        }
     }
     return syscall(SYS_statx, dir, path, flags, mask, out);
 }

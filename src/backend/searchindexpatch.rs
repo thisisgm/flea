@@ -103,9 +103,10 @@ impl Index {
         body: &str,
         watch: Option<&super::super::searchwatch::Core>,
     ) -> Patch {
-        self.patch_watched_inner(root, rel, hidden, body, watch, None)
+        self.patch_watched_inner(root, rel, hidden, body, watch, None, None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn patch_watched_inner(
         &mut self,
         root: &Path,
@@ -114,6 +115,7 @@ impl Index {
         body: &str,
         watch: Option<&super::super::searchwatch::Core>,
         impact: Option<&mut super::super::searchdelta::PatchImpact>,
+        ready: Option<super::super::searchpatch::Read>,
     ) -> Patch {
         let parent = match self.parent(rel.as_os_str().as_bytes()) {
             Ok(parent) => parent,
@@ -126,7 +128,7 @@ impl Index {
         if !hidden && !self.has_directory(parent) {
             return Patch::Skipped;
         }
-        let Ok(listing) = self.read_watched(root, rel, body, watch) else {
+        let Ok(listing) = self.read_watched(root, rel, body, watch, ready) else {
             return Patch::Skipped;
         };
         self.apply_directory_patch_impact(parent, root, rel, hidden, body, watch, listing, impact)
@@ -316,9 +318,10 @@ impl Index {
     fn read_watched(
         &mut self, root: &Path, rel: &Path, body: &str,
         watch: Option<&super::super::searchwatch::Core>,
-    ) -> Result<Option<super::super::searchread::Directory>, crate::error::FleaError> {
+        ready: Option<super::super::searchpatch::Read>,
+    ) -> super::super::searchpatch::Read {
         let watch_failed = watch.is_some_and(|watch| !watch.arm_local(rel, body));
-        let read = read_bounded(&root.join(rel), body, rel.as_os_str().is_empty());
+        let read = ready.unwrap_or_else(|| read_bounded(&root.join(rel), body, rel.as_os_str().is_empty()));
         let reason = if watch_failed { Some("watch_failed") } else if read.is_err() { Some("unreadable") } else { None };
         if watch.is_none_or(|watch| watch.note_refusal(rel, body, reason.is_some()))
             && let Some(reason) = reason
@@ -342,7 +345,7 @@ impl Index {
                 return;
             }
             let rel = Path::new(OsStr::from_bytes(&raw));
-            let entries = match self.read_watched(root, rel, body, watch) {
+            let entries = match self.read_watched(root, rel, body, watch, None) {
                 Ok(Some(entries)) => entries,
                 // The walk's rule: a local directory gone since its parent was read is not unreadable, and the parent's watch reports it.
                 Ok(None)
