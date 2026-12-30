@@ -281,4 +281,42 @@ fn summon_rejects_raw_escaped_lone_surrogates_and_keeps_valid_pairs_and_fffd() {
     let kept = crate::persistdoc::read_summon(&summon.summon).unwrap();
     assert_eq!(kept.get("epoch").and_then(Json::as_str), Some("\u{1F600}"));
     assert_eq!(kept.get("from").and_then(Json::as_str), Some("\u{FFFD}"));
+
+    // Shadowed duplicate fields must also reject raw lone surrogates in both key orders.
+    for bad_dup in [
+        r#"{"summon":1,"epoch":"\ud800","epoch":"E2"}"#,
+        r#"{"summon":1,"epoch":"E2","epoch":"\ud800"}"#,
+        r#"{"summon":1,"epoch":"\udc00","epoch":"E2"}"#,
+        r#"{"summon":1,"epoch":"E2","epoch":"\udc00"}"#,
+        r#"{"summon":1,"epoch":"E2","from":"\udc00","from":"E0"}"#,
+        r#"{"summon":1,"epoch":"E2","from":"E0","from":"\udc00"}"#,
+        r#"{"summon":1,"epoch":"E2","from":"\ud800","from":"E0"}"#,
+        r#"{"summon":1,"epoch":"E2","from":"E0","from":"\ud800"}"#,
+        r#"{"summon":1,"epoch":"\\\ud800","epoch":"E2"}"#,
+    ] {
+        assert!(crate::persistdoc::parse_summon(bad_dup).is_err(), "parse_summon must reject {}", bad_dup);
+        fs::write(&summon.summon, bad_dup).unwrap();
+        assert!(summon.ring().unwrap_err().contains("left unchanged"), "ring must refuse {}", bad_dup);
+        assert_eq!(fs::read_to_string(&summon.summon).unwrap(), bad_dup);
+    }
+
+    // Shadowed escaped backslashes, valid surrogate pairs, and U+FFFD are accepted in both orders.
+    for (raw, want_ep, want_from) in [
+        (r#"{"summon":1,"epoch":"\\ud800","epoch":"E2"}"#, "E2", None),
+        (r#"{"summon":1,"epoch":"E2","epoch":"\\ud800"}"#, r"\ud800", None),
+        (r#"{"summon":1,"epoch":"E2","from":"\\udc00","from":"E0"}"#, "E2", Some("E0")),
+        (r#"{"summon":1,"epoch":"E2","from":"E0","from":"\\udc00"}"#, "E2", Some(r"\udc00")),
+        (r#"{"summon":1,"epoch":"\ud83d\ude00","epoch":"E2"}"#, "E2", None),
+        (r#"{"summon":1,"epoch":"E2","epoch":"\uD83D\uDE00"}"#, "\u{1F600}", None),
+        (r#"{"summon":1,"epoch":"E2","from":"\ud83d\ude00","from":"E0"}"#, "E2", Some("E0")),
+        (r#"{"summon":1,"epoch":"E2","from":"E0","from":"\ud83d\ude00"}"#, "E2", Some("\u{1F600}")),
+        (r#"{"summon":1,"epoch":"\ufffd","epoch":"E2"}"#, "E2", None),
+        (r#"{"summon":1,"epoch":"E2","epoch":"\ufffd"}"#, "\u{FFFD}", None),
+        (r#"{"summon":1,"epoch":"E2","from":"\ufffd","from":"E0"}"#, "E2", Some("E0")),
+        (r#"{"summon":1,"epoch":"E2","from":"E0","from":"\ufffd"}"#, "E2", Some("\u{FFFD}")),
+    ] {
+        let parsed = crate::persistdoc::parse_summon(raw).expect("valid shadowed summon document");
+        assert_eq!(parsed.get("epoch").and_then(Json::as_str), Some(want_ep));
+        assert_eq!(parsed.get("from").and_then(Json::as_str), want_from);
+    }
 }

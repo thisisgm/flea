@@ -43,9 +43,66 @@ function isValidFrom(from, ep) {
   return n >= 0 && n <= MAX_EPOCH_BYTES
 }
 
+function hex4(s, at) {
+  if (at + 4 > s.length) return -1
+  var out = 0
+  for (var i = 0; i < 4; i++) {
+    var c = s.charCodeAt(at + i)
+    var d = c >= 48 && c <= 57 ? c - 48
+      : c >= 97 && c <= 102 ? c - 87
+      : c >= 65 && c <= 70 ? c - 55 : -1
+    if (d < 0) return -1
+    out = (out << 4) | d
+  }
+  return out
+}
+
+// Mirror src/persistdoc.rs::has_lone_surrogate_escape across all JSON string literals before JSON.parse.
+function hasLoneSurrogateEscape(s) {
+  var inStr = false, i = 0
+  while (i < s.length) {
+    var c = s.charCodeAt(i)
+    if (!inStr) {
+      inStr = c === 34
+      i += 1
+    } else if (c === 34) {
+      inStr = false
+      i += 1
+    } else if (c !== 92) {
+      if (c >= 0xd800 && c <= 0xdbff) {
+        if (i + 1 >= s.length) return true
+        var nextLo = s.charCodeAt(i + 1)
+        if (nextLo < 0xdc00 || nextLo > 0xdfff) return true
+        i += 2
+      } else if (c >= 0xdc00 && c <= 0xdfff) {
+        return true
+      } else {
+        i += 1
+      }
+    } else if (i + 1 >= s.length || s.charCodeAt(i + 1) !== 117) {
+      i += 2
+    } else {
+      var code = hex4(s, i + 2)
+      if (code < 0) return true
+      i += 6
+      if (code >= 0xd800 && code <= 0xdbff) {
+        var lo = i + 5 < s.length && s.charCodeAt(i) === 92 && s.charCodeAt(i + 1) === 117
+          ? hex4(s, i + 2) : -1
+        if (lo < 0xdc00 || lo > 0xdfff) return true
+        i += 6
+      } else if (code >= 0xdc00 && code <= 0xdfff) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function parse(text) {
+  var raw = String(text || "")
+  if (hasLoneSurrogateEscape(raw)) return null
   var doc
-  try { doc = JSON.parse(String(text || "")) } catch (e) { return null }
+  try { doc = JSON.parse(raw) } catch (e) { return null }
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null
   var keys = Object.keys(doc)
   if (keys.length < 1 || keys.length > 3) return null
@@ -71,10 +128,10 @@ function rolloverDelta(baseCount, nextCount) {
   return (((MAX_SAFE_SUMMON - baseCount) % 2) + (nextCount % 2)) % 2 === 0 ? 2 : 1
 }
 
-function emptyDisabled() { return { epochs: {}, keys: [], legacy: [] } }
+function emptyDisabled() { return { epochs: Object.create(null), keys: [], legacy: [] } }
 
 function clearDisabled(dis) {
-  if (dis.keys.length > 0) { dis.epochs = {}; dis.keys = [] }
+  if (dis.keys.length > 0) { dis.epochs = Object.create(null); dis.keys = [] }
   if (dis.legacy.length > 0) dis.legacy = []
 }
 

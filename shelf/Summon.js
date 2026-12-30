@@ -5,12 +5,13 @@
 
 var panels = []
 var lastRing = -1, lastEpoch = "", primedMissing = false, seqGen = 0
-var confirmSeq = 0, pending = null, pendingResult = null
+var confirmSeq = 0, pending = null, pendingResult = null, needsConfirm = false
 var disabledObs = Doc.emptyDisabled()
 var invalidReads = 0, invalidObserver = null, missingReads = 0, confirmedMissings = 0
 
 function clearState() {
-  lastRing = -1; lastEpoch = ""; primedMissing = false; seqGen = 0; pending = null; pendingResult = null
+  lastRing = -1; lastEpoch = ""; primedMissing = false; seqGen = 0
+  pending = null; pendingResult = null; needsConfirm = false
   Doc.clearDisabled(disabledObs)
   invalidObserver = null
 }
@@ -35,7 +36,8 @@ function unregister(panel) {
   if (pending && pending.panel === panel) {
     var prev = pending
     pending = null
-    requestConfirm(null, prev.focus, prev.key)
+    if (!pickConfirmRunner(null)) needsConfirm = true
+    else requestConfirm(null, prev.focus, prev.key)
   }
 }
 
@@ -126,11 +128,11 @@ function applyDelta(delta, focusedMonitor) {
 function missing(panel, focusedMonitor) {
   missingReads += 1
   if (lastRing < 0) {
-    lastRing = 0; lastEpoch = ""; primedMissing = true; seqGen = 1
+    lastRing = 0; lastEpoch = ""; primedMissing = true; seqGen = 1; needsConfirm = false
     Doc.clearDisabled(disabledObs)
     return true
   }
-  if (primedMissing && lastRing === 0 && lastEpoch === "" && !pending) return false
+  if (primedMissing && lastRing === 0 && lastEpoch === "" && !pending && !needsConfirm) return false
   requestConfirm(panel, focusedMonitor === undefined ? null : focusedMonitor, "m")
   return false
 }
@@ -146,6 +148,7 @@ function confirm(panel, id, kind, text, focusedMonitor) {
   function finish(res) { pendingResult = res; return res }
 
   if (kind === "missing") {
+    needsConfirm = false
     confirmedMissings += 1
     Doc.clearDisabled(disabledObs)
     if (lastRing < 0 || !primedMissing || lastRing !== 0 || lastEpoch !== "") {
@@ -154,10 +157,11 @@ function confirm(panel, id, kind, text, focusedMonitor) {
     }
     return finish("missing")
   }
-  if (kind !== "ok") return finish("ignored")
+  if (kind !== "ok") { needsConfirm = true; return finish("ignored") }
 
   var parsed = Doc.parse(text)
-  if (!parsed) { noteInvalid(text); return finish("ignored") }
+  if (!parsed) { needsConfirm = true; noteInvalid(text); return finish("ignored") }
+  needsConfirm = false
   var count = parsed.count, ep = parsed.epoch, from = parsed.from
   if (lastRing < 0) {
     lastRing = count; lastEpoch = ep; primedMissing = false; seqGen += 1
@@ -201,11 +205,11 @@ function confirm(panel, id, kind, text, focusedMonitor) {
 
 function ringParsed(count, ep, focusedMonitor, panel) {
   if (lastRing < 0) {
-    lastRing = count; lastEpoch = ep; primedMissing = false; seqGen = 1
+    lastRing = count; lastEpoch = ep; primedMissing = false; seqGen = 1; needsConfirm = false
     Doc.clearDisabled(disabledObs)
     return "primed"
   }
-  if (primedMissing && seqGen === 1) {
+  if (primedMissing && seqGen === 1 && !needsConfirm) {
     primedMissing = false; lastEpoch = ep; lastRing = count; pending = null
     Doc.clearDisabled(disabledObs)
     return count === 0 ? "primed" : applyDelta(count, focusedMonitor)
@@ -218,10 +222,10 @@ function ringParsed(count, ep, focusedMonitor, panel) {
     if (count < lastRing) {
       return pickConfirmRunner(panel) ? requestConfirm(panel, focusedMonitor, "r:" + count + ":", ep, count) : "stale"
     }
-    if (seqGen > 1 || pending) return requestConfirm(panel, focusedMonitor, "r:" + count + ":", ep, count)
+    if (seqGen > 1 || pending || needsConfirm) return requestConfirm(panel, focusedMonitor, "r:" + count + ":", ep, count)
   } else {
     if (count <= lastRing) return "stale"
-    if (pending) return requestConfirm(panel, focusedMonitor, "r:" + count + ":" + ep, ep, count)
+    if (pending || needsConfirm) return requestConfirm(panel, focusedMonitor, "r:" + count + ":" + ep, ep, count)
   }
   var prevRing = lastRing
   var dis = Doc.disabledCountFor(disabledObs, ep, prevRing, count)

@@ -1,6 +1,7 @@
 .pragma library
 
 .import "../../shelf/Summon.js" as Summon
+.import "shelfsummon_r6.js" as SummonR6
 
 // Round 5 regression coverage: per-sequence disabled tracking (delayed epochs, legacy reset,
 // transient read error), lone-surrogate and from parity, 32-case rollover parity, and memory/poll hygiene.
@@ -145,7 +146,7 @@ function run(check, stateOf) {
         [errRes, retryReq, retryDone, dupAfterErr, closedAfterErr, nextAfterErr, stateOf([ea, eb])].join("|"),
         "ignored|confirming|disabled|stale|DP-2:0|DP-3:0|opened|DP-2:1|DP-3:0")
 
-  // 1d. HIGH-1: Same-epoch disabled E1/8 observed during pending survives kind "err" on fast path.
+  // 1d. HIGH-1: Same-epoch disabled E1/8 observed during pending survives kind "err" and confirms on disk.
   Summon.reset()
   var hf = makeHost(true)
   var fa = hf.makePanel("DP-2", false)
@@ -157,11 +158,13 @@ function run(check, stateOf) {
   hf.flushAt(1, "err")
   fa.service.shelfSettings.enabled = true
   fb.service.shelfSettings.enabled = true
-  var fastDis = Summon.ringText(doc(8, "E1"), "DP-2", fa)
+  hf.setDisk(doc(8, "E1"))
+  var confReq = Summon.ringText(doc(8, "E1"), "DP-2", fa)
+  var confDis = hf.flushAt(hf.queueLen() - 1)
   var fastNext = Summon.ringText(doc(9, "E1"), "DP-2", fb)
-  check("same-epoch disabled observation survives kind err and consumes on fast path",
-        [fastDis, fastNext, stateOf([fa, fb]), Summon.currentRing()].join("|"),
-        "disabled|opened|DP-2:1|DP-3:0|9")
+  check("same-epoch disabled observation survives kind err and confirms against disk",
+        [confReq, confDis, fastNext, stateOf([fa, fb]), Summon.currentRing()].join("|"),
+        "confirming|disabled|opened|DP-2:1|DP-3:0|9")
 
   // 2. MEDIUM-2: Raw escaped lone surrogates rejected in epoch & from; valid pairs & U+FFFD accepted.
   var from64 = repeat(String.fromCharCode(233), 32)
@@ -283,4 +286,5 @@ function run(check, stateOf) {
         [typeof Summon.lastInvalid === "undefined", hasObserverApi, steadyReads,
          hugeRes, hugeEpRes, recoverRes, afterUnregCount, seenBefore, seenInvalid].join("|"),
         "true|true|0|ignored|ignored|opened|0|2|2")
+  SummonR6.run(check, stateOf)
 }
