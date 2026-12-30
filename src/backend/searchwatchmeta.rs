@@ -1,7 +1,6 @@
 // Compare the rows actually sent to the last viewport after a recursive watch batch.
-use super::super::{iomount, meta, mountinfo::MountTable, searchwatch::{LostTouch, RowTouch}, state::State, statx, windowreq};
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use super::super::{iomount, meta, mountinfo::MountTable, searchwatch::{Delta, RowTouch}, state::State, statx, windowreq};
+use std::path::Path;
 use std::sync::Arc;
 
 #[derive(PartialEq, Eq)]
@@ -31,14 +30,36 @@ impl ShownWindow {
         self.rows.extend_from_slice(rows);
     }
 
+    fn outside<'a>(&self, st: &'a State, count: usize) -> impl Iterator<Item = usize> + 'a {
+        let len = st.listing.len();
+        let head = count.min(len);
+        let window = self.start..self.start + self.rows.len();
+        let head_outside = (0..head.min(window.start)).chain(window.end.min(head)..head);
+        let missing = st.window_meta.keys().copied()
+            .filter(move |row| *row >= head && *row < len && !window.contains(row));
+        head_outside.chain(missing)
+    }
+
+    pub(super) fn overflow_unchanged(st: &mut State) -> bool {
+        let window = &st.search_remap.window;
+        let mut files = (window.start..st.listing.len()).zip(&window.rows)
+            .filter(|(_, shown)| shown.mode & meta::S_IFMT == libc::S_IFREG && shown.size != 0)
+            .peekable();
+        if files.peek().is_none() {
+            return true;
+        }
+        let Some(session) = &mut st.search_session else { return false };
+        let cache = &mut session.row_cache;
+        cache.check_window_inodes();
+        files.all(|(row, shown)| cache.has_unchanged_inode(&st.listing.path(&st.base, row), shown))
+    }
+
     pub(super) fn changed(
         &self,
         st: &State,
         count: usize,
-        touched: &BTreeSet<PathBuf>,
-        row_touches: &BTreeMap<PathBuf, RowTouch>,
+        delta: &Delta,
         all: bool,
-        lost_touch: Option<&LostTouch>,
     ) -> WindowChange {
         let len = st.listing.len();
         if len == 0 {
@@ -48,31 +69,28 @@ impl ShownWindow {
             return WindowChange::Indirect;
         }
         let window = self.start..self.start + self.rows.len();
-        // The initial answer may include a touched row outside the latest snapshot.
-        let head = count.min(len);
+        // Earlier published rows have no current snapshot after scrolling.
         let mut changed = WindowChange::Unchanged;
-        let head_outside = (0..head.min(window.start)).chain(window.end.min(head)..head);
-        let missing = st.window_meta.keys().copied().filter(|row| *row >= head && *row < len && !window.contains(row));
-        if !touched.is_empty()
-            && head_outside.chain(missing).any(|row| {
-                touched.contains(flea::bytename::text_path(st.listing.name(row)).as_ref())
-            })
+        let rel_path = |row| flea::bytename::text_path(st.listing.name(row));
+        let touched = &delta.touched;
+        let keys_lost = delta.touched_all || delta.kernel_overflow;
+        if (keys_lost || !touched.is_empty())
+            && self.outside(st, count).any(|row| keys_lost || touched.contains(rel_path(row).as_ref()))
         {
             changed = WindowChange::Touched;
         }
         let link = |m: &meta::Meta| m.mode & meta::S_IFMT == meta::S_IFLNK;
         let rows = window.zip(&self.rows).take_while(|(row, _)| *row < len);
-        let rel_path = |row| flea::bytename::text_path(st.listing.name(row));
         let mut mounts = None;
         let direct_changed = |shown, rel: &Path, mounts: &mut _| {
-            touch_requires_refresh(shown, row_touches.get(rel).copied())
+            touch_requires_refresh(shown, delta.row_touches.get(rel).copied())
                 || entry_changed(shown, &st.base.join(rel), mounts)
         };
         // A direct hit settles a full check before any unrelated entry needs a stat.
         if all && (changed == WindowChange::Touched
-            || lost_touch.is_some_and(|lost| rows.clone().any(|(row, shown)| {
+            || delta.lost_touch.as_ref().is_some_and(|lost| rows.clone().any(|(row, shown)| {
                 touch_requires_refresh(shown, Some(lost.kind))
-                    && (matches!(lost.kind, RowTouch::Changed | RowTouch::OwnWrite)
+                    && (lost.kind == RowTouch::OwnWrite
                         || !st.listing.is_dir(row) && shown.watch.is_some_and(|watch| watch.links > 1)
                         || rel_path(row).starts_with(&lost.dir))
             }))

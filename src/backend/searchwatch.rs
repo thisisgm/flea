@@ -59,7 +59,7 @@ pub(crate) struct Delta {
     pub(super) row_touches: BTreeMap<PathBuf, RowTouch>,
     pub touched_all: bool,
     pub(super) lost_touch: Option<LostTouch>,
-    pub overflow: bool,
+    pub kernel_overflow: bool,
     pub failed: bool,
 }
 
@@ -69,12 +69,12 @@ impl Delta {
             && self.resets.is_empty()
             && self.touched.is_empty()
             && !self.touched_all
-            && !self.overflow
+            && !self.kernel_overflow
             && !self.failed
     }
 
     pub(crate) fn has_structural(&self) -> bool {
-        !self.dirs.is_empty() || !self.resets.is_empty() || self.overflow || self.failed
+        !self.dirs.is_empty() || !self.resets.is_empty() || self.kernel_overflow || self.failed
     }
 
     pub(super) fn record_touched(&mut self, path: PathBuf) {
@@ -110,6 +110,7 @@ impl Delta {
     }
 
     pub(super) fn merge_touches(&mut self, other: Self) {
+        self.kernel_overflow |= other.kernel_overflow;
         if other.touched_all {
             self.lose_touches();
         }

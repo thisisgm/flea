@@ -30,7 +30,7 @@ fn search_mount_nested_remote_copy_replacement_owes_metadata_refresh() {
     assert!(session.patch_after_writes(&[remote, local]), "the nested copy owes a search refresh");
     let updated = session.answer_watch_delta(Default::default()).unwrap();
     assert_eq!((updated.r#gen, updated.total), (7, 2));
-    assert_eq!(updated.watch_delta.unwrap().touched, [PathBuf::from("nas/deep/hit.txt")].into());
+    assert_eq!(updated.watch_delta.unwrap().touches.touched, [PathBuf::from("nas/deep/hit.txt")].into());
 }
 
 #[test]

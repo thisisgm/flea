@@ -268,7 +268,7 @@ fn an_unwatched_own_write_checks_the_standing_answer_without_a_membership_change
     assert!(s.patch_after_writes(&[file]), "the own write owes a metadata check");
     let updated = s.answer_watch_delta(Default::default()).unwrap();
     assert_eq!((updated.r#gen, updated.total), (7, 1));
-    assert!(updated.watch_delta.unwrap().touched.contains(Path::new("hit.txt")));
+    assert!(updated.watch_delta.unwrap().touches.touched.contains(Path::new("hit.txt")));
 }
 
 #[test]
@@ -283,18 +283,21 @@ fn unwatched_own_writes_drop_detail_at_the_cap_and_force_an_answer() {
     assert!(session.patch_after_writes(&paths[..4096]));
     assert!(session.patch_after_writes(&paths[..1]));
     let pending = session.pending_delta.as_ref().unwrap();
-    assert_eq!((pending.touched.len(), pending.row_touches.len()), (4096, 4096));
-    assert!(!pending.touched_all && !pending.force_emit);
+    assert_eq!((pending.touches.touched.len(), pending.touches.row_touches.len()), (4096, 4096));
+    assert!(!pending.touches.touched_all && !pending.force_emit);
 
     assert!(session.patch_after_writes(&paths[4096..]));
     let answer = session.answer_watch_delta(Default::default()).unwrap();
     assert_eq!((answer.r#gen, answer.total), (7, paths.len()));
     let delta = answer.watch_delta.unwrap();
-    assert!(delta.touched_all && delta.force_emit);
-    assert!(delta.touched.is_empty() && delta.row_touches.is_empty());
+    assert!(delta.touches.touched_all && delta.force_emit);
+    assert!(delta.touches.touched.is_empty() && delta.touches.row_touches.is_empty());
 
     assert!(session.patch_after_writes(&paths[..1]));
-    let watch = crate::backend::searchdelta::StructuralDelta { touched_all: true, ..Default::default() };
+    let watch = crate::backend::searchdelta::StructuralDelta {
+        touches: crate::backend::searchwatch::Delta { touched_all: true, ..Default::default() },
+        ..Default::default()
+    };
     let merged = session.answer_watch_delta(watch).unwrap().watch_delta.unwrap();
-    assert!(merged.touched_all && merged.force_emit, "watch overflow also loses own-write detail");
+    assert!(merged.touches.touched_all && merged.force_emit, "a saturated watch batch also loses own-write detail");
 }

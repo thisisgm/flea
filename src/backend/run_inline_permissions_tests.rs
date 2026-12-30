@@ -77,8 +77,8 @@ fn check_permissions(single: bool, unwatched: bool, mixed: bool) {
     let session = wire.st.search_session.as_ref().unwrap();
     if unwatched {
         let debt = session.pending_delta.as_ref().expect("unwatched metadata is owed");
-        assert_eq!(debt.touched, [PathBuf::from("docs/hit.txt")].into());
-        assert!(!debt.touched_all);
+        assert_eq!(debt.touches.touched, [PathBuf::from("docs/hit.txt")].into());
+        assert!(!debt.touches.touched_all);
         let refresh = wire.pending.remove(refresh.expect("inline permission write queues SearchRefresh")).unwrap();
         let mut jobs = searchjobs::Gate::default();
         assert!(wire.event_with_jobs(refresh, Some(&mut jobs)).is_empty());

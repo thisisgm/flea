@@ -303,7 +303,7 @@ fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
 #[test]
 fn structural_comparison_checks_direct_hits_before_other_row_stats() {
     use crate::backend::searchdelta::{StructuralDelta, noop::try_suppress_delta};
-    use crate::backend::{searchwatch::RowTouch, statx};
+    use crate::backend::{searchwatch::{Delta, RowTouch}, statx};
 
     let dir = TestDir::new("structural-comparison-stats");
     let names: Vec<_> = (0..20).map(|i| format!("needle_{i:02}")).collect();
@@ -315,8 +315,11 @@ fn structural_comparison_checks_direct_hits_before_other_row_stats() {
 
     for row in [0, names.len() - 1] {
         let delta = StructuralDelta {
-            touched: [names[row].clone().into()].into(),
-            row_touches: [(names[row].clone().into(), RowTouch::Changed)].into(),
+            touches: Delta {
+                touched: [names[row].clone().into()].into(),
+                row_touches: [(names[row].clone().into(), RowTouch::Changed)].into(),
+                ..Default::default()
+            },
             ..Default::default()
         };
         let calls = statx::calls::watch(dir.path());
@@ -327,8 +330,11 @@ fn structural_comparison_checks_direct_hits_before_other_row_stats() {
     }
 
     let delta = StructuralDelta {
-        touched: [names[0].clone().into()].into(),
-        row_touches: [(names[0].clone().into(), RowTouch::Destination)].into(),
+        touches: Delta {
+            touched: [names[0].clone().into()].into(),
+            row_touches: [(names[0].clone().into(), RowTouch::Destination)].into(),
+            ..Default::default()
+        },
         ..Default::default()
     };
     let calls = statx::calls::watch(dir.path());
@@ -336,5 +342,24 @@ fn structural_comparison_checks_direct_hits_before_other_row_stats() {
     for name in &names {
         assert_eq!(calls.for_name(name).len(), 1, "comparison stats for {name}");
     }
+    h.close();
+}
+
+#[test]
+fn saturated_batch_checks_initial_rows_outside_the_latest_window() {
+    use crate::backend::searchdelta::{StructuralDelta, noop::try_suppress_delta};
+    use crate::backend::{searchwatch::Delta, windowreq};
+
+    let dir = TestDir::new("saturated-earlier-head");
+    dir.isolated_file("needle-a.txt", "");
+    dir.isolated_file("needle-b.txt", "");
+    let mut h = R2NoopHarness::open(&dir, "needle", 2, false);
+    windowreq::write_window(&mut h.out, &mut h.st, 1, 1, &h.tb);
+    let answer = h.st.search_session.as_mut().unwrap().re_answer_now().unwrap();
+    let delta = StructuralDelta {
+        touches: Delta { touched_all: true, ..Default::default() },
+        ..Default::default()
+    };
+    assert!(!try_suppress_delta(&mut h.st, &answer, &delta));
     h.close();
 }

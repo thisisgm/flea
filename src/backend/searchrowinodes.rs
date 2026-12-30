@@ -151,7 +151,7 @@ impl Inodes {
         matches!(self.burst_change(bytes), Change::Clean)
     }
 
-    fn unchanged_change(&mut self) -> Change {
+    pub(super) fn unchanged_change(&mut self) -> Change {
         let Some(fd) = self.fd.as_ref().map(AsRawFd::as_raw_fd) else { return Change::Lost };
         let mut buffer = [0u8; READ_BUFFER_BYTES];
         let mut dirty = Vec::new();

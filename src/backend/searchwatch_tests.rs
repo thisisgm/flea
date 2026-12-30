@@ -122,10 +122,13 @@ fn search_watch_cookies_overflow_and_reused_descriptors_keep_their_boundaries() 
     );
     core.ingest(&event(from, 0x100, 0, b"new\0"));
     assert!(core.drain().dirs.contains(Path::new("from")));
+    core.ingest(&event(from, ATTRIB, 0, b"surviving\0"));
     core.ingest(&event(-1, OVERFLOW, 0, b""));
     let delta = core.drain();
     assert!(
-        delta.overflow
+        delta.kernel_overflow
+            && !delta.touched_all
+            && delta.touched.contains(Path::new("from/surviving"))
             && delta.dirs.contains(Path::new(""))
             && delta.dirs.contains(Path::new("to"))
     );
@@ -327,12 +330,13 @@ fn touch_merge_keeps_discarded_reasons_in_either_order() {
             assert_eq!(burst.touched_all, already_saturated);
             assert!(burst.lost_touch.is_none());
 
-            let mut write = Delta::default();
+            let mut write = Delta { kernel_overflow: !already_saturated, ..Delta::default() };
             write.record_row_touch("shown/needle".into(), kind);
             let (mut first, second) = if touch_first { (write, burst) } else { (burst, write) };
             first.merge_touches(second);
 
             assert!(first.touched_all);
+            assert_eq!(first.kernel_overflow, !already_saturated);
             assert!(first.touched.is_empty() && first.row_touches.is_empty());
             let lost = first.lost_touch.unwrap();
             assert!(lost.kind == kind);

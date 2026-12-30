@@ -16,7 +16,8 @@ use std::time::Instant;
 
 #[path = "searchrowstamp.rs"]
 mod stamp;
-
+#[path = "searchrowproof.rs"]
+mod proof;
 pub(crate) const ROW_CAP: usize = 350;
 const WATCH_CAP: usize = 350;
 // A window moving more rows than this reads cold, since arming costs a watch call per path; a steady window arms and reuses its rows.
@@ -265,11 +266,8 @@ impl Cache {
             // Catch changes during the handoff before reusing facts or reading a miss.
             self.drain();
         }
-        match self.inodes.cover_change(&self.requested) {
-            super::searchrowinodes::Change::Clean => {}
-            super::searchrowinodes::Change::Dirty(dirty) => { for path in dirty { self.entries.remove(&path); } }
-            super::searchrowinodes::Change::Lost => self.entries.clear(),
-        }
+        let change = self.inodes.cover_change(&self.requested);
+        self.invalidate_inode_changes(change);
         self.entries.retain(|path, _| self.requested.contains(path));
         self.recount();
     }

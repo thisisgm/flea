@@ -172,7 +172,7 @@ impl Wire {
         delta.dirs.is_empty()
             && delta.resets.is_empty()
             && !delta.failed
-            && !delta.overflow
+            && !delta.kernel_overflow
             && !self
                 .pending
                 .iter()

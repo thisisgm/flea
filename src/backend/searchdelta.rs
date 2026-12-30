@@ -88,28 +88,29 @@ impl Session {
         }
         self.sync_refreshed_body();
         let before = self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).partial_epoch;
-        let delta = core.drain();
+        let mut delta = core.drain();
         let owed = std::mem::take(&mut self.answer_debt);
-        let mut changed = delta.failed || delta.overflow || owed != AnswerDebt::Clean;
+        let mut changed = delta.failed || delta.kernel_overflow || owed != AnswerDebt::Clean;
         if delta.failed {
             self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).mark_partial("watch_failed");
         }
-        if delta.overflow {
+        if delta.kernel_overflow {
             self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).mark_partial("watch_overflow");
         }
         let mut impact = PatchImpact::new(self.standing.as_ref().map(|(_, query, _)| query.as_str()));
-        if self.tags.has_pass() && (delta.touched_all || !delta.touched.is_empty()) {
-            impact.track_tags(&delta.touched, delta.touched_all);
+        let all = delta.kernel_overflow || delta.touched_all;
+        if self.tags.has_pass() && (all || !delta.touched.is_empty()) {
+            impact.track_tags(&delta.touched, all);
         }
         let mut reset = Vec::new();
-        for rel in delta.resets {
+        for rel in std::mem::take(&mut delta.resets) {
             if reset.iter().any(|parent: &PathBuf| rel.starts_with(parent)) {
                 continue;
             }
             core.forget(&rel);
             reset.push(rel);
         }
-        for rel in delta.dirs {
+        for rel in std::mem::take(&mut delta.dirs) {
             if !reset.iter().any(|parent| rel.starts_with(parent)) {
                 changed |= self.patch_watch(&rel, &mut impact);
             }
@@ -139,22 +140,13 @@ impl Session {
             self.clear_matches();
             self.pending_rest = None;
             return DeltaOutcome::Structural(StructuralDelta {
-                touched: delta.touched,
-                row_touches: delta.row_touches,
-                touched_all: delta.touched_all,
-                lost_touch: delta.lost_touch,
+                force_emit: partial_changed && (!delta.kernel_overflow || delta.failed),
+                touches: delta,
                 hits_query,
-                force_emit: partial_changed && (!delta.overflow || delta.failed),
             });
         }
         if delta.touched_all || !delta.touched.is_empty() {
-            return DeltaOutcome::Meta(Delta {
-                touched: delta.touched,
-                row_touches: delta.row_touches,
-                touched_all: delta.touched_all,
-                lost_touch: delta.lost_touch,
-                ..Delta::default()
-            });
+            return DeltaOutcome::Meta(delta);
         }
         // A watch that failed while reconciling is reported by the next queued delta as well.
         DeltaOutcome::None
@@ -162,9 +154,9 @@ impl Session {
 
     pub(crate) fn answer_watch_delta(&mut self, mut delta: StructuralDelta) -> Option<super::searchreq::Answer> {
         let (_, query, _) = self.standing.as_ref()?;
-        if let Some(mut previous) = self.pending_delta.take() {
+        if let Some(previous) = self.pending_delta.take() {
             delta.force_emit |= previous.force_emit;
-            delta.update_touches(|touches| touches.merge_touches(previous.take_touches()));
+            delta.update_touches(|touches| touches.merge_touches(previous.touches));
         }
         if query.is_empty() { return None; }
         if self.tags.added_pending(query) {
@@ -189,25 +181,10 @@ impl Session {
 }
 
 impl StructuralDelta {
-    fn take_touches(&mut self) -> Delta {
-        Delta {
-            touched: std::mem::take(&mut self.touched),
-            row_touches: std::mem::take(&mut self.row_touches),
-            touched_all: self.touched_all,
-            lost_touch: self.lost_touch.take(),
-            ..Delta::default()
-        }
-    }
-
     pub(super) fn update_touches(&mut self, update: impl FnOnce(&mut Delta)) {
-        let mut delta = self.take_touches();
-        update(&mut delta);
-        self.touched = delta.touched;
-        self.row_touches = delta.row_touches;
-        self.touched_all = delta.touched_all;
-        self.lost_touch = delta.lost_touch;
+        update(&mut self.touches);
         // Dropped own-write intent cannot be recovered from the snapshot alone.
-        self.force_emit |= self.lost_touch.as_ref().is_some_and(|lost| lost.kind == RowTouch::OwnWrite);
+        self.force_emit |= self.touches.lost_touch.as_ref().is_some_and(|lost| lost.kind == RowTouch::OwnWrite);
     }
 }
 
@@ -281,9 +258,7 @@ pub(crate) fn apply_meta_delta(
     let changed = if size_hit {
         WindowChange::Indirect
     } else {
-        st.search_remap.window.changed(
-            st, count, &delta.touched, &delta.row_touches, delta.touched_all, delta.lost_touch.as_ref(),
-        )
+        st.search_remap.window.changed(st, count, &delta, delta.touched_all)
     };
     if changed == WindowChange::Unchanged {
         return;

@@ -26,8 +26,12 @@ impl LostTouch {
 
     fn include(&mut self, dir: &Path, kind: RowTouch) {
         self.kind = self.kind.max(kind);
-        while !dir.starts_with(&self.dir) {
-            self.dir.pop();
+        let mut prefix = self.dir.components();
+        let mut incoming = dir.components();
+        if prefix.by_ref().any(|part| incoming.next() != Some(part)) {
+            for _ in 0..=prefix.count() {
+                self.dir.pop();
+            }
         }
     }
 }
@@ -49,7 +53,7 @@ impl Core {
                 state.delta.touched_all
                     || state.delta.touched.contains(rel)
                     || state.delta.failed
-                    || state.delta.overflow
+                    || state.delta.kernel_overflow
             };
             if seen {
                 return;
@@ -154,10 +158,9 @@ impl Core {
         let mut state = self.state.lock().unwrap();
         state.signalled = false;
         let mut delta = std::mem::take(&mut state.delta);
-        if delta.overflow {
+        if delta.kernel_overflow {
             delta.dirs.extend(state.paths.keys().cloned());
             delta.dirs.insert(PathBuf::new());
-            delta.lose_touches();
         }
         delta
     }
@@ -184,7 +187,7 @@ impl Core {
                 .and_then(|at| at.checked_add(len))
                 .filter(|&end| end <= bytes.len())
             else {
-                state.delta.overflow = true;
+                state.delta.kernel_overflow = true;
                 out = Burst {
                     any: true,
                     structural: true,
@@ -199,7 +202,7 @@ impl Core {
                 .unwrap_or(name.len())];
             offset = end;
             if mask & OVERFLOW != 0 {
-                state.delta.overflow = true;
+                state.delta.kernel_overflow = true;
                 out = Burst {
                     any: true,
                     structural: true,
@@ -294,7 +297,7 @@ impl Core {
             }
         }
         if offset != bytes.len() {
-            state.delta.overflow = true;
+            state.delta.kernel_overflow = true;
             out = Burst {
                 any: true,
                 structural: true,

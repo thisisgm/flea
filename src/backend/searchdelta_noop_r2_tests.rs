@@ -376,3 +376,6 @@ fn round5_refused_nfs_snapshot_stays_out_of_local_watch_retries() {
     h.close();
     assert_eq!(noise, [(true, 1, 1); 6], "each edit stays quiet and reads only its local parent");
 }
+
+#[path = "searchdelta_overflow_tests.rs"]
+mod overflow;
