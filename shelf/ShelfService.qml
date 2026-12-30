@@ -366,16 +366,9 @@ Item {
   }
 
   // Summon: keybind, CLI and card meet in the state directory; every write is one ring.
-  signal summoned(real ring)
+  signal summoned(string text)
   signal summonMissing()
   signal cleared(int count)
-
-  function rang(text) {
-    var now = Model.ringsOf(text)
-    if (now >= 0) {
-      root.summoned(now)
-    }
-  }
 
   FileView {
     id: bell
@@ -383,7 +376,7 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.rang(bell.text())
+    onLoaded: root.summoned(bell.text())
     onLoadFailed: function (error) {
       if (error === FileViewError.FileNotFound) {
         root.summonMissing()

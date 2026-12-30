@@ -2,6 +2,7 @@
 
 .import "../../shelf/Model.js" as Shelf
 .import "../../shelf/Summon.js" as Summon
+.import "shelfsummon_seq.js" as SummonSeq
 
 // Issue #1133: multi-monitor summon coordination and missing summon.json startup prime.
 function run(check) {
@@ -161,5 +162,6 @@ function run(check) {
   check("monitorName reads a HyprlandMonitor name safely",
         Summon.monitorName({ name: "DP-3" }) + "|" + Summon.monitorName(null) + "|" + Summon.monitorName({}),
         "DP-3||")
+  SummonSeq.run(check, makeHost, stateOf)
   Summon.reset()
 }

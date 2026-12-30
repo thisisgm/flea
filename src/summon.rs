@@ -6,6 +6,7 @@ use crate::jsondoc::{self, Json};
 use crate::shelf::{now_ms, Shelf};
 use crate::uistore;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const DIR: &str = "omarchy/flea-shelf";
@@ -14,6 +15,7 @@ const SUMMON: &str = "summon.json";
 const LOCK: &str = "summon.lock";
 // Rule 4: the last five, because clearing is what multi-shelf was really protecting against.
 const KEPT_PILES: usize = 5;
+const EPOCH_BYTES: usize = 16;
 
 pub struct Summon {
     piles: PathBuf,
@@ -37,9 +39,32 @@ impl Summon {
     pub fn ring(&self) -> Result<u64, String> {
         uistore::make_dir(self.summon.parent().ok_or("the shelf has no folder to write in")?)?;
         let lock = self.take()?;
-        crate::persistdoc::read(&self.summon, crate::persistdoc::summon)?;
-        let next = self.rings() + 1;
-        let doc = Json::Obj(vec![("summon".to_string(), Json::Num(next.to_string()))]);
+        let current = match crate::persistdoc::read(&self.summon, crate::persistdoc::summon) {
+            Ok(doc) => doc,
+            Err(e) => {
+                self.give_back(lock);
+                return Err(e);
+            }
+        };
+        let had_summon = current.get("summon").is_some();
+        let count = current.get("summon").and_then(Json::as_f64).map(|n| n as u64).unwrap_or(0);
+        let next = count.saturating_add(1);
+        let epoch = match current.get("epoch").and_then(Json::as_str).filter(|s| !s.is_empty()) {
+            Some(existing) => Some(existing.to_string()),
+            None if !had_summon => match mint_epoch() {
+                Ok(token) => Some(token),
+                Err(e) => {
+                    self.give_back(lock);
+                    return Err(e);
+                }
+            },
+            None => None,
+        };
+        let mut fields = vec![("summon".to_string(), Json::Num(next.to_string()))];
+        if let Some(epoch) = epoch {
+            fields.push(("epoch".to_string(), Json::Str(epoch)));
+        }
+        let doc = Json::Obj(fields);
         let written = uistore::replace(&self.summon, &jsondoc::render(&doc));
         self.give_back(lock);
         written?;
@@ -58,6 +83,7 @@ impl Summon {
         }
     }
 
+    #[cfg(test)]
     pub fn rings(&self) -> u64 {
         read_doc(&self.summon, crate::persistdoc::summon).get("summon").and_then(Json::as_f64).map(|n| n as u64).unwrap_or(0)
     }
@@ -118,6 +144,16 @@ impl Summon {
 
 fn read_doc(path: &Path, shape: crate::persistdoc::Shape) -> Json {
     crate::persistdoc::read(path, shape).unwrap_or_else(|_| crate::persistdoc::empty())
+}
+
+// Fresh summon.json files carry a random hex epoch so the shell plugin can tell a recreated
+// counter apart from a delayed read of an older sequence.
+fn mint_epoch() -> Result<String, String> {
+    let mut bytes = [0u8; EPOCH_BYTES];
+    let mut source = fs::File::open("/dev/urandom")
+        .map_err(|e| format!("no randomness for a summon epoch: {}", io_message(&e)))?;
+    source.read_exact(&mut bytes).map_err(|e| format!("short read of randomness: {}", io_message(&e)))?;
+    Ok(bytes.iter().map(|b| format!("{:02x}", b)).collect())
 }
 
 // flea shelf clear: the pile becomes the last pile, which is the whole of rule 6 on the Keys board.

@@ -103,7 +103,9 @@ pub(crate) fn piles(doc: &Json) -> bool {
 }
 
 pub(crate) fn summon(doc: &Json) -> bool {
-    fields(doc, &["summon"], &[]) && count(doc, "summon")
+    fields(doc, &["summon"], &["epoch"])
+        && count(doc, "summon")
+        && doc.get("epoch").is_none_or(|v| v.as_str().is_some_and(|s| !s.is_empty()))
 }
 
 pub(crate) fn drags(doc: &Json) -> bool {

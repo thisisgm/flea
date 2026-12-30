@@ -110,3 +110,42 @@ fn a_pile_that_neither_the_shelf_nor_the_history_would_take_says_what_happened()
         "the pile could not be restored, and it could not go back into the history (busy)"
     );
 }
+
+#[test]
+fn a_fresh_summon_file_keeps_its_epoch_until_recreated() {
+    let dir = TestDir::new("summon-epoch");
+    let summon = Summon::at(dir.path());
+    assert_eq!(summon.ring().unwrap(), 1);
+    let first = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    let epoch1 = first.get("epoch").and_then(Json::as_str).unwrap().to_string();
+    assert_eq!(epoch1.len(), EPOCH_BYTES * 2);
+
+    assert_eq!(summon.ring().unwrap(), 2);
+    let second = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    assert_eq!(second.get("epoch").and_then(Json::as_str), Some(epoch1.as_str()));
+
+    fs::remove_file(&summon.summon).unwrap();
+    assert_eq!(summon.ring().unwrap(), 1);
+    let recreated = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    let epoch2 = recreated.get("epoch").and_then(Json::as_str).unwrap().to_string();
+    assert_eq!(epoch2.len(), EPOCH_BYTES * 2);
+    assert_ne!(epoch1, epoch2);
+}
+
+#[test]
+fn a_legacy_summon_file_without_epoch_increments_and_rejects_bad_epochs() {
+    let dir = TestDir::new("summon-legacy-epoch");
+    let summon = Summon::at(dir.path());
+    fs::create_dir_all(summon.summon.parent().unwrap()).unwrap();
+    fs::write(&summon.summon, "{\"summon\":7}\n").unwrap();
+    assert_eq!(summon.ring().unwrap(), 8);
+    let upgraded = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    assert_eq!(upgraded.get("summon").and_then(Json::as_f64), Some(8.0));
+    assert!(upgraded.get("epoch").is_none());
+
+    for bad in ["{\"summon\":1,\"epoch\":\"\"}", "{\"summon\":1,\"epoch\":123}", "{\"summon\":1,\"schemaVersion\":999}"] {
+        fs::write(&summon.summon, bad).unwrap();
+        assert!(summon.ring().unwrap_err().contains("left unchanged"), "expected refusal for {}", bad);
+        assert_eq!(fs::read_to_string(&summon.summon).unwrap(), bad);
+    }
+}

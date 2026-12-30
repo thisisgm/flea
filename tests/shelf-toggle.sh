@@ -63,7 +63,10 @@ fi
 prepare_qs() {
     local dir=$1 mode=$2
     mkdir -p "$dir/config/shelf" "$dir/config/Ui" "$dir/config/Commons" "$dir/bin" \
-        "$dir/home" "$dir/cache" "$dir/runtime" "$dir/state/flea" "$dir/state/omarchy/flea-shelf" || return 1
+        "$dir/home" "$dir/cache" "$dir/runtime" "$dir/state/flea" || return 1
+    if [ "$mode" != nodir ]; then
+        mkdir -p "$dir/state/omarchy/flea-shelf" || return 1
+    fi
     chmod 700 "$dir/runtime" || return 1
     cp shelf/*.qml shelf/*.js "$dir/config/shelf/" || return 1
     cp tests/shelf-toggle.qml "$dir/config/shell.qml" || return 1
@@ -269,8 +272,9 @@ run_qs_case() {
     fi
 }
 
-run_qs_case fresh 12
-run_qs_case primed 3
+run_qs_case fresh 17
+run_qs_case primed 10
+run_qs_case nodir 3
 
 [ "$verdict" -eq 0 ] && echo "PASS shelf-toggle.sh"
 exit "$verdict"

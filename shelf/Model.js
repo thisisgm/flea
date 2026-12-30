@@ -267,7 +267,7 @@ function ringsOf(text) {
     return -1
   }
   var n = doc && typeof doc.summon === "number" ? doc.summon : -1
-  return isFinite(n) && n >= 0 ? n : -1
+  return isFinite(n) && n >= 0 && Math.floor(n) === n ? n : -1
 }
 
 // Summon: clearing is reversible, and the transient says so for the four seconds it lives.

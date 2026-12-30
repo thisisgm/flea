@@ -91,8 +91,8 @@ Panel {
     drawing: root.opened
     onGrew: landing.restart()
     // Summon: all monitors share one ring coordinator, so a toggle closes any open card or opens one.
-    onSummonMissing: Summon.missing()
-    onSummoned: function (ring) { Summon.ring(ring, Summon.monitorName(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? Hyprland.focusedMonitor : null)) }
+    onSummonMissing: Summon.missing(root)
+    onSummoned: function (text) { Summon.ringText(text, function () { return Summon.monitorName(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? Hyprland.focusedMonitor : null) }, root) }
     onCleared: function (count) {
       root.error = ""
       root.result = Model.clearedText(count)
