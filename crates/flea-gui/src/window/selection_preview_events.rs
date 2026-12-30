@@ -1,5 +1,7 @@
 use super::*;
+use docs::Doc;
 use gpui::Window;
+use wire::{code_reply, html_reply, markdown_answer, SLOT};
 
 impl SelectionPreview {
     pub(crate) fn on_line(
@@ -79,5 +81,66 @@ impl SelectionPreview {
         }
         cx.notify();
         true
+    }
+}
+
+impl Doc {
+    /// One backend line for this view; true when it took it.
+    fn on_line(
+        &self,
+        doc: &Json,
+        line: &str,
+        path: &str,
+        window: &mut Window,
+        cx: &mut Context<SelectionPreview>,
+    ) -> bool {
+        let kind = doc.get("t").and_then(Json::as_str).unwrap_or("");
+        let slot = doc.get("slot").and_then(Json::as_str).unwrap_or("");
+        match (self, kind) {
+            (_, "code") if slot.split(':').next() != Some(SLOT) => false,
+            (Doc::Code(view), "code") => {
+                let reply = code_reply(doc);
+                let mine = view.read(cx).owns_reply(reply.token);
+                view.update(cx, |view, cx| view.reply(reply, cx));
+                mine
+            }
+            (Doc::Markdown(view), "code") => {
+                view.update(cx, |view, cx| view.code_answered(markdown_answer(doc), cx));
+                true
+            }
+            (Doc::Table(view), "code") => view.update(cx, |view, cx| view.answered(line, cx)),
+            (Doc::Html(view), "code") => {
+                let Some(source) = view.read(cx).source.clone() else {
+                    return false;
+                };
+                source.update(cx, |code, cx| code.reply(code_reply(doc), cx));
+                true
+            }
+            (Doc::Office(view), "code") => view
+                .read(cx)
+                .table
+                .clone()
+                .update(cx, |table, cx| table.answered(line, cx)),
+            (Doc::Html(view), "html") if slot == SLOT => {
+                view.update(cx, |view, cx| view.reply(html_reply(doc), cx));
+                true
+            }
+            (Doc::Office(view), _) => view.update(cx, |view, cx| view.reply(line, window, cx)),
+            (Doc::Archive(view), "meta") => {
+                let Some(meta) = flea::ui_logic_preview_core::meta::parse(line) else {
+                    return false;
+                };
+                let names = meta.names.into_iter().map(|e| (e.name, e.is_dir)).collect();
+                let archive = flea::ui_logic_doc_preview::archive::Meta {
+                    entries: meta.entries.unwrap_or(0),
+                    unpacked: meta.unpacked,
+                    failed: meta.archive_failed,
+                    names,
+                };
+                view.update(cx, |view, cx| view.answered(path, archive, cx))
+            }
+            (Doc::Font(view), "fontlooked") => super::font::answer(view, doc, cx),
+            _ => false,
+        }
     }
 }

@@ -1960,6 +1960,33 @@ hold at most 256 local resources and 64 KiB; an unreadable or incomplete record 
 The companion cache uses the preview-cache bounds
 of 4096 files and 512 MiB, with a 60-second reader grace and one scan per 32 publications.
 
+### fontlook
+
+`{"c":"fontlook","id":<uint>,"path":"<absolute path>","fg":"#rrggbb","bg":"#rrggbb","sizes":[<uint>,<uint>,<uint>],"text":"<string>","slot":"look|column","specimen":"sheet","inks":["#rrggbb",...],"rasterScale":<number>}`
+
+Example: `{"c":"fontlook","id":4,"path":"/fonts/Mono.ttf","fg":"#c0caf5","bg":"#1a1b26","sizes":[22,15,12],"text":"The quick brown fox jumps over the lazy dog","slot":"look","specimen":"sheet"}`
+
+Preview one TrueType, OpenType or collection file (first face). `sizes` contains three physical
+pixel sizes, each from 6 to 400. `text` is a nonempty sample of up to 200 UTF-8 bytes, without
+control characters, backslashes or a leading `@`. `slot` defaults to `look`; `column` selects
+the compact layout. Omitting `specimen` requests the original three sample images.
+
+A sandboxed worker shapes and draws fonts up to 64 MiB. Outline faces with full printable
+ASCII coverage yield seven transparent PNGs. Other faces get three samples chosen from
+their own script or symbols. Larger files and requests without `specimen` use the original
+three-image ImageMagick path. Supply six `#rrggbb` colours in red, green, yellow, blue,
+magenta, cyan order as `inks` to include a static code sample as an eighth image on rich
+sheets. Optional `codeSize` sets the sample's requested physical pixel size (integer, 6-400)
+independently of the other specimen sizes. The sample shrinks when it exceeds raster limits.
+Optional `rasterScale` sets the sheet's raster density and defaults to 1. The backend
+parses it as single-precision (`f32`) before checking the inclusive range from `1.0` to
+`8.0`. Fractional values are allowed. The backend bounds the resulting raster dimensions.
+
+Each slot keeps its newest request. Match `fontlooked` by `id` across both slots and discard
+stale replies. Rendering uses the preview sandbox and leaves the system font registry untouched.
+Complete batches are cached under `$XDG_CACHE_HOME/flea/fonts` by file identity, layout, text,
+sizes, colours, and any supplied `codeSize` or `rasterScale`.
+
 ### compare
 
 `{"c":"compare","token":<uint>,"a":"<string>","b":"<string>"}`
@@ -3014,6 +3041,19 @@ frame. Width is the render width, not a CSS zoom. Title is the helper's observed
 title on a new render and empty on a cache hit. The client matches token and slot, and drops
 replies after closing or switching to Source.
 
+### fontlooked
+
+`{"t":"fontlooked","id":<uint>,"family":"<string>","style":"<string>","glyphs":<uint>,"files":["<PNG path>",...]}`
+
+`family`, `style` and `glyphs` are present when available. A rich sheet returns the display
+sample, uppercase, lowercase, digits and punctuation, then three sentence slots. Quick Look
+shows the sentence at three sizes. Columns sends two balanced sentence lines and skips slot 6
+(zero-based) with a transparent 1x1 PNG. Inks add one syntax-highlighted sample with
+indentation preserved. If a row cannot be drawn within the bounds, its PNG can be transparent.
+A fallback or legacy sheet returns three images in requested size order.
+
+On failure or cancellation the reply is `{"t":"fontlooked","id":<uint>,"err":"<diagnostic>"}`.
+
 ### compare
 
 `{"t":"compare","token":<uint>,"state":"<string>","patch":"<string>"}`
@@ -3548,7 +3588,7 @@ file.
 
 `peek`, `paths`, `archive`, `convert`, `formats`, and several newer commands (`outline`, `nearby`,
 `networkaddress`, `permissions`, `picker`, `localsend`, `trashthumb`, `trashthumbcancel`, `newfile`,
-`redo`, `fontlook`, `model3d`) are on the wire without dedicated `###` request sections here yet
+`redo`, `model3d`) are on the wire without dedicated `###` request sections here yet
 (see `src/backend/protoparse.rs` for the complete request dispatch table). `tools/flea-acceptance`
 derives its checklist from this file, so each one is a gap in that battery until its section is
 written.

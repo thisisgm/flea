@@ -180,6 +180,7 @@ impl Shell {
             surface.restyle(&face, cx);
         }
         self.restyle_settings(&face, cx);
+        self.restyle_quick_look_font(&face, None, cx);
         // Views that read the face at render keep their last frame until told, so a font-set repaints each one.
         if let Some(trash) = &self.trash {
             trash.pane.update(cx, |_, cx| cx.notify());

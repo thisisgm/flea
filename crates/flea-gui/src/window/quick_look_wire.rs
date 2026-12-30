@@ -123,18 +123,32 @@ impl doc_preview::office::OfficeHost for Wire {
 }
 impl doc_preview::font::FontHost for Wire {
     fn font_look(&self, ask: &flea::ui_logic_doc_preview::font::Ask) {
-        let sizes: Vec<String> = ask.sizes.iter().map(u32::to_string).collect();
-        self.send(format!(
-            r#"{{"c":"fontlook","id":{},"path":"{}","fg":"{}","bg":"{}","sizes":[{}],"text":"{}"}}"#,
-            ask.id,
-            escape(&ask.path),
-            escape(&ask.fg),
-            escape(&ask.bg),
-            sizes.join(","),
-            escape(ask.text)
-        ));
+        self.send(font_request(ask));
     }
 }
+
+/// Both surfaces share the specimen protocol and a single sequence of reply IDs.
+pub(crate) fn font_request(ask: &flea::ui_logic_doc_preview::font::Ask) -> String {
+    let slot = if ask.column { "column" } else { SLOT };
+    let specimen = match &ask.inks {
+        None => r#""specimen":"sheet""#.to_string(),
+        Some(inks) => {
+            let inks = inks.each_ref().map(|ink| format!(r#""{}""#, escape(ink)));
+            format!(r#""specimen":"sheet","inks":[{}]"#, inks.join(","))
+        }
+    };
+    let [large, medium, small] = ask.sizes;
+    let scale = ask.raster_scale;
+    format!(
+        r#"{{"c":"fontlook","id":{},"slot":"{slot}",{specimen},"path":"{}","fg":"{}","bg":"{}","sizes":[{large},{medium},{small}],"rasterScale":{scale},"text":"{}"}}"#,
+        ask.id,
+        escape(&ask.path),
+        escape(&ask.fg),
+        escape(&ask.bg),
+        escape(ask.text),
+    )
+}
+
 impl doc_preview::view::CopyHost for Wire {
     fn pdf_copy(&self, path: &str, slot: &str) -> u64 {
         let id = token();

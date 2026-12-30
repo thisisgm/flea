@@ -2,6 +2,7 @@
 use super::*;
 use crate::{backend::Event, state::Shell, window::startup::View};
 use gpui::{AppContext, Window};
+use wire::send_pending;
 
 #[cfg(test)]
 thread_local! {
@@ -111,7 +112,14 @@ impl Shell {
                         cx,
                     )
                 });
-                host.preview_watch = Some(cx.observe(&entity, move |shell, _, cx| {
+                host.preview_watch = Some(cx.observe(&entity, move |shell, preview, cx| {
+                    if let Some(host) = shell.panes[side].as_mut() {
+                        send_pending(
+                            host,
+                            wire::take_font_asks(&preview.read(cx).outbox),
+                            &shell.locale,
+                        );
+                    }
                     shell.notify_pane_motion(side, cx);
                 }));
                 host.preview = Some(entity);
@@ -137,6 +145,10 @@ impl Shell {
                     }
                     return;
                 }
+                if view.corner != self.corner {
+                    view.corner = self.corner;
+                    cx.notify();
+                }
                 if covered {
                     view.pause(window, cx);
                     return;
@@ -150,7 +162,6 @@ impl Shell {
                 view.height = height;
                 view.face = host.list.borrow().typeface.clone();
                 view.catalog = self.locale.catalog.clone();
-                view.corner = self.corner;
                 view.automatic = setting.automatic;
                 view.full_facts = self
                     .launch
@@ -266,15 +277,11 @@ impl Shell {
                 continue;
             }
             view.port.0.borrow_mut().wanted = false;
-            for line in std::mem::take(&mut *entity.read(cx).outbox.borrow_mut()) {
-                if let Some(backend) = host.backend.as_ref().filter(|_| !host.stopped)
-                    && let Err(error) = backend.line(line)
-                {
-                    host.stopped = true;
-                    host.record_error(error, &self.locale);
-                    break;
-                }
-            }
+            send_pending(
+                host,
+                std::mem::take(&mut *view.outbox.borrow_mut()),
+                &self.locale,
+            );
         }
     }
 

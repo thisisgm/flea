@@ -107,6 +107,10 @@ pub(super) fn pump(cx: &mut VisualTestContext) -> Vec<String> {
         });
         cx.run_until_parked();
     }
+    drain()
+}
+
+pub(super) fn drain() -> Vec<String> {
     LINES.with(|slot| {
         let mut out = Vec::new();
         for receive in slot.borrow_mut().iter_mut() {

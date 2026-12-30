@@ -44,6 +44,7 @@ impl SelectionPreview {
         cx: &mut App,
     ) {
         let theme = producers::document_theme(window, cx);
+        self.sync_font(theme, muted, window.scale_factor(), cx);
         let active = (theme != raw).then_some(theme);
         if std::mem::replace(&mut self.document_inks, active) == active {
             return;
@@ -91,6 +92,7 @@ impl Doc {
                 view.palette = table_inks;
                 cx.notify();
             }),
+            Self::Font(_) => {} // The font specimen also tracks unmodified palette and text-size changes.
         }
     }
 }

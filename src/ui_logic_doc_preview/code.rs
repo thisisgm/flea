@@ -11,7 +11,7 @@ pub const FALLBACK: [&str; 6] = [
 /// The theme's surface ladder: the chrome plane, then background, then selection (ui/js/Palette.js).
 pub const SURFACE_KEYS: [&str; 3] = ["dark_background", "background", "selection"];
 /// The contrast every ink and the line numbers hold on the ground they contrast less with.
-pub const MIN_RATIO: f64 = 4.5;
+pub const MIN_RATIO: f64 = 4.55;
 
 /// The first key the theme set wins, else the fallback (ui/js/Palette.js pick).
 fn pick<'a>(found: &impl Fn(&str) -> Option<&'a str>, keys: &[&str], fallback: &'a str) -> &'a str {
@@ -28,7 +28,7 @@ fn lifted(ink: &str, background: &str, surface: &str) -> String {
     super::contrast::ensure_ratio(ink, ground, MIN_RATIO)
 }
 
-/// The foreground, then bat's six colours: the palette's own (its ANSI slot when unnamed), each lifted to 4.5:1.
+/// The foreground, then bat's six colours: the palette's own (its ANSI slot when unnamed), each lifted to 4.55:1.
 pub fn inks<'a>(
     found: impl Fn(&str) -> Option<&'a str>,
     background: &'a str,
@@ -47,7 +47,7 @@ pub fn inks<'a>(
     out
 }
 
-/// The line numbers' ink: the muted role lifted to 4.5:1 on both grounds, where v0.3.12 drew it at 2.29:1.
+/// The line numbers' ink: the muted role lifted to 4.55:1 on both grounds, where v0.3.12 drew it at 2.29:1.
 pub fn gutter_ink(muted: &str, background: &str, surface: &str) -> String {
     lifted(muted, background, surface)
 }

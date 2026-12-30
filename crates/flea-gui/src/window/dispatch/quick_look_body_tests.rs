@@ -188,10 +188,12 @@ fn check(cx: &mut TestAppContext, name: &str) {
             .find(|doc| doc.get("c").and_then(Json::as_str) == Some(ask))
             .unwrap_or_else(|| panic!("{name} asks {ask}: {lines:?}"));
         let slot = first.get("slot").and_then(Json::as_str);
-        if matches!(ask, "code" | "html" | "model3d") {
+        if matches!(ask, "code" | "html" | "model3d" | "fontlook") {
             assert_eq!(slot, Some("look"), "{name} must include the card's slot");
         } else {
             assert_eq!(slot, None, "{ask} uses request identity rather than a slot");
+        }
+        if !matches!(ask, "code" | "html" | "model3d") {
             let identity = if matches!(ask, "fontlook" | "officepdf" | "officesheets") {
                 "id"
             } else {

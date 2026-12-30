@@ -195,14 +195,9 @@ fn magick_font_paths_and_intermediate_writes_remain_literal() {
         include_bytes!("../../crates/flea-gui/tests/fonts/JetBrainsMono-Regular.ttf"),
     )
     .unwrap();
-    let ask = render::Ask {
-        id: 1,
-        path: font.clone(),
-        fg: "black".into(),
-        bg: "white".into(),
-        sizes: vec![20, 16],
-        text: "Sample".into(),
-    };
+    let ask = render::Ask::parse(
+        r#"{"id":1,"fg":"black","bg":"white","sizes":[20,16],"text":"Sample"}"#,
+    );
     let outputs = [d.join("a%%-%[fx:1].png"), d.join("b%%-%d.png")];
     let args = render::argv("magick", &font, &ask, "Sample", &outputs);
     let result = std::process::Command::new(&args[0])

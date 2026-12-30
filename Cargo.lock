@@ -1197,15 +1197,18 @@ name = "flea"
 version = "0.6.1"
 dependencies = [
  "foldhash",
+ "harfrust 0.12.0",
  "icu_properties",
  "image",
  "libc",
  "memchr",
+ "png",
  "proptest",
  "regex",
  "regex-syntax",
  "rustix",
  "sha2",
+ "swash",
  "toml_edit",
  "unicode-bidi",
  "unicode-normalization",

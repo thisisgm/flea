@@ -25,11 +25,14 @@ path = "src/lib.rs"
 [dependencies]
 # Seeded per process and per table; already in the lock through hashbrown, so no new crate version.
 foldhash = "0.2.0"
+harfrust = { version = "=0.12.0", default-features = false, features = ["std"] }
 # Finds a filter's first letter in vector registers; already in the lock through regex.
 memchr = "2.8.3"
+png = { version = "=0.18.1", default-features = false }
 regex = "1.13.1"
 regex-syntax = "0.8.11"
 sha2 = "0.10"
+swash = { version = "=0.2.10", default-features = false, features = ["std", "render"] }
 unicode-normalization = "0.1.25"
 unicode-bidi = "=0.3.18"
 x11rb = { version = "=0.13.2", default-features = false, features = ["xfixes"] }

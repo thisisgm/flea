@@ -1,7 +1,13 @@
 use super::*;
+use crate::backend::archivework::run_boxed_cancellable_capped;
+use crate::backend::fontinfo::cache::{cached, entry, prune};
+use crate::backend::fontinfo::TEXT_LIMIT;
+use crate::backend::opsreq::op_err;
 use crate::backend::testdir::TestDir;
+use crate::json::{field_str, field_usize};
 use std::cell::{Cell, RefCell};
-use std::time::SystemTime;
+use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::time::{Duration, SystemTime};
 
 const TYPES: &str = "50:font/ttf:*.ttf\n50:font/otf:*.otf\n50:font/collection:*.ttc\n50:font/woff:*.woff\n50:text/plain:*.txt\n";
 const ALIASES: &str = "application/x-font-ttf font/ttf\napplication/x-font-otf font/otf\n";
@@ -15,6 +21,7 @@ fn ask(path: &Path) -> Ask {
         bg: "#1a1b26".into(),
         sizes: vec![33, 22, 18],
         text: "The quick brown fox jumps over the lazy dog".into(),
+        options: Ok(Options::default()),
     }
 }
 
@@ -54,7 +61,7 @@ impl Rig {
             root,
             "magick",
             turn(),
-            &mut |inner, _font, work| {
+            &mut |inner, _font, work, _input| {
                 self.jobs.set(self.jobs.get() + 1);
                 self.seen.borrow_mut().push(inner.to_vec());
                 for i in 0..SAMPLES {
@@ -122,7 +129,7 @@ fn the_text_and_its_percent_and_at_sign_are_closed_before_label_reads_them() {
         "@/etc/passwd",
         "a\\nb",
         "a\nb",
-        &"x".repeat(MAX_TEXT_BYTES + 1),
+        &"x".repeat(TEXT_LIMIT + 1),
     ] {
         assert!(label_text(bad).is_err(), "{:?} must be refused", bad);
     }

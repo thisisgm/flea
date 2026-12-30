@@ -124,8 +124,11 @@ impl Render for SelectionPreview {
         if let Some(frame) = self.presented().filter(|_| self.list_drag_width.is_some()) {
             root = root.w(px(self.layout_width(frame.kind)));
         }
-        // A pending document lays out unseen at its frame's size, so the view sends the asks its first screen needs.
-        if let Some(frame) = self.pending.as_ref().filter(|f| !f.manual)
+        // A pending document lays out unseen for its first-screen asks; a font asks at mount.
+        if let Some(frame) = self
+            .pending
+            .as_ref()
+            .filter(|f| !f.manual && f.kind != Kind::Font)
             && let Mounted::Doc(doc) = &frame.mounted
         {
             let rows = if !self.show_full_facts(frame, window, cx) {
