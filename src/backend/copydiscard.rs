@@ -48,6 +48,7 @@ pub(in crate::backend::copyfile) fn discard_copy(
 pub(super) fn leave_theirs(p: &mut Progress, stage: &Stage, mut e: FleaError) -> FleaError {
     p.note_unverified_remnant();
     if stage.private_folder() {
+        e.where_ = unheld::RETAINED.into();
         if let Some(path) = stage.retained_folder() {
             return left_partial(p, &path, e);
         }

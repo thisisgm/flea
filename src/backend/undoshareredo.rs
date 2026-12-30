@@ -34,7 +34,7 @@ fn claim_redo_with_lists(shared: &Shared, lists_held: bool) -> Result<Option<Sto
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::unmoved())?;
     let claimed = staged.newest_redo()?;
-    if !lists_held && matches!(&claimed, Some(StoredRedo::Ok(replay)) if replay.steps().any(crate::backend::undo::list::is_list)) {
+    if !lists_held && matches!(&claimed, Some(StoredRedo::Ok(replay)) if replay.steps().any(crate::backend::undo::list::needs_sweep_lock)) {
         return Err(ClaimError::Lists);
     }
     if claimed.is_some() {

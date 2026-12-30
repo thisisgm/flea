@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 #[path = "gvfsgio_parse.rs"]
 mod parse;
 
-use parse::{is_not_found_error, OutParser};
+use parse::Output;
 pub(super) use parse::clean_gio_error;
 #[cfg(test)]
 pub(super) use parse::parse_progress;
@@ -53,14 +53,6 @@ pub(super) enum Outcome {
     NoGio,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RemoveOutcome {
-    Removed,
-    NotFound,
-    Failed,
-    TimedOut,
-}
-
 pub(super) enum MtpError {
     Start(String),
     Run(String),
@@ -88,7 +80,7 @@ pub(super) fn run_mtp_copy(
         uri,
     ]
     .map(OsStr::new);
-    match run_gio(&args, None, cancel) {
+    match run_gio(&args, Output::status(None), cancel) {
         Ok(outcome) => Ok(outcome),
         Err(GioErr::Pipe(msg)) => Err(MtpError::Start(msg)),
         Err(GioErr::Start(e)) => Err(MtpError::Start(format!(
@@ -123,7 +115,16 @@ pub(super) fn run_copy(
         src,
         dst,
     ];
-    run_gvfs(&args, Some((total, on_progress)), cancel)
+    run_gvfs(&args, Output::status(Some((total, on_progress))), cancel)
+}
+
+pub(super) fn run_cat(
+    src: &OsStr,
+    write: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+    cancel: &AtomicBool,
+) -> Result<Outcome, String> {
+    let o = OsStr::new;
+    run_gvfs(&[o("cat"), o("--"), src], Output::Bytes(write), cancel)
 }
 
 pub(super) fn run_move(src: &OsStr, dst: &OsStr, cancel: &AtomicBool) -> Result<Outcome, String> {
@@ -137,52 +138,10 @@ pub(super) fn run_move(src: &OsStr, dst: &OsStr, cancel: &AtomicBool) -> Result<
         src,
         dst,
     ];
-    run_gvfs(&args, None, cancel)
+    run_gvfs(&args, Output::status(None), cancel)
 }
 
-// Bounded cleanup so a dead network link never blocks cancel or error recovery; answers whether the file is gone.
-pub(super) fn remove_remote(path: &OsStr) -> RemoveOutcome {
-    let Ok((mut stderr, err)) = make_pipe() else {
-        return remove_via_fs(path);
-    };
-    let mut cmd = Command::new("gio");
-    cmd.args([OsStr::new("remove"), OsStr::new("--"), path])
-        .env("LC_ALL", "C")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(err);
-    die_with_parent(&mut cmd);
-    let Ok(mut child) = cmd.spawn() else {
-        return remove_via_fs(path);
-    };
-    match wait_for_exit(&child, Instant::now() + remove_timeout()) {
-        Woke::Exited => {
-            let status = child.wait();
-            let mut diag = Vec::new();
-            let _ = drain_stream(&mut stderr, |chunk| {
-                let take = chunk.len().min(ERR_LIMIT.saturating_sub(diag.len()));
-                diag.extend_from_slice(&chunk[..take]);
-            });
-            match status {
-                Ok(s) if s.success() => RemoveOutcome::Removed,
-                Ok(_) if is_not_found_error(&String::from_utf8_lossy(&diag)) => {
-                    RemoveOutcome::NotFound
-                }
-                _ => RemoveOutcome::Failed,
-            }
-        }
-        Woke::Deadline => {
-            stop_child(&mut child);
-            RemoveOutcome::TimedOut
-        }
-        Woke::Failed(_) => {
-            stop_child(&mut child);
-            RemoveOutcome::Failed
-        }
-    }
-}
-
-// Bounded share call sharing remove_remote's silence/cancel deadline.
+// Bounded share call for stage checks after an error or cancellation.
 pub(super) fn call_bounded<T: Send + 'static>(
     mount_path: &std::path::Path,
     f: impl FnOnce() -> T + Send + 'static,
@@ -199,23 +158,12 @@ pub(super) fn call_bounded<T: Send + 'static>(
     .ok()
 }
 
-fn remove_via_fs(path: &OsStr) -> RemoveOutcome {
-    let target = std::path::PathBuf::from(path);
-    let owned = target.clone();
-    match call_bounded(&target, move || std::fs::remove_file(&owned)) {
-        Some(Ok(())) => RemoveOutcome::Removed,
-        Some(Err(e)) if e.kind() == io::ErrorKind::NotFound => RemoveOutcome::NotFound,
-        Some(Err(_)) => RemoveOutcome::Failed,
-        None => RemoveOutcome::TimedOut,
-    }
-}
-
 fn run_gvfs(
     args: &[&OsStr],
-    progress: Option<(u64, &mut dyn FnMut(u64))>,
+    output: Output<'_>,
     cancel: &AtomicBool,
 ) -> Result<Outcome, String> {
-    let res = run_gio(args, progress, cancel);
+    let res = run_gio(args, output, cancel);
     #[cfg(test)]
     if !matches!(res, Err(GioErr::Pipe(_) | GioErr::Start(_))) {
         SPAWNS.with(|slot| slot.set(slot.get() + 1));
@@ -238,7 +186,7 @@ fn run_gvfs(
 
 fn run_gio(
     args: &[&OsStr],
-    progress: Option<(u64, &mut dyn FnMut(u64))>,
+    mut output: Output<'_>,
     cancel: &AtomicBool,
 ) -> Result<Outcome, GioErr> {
     let (mut stdout, out) =
@@ -254,16 +202,13 @@ fn run_gio(
     die_with_parent(&mut cmd);
     let mut child = cmd.spawn().map_err(GioErr::Start)?;
 
-    let mut parser = OutParser {
-        progress,
-        last_done: 0,
-        line: Vec::new(),
-        occupied: false,
-    };
     let mut diag = Vec::new();
     let status = loop {
-        if let Err(e) = drain_both(&mut stdout, &mut stderr, &mut parser, &mut diag) {
+        if let Err(e) = drain_both(&mut stdout, &mut stderr, &mut output, &mut diag, cancel) {
             stop_child(&mut child);
+            if e.kind() == io::ErrorKind::Interrupted && cancel.load(Ordering::Relaxed) {
+                return Ok(Outcome::Cancelled);
+            }
             return Err(GioErr::Io(format!("could not read gio output: {e}")));
         }
         if cancel.load(Ordering::Relaxed) {
@@ -292,18 +237,18 @@ fn run_gio(
             }
         }
     };
-    drain_both(&mut stdout, &mut stderr, &mut parser, &mut diag)
-        .map_err(|e| GioErr::Io(format!("could not read gio output: {e}")))?;
-    if parser.progress.is_some() {
-        parser.flush_line();
+    if matches!(&output, Output::Bytes(_)) && cancel.load(Ordering::Relaxed) {
+        return Ok(Outcome::Cancelled);
     }
+    drain_both(&mut stdout, &mut stderr, &mut output, &mut diag, cancel)
+        .map_err(|e| GioErr::Io(format!("could not read gio output: {e}")))?;
     if !status.success() {
         return Err(GioErr::Failed(
             status,
             String::from_utf8_lossy(&diag).into_owned(),
         ));
     }
-    Ok(if parser.occupied {
+    Ok(if output.occupied() {
         Outcome::Occupied
     } else {
         Outcome::Completed
@@ -343,22 +288,30 @@ fn make_pipe() -> io::Result<(UnixStream, Stdio)> {
 fn drain_both(
     stdout: &mut UnixStream,
     stderr: &mut UnixStream,
-    parser: &mut OutParser<'_>,
+    output: &mut Output<'_>,
     diag: &mut Vec<u8>,
+    cancel: &AtomicBool,
 ) -> io::Result<()> {
-    drain_stream(stdout, |chunk| parser.feed(chunk))?;
+    // Only byte streams stop mid-drain. Copy/move still parse a completed helper's final status.
+    drain_stream(stdout, |chunk| {
+        if matches!(&output, Output::Bytes(_)) && cancel.load(Ordering::Relaxed) {
+            return Err(io::Error::from(io::ErrorKind::Interrupted));
+        }
+        output.feed(chunk)
+    })?;
     drain_stream(stderr, |chunk| {
         let take = chunk.len().min(ERR_LIMIT.saturating_sub(diag.len()));
         diag.extend_from_slice(&chunk[..take]);
+        Ok(())
     })
 }
 
-fn drain_stream(stream: &mut UnixStream, mut on_bytes: impl FnMut(&[u8])) -> io::Result<()> {
-    let mut buf = [0u8; 4096];
+fn drain_stream(stream: &mut UnixStream, mut on_bytes: impl FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
+    let mut buf = [0u8; 64 * 1024];
     loop {
         match stream.read(&mut buf) {
             Ok(0) => return Ok(()),
-            Ok(n) => on_bytes(&buf[..n]),
+            Ok(n) => on_bytes(&buf[..n])?,
             Err(e)
                 if matches!(
                     e.kind(),

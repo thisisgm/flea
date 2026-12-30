@@ -174,7 +174,7 @@ pub(crate) struct ListError {
 
 impl ListError {
     fn read(dest: &Path, error: io::Error) -> Self {
-        let permanent = matches!(error.kind(), ErrorKind::NotFound | ErrorKind::InvalidData | ErrorKind::UnexpectedEof | ErrorKind::NotADirectory)
+        let permanent = matches!(error.kind(), ErrorKind::NotFound | ErrorKind::InvalidData | ErrorKind::UnexpectedEof | ErrorKind::NotADirectory | ErrorKind::IsADirectory)
             || error.raw_os_error() == Some(libc::ELOOP);
         Self { error: unread(dest), transient: !permanent }
     }
@@ -186,6 +186,9 @@ impl ListError {
 
 // The user owns the list and a move can rewrite identities in it without changing its length.
 fn open_list(path: &Path) -> io::Result<Manifest> {
+    if !path.symlink_metadata()?.is_file() {
+        return Err(ErrorKind::InvalidData.into());
+    }
     let file = OpenOptions::new()
         .read(true)
         .write(true)

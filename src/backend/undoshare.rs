@@ -328,7 +328,7 @@ pub(crate) fn claim_undo_matching(
         return Ok(None);
     }
     let Some(entry) = claimed else { return Ok(None) };
-    if !lists_held && entry.steps.iter().any(super::undo::list::is_list) {
+    if !lists_held && entry.steps.iter().any(super::undo::list::needs_sweep_lock) {
         return Err(ClaimError::Lists);
     }
     staged.job_gen = staged.job_gen.wrapping_add(1);

@@ -164,7 +164,7 @@ pub(super) fn copy_dir_at(
             p.note_unverified_remnant();
             return Err(e);
         }
-        let e = if p.unverified_remnant() {
+        let e = if e.where_ == unheld::RETAINED || p.unverified_remnant() {
             e
         } else if cancelled(p) {
             cancel_folder(p, dst, &into, e)

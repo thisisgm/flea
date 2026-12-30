@@ -1,5 +1,6 @@
 // The root of a copied folder as this copy left it: seen while the folder is still hidden, checked once its name is public.
 use super::{deep, held_path, At, Progress};
+use crate::backend::unheld;
 use crate::backend::copymanifest::{drive_type, own_times, Tree, Writer};
 use crate::backend::copystage::Folder;
 use crate::backend::fsinfo::magic_of;
@@ -110,20 +111,22 @@ pub(super) fn cleanup_error(e: &mut FleaError, error: &Refused) {
     }
 }
 
-pub(super) fn kept_cleanup(p: &mut Progress, error: Refused, e: FleaError) -> FleaError {
+pub(super) fn kept_cleanup(p: &mut Progress, error: Refused, mut e: FleaError) -> FleaError {
     p.note_unverified_remnant();
     if let Refused::Kept(leafclaim::Retained(kept, _)) = error {
         p.partial = kept.0;
+        // Publishing an enclosing tree would move the claim away from its recovery record.
+        e.where_ = unheld::RETAINED.into();
     }
     e
 }
 
 // Takes back what this copy made by its records. Inside a claimed root, the child names are already isolated.
-fn clear_folder(p: &mut Progress, named: &Path, at: &Path, into: &File, staged: bool) -> Result<(), Refused> {
+fn clear_folder(p: &mut Progress, named: &Path, at: &Path, into: &File) -> Result<(), Refused> {
     let owned = ItemIdentity::record(&into.metadata().map_err(Refused::Io)?);
     CopyClaims::default().remove_from(at, named, &owned, false, |at, claimed| {
         if let Some(writer) = p.manifest.as_mut() && writer.usable() {
-            return writer.try_clear(named, at, claimed || staged);
+            return writer.try_clear(named, at, claimed);
         }
         std::fs::remove_dir(at).map(|()| true)
     })
@@ -135,7 +138,7 @@ fn same_root(at: &Path, into: &File) -> bool {
 }
 
 pub(super) fn cancel_folder(p: &mut Progress, dst: At, into: &File, mut e: FleaError) -> FleaError {
-    match clear_folder(p, dst.named, dst.at, into, false) {
+    match clear_folder(p, dst.named, dst.at, into) {
         Ok(()) => {
             p.partial = None;
             if let Some(durability) = p.durability.as_mut() {
@@ -164,13 +167,13 @@ pub(super) fn cancel_folder(p: &mut Progress, dst: At, into: &File, mut e: FleaE
 
 // A staged folder that failed can be kept under a stable name only while it is still the one this copy made.
 pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &File, mut e: FleaError) -> FleaError {
-    if p.unverified_remnant() && p.partial.is_some() {
+    if e.where_ == unheld::RETAINED || p.unverified_remnant() && p.partial.is_some() {
         return e;
     }
     let result = if p.unverified_remnant() || stuck() {
         Err(Refused::Io(io::Error::other("the unfinished folder was left in place")))
     } else {
-        clear_folder(p, dst.named, folder.at(), into, true)
+        clear_folder(p, dst.named, folder.at(), into)
     };
     p.partial = None;
     match result {

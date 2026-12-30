@@ -90,6 +90,11 @@ def r15_list_first_read_retry(fixture, other):
 def damage(record, kind):
     if kind == "evict":
         record.unlink()
+    elif kind == "missing-folder":
+        record.parent.rename(record.parent.with_name("saved-undo-lists"))
+    elif kind == "list-directory":
+        record.unlink()
+        record.mkdir()
     elif kind == "header":
         with record.open("r+b") as file:
             file.seek(8)
@@ -106,8 +111,8 @@ def damage(record, kind):
             end = start
 
 
-def unreadable(fixture, other, kind):
-    for checkpoint in (False, True):
+def unreadable(fixture, other, kind, checkpoints=(False, True)):
+    for checkpoint in checkpoints:
         home = landing(fixture.root, f"home-{checkpoint}")
         remote = landing(other, f"remote-{checkpoint}")
         # Use separate shared histories so both arms have a 600-file copy above one rename.
@@ -167,6 +172,12 @@ def r15_list_hold_before_claim(fixture, other):
     resumed(fixture, dest, old)
 
 
+def assert_cleanup_faults(fixture, **faults):
+    log = (fixture.root / "backend.stderr").read_text()
+    for name, number in faults.items():
+        assert f"injected cleanup: FLEA_FAULT_{name}={number}\n" in log, log
+
+
 def r15_stage_discard_fallback(fixture, other):
     source = other / "file"
     source.write_bytes(DATA)
@@ -178,6 +189,7 @@ def r15_stage_discard_fallback(fixture, other):
             wire.transfer("copy", source, dest)
             done, _ = wire.until("transferdone")
             assert not done["ok"] and not list(dest.iterdir()), (done, list(dest.iterdir()))
+        assert_cleanup_faults(fixture, **{key: error})
         del fixture.env[f"FLEA_FAULT_{key}"]
     assert source.read_bytes() == DATA
 
@@ -191,6 +203,7 @@ def r15_stage_discard_returned_identity(fixture, other):
         wire.transfer("copy", source, dest)
         done, _ = wire.until("transferdone")
         assert not done["ok"]
+    assert_cleanup_faults(fixture, CLAIM_UNLINK=errno.EIO)
     part, = dest.glob(".flea-part-*")
     assert part.read_bytes() == DATA
     del fixture.env["FLEA_FAULT_CLAIM_UNLINK"]
@@ -210,6 +223,7 @@ def r15_stage_discard_kept(fixture, other):
         wire.transfer("copy", source, dest)
         done, seen = wire.until("transferdone")
         assert not done["ok"]
+    assert_cleanup_faults(fixture, CLAIM_UNLINK=errno.EIO, CLAIM_RETURN=errno.EIO)
     kept, = dest.glob(".flea-private-*/.flea-part-*")
     assert kept.read_bytes() == DATA and not list(dest.glob(".flea-part-*"))
     print(f"file kept as {kept}: {[row['err'] for row in seen if 'err' in row]}", flush=True)
@@ -245,6 +259,7 @@ def cancel_tree(fixture, other, *, kept):
         wire.resume()
         done, seen = wire.until("transferdone")
     if kept:
+        assert_cleanup_faults(fixture, CLAIM_RETURN=errno.EIO)
         assert not done["ok"], done
         retained, = dest.glob(f".flea-private-*/{source.name}")
         print(f"folder kept as {retained}: {[row['err'] for row in seen if 'err' in row]}", flush=True)
@@ -258,6 +273,7 @@ def cancel_tree(fixture, other, *, kept):
             assert "restored an item" in reply["msg"], reply
         assert (root / "foreign").read_bytes() == b"theirs"
     else:
+        assert_cleanup_faults(fixture, CLAIM_MKDIR=errno.ENOSPC)
         assert done["cancelled"] and not list(dest.iterdir()), (done, list(dest.iterdir()))
 
 
@@ -278,6 +294,7 @@ def r15_killed_file_discard_recovers(fixture, other):
     with fixture.backend("discard-claimed", f"{dest}/", "kill") as wire:
         wire.transfer("copy", source, dest)
         wire.until("eof")
+    assert_cleanup_faults(fixture, STAGE_WRITE=errno.EIO)
     private, = dest.glob(".flea-private-*/.flea-part-*")
     claim = Path(fixture.env["FLEA_UNDO_DIR"]) / "copy-claims"
     assert claim.is_dir() and len(list(claim.iterdir())) == 1, claim

@@ -1,17 +1,17 @@
 // Staged native gio upload to GVFS network mounts (sftp and smb-share).
-use super::super::gio::{self, Outcome, RemoveOutcome};
+use super::super::gio::{self, Outcome};
 use super::super::mtp::{check_parent, parent_error};
 use super::super::regular::{report_landed, torn_error};
-use super::super::space;
 use super::super::{cancel_err, cancelled, copy_err, landed, left_partial, Progress};
 use super::{preflight, refused_entry, run_with_progress, Request, STAGE_TRIES};
-use crate::backend::{collide::MTP_LEFTOVER, copystage, renamecompat};
+use crate::backend::{collide::MTP_LEFTOVER, copystage, regfile, renamecompat, undo::ItemIdentity, unheld};
 use crate::error::FleaError;
 use std::fs::{self, Metadata, Permissions};
 use std::io;
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct UploadStage<'a> {
     dst_named: &'a Path,
@@ -32,7 +32,6 @@ struct StageRef<'a> {
     at: &'a Path,
     named_parent: &'a Path,
     parent_id: (u64, u64),
-    mode: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,13 +63,6 @@ enum ParentState {
     Same,
     Replaced,
     Gone,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum MoveLanding {
-    Landed,
-    TargetPartial,
-    StageLeft,
 }
 
 pub(super) fn upload(
@@ -131,7 +123,6 @@ fn finish_upload(
         at: stage.stage_at,
         named_parent: stage.named_parent,
         parent_id: stage.parent_id,
-        mode: req.mode,
     };
     if cancelled(p) {
         let err = cancel_err(req.dst.named);
@@ -151,62 +142,60 @@ fn finish_upload(
         return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Error));
     }
     let len = req.src_meta.len();
+    let Some((file, checked)) = verified_upload(req, stage.stage_at, p.cancel) else {
+        let err = if cancelled(p) { cancel_err(req.dst.named) } else { torn_error(p, req.dst) };
+        return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Error));
+    };
     if (req.src_meta.permissions().mode() & 0o7777) != req.mode {
-        let _ = fs::set_permissions(stage.stage_at, Permissions::from_mode(req.mode));
+        let _ = file.set_permissions(Permissions::from_mode(req.mode));
     }
-    match gio::run_move(
-        stage.stage_named.as_os_str(),
-        stage.dst_named.as_os_str(),
-        p.cancel,
-    ) {
-        Ok(Outcome::Completed) => {}
+    let seen = file.metadata().ok().map(|meta| ItemIdentity::record(&meta)).unwrap_or(checked);
+    let actual = stage.stage_at.symlink_metadata().ok().map(|meta| ItemIdentity::record(&meta));
+    if !actual.is_some_and(|meta| seen.unchanged_for_move(&meta)) {
+        return Err(discard_stage(p, req.dst.named, stage_ref, torn_error(p, req.dst), FailureKind::Error));
+    }
+    let move_result = gio::run_move(stage.stage_named.as_os_str(), stage.dst_named.as_os_str(), p.cancel);
+    let error = match move_result {
+        Ok(Outcome::Completed) => None,
         Ok(Outcome::Occupied) => {
             let e = io::Error::from_raw_os_error(libc::EEXIST);
             let err = refused_entry(&e, req.dst, p, req.src.at);
             return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Error));
         }
-        Ok(Outcome::Cancelled) => match move_landing(stage.stage_named, stage.stage_at, req.dst.at, len) {
-            MoveLanding::Landed => {}
-            MoveLanding::TargetPartial => {
-                p.note_unverified_remnant();
-                return Err(with_leftover(cancel_err(req.dst.named), stage.dst_named));
-            }
-            MoveLanding::StageLeft => {
-                let err = cancel_err(req.dst.named);
-                return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Cancel));
-            }
-        },
+        Ok(Outcome::Cancelled) => Some((cancel_err(req.dst.named), FailureKind::Cancel)),
         Ok(Outcome::NoGio) => {
             if let Err(e) = renamecompat::rename_noreplace(stage.stage_at, req.dst.at) {
                 let err = refused_entry(&e, req.dst, p, req.src.at);
-                let owned = stage.stage_at.to_path_buf();
-                let raw = match gio::call_bounded(stage.stage_named, move || fs::remove_file(&owned)) {
-                    Some(Ok(())) => RemoveOutcome::Removed,
-                    Some(Err(re)) if re.kind() == io::ErrorKind::NotFound => RemoveOutcome::NotFound,
-                    Some(Err(_)) => RemoveOutcome::Failed,
-                    None => RemoveOutcome::TimedOut,
-                };
-                let outcome = confirm_remove(stage_ref, raw);
-                return Err(finish_discard(p, req.dst.named, stage_ref, err, outcome, FailureKind::Error));
-            }
-        }
-        Err(msg) => match move_landing(stage.stage_named, stage.stage_at, req.dst.at, len) {
-            MoveLanding::Landed => {}
-            MoveLanding::TargetPartial => {
-                let err = with_leftover(copy_err(req.dst.named, &msg), stage.dst_named);
-                return Err(left_partial(p, req.dst.named, err));
-            }
-            MoveLanding::StageLeft => {
-                let err = copy_err(req.dst.named, &msg);
                 return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Error));
             }
-        },
-    }
-    let meta = landed::await_landed(req.dst.at, len, p.cancel)
-        .map_err(|e| left_partial(p, req.dst.named, e.error("copy", req.dst.named)))?;
+            None
+        }
+        Err(msg) => Some((copy_err(req.dst.named, &msg), FailureKind::Error)),
+    };
+    let meta = if let Some((error, kind)) = error {
+        let (stage_at, dst_at) = (stage.stage_at.to_owned(), req.dst.at.to_owned());
+        let landed = gio::call_bounded(stage.stage_named, move || {
+            if stage_at.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+                return dst_at.symlink_metadata().ok();
+            }
+            None
+        }).flatten();
+        match landed.filter(|meta| seen.unedited(&ItemIdentity::record(meta))) {
+            Some(meta) => meta,
+            None => return Err(discard_stage(p, req.dst.named, stage_ref, error, kind)),
+        }
+    } else {
+        let meta = landed::await_landed(req.dst.at, len, p.cancel)
+            .map_err(|e| left_partial(p, req.dst.named, e.error("copy", req.dst.named)))?;
+        if !seen.unedited(&ItemIdentity::record(&meta)) {
+            p.note_unverified_remnant();
+            return Err(left_partial(p, req.dst.named, copy_err(req.dst.named, landed::FILE_UNCONFIRMED)));
+        }
+        meta
+    };
     crate::backend::copyfile::remember_landed(p, &meta);
     if let Some(writer) = p.manifest.as_mut() {
-        writer.record_stat(req.dst.at, req.dst.named);
+        writer.record(req.dst.named, &meta);
     }
     report_landed(p, req.dst, len, req.total);
     if let Some(carried) = p.tree.as_mut() {
@@ -233,8 +222,7 @@ fn copy_to_remote_stage(
             at: &stage_at,
             named_parent,
             parent_id,
-            mode: req.mode,
-        };
+            };
         match run_with_progress(proc_src, &stage_named, len, req.total, p) {
             Ok(Outcome::Completed) => return Ok(Some((leaf, stage_named))),
             Ok(Outcome::NoGio) => return Ok(None),
@@ -244,18 +232,8 @@ fn copy_to_remote_stage(
                 return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Cancel));
             }
             Err(msg) => {
-                let outcome = remove_stage(stage_ref, FailureKind::Error);
-                // OpenSSH maps ENOSPC to SSH2_FX_FAILURE ("Unknown reason"); confirm space if the server filled mid-upload.
-                let msg = if outcome.0 == RemoveOutcome::Removed
-                    && msg.ends_with("Unknown reason")
-                    && let Err(refusal) = space::precheck(req.dst, len, None)
-                {
-                    refusal
-                } else {
-                    msg
-                };
                 let err = copy_err(req.dst.named, &msg);
-                return Err(finish_discard(p, req.dst.named, stage_ref, err, outcome, FailureKind::Error));
+                return Err(discard_stage(p, req.dst.named, stage_ref, err, FailureKind::Error));
             }
         }
     }
@@ -265,19 +243,34 @@ fn copy_to_remote_stage(
     ))
 }
 
-fn move_landing(stage_named: &Path, stage_at: &Path, dst_at: &Path, len: u64) -> MoveLanding {
-    let (stage_owned, dst_owned) = (stage_at.to_path_buf(), dst_at.to_path_buf());
-    gio::call_bounded(stage_named, move || {
-        if !stage_owned.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
-            return MoveLanding::StageLeft;
+fn verified_upload(req: &Request<'_>, at: &Path, cancel: &AtomicBool) -> Option<(fs::File, ItemIdentity)> {
+    let (file, meta) = regfile::open_if_regular_with_meta(at, crate::oflags::O_NOFOLLOW).ok()?;
+    let file = file.into_inner();
+    let len = req.src_meta.len();
+    if meta.len() != len {
+        return None;
+    }
+    let source = req.source.as_file();
+    let (mut from, mut into) = ([0; 32 * 1024], [0; 32 * 1024]);
+    let mut offset = 0;
+    while offset < len {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
         }
-        match dst_owned.symlink_metadata() {
-            Ok(meta) if meta.is_file() && meta.len() == len => MoveLanding::Landed,
-            Ok(_) => MoveLanding::TargetPartial,
-            Err(_) => MoveLanding::StageLeft,
+        let n = (len - offset).min(from.len() as u64) as usize;
+        source.read_exact_at(&mut from[..n], offset).ok()?;
+        file.read_exact_at(&mut into[..n], offset).ok()?;
+        if from[..n] != into[..n] {
+            return None;
         }
-    })
-    .unwrap_or(MoveLanding::StageLeft)
+        offset += n as u64;
+    }
+    let before = ItemIdentity::record(&meta);
+    let now = ItemIdentity::record(&file.metadata().ok()?);
+    if !before.unchanged_for_move(&now) || source_changed(req.src_meta, source, req.src.at) {
+        return None;
+    }
+    Some((file, before))
 }
 
 fn check_parent_state(named_parent: &Path, expected: (u64, u64)) -> ParentState {
@@ -299,76 +292,29 @@ fn check_parent_state(named_parent: &Path, expected: (u64, u64)) -> ParentState 
     }
 }
 
-// Never run gio remove on stage.named once the parent folder was replaced or stopped answering.
-fn remove_stage(stage: StageRef<'_>, kind: FailureKind) -> (RemoveOutcome, ParentState) {
-    if kind == FailureKind::MovedParent {
-        return (RemoveOutcome::Failed, ParentState::Replaced);
-    }
-    match check_parent_state(stage.named_parent, stage.parent_id) {
-        ParentState::Replaced => return (RemoveOutcome::Failed, ParentState::Replaced),
-        ParentState::Gone => return (RemoveOutcome::Failed, ParentState::Gone),
-        ParentState::Same => {}
-    }
-    confirm_remove(stage, gio::remove_remote(stage.named.as_os_str()))
-}
-
-// Only accept "No such file" as removed when the destination folder still answers with its starting identity.
-fn confirm_remove(stage: StageRef<'_>, raw: RemoveOutcome) -> (RemoveOutcome, ParentState) {
-    match raw {
-        RemoveOutcome::Removed => (RemoveOutcome::Removed, ParentState::Same),
-        RemoveOutcome::NotFound => match check_parent_state(stage.named_parent, stage.parent_id) {
-            ParentState::Same => (RemoveOutcome::Removed, ParentState::Same),
-            state => (RemoveOutcome::NotFound, state),
-        },
-        RemoveOutcome::Failed => (raw, check_parent_state(stage.named_parent, stage.parent_id)),
-        // Removal already hit the silence bound; skip further share calls and treat as unverified.
-        RemoveOutcome::TimedOut => (RemoveOutcome::TimedOut, ParentState::Gone),
-    }
-}
-
-fn discard_stage(
-    p: &mut Progress<'_>,
-    dst_named: &Path,
-    stage: StageRef<'_>,
-    err: FleaError,
-    kind: FailureKind,
-) -> FleaError {
-    finish_discard(p, dst_named, stage, err, remove_stage(stage, kind), kind)
-}
-
-fn finish_discard(
-    p: &mut Progress<'_>,
-    dst_named: &Path,
-    stage: StageRef<'_>,
-    err: FleaError,
-    (removed, parent_state): (RemoveOutcome, ParentState),
-    kind: FailureKind,
-) -> FleaError {
-    if removed == RemoveOutcome::Removed {
-        return err;
-    }
-    if parent_state == ParentState::Same && removed == RemoveOutcome::Failed {
-        narrow_leftover_stage(stage.named, stage.at, stage.mode);
-    }
-    let err = with_leftover(err, stage.named);
-    if kind == FailureKind::Error && parent_state != ParentState::Replaced {
-        return left_partial(p, &dst_named.with_file_name(stage.leaf), err);
+// A helper-created stage may belong to another writer, including after a failed or cancelled upload.
+fn discard_stage(p: &mut Progress, dst: &Path, stage: StageRef<'_>, mut error: FleaError, kind: FailureKind) -> FleaError {
+    let parent = if kind == FailureKind::MovedParent {
+        ParentState::Replaced
+    } else {
+        check_parent_state(stage.named_parent, stage.parent_id)
+    };
+    if parent == ParentState::Same {
+        let at = stage.at.to_owned();
+        let absent = gio::call_bounded(stage.named, move || {
+            at.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+        });
+        if absent == Some(true) && check_parent_state(stage.named_parent, stage.parent_id) == ParentState::Same {
+            return error;
+        }
     }
     p.note_unverified_remnant();
-    err
-}
-
-// Best-effort mode narrowing when a remote stage could not be removed so private bytes do not stay 0644.
-fn narrow_leftover_stage(stage_named: &Path, stage_at: &Path, mode: u32) {
-    let (narrow, owned) = (mode & 0o600, stage_at.to_path_buf());
-    let _ = gio::call_bounded(stage_named, move || {
-        if let Ok(meta) = owned.symlink_metadata()
-            && meta.is_file()
-            && (meta.permissions().mode() & 0o7777) != narrow
-        {
-            let _ = fs::set_permissions(&owned, Permissions::from_mode(narrow));
-        }
-    });
+    error.where_ = unheld::RETAINED.into();
+    let error = with_leftover(error, stage.named);
+    if kind == FailureKind::Error && parent != ParentState::Replaced {
+        return left_partial(p, &dst.with_file_name(stage.leaf), error);
+    }
+    error
 }
 
 fn with_leftover(mut error: FleaError, leftover: &Path) -> FleaError {

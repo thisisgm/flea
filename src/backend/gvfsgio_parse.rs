@@ -1,4 +1,39 @@
 // Output parser for gio copy/move progress lines, overwrite prompts, and stderr cleanup.
+use std::io;
+
+pub(super) enum Output<'a> {
+    Status(OutParser<'a>),
+    Bytes(&'a mut dyn FnMut(&[u8]) -> io::Result<()>),
+}
+
+impl Output<'_> {
+    pub(super) fn status(progress: Option<(u64, &mut dyn FnMut(u64))>) -> Output<'_> {
+        Output::Status(OutParser { progress, last_done: 0, line: Vec::new(), occupied: false })
+    }
+
+    pub(super) fn feed(&mut self, chunk: &[u8]) -> io::Result<()> {
+        match self {
+            Self::Status(parser) => {
+                parser.feed(chunk);
+                Ok(())
+            }
+            Self::Bytes(write) => write(chunk),
+        }
+    }
+
+    pub(super) fn occupied(self) -> bool {
+        match self {
+            Self::Status(mut parser) => {
+                if parser.progress.is_some() {
+                    parser.flush_line();
+                }
+                parser.occupied
+            }
+            Self::Bytes(_) => false,
+        }
+    }
+}
+
 pub(super) struct OutParser<'a> {
     pub progress: Option<(u64, &'a mut dyn FnMut(u64))>,
     pub last_done: u64,
@@ -94,8 +129,4 @@ pub(in super::super) fn clean_gio_error(stderr: &str) -> String {
         }
     }
     rest.to_string()
-}
-
-pub(super) fn is_not_found_error(stderr: &str) -> bool {
-    stderr.contains("No such file or directory")
 }

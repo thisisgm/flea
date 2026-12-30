@@ -41,7 +41,11 @@ pub(super) fn run_in_child(test_name: &str, mode: &str, body: impl FnOnce(&Path)
         .env("FAKE_GIO_READY", sandbox.join("ready"))
         .env("FAKE_GIO_APPEAR", sandbox.join("appear"))
         .env("FAKE_GIO_MUTATE", sandbox.join("mutate"))
-        .env("PATH", path)
+        .env("PATH", if mode == "no_helper" {
+            sandbox.join("no-gio").into_os_string()
+        } else {
+            path
+        })
         .output()
         .unwrap();
     assert!(
@@ -223,7 +227,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
             let big_src = local_dir.join("big.bin");
             let payload = vec![0x5Au8; SFTP_DOWNLOAD_MIN_BYTES as usize];
             fs::write(&big_src, &payload).unwrap();
-            fs::set_permissions(&big_src, fs::Permissions::from_mode(0o751)).unwrap();
+            fs::set_permissions(&big_src, fs::Permissions::from_mode(0o755)).unwrap();
             let mtime = UNIX_EPOCH + Duration::from_secs(1_700_000_123);
             fs::File::options()
                 .write(true)
@@ -259,6 +263,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                 "upload progress moved: {up_ticks:?}"
             );
 
+            fs::set_permissions(&remote_dst, fs::Permissions::from_mode(0o751)).unwrap();
             let dl_dst = local_dir.join("dl.bin");
             let mut dl_ticks = Vec::new();
             {
@@ -278,7 +283,7 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
             assert_eq!(
                 test_take_spawns(),
                 1,
-                "download spawns gio copy only, publishes via local rename"
+                "download spawns gio cat, publishes via local rename"
             );
             assert_eq!(fs::read(&dl_dst).unwrap(), payload);
             assert!(
@@ -306,8 +311,8 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                 lines[1]
             );
             assert!(
-                lines[2].starts_with("copy\t") && lines[2].contains(PREFIX),
-                "download staged under temp name: {}",
+                lines[2] == format!("cat\t{}", remote_dst.display()),
+                "download gives gio only the source path: {}",
                 lines[2]
             );
         },

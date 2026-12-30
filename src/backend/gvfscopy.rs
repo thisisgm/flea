@@ -1,4 +1,4 @@
-// Native gio copy path for GVFS network mounts (sftp and smb-share), staged both ways.
+// Native GIO transfers for GVFS network mounts (sftp and smb-share), staged both ways.
 use super::gio;
 use super::mtp::{check_parent, gvfs_copy_route, gvfs_route, GvfsRoute};
 use super::regular::{commit_staged, discard_copy, torn_error, Commit};
@@ -9,14 +9,13 @@ use crate::backend::{
     copystage::{self, Stage},
     opsreq::destdir,
     regfile::RegularFile,
-    undo::leafclaim::Refused,
     unheld::{self, Kind},
 };
 use crate::error::{from_io, FleaError};
 use std::fs::{self, File, Metadata, Permissions};
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::path::Path;
 
 #[path = "gvfscopy_up.rs"]
 mod up;
@@ -96,6 +95,11 @@ pub(super) fn try_copy(req: Request<'_>, p: &mut Progress<'_>) -> Option<Result<
             download(req, dst_parent, p)
         }
         GvfsRoute::Upload => {
+            // A helper-created upload cannot give Move a held writer or protect a private
+            // file's mode if the server stops before applying the source metadata.
+            if p.for_move || req.mode & 0o044 != 0o044 {
+                return None;
+            }
             let dst_named = destdir::spelled(req.dst.named);
             let dst_parent_meta = fs::metadata(dst_parent);
             if req.source_magic == Some(FUSE_MAGIC)
@@ -123,16 +127,47 @@ fn download(
         Ok(held) => held,
         Err(e) => return Some(Err(e)),
     };
-    let downloaded = match copy_to_local_stage(&req, &src_named, dst_parent, p) {
-        Ok(Some(stage)) => stage,
-        Ok(None) => return None,
+    let (stage, mut file) = match local_stage(&req, dst_parent, p) {
+        Ok(stage) => stage,
         Err(e) => return Some(Err(e)),
     };
+    let len = req.src_meta.len();
+    let mut output = output::Download::new(len);
+    let cancel = p.cancel;
+    let outcome = gio::run_cat(src_named.as_os_str(), &mut |bytes| {
+        let done = output.write(&mut file, bytes)?;
+        super::stream::report_bytes(p, done.min(len.saturating_sub(1)), req.total);
+        Ok(())
+    }, cancel);
+    let no_gio = matches!(outcome, Ok(gio::Outcome::NoGio));
+    let error = if cancelled(p) {
+        Some(cancel_err(req.dst.named))
+    } else {
+        match outcome {
+            Ok(gio::Outcome::Completed) => None,
+            Ok(gio::Outcome::Cancelled) => Some(cancel_err(req.dst.named)),
+            Ok(gio::Outcome::Occupied | gio::Outcome::NoGio) => Some(unheld::marked(
+                req.dst.named, "could not start gio".into(),
+            )),
+            Err(msg) => Some(copy_err(req.dst.named, &msg)),
+        }
+    };
+    let Some(meta) = output.verify(&stage, &file) else {
+        let error = error.unwrap_or_else(|| torn_error(p, req.dst));
+        return Some(Err(download_leftover(p, stage.retained_folder(), error)));
+    };
+    if let Some(error) = error {
+        let discarded = discard_copy(p, req.dst, &stage, Some(&meta), error);
+        if no_gio && !cancelled(p) && discarded.where_ == unheld::UNHELD {
+            return None;
+        }
+        return Some(Err(discarded));
+    }
     Some(finish_download(
         &req,
         &src_named,
         src_parent_held.as_ref(),
-        downloaded,
+        (stage, file, meta),
         p,
     ))
 }
@@ -186,63 +221,25 @@ fn finish_download(
     )
 }
 
-// Issue 109: gvfsd-sftp creates local targets with G_FILE_CREATE_NONE (0644 under umask 022)
-// and only sets the source mode on close, so stage inside a 0700 .flea-part- directory.
-fn copy_to_local_stage(
-    req: &Request<'_>,
-    src_named: &Path,
-    dst_parent: &Path,
-    p: &mut Progress<'_>,
-) -> Result<Option<(Stage, File, Metadata)>, FleaError> {
-    let len = req.src_meta.len();
+fn local_stage(req: &Request<'_>, dst_parent: &Path, p: &mut Progress<'_>) -> Result<(Stage, File), FleaError> {
     for _ in 0..STAGE_TRIES {
-        let dir_at = dst_parent.join(copystage::download_leaf());
+        let leaf = copystage::download_leaf();
+        let dir_at = dst_parent.join(&leaf);
         match fs::DirBuilder::new().mode(0o700).create(&dir_at) {
             Ok(()) => {}
             Err(e) if e.raw_os_error() == Some(libc::EEXIST) => continue,
             Err(e) => return Err(refused_entry(&e, req.dst, p, req.src.at)),
         }
-        let held = super::open_dir(&dir_at)
-            .map_err(|e| from_io("copy", &req.dst.named.to_string_lossy(), &e))?;
-        let held_at = super::held_path(&held);
-        let file_at = held_at.join(output::LEAF);
-        let stage_watch = output::Watch::new(&held, &held_at);
-        let outcome = match &stage_watch {
-            Ok(_) => run_with_progress(src_named, &child_path(&file_at), len, req.total, p),
-            Err(_) => Ok(gio::Outcome::NoGio),
-        };
-        if matches!(outcome, Ok(gio::Outcome::Completed)) {
-            if let Ok((file, meta)) = stage_watch.and_then(|watch| watch.bind(&file_at)) {
-                return Ok(Some((Stage::existing_in_dir(dir_at, file_at, held, req.dest_magic), file, meta)));
-            }
-            // Exit status cannot authorize any operation on an occupant whose creation was not verified.
-            let error = if cancelled(p) { cancel_err(req.dst.named) } else { torn_error(p, req.dst) };
-            return Err(download_leftover(p, &held, error));
-        }
-        if matches!(outcome, Ok(gio::Outcome::Occupied)) {
-            return Err(download_leftover(p, &held, torn_error(p, req.dst)));
-        }
-        let cleanup = copystage::clear_empty(&dir_at, &held);
-        let mut error = match outcome {
-            Ok(gio::Outcome::NoGio) if cleanup.is_ok() => return Ok(None),
-            Ok(gio::Outcome::NoGio) => torn_error(p, req.dst),
-            Ok(gio::Outcome::Cancelled) => cancel_err(req.dst.named),
-            Err(msg) => copy_err(req.dst.named, &msg),
-            Ok(gio::Outcome::Completed | gio::Outcome::Occupied) => unreachable!("handled download outcome"),
-        };
-        if let Err(cleanup) = cleanup {
-            super::cleanup_error(&mut error, &cleanup);
-            if matches!(cleanup, Refused::Kept(..)) {
-                return Err(super::kept_cleanup(p, cleanup, error));
-            }
-            return Err(download_leftover(p, &held, error));
-        }
-        return Err(error);
+        let io_error = |e| from_io("copy", &req.dst.named.to_string_lossy(), &e);
+        let held = super::open_dir(&dir_at).map_err(|e| {
+            download_leftover(p, Some(destdir::spelled(&dir_at).into_owned()), io_error(e))
+        })?;
+        let file_at = super::held_path(&held).join("part");
+        let file = fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600)
+            .open(&file_at).map_err(|e| download_leftover(p, copystage::retained_folder(&held), io_error(e)))?;
+        return Ok((Stage::existing_in_dir(dir_at, file_at, held, req.dest_magic), file));
     }
-    Err(copy_err(
-        req.dst.named,
-        "could not reserve a temporary file",
-    ))
+    Err(copy_err(req.dst.named, "could not reserve a temporary file"))
 }
 
 fn run_with_progress(
@@ -312,20 +309,14 @@ fn refused_entry(e: &io::Error, dst: At<'_>, p: &Progress<'_>, src_at: &Path) ->
     unheld::refused(Kind::Entry, e, dst, p.tree.is_some().then_some(src_at))
 }
 
-fn download_leftover(p: &mut Progress<'_>, held: &File, e: FleaError) -> FleaError {
+fn download_leftover(p: &mut Progress<'_>, path: Option<std::path::PathBuf>, mut e: FleaError) -> FleaError {
     p.note_unverified_remnant();
-    if let Some(path) = copystage::retained_folder(held) {
+    e.where_ = unheld::RETAINED.to_string();
+    if let Some(path) = path {
+        e.msg.push_str(&format!("; left at {:?}", path.to_string_lossy()));
         return left_partial(p, &path, e);
     }
     e
-}
-
-// A child process cannot use our /proc/self/fd, so rewrite it to /proc/<pid>/fd.
-fn child_path(path: &Path) -> PathBuf {
-    match path.strip_prefix("/proc/self/fd") {
-        Ok(rest) => PathBuf::from(format!("/proc/{}/fd", std::process::id())).join(rest),
-        Err(_) => path.to_path_buf(),
-    }
 }
 
 #[cfg(test)]

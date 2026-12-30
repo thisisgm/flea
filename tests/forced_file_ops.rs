@@ -176,4 +176,14 @@ cases! {
     r15_tree_cleanup_fallback
     r15_tree_cleanup_kept
     r15_killed_file_discard_recovers
+    r16_gio_same_inode_equal
+    r16_gio_same_inode_short
+    r16_gio_unwatched_replacement
+    r16_gio_stage_open_reports_path
+    r16_failed_root_claim_checks_child_mode
+    r16_torn_child_keeps_recovery_path
+    r16_missing_list_directory
+    r16_missing_list_directory_with_prefix
+    r16_list_file_is_directory
+    r16_folder_manifest_hold
 }

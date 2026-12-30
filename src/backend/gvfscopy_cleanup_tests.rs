@@ -47,7 +47,7 @@ fn collect_transfer_result(rx: std::sync::mpsc::Receiver<OpMsg>) -> (String, usi
 fn b5_copy_transfer_keeps_error_and_leftover_when_partial_stat_fails() {
     let (_, module) = module_path!().split_once("::").unwrap();
     let full = format!("{module}::b5_copy_transfer_keeps_error_and_leftover_when_partial_stat_fails");
-    run_review_child(&full, "b5cp", "fail_unmount", "ok", |root| {
+    run_review_child(&full, "b5cp", "fail_unmount", |root| {
         test_set_min_bytes(Some(1));
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/copy_drop");
         let local_dir = root.join("local");
@@ -74,10 +74,10 @@ fn b5_copy_transfer_keeps_error_and_leftover_when_partial_stat_fails() {
 }
 
 #[test]
-fn b5_move_batch_keeps_error_and_leftover_when_partial_stat_fails() {
+fn b5_move_batch_uses_held_writer_for_upload() {
     let (_, module) = module_path!().split_once("::").unwrap();
-    let full = format!("{module}::b5_move_batch_keeps_error_and_leftover_when_partial_stat_fails");
-    run_review_child(&full, "b5mv", "fail_unmount", "ok", |root| {
+    let full = format!("{module}::b5_move_batch_uses_held_writer_for_upload");
+    run_review_child(&full, "b5mv", "fail_unmount", |root| {
         test_set_min_bytes(Some(1));
         let _force = ForceCopyGuard::hold();
         let remote_dir = root.join("gvfs/sftp:host=127.0.0.1,port=22222,user=gm/move_drop");
@@ -86,22 +86,18 @@ fn b5_move_batch_keeps_error_and_leftover_when_partial_stat_fails() {
         fs::create_dir_all(&local_dir).unwrap();
         let src = local_dir.join("move.bin");
         fs::write(&src, b"payload-for-movebatch-drop").unwrap();
-
         let (tx, rx) = channel();
         run_transfer(
             2,
             true,
             vec![src.to_string_lossy().into_owned()],
-            remote_dir,
+            remote_dir.clone(),
             Arc::new(AtomicBool::new(false)),
             tx,
         );
-        let (err, ok, failed, steps) = collect_transfer_result(rx);
-        assert_eq!((ok, failed, steps), (0, 1, 0));
-        assert!(err.contains("Connection reset by peer"), "move error lost: {err:?}");
-        assert!(err.contains(MTP_LEFTOVER) && err.contains(PREFIX), "leftover warning lost: {err:?}");
-        assert!(err.contains("undo cannot remove the partial copy of "), "unjournaled note missing: {err:?}");
-        assert!(src.exists(), "source must remain after failed move");
+        assert!(rx.into_iter().any(|msg| matches!(msg, OpMsg::TransferDone { ok: 1, failed: 0, .. })));
+        assert!(!src.exists());
+        assert_eq!(fs::read(remote_dir.join("move.bin")).unwrap(), b"payload-for-movebatch-drop");
     });
 }
 
@@ -109,7 +105,7 @@ fn b5_move_batch_keeps_error_and_leftover_when_partial_stat_fails() {
 fn b6_hanging_parent_stat_bounds_check_and_cancel_cleanup() {
     let (_, module) = module_path!().split_once("::").unwrap();
     let full = format!("{module}::b6_hanging_parent_stat_bounds_check_and_cancel_cleanup");
-    run_review_child(&full, "b6", "cancel_drop", "timeout", |root| {
+    run_review_child(&full, "b6", "cancel_drop", |root| {
         test_set_min_bytes(Some(1));
         let _guard = ParentDelayGuard;
         test_set_remove_timeout(Some(Duration::from_millis(80)));

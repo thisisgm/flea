@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 // The marker a refusal carries up to copy_dir_entries, which records it there; copy_any never lets it out.
 pub(crate) const UNHELD: &str = "unheld";
+pub(crate) const RETAINED: &str = "copy-retained";
 
 pub(crate) const LINKS: &str = "this drive cannot hold links";
 pub(crate) const NODES: &str = "this drive cannot hold special files";
@@ -142,7 +143,7 @@ pub fn take() -> Vec<(PathBuf, String)> {
 
 // A refusal at the top is the item's own failure, said as a plain copy error.
 pub(crate) fn plain(e: FleaError) -> FleaError {
-    if e.where_ != UNHELD {
+    if !matches!(e.where_.as_str(), UNHELD | RETAINED) {
         return e;
     }
     FleaError { where_: "copy".to_string(), ..e }

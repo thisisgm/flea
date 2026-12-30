@@ -1,71 +1,64 @@
-// Gio creates its own file. Verify the name's lifetime before accepting its output.
-use crate::backend::{inotifyburst, regfile, watch};
-use crate::oflags::O_NOFOLLOW;
-use std::ffi::CString;
+// GIO supplies bytes on stdout. Only Flea opens and writes the destination descriptor.
+use crate::backend::{copystage::Stage, undo::ItemIdentity};
+use sha2::{Digest, Sha256};
 use std::fs::{File, Metadata};
-use std::io::{self, Read};
-use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
-use std::path::Path;
+use std::io::{self, Write};
+use std::os::unix::fs::FileExt;
 
-pub(super) const LEAF: &str = "part";
-
-const ARRIVED: u32 = watch::IN_CREATE | watch::IN_MOVED_TO;
-const DEPARTED: u32 = watch::IN_DELETE | watch::IN_MOVED_FROM;
-const LOST: u32 = watch::IN_Q_OVERFLOW | watch::IN_IGNORED | watch::IN_UNMOUNT;
-
-pub(super) struct Watch(File);
-
-impl Watch {
-    pub(super) fn new(held: &File, dir: &Path) -> io::Result<Self> {
-        let meta = held.metadata()?;
-        if meta.uid() != crate::runid::caller_uid() || meta.mode() & 0o077 != 0 {
-            return Err(io::ErrorKind::PermissionDenied.into());
-        }
-        let name = CString::new(dir.as_os_str().as_bytes())?;
-        // SAFETY: the flags request a nonblocking descriptor closed across exec.
-        let fd = unsafe { libc::inotify_init1(watch::IN_CLOEXEC | watch::IN_NONBLOCK) };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: the successful call returned a fresh descriptor.
-        let file = unsafe { File::from_raw_fd(fd) };
-        // SAFETY: the descriptor and C string are live for the duration of the call.
-        let wd = unsafe { libc::inotify_add_watch(file.as_raw_fd(), name.as_ptr(), ARRIVED | DEPARTED | watch::IN_ONLYDIR) };
-        if wd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Self(file))
-    }
-
-    pub(super) fn bind(mut self, at: &Path) -> io::Result<(File, Metadata)> {
-        let (file, meta) = regfile::open_if_regular_with_meta(at, O_NOFOLLOW)?;
-        // Open first so a swap before this open also appears in the events we verify.
-        let mut buf = [0; watch::BUF];
-        let (mut created, mut changed) = (false, false);
-        loop {
-            let read = match self.0.read(&mut buf) {
-                Ok(read) if read > 0 => read,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock && created => break,
-                Err(error) if error.kind() != io::ErrorKind::WouldBlock => return Err(error),
-                _ => return Err(unproven()),
-            };
-            inotifyburst::each_named(&buf[..read], |_, mask, name| {
-                if mask & LOST != 0 || name == LEAF.as_bytes() && (mask & DEPARTED != 0 || created) {
-                    changed = true;
-                } else if name == LEAF.as_bytes() && mask & ARRIVED != 0 {
-                    created = true;
-                }
-            });
-            if changed {
-                return Err(unproven());
-            }
-        }
-        Ok((file.into_inner(), meta))
-    }
+pub(super) struct Download {
+    digest: Sha256,
+    done: u64,
+    expected: u64,
 }
 
-fn unproven() -> io::Error {
-    io::Error::other("the download file could not be verified")
+impl Download {
+    pub(super) fn new(expected: u64) -> Self {
+        Self { digest: Sha256::new(), done: 0, expected }
+    }
+
+    pub(super) fn write(&mut self, file: &mut File, mut bytes: &[u8]) -> io::Result<u64> {
+        if bytes.len() as u64 > self.expected - self.done {
+            return Err(io::Error::other("gio returned more bytes than the source length"));
+        }
+        while !bytes.is_empty() {
+            match file.write(bytes) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(n) => {
+                    self.digest.update(&bytes[..n]);
+                    self.done += n as u64;
+                    bytes = &bytes[n..];
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(self.done)
+    }
+
+    // A second writer can still reach the named stage, even from another NFS client.
+    // Check what the held file contains and what the name points to before using either.
+    pub(super) fn verify(self, stage: &Stage, file: &File) -> Option<Metadata> {
+        let meta = file.metadata().ok()?;
+        if meta.len() != self.done || !stage.still_written(Some(&meta)) {
+            return None;
+        }
+        let mut digest = Sha256::new();
+        let mut buf = [0; 64 * 1024];
+        let mut at = 0;
+        while at < self.done {
+            let n = (self.done - at).min(buf.len() as u64) as usize;
+            file.read_exact_at(&mut buf[..n], at).ok()?;
+            digest.update(&buf[..n]);
+            at += n as u64;
+        }
+        let now = file.metadata().ok()?;
+        if digest.finalize() == self.digest.finalize()
+            && ItemIdentity::record(&meta).unchanged_for_move(&ItemIdentity::record(&now))
+            && stage.still_written(Some(&meta))
+        {
+            Some(meta)
+        } else {
+            None
+        }
+    }
 }

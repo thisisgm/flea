@@ -9,43 +9,59 @@ with log.open("ab") as f:
     f.write(cmd.encode() + b"\t" + os.fsencode(args[0]) + (b"\t" + os.fsencode(os.path.realpath(args[1])) if len(args) > 1 else b"") + b"\n")
 
 mode = os.environ.get("FAKE_GIO_MODE", "ok")
-if cmd == "copy":
-    src, dst = os.fsencode(args[0]), os.fsencode(args[1])
-    if mode in ("swapped_short", "swapped_equal", "swapped_cancel"):
-        data = open(src, "rb").read()
-        with open(dst, "wb") as out:
-            out.write(data)
-        os.rename(dst, dst + b".original")
-        with open(dst, "wb") as out:
-            out.write(b"x" * len(data) if mode == "swapped_equal" else b"theirs")
-        os.chmod(dst, 0o600)
-        os.utime(dst, (946684800, 946684800))
-        Path(os.environ["FAKE_GIO_READY"]).write_bytes(os.path.realpath(dst))
-        if mode == "swapped_cancel":
-            # Unterminated progress is delivered after the child exits.
-            sys.stdout.write("Transferred 8 bytes out of 11 bytes (8 bytes/s)")
-        sys.exit(0)
-    if mode in ("occupied_part", "error_part", "cancel_part"):
-        with open(dst, "wb") as out:
-            out.write(b"theirs")
-        Path(os.environ["FAKE_GIO_READY"]).write_bytes(os.path.realpath(dst))
-        if mode == "occupied_part":
-            print("overwrite?")
-            sys.exit(0)
-        elif mode == "error_part":
-            sys.stderr.write(f"gio: file://{args[1]}: Connection reset by peer\n")
-        else:
-            time.sleep(30)
-        sys.exit(1)
+if cmd == "cat":
+    src = Path(args[0])
+    data = src.read_bytes()
     if mode == "fail_enospc":
-        with open(dst, "wb") as out:
-            out.write(b"partial")
-        sys.stderr.write(f"gio: file://{args[0]}: Error writing to file: No space left on device\n")
+        sys.stdout.buffer.write(b"partial")
+        sys.stderr.write(f"gio: file://{src}: Error writing to file: No space left on device\n")
+        sys.exit(1)
+    if mode == "error_with_sibling":
+        dst, = Path.cwd().rglob(".flea-part-*/part")
+        dst.with_name("foreign").write_bytes(b"theirs")
+        sys.stderr.write(f"gio: file://{src}: Connection reset by peer\n")
         sys.exit(1)
     if mode == "short":
-        with open(dst, "wb") as out:
-            out.write(b"tiny")
+        sys.stdout.buffer.write(b"tiny")
         sys.exit(0)
+    if mode == "cancel":
+        sys.stdout.buffer.write(b"half")
+        sys.stdout.buffer.flush()
+        Path(os.environ["FAKE_GIO_READY"]).touch()
+        time.sleep(30)
+        sys.exit(0)
+    if mode == "appear":
+        Path(os.environ["FAKE_GIO_APPEAR"]).write_bytes(b"existing-winner")
+    if mode == "mutate_src":
+        Path(os.environ["FAKE_GIO_MUTATE"]).write_bytes(b"mutated-during-read" * 10)
+    if mode in ("occupied_part", "error_part", "cancel_part", "swapped_short", "swapped_equal", "swapped_cancel"):
+        dst, = Path.cwd().rglob(".flea-part-*/part")
+        if mode.startswith("swapped_"):
+            sys.stdout.buffer.write(data)
+            sys.stdout.buffer.flush()
+            for _ in range(1000):
+                if dst.stat().st_size == len(data):
+                    break
+                time.sleep(.005)
+            else:
+                raise AssertionError("stage did not receive stdout")
+        dst.rename(dst.with_name("original"))
+        dst.write_bytes(b"x" * len(data) if mode == "swapped_equal" else b"theirs")
+        dst.chmod(0o600)
+        os.utime(dst, (946684800, 946684800))
+        Path(os.environ["FAKE_GIO_READY"]).write_bytes(os.fsencode(dst))
+        if mode == "error_part":
+            sys.stderr.write(f"gio: file://{src}: Connection reset by peer\n")
+            sys.exit(1)
+        if mode in ("cancel_part", "swapped_cancel"):
+            time.sleep(30)
+        sys.exit(0)
+    half = len(data) // 2
+    sys.stdout.buffer.write(data[:half])
+    sys.stdout.buffer.flush()
+    sys.stdout.buffer.write(data[half:])
+elif cmd == "copy":
+    src, dst = os.fsencode(args[0]), os.fsencode(args[1])
     if mode == "cancel":
         with open(dst, "wb") as out:
             out.write(b"half")

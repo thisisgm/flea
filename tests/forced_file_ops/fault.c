@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/file.h>
+#include <sys/inotify.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
@@ -299,7 +301,36 @@ ssize_t read(int fd, void *buf, size_t len) {
         return fault("record-read", 0);
     if (kind && !strcmp(kind, "records-read") && fd_path(fd, path) && matches("records-read", path))
         stall("records-read");
+    if (getenv("FLEA_FAULT_GIO_REMOTE_EVENTS") && fd_path(fd, path) && !strcmp(path, "anon_inode:inotify")) {
+        // A remote mutation does not reach the local watch. Deliver only its first part creation.
+        static atomic_int created;
+        ssize_t size = next(fd, buf, len);
+        for (ssize_t at = 0; at + (ssize_t)sizeof(struct inotify_event) <= size;) {
+            struct inotify_event *event = (struct inotify_event *)((char *)buf + at);
+            size_t width = sizeof *event + event->len;
+            if (event->len && !strcmp(event->name, "part") && event->mask & IN_CREATE
+                    && !atomic_exchange(&created, 1)) {
+                memmove(buf, event, width);
+                dprintf(STDERR_FILENO, "simulated remote watch: only creation delivered\n");
+                return (ssize_t)width;
+            }
+            at += (ssize_t)width;
+        }
+        if (size > 0) {
+            errno = EAGAIN;
+            return -1;
+        }
+        return size;
+    }
     return next(fd, buf, len);
+}
+
+int flock(int fd, int op) {
+    int (*next)(int, int) = dlsym(RTLD_NEXT, "flock");
+    char path[PATH_MAX];
+    if (op == LOCK_SH && fd_path(fd, path) && matches("hold-lists", path) && fault("hold-lists", 0))
+        return -1;
+    return next(fd, op);
 }
 
 // "records-open" and "records-read" stall the drive that holds the recovery records. "open" fails or slows any open, and
@@ -315,8 +346,17 @@ int open64(const char *path, int flags, ...) {
     }
     if (matches("records-open", path))
         stall("records-open");
-    if ((flags & O_DIRECTORY) && at_matches("hold-lists", AT_FDCWD, path) && fault("hold-lists", 0))
+    if ((flags & O_DIRECTORY) && strstr(path, ".flea-part-")
+            && at_matches("gio-stage-open", AT_FDCWD, path) && fault("gio-stage-open", 0))
         return -1;
+    const char *tree_ready = getenv("FLEA_FAULT_TREE_READY");
+    if (tree_ready && atomic_load(&reported) && strstr(path, "/undo-lists/tree-")) {
+        int ready = next(tree_ready, O_CREAT | O_EXCL | O_WRONLY, 0600);
+        if (ready >= 0) {
+            close(ready);
+            hold();
+        }
+    }
     if (look_fails("open64", path) || (at_matches("open", AT_FDCWD, path) && fault("open", 0)))
         return -1;
     if (checkpoint("reopen", path) || after_failed_hold(path))

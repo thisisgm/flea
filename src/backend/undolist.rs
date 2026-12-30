@@ -3,6 +3,7 @@ use super::{Entry, ItemIdentity, Journal, Step};
 use crate::backend::manifestdir::current_uid;
 use std::collections::HashSet;
 use std::fs::{DirBuilder, File, OpenOptions};
+use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -70,12 +71,31 @@ impl Drop for ListHold {
 
 // A shared lock on the folder keeps every window's sweep out while a list is between two holders.
 fn hold(folder: &Path) -> Option<ListHold> {
-    let dir = OpenOptions::new()
-        .read(true)
-        .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW)
-        .open(folder)
-        .ok()?;
+    let dir = match open_folder(folder) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let history = open_folder(folder.parent()?).ok()?;
+            let at = crate::backend::copyfile::held_path(&history).join(FOLDER);
+            match DirBuilder::new().mode(OWNER_ONLY).create(&at) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(_) => return None,
+            }
+            open_folder(&at).ok()?
+        }
+        result => result.ok()?,
+    };
     dir.lock_shared().ok().map(|()| ListHold(dir))
+}
+
+fn open_folder(folder: &Path) -> io::Result<File> {
+    let dir = OpenOptions::new().read(true)
+        .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW)
+        .open(folder)?;
+    let meta = dir.metadata()?;
+    if meta.uid() != current_uid() || meta.mode() & 0o077 != 0 {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(dir)
 }
 
 fn make_folder(history: &Path) -> std::io::Result<PathBuf> {
@@ -182,10 +202,18 @@ pub(crate) fn nonce_of(step: &Step) -> Option<u64> {
 // Each file once, in filing order: every folder of one batch names the same one.
 pub(super) fn nonces(steps: &[Step]) -> Vec<u64> {
     let mut met = HashSet::new();
-    steps.iter().filter_map(|step| match step {
+    steps.iter().filter_map(swept_nonce).filter(|nonce| met.insert(*nonce)).collect()
+}
+
+fn swept_nonce(step: &Step) -> Option<u64> {
+    match step {
         Step::Copied { manifest: Some(handle), manifest_nonce, .. } if handle.requires_records() => *manifest_nonce,
         _ => nonce_of(step),
-    }).filter(|nonce| met.insert(*nonce)).collect()
+    }
+}
+
+pub(crate) fn needs_sweep_lock(step: &Step) -> bool {
+    swept_nonce(step).is_some()
 }
 
 // These lists' steps are in the history, or nowhere, so their locks can go.
@@ -199,13 +227,13 @@ pub(crate) fn is_list(step: &Step) -> bool {
 
 // Removes lists no history names, then the oldest past the cap; skipped while any window has a list in hand.
 fn sweep(folder: &Path, cap: u64, live: impl FnOnce() -> Option<HashSet<u64>>) {
-    let Ok(dir) = File::open(folder).map(ListHold) else {
+    let Ok(dir) = open_folder(folder).map(ListHold) else {
         return;
     };
     if !crate::uistore::try_lock_exclusive(&dir.0).unwrap_or(false) {
         return;
     }
-    let lists = lists_in(folder, true);
+    let lists = lists_in(&crate::backend::copyfile::held_path(&dir.0), true);
     if lists.is_empty() {
         return;
     }
