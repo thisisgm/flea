@@ -31,10 +31,10 @@ impl Writer {
         records.is_ok_and(|records| lend_folders(&records, prefix, at, None).unwrap_or(false))
     }
 
-    // A cancel has already ended the copy, so cleanup uses the recorded items regardless of the cancel flag.
-    pub(crate) fn try_clear(&mut self, named: &Path, at: &Path, claimed: bool) -> Result<bool, ClearError> {
-        let readback = Readback::cleanup();
-        let expired = |error| ClearError { refused: Refused::Io(error), unverified: true };
+    pub(crate) fn try_clear(
+        &mut self, named: &Path, at: &Path, claimed: bool, readback: Readback<'_>,
+    ) -> Result<bool, ClearError> {
+        let unverified = |error| ClearError { refused: Refused::Io(error), unverified: true };
         if !self.usable() {
             return Ok(false);
         }
@@ -43,19 +43,20 @@ impl Writer {
         let records = self.inner.lock().unwrap_or_else(|e| e.into_inner()).range(self.start, self.end).map_err(io::Error::other).map_err(Refused::Io)?;
         // A drive that does not tell its type gets the strict comparison, which only ever leaves more.
         let folder = at.to_path_buf();
-        let magic = readback.probe(move || folder_magic(&folder)).map_err(expired)?;
+        let magic = readback.probe(move || folder_magic(&folder)).map_err(unverified)?;
         let times = magic.ok().flatten().is_none_or(|magic| !own_times(magic));
         let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
         let handle = Handle { records: None, saved: None, root: named.to_path_buf(), count: self.count, coverage: Coverage::Partial };
-        lend_folders(&records, &prefix, at, Some(readback)).map_err(|error| {
-            if error.kind() == io::ErrorKind::TimedOut { expired(error) } else { Refused::Io(error).into() }
+        lend_folders(&records, &prefix, at, Some(readback)).map_err(|error| match error.kind() {
+            io::ErrorKind::TimedOut | io::ErrorKind::Interrupted => unverified(error),
+            _ => Refused::Io(error).into(),
         })?;
         let mut report = Report { total: self.count, removed: 0, kept: Vec::new(), unsaved: false, retained: None };
         let mut claims = CopyClaims::default();
         let mut offset = records.end();
         let removal = Removal { claimed, times, readback: Some(readback) };
         while let Some(bytes) = records.previous(&mut offset).map_err(|e| Refused::Io(io::Error::other(e)))? {
-            readback.running().map_err(expired)?;
+            readback.running().map_err(unverified)?;
             let Some(mut record) = decode(&bytes) else { return Ok(false) };
             let Ok(rel) = record.rel.strip_prefix(&prefix) else { continue };
             record.rel = rel.to_path_buf();

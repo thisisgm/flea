@@ -1,5 +1,6 @@
 // A move that failed takes its own copy back, as long as nothing but what the copy made is there.
 use super::Progress;
+use crate::backend::copyfile::proof::Readback;
 use crate::backend::copymanifest::{Tree, Writer, UNKNOWN_DRIVE};
 use crate::backend::statx::fresh::Share;
 use crate::backend::undo::{leafclaim, ItemIdentity};
@@ -28,13 +29,19 @@ pub(crate) fn take_back_copy(dst: &Path, copied: &ItemIdentity, made: Made<'_>) 
         if !copied.is_dir() {
             return std::fs::remove_file(at).map(|()| true).map_err(leafclaim::Refused::Io);
         }
-        // The move has failed already, so its cancel does not end the look that decides what happens to the copy.
+        // The move has failed already, so verify and roll back even if it was cancelled.
         let never = AtomicBool::new(false);
         match made.records.and_then(|writer| writer.usable().then_some(writer)) {
             Some(writer) => match look(writer, dst, at, &never) {
-                Tree::Untouched => writer.try_clear(dst, at, claimed).map_err(|error| error.refused).and_then(|cleared| {
-                    if cleared { Ok(true) } else { Err(leafclaim::Refused::Io(io::Error::other("part of it is still there"))) }
-                }),
+                Tree::Untouched => {
+                    let cleared = writer.try_clear(dst, at, claimed, Readback::Active(&never))
+                        .map_err(|error| error.refused)?;
+                    if cleared {
+                        Ok(true)
+                    } else {
+                        Err(leafclaim::Refused::Io(io::Error::other("part of it is still there")))
+                    }
+                }
                 Tree::Changed(_) => Ok(false),
                 Tree::Unreadable => Err(leafclaim::Refused::Io(io::Error::other(UNKNOWN_DRIVE))),
             },

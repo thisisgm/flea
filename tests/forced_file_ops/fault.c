@@ -360,6 +360,20 @@ static int proof_pass_fault(const char *path, off64_t offset) {
     return fault("proof-pass", 0);
 }
 
+// Let the test cancel while rollback is waiting for a recorded child's bytes.
+static void hold_cleanup_read(void) {
+    const char *ready = getenv("FLEA_FAULT_CLEANUP_READY");
+    if (!ready)
+        return;
+    int mark = open(ready, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (mark >= 0) {
+        close(mark);
+        hold();
+    } else if (errno != EEXIST) {
+        _exit(125);
+    }
+}
+
 ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
     ssize_t (*next)(int, void *, size_t, off64_t) = dlsym(RTLD_NEXT, "pread64");
     char path[PATH_MAX];
@@ -367,6 +381,7 @@ ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
         if (proof_pass_fault(path, offset))
             return -1;
         if (below_env("FLEA_FAULT_PROOF_READS", path) && strstr(path, "/.flea-private-")) {
+            hold_cleanup_read();
             const char *delay = getenv("FLEA_FAULT_CLEANUP_DELAY_US");
             if (delay)
                 usleep((useconds_t)atoi(delay));

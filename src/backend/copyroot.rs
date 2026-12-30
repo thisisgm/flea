@@ -1,5 +1,6 @@
 // The root of a copied folder as this copy left it: seen while the folder is still hidden, checked once its name is public.
-use super::{deep, held_path, At, Progress};
+use super::{cancelled, deep, held_path, At, Progress};
+use super::proof::Readback;
 use crate::backend::unheld;
 use crate::backend::copymanifest::{drive_type, own_times, Tree, Writer};
 use crate::backend::copystage::Folder;
@@ -123,10 +124,16 @@ pub(super) fn kept_cleanup(p: &mut Progress, error: Refused, mut e: FleaError) -
 
 // Takes back what this copy made by its records. Inside a claimed root, the child names are already isolated.
 fn clear_folder(p: &mut Progress, named: &Path, at: &Path, into: &File) -> Result<(), Refused> {
+    let discarding_cancelled_copy = cancelled(p);
     let owned = ItemIdentity::record(&into.metadata().map_err(Refused::Io)?);
     CopyClaims::default().remove_checked(at, named, &owned, false, |at, claimed| {
         if let Some(writer) = p.manifest.as_mut() && writer.usable() {
-            return writer.try_clear(named, at, claimed).map_err(|error| {
+            let readback = if discarding_cancelled_copy {
+                Readback::cleanup()
+            } else {
+                Readback::Active(p.cancel)
+            };
+            return writer.try_clear(named, at, claimed, readback).map_err(|error| {
                 if error.unverified {
                     p.note_unverified_remnant();
                     if let Some(durability) = p.durability.as_mut() {
@@ -178,6 +185,10 @@ pub(super) fn cancel_folder(p: &mut Progress, dst: At, into: &File, mut e: FleaE
 
 // A staged folder that failed can be kept under a stable name only while it is still the one this copy made.
 pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &File, mut e: FleaError) -> FleaError {
+    // The staged folder never published, so none of its recorded public paths can be flushed.
+    if let Some(durability) = p.durability.as_mut() {
+        durability.forget_tree(dst.named);
+    }
     if e.where_ == unheld::RETAINED || p.unverified_remnant() && p.partial.is_some() {
         return e;
     }
@@ -192,7 +203,6 @@ pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &Fil
         Ok(()) => {
             if let Some(durability) = p.durability.as_mut() {
                 durability.unverified_remnant = false;
-                durability.forget_tree(dst.named);
             }
         }
         Err(error) => {
@@ -232,9 +242,6 @@ pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &Fil
                 want_records(p);
             } else {
                 p.note_unverified_remnant();
-            }
-            if let Some(durability) = p.durability.as_mut() {
-                durability.forget_tree(dst.named);
             }
         }
     }

@@ -256,4 +256,8 @@ cases! {
     r21_smb_returned_child_undo
     r21_smb_returned_edited_child_kept
     r21_cancel_mtp_folder_verification
+    r22_failed_copy_clears_progressing_folder
+    r22_failed_move_clears_progressing_folder
+    r22_cancel_during_failed_folder_cleanup
+    r22_retained_stage_keeps_sibling_durable
 }
