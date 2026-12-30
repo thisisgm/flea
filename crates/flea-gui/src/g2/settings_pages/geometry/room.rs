@@ -73,15 +73,16 @@ pub fn control_room(
     {
         room.value = (width * VALUE_SHARE).min((free - s.of(GAP) - word).max(0.));
         let value = body(&row.value);
-        let action_value = row.kind == Kind::Action && !row.value.is_empty();
+        let action_summary =
+            row.kind == Kind::Action && matches!(row.value, Text::List(_)) && !row.value.is_empty();
         let min_action_value = s.of(80.);
         // Use the longest choice so switching values does not move the label between layouts;
-        // stack action summaries (such as Columns) when single-line room collapses.
+        // stack action list summaries (such as Columns) when single-line room collapses.
         if row.caption.is_empty()
             && !row.elide_right
             && ((steps
                 && (value > room.value || row.labels.iter().any(|label| body(label) > room.value)))
-                || (action_value
+                || (action_summary
                     && free >= min_action_value
                     && room.value < value.min(min_action_value)))
         {

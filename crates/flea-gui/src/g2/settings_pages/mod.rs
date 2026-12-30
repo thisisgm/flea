@@ -72,6 +72,8 @@ mod label_wrap_tests;
 mod loop9_a11y_tests;
 #[cfg(test)]
 mod loop9_narrow_tests;
+#[cfg(test)]
+mod loop9_palette_focus_tests;
 pub(crate) mod marks;
 #[cfg(test)]
 mod narrow_choice_label_tests;

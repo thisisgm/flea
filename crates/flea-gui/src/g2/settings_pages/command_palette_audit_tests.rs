@@ -138,7 +138,7 @@ fn command_palette_every_enabled_command_dispatches_and_includes_print(cx: &mut 
         pcx.run_until_parked();
         probe.update(&mut pcx, |shell, cx| {
             let view = shell.settings.sheet.as_ref().unwrap();
-            view.update(cx, |view, _| {
+            view.update(cx, |view, cx| {
                 let pos = view
                     .sheet
                     .ranked
@@ -146,8 +146,11 @@ fn command_palette_every_enabled_command_dispatches_and_includes_print(cx: &mut 
                     .position(|r| r.section == 0 && r.action == id)
                     .unwrap_or_else(|| panic!("missing {id} in probe palette"));
                 view.sheet.cursor = pos;
+                view.sheet.moved = true;
+                cx.notify();
             });
         });
+        pcx.run_until_parked();
         pcx.simulate_keystrokes("enter");
         pcx.run_until_parked();
         probe.read_with(&pcx, |shell, cx| {

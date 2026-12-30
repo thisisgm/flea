@@ -185,11 +185,7 @@ impl SettingsView {
         let results: Option<Vec<Row>> =
             searching.then(|| lines.iter().map(|line| line.row.clone()).collect());
         let heights = if let Some(rows) = &results {
-            let measured = self.measure(
-                lines.iter().map(|line| (line.row, line.bold_run())),
-                width,
-                window,
-            );
+            let measured = self.measure_lines(&lines, width, window);
             g::heights(rows, &measured, self.panel.scale)
         } else {
             self.panel.heights()

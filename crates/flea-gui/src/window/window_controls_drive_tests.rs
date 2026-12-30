@@ -169,14 +169,17 @@ fn the_command_palette_lists_and_runs_all_four(cx: &mut TestAppContext) {
         cx.run_until_parked();
         shell.update(&mut cx, |shell, cx| {
             let view = shell.settings.sheet.clone().unwrap();
-            view.update(cx, |view, _| {
+            view.update(cx, |view, cx| {
                 let rows = &view.sheet.ranked;
                 let row = rows
                     .iter()
                     .position(|row| row.action == action && !row.disabled);
                 view.sheet.cursor = row.unwrap_or_else(|| panic!("{action} is not listed"));
+                view.sheet.moved = true;
+                cx.notify();
             });
         });
+        cx.run_until_parked();
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         if action != "closeWindow" {

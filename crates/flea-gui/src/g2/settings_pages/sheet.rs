@@ -21,7 +21,6 @@ mod palette_ops;
 pub use bindings::{Bindings, Filter};
 pub use lookup::Hover;
 use lookup::{balance, Grouped};
-pub(super) use palette_ops::PaletteScroll;
 
 /// The sources a query reads. Menus, rail places and recent files are seams for the menu, rail and recents contracts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -52,7 +51,6 @@ pub struct Sheet {
     pub decided: Option<Decision>,
     /// The results' scroll, moved only as far as the highlighted row needs.
     pub scroll: f32,
-    pub(super) palette_scroll: PaletteScroll,
     /// The next frame should bring the highlight into view.
     pub moved: bool,
     /// The active keyboard group, or none where its keycaps are unknown and the canonical legends draw.
@@ -120,7 +118,6 @@ impl Sheet {
             requests: Vec::new(),
             decided: None,
             scroll: 0.,
-            palette_scroll: PaletteScroll::Selection,
             moved: false,
             keycaps: None,
             caps: HashMap::new(),
@@ -182,8 +179,7 @@ impl Sheet {
     /// Ranks the query again and keeps the highlighted result where it still ranks, picked if it was.
     pub(crate) fn rerank(&mut self) {
         self.bindings.width = None;
-        let (cursor, browsed) = (self.cursor, self.browsed);
-        let (scroll, palette_scroll) = (self.scroll, self.palette_scroll);
+        let (cursor, browsed, scroll, moved) = (self.cursor, self.browsed, self.scroll, self.moved);
         let selected = self.ranked.get(cursor).cloned();
         let device = (selected.as_ref()).is_some_and(|row| !row.parent_action.is_empty());
         self.requery();
@@ -201,9 +197,10 @@ impl Sheet {
             })
         });
         self.browsed = browsed && (kept.is_some() || (self.is_palette() && !device));
-        self.cursor = self.reranked_cursor(selected.as_ref(), kept, cursor, device);
+        let (next, fell_back) = self.reranked_cursor(selected.as_ref(), kept, cursor, device);
+        self.cursor = next;
         self.scroll = scroll;
-        self.palette_scroll = palette_scroll;
+        self.moved = moved || fell_back;
     }
 
     pub fn set_preset(&mut self, preset: &str) {
@@ -295,7 +292,7 @@ impl Sheet {
             self.browsed = true;
             self.cursor = self.ranked.iter().position(|r| !r.disabled).unwrap_or(0);
             self.scroll = 0.;
-            self.palette_scroll = PaletteScroll::Selection;
+            self.moved = self.cursor > 0;
             return;
         }
         self.ranked = if self.query.is_empty() {

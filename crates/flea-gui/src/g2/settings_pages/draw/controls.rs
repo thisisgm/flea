@@ -116,9 +116,13 @@ impl Rows<'_> {
                 )
         };
         let wrapped = if room.stacked {
-            self.view
-                .label_lines_in(row, line.bold_run(), room.label, window)
-                > 1
+            if line.label_lines > 0 {
+                line.label_lines > 1
+            } else {
+                self.view
+                    .label_lines_in(row, line.bold_run(), room.label, window)
+                    > 1
+            }
         } else {
             wrapped
         };

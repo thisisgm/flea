@@ -281,3 +281,101 @@ fn narrow_settings_560_text20_pseudo_keeps_close_button_unclipped_in_dark_and_li
         cx.update(|window, _| window.remove_window());
     }
 }
+
+#[test]
+fn narrow_settings_560_text20_keeps_long_start_folder_single_line_and_label_visible() {
+    let long_path = format!("/{}end", "abcdefghi/".repeat(60));
+    assert_eq!(long_path.len(), 604);
+    let settings = flea::jsondoc::parse(&format!(
+        r#"{{"startIn":"folder","startFolder":"{long_path}"}}"#
+    ))
+    .unwrap();
+    let mut app = bench::real_cx();
+    app.update(|cx| {
+        cx.text_system()
+            .add_fonts(vec![Cow::Borrowed(
+                include_bytes!("../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice(),
+            )])
+            .unwrap();
+    });
+    let mut panel = Panel::new(
+        Box::new(MemoryStore::new(settings)),
+        Facts::default(),
+        super::tests::english(),
+    );
+    panel.show_section("view");
+    panel.side = super::panel::Side::Pane;
+    panel.cursor = panel
+        .rows
+        .iter()
+        .position(|r| r.id == "startIn")
+        .expect("startIn row");
+    let (view, mut cx) = app.add_window_view(|window, cx| {
+        window.activate_window();
+        let mut view = SettingsView::new(panel, cx);
+        view.typeface = bench::bench_typeface().at_base(20);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(560.), px(740.)));
+    cx.update(|window, cx| window.draw(cx));
+
+    // Columns summary still stacks cleanly while arbitrary startFolder path stays single-line elided.
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        let cols_row = view
+            .panel
+            .rows
+            .iter()
+            .find(|r| r.id == "columns")
+            .expect("columns row");
+        let cols_room = view.room(cols_row, false, view.panel.pane.0, window);
+        assert!(
+            cols_room.stacked,
+            "narrow Columns list summary must keep stacking"
+        );
+
+        let sf_idx = view
+            .panel
+            .rows
+            .iter()
+            .position(|r| r.id == "startFolder")
+            .expect("startFolder row");
+        let sf_row = &view.panel.rows[sf_idx];
+        let sf_room = view.room(sf_row, false, view.panel.pane.0, window);
+        assert!(
+            !sf_room.stacked,
+            "startFolder Text::Data path must stay single-line elided, not stacked"
+        );
+        let heights = view.panel.heights();
+        let max_row_h = view
+            .panel
+            .scale
+            .control_row(flea::ui_logic_settings_pages::rows::Kind::Action)
+            + view.panel.scale.line(super::geometry::WRAP_LINE)
+            + 2.;
+        assert!(
+            heights[sf_idx] <= max_row_h,
+            "startFolder row height exploded to {}px (max {max_row_h}px)",
+            heights[sf_idx]
+        );
+    });
+
+    // Keyboard Down from Start in reveals Chosen folder with its label fully inside pane-clip.
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx));
+    let label_bounds = cx
+        .debug_bounds("settings-label-startFolder")
+        .expect("Chosen folder label bounds");
+    view.read_with(&cx, |view, _| {
+        assert_eq!(view.panel.rows[view.panel.cursor].id, "startFolder");
+        let clip = view.probe.bounds("pane-clip").expect("pane-clip bounds");
+        assert!(
+            label_bounds.top() >= clip.top() - px(0.5)
+                && label_bounds.bottom() <= clip.bottom() + px(0.5),
+            "Chosen folder label {label_bounds:?} scrolled outside pane-clip {clip:?}"
+        );
+    });
+    cx.update(|window, _| window.remove_window());
+}

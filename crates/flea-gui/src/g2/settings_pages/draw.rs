@@ -40,6 +40,8 @@ pub struct Line<'a> {
     pub key_columns: usize,
     /// A control row's value and caption caps from shaped widths, so the drawn label keeps the room it was measured in.
     pub room: Option<g::Room>,
+    /// Precomputed control label line count from layout_line; 0 when not measured.
+    pub label_lines: usize,
     /// Pre-elided two-line label when wrapping past LABEL_LINES.
     pub label_elided: Option<String>,
     /// Whole column names packed into the trailing value when one line cannot hold them.
@@ -68,6 +70,7 @@ impl<'a> Line<'a> {
             keys_w: KEYS_W,
             key_columns: KEY_COLUMNS,
             room: None,
+            label_lines: 0,
             label_elided: None,
             summary: Vec::new(),
             units: Vec::new(),

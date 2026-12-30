@@ -25,9 +25,9 @@ impl SettingsView {
             Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
         ) && !line.row.elide_right
         {
-            line.label_elided = self
-                .label_layout(line.row, line.bold_run(), room.label, window)
-                .1;
+            let (lines, elided) = self.label_layout(line.row, line.bold_run(), room.label, window);
+            line.label_lines = lines;
+            line.label_elided = elided;
         }
         line.room = Some(room);
         super::draw::user_keys::measure(line, &self.typeface, &self.panel.catalog, window, width);
