@@ -165,7 +165,11 @@ fn loop4_r2_tui_replay_honors_1500ms_sequence_expiry() {
     let (mut wire, reader) = wire::echo_wire();
     let mut m = listing(&mut wire, "default");
     (m.relist.clock, m.relist.origin) = (clock, clock());
-    receive(&mut m, &mut wire, r#"{"t":"rows","start":0,"rows":[{"n":"alpha.txt"}]}"#);
+    receive(
+        &mut m,
+        &mut wire,
+        r#"{"t":"rows","start":0,"rows":[{"n":"alpha.txt","source":"1:10:32768"}]}"#,
+    );
     drain(&mut wire);
     m.refresh(&mut wire).unwrap();
     send(&mut m, &mut wire, [Key::character('d', "")]);
@@ -177,7 +181,7 @@ fn loop4_r2_tui_replay_honors_1500ms_sequence_expiry() {
     receive(
         &mut m,
         &mut wire,
-        r#"{"t":"rows","listing":2,"start":0,"rows":[{"n":"alpha.txt"}]}"#,
+        r#"{"t":"rows","listing":2,"start":0,"rows":[{"n":"alpha.txt","source":"1:10:32768"}]}"#,
     );
     drain(&mut wire);
     let _ = replay_keys(&mut m, &Map::load(), &mut wire).unwrap();
@@ -318,7 +322,7 @@ fn loop4_r2_tui_replay_catches_recoverable_f2_enoent_and_drops_trailing_keys() {
     receive(
         &mut m,
         &mut wire,
-        r#"{"t":"rows","listing":1,"start":0,"rows":[{"n":"gone.txt"},{"n":"keep.txt"}]}"#,
+        r#"{"t":"rows","listing":1,"start":0,"rows":[{"n":"gone.txt","source":"1:10:32768"},{"n":"keep.txt","source":"1:11:32768"}]}"#,
     );
     drain(&mut wire);
     m.refresh(&mut wire).unwrap();
@@ -336,7 +340,7 @@ fn loop4_r2_tui_replay_catches_recoverable_f2_enoent_and_drops_trailing_keys() {
     receive(
         &mut m,
         &mut wire,
-        r#"{"t":"rows","listing":2,"start":0,"rows":[{"n":"gone.txt"},{"n":"keep.txt"}]}"#,
+        r#"{"t":"rows","listing":2,"start":0,"rows":[{"n":"gone.txt","source":"1:10:32768"},{"n":"keep.txt","source":"1:11:32768"}]}"#,
     );
     drain(&mut wire);
     let result = replay_keys(&mut m, &Map::load(), &mut wire);

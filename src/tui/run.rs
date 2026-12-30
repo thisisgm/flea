@@ -54,6 +54,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         model.columns = size.0;
         model.restore_path = select.map(exact);
         // The listing goes out before the terminal is entered, so gio runs beside raw mode, keymap and theme.
+        model.track_paint();
+        model.held = true;
         model.open(path, &mut wire)?;
         let mut terminal = terminal::Terminal::enter()?;
         // Rebound after the terminal so it drops first on every exit: mpv's relay writes before the screen is restored.
@@ -101,6 +103,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                         }
                     }
                     hover.reset();
+                    model.clear_painted();
                     model.refresh(&mut wire)?;
                     window.changed();
                     frame.clear();
@@ -137,6 +140,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     hover.reset();
                     window.changed();
                     frame.clear();
+                    model.clear_painted();
                     shown.forget();
                     model.capabilities = terminal.decoder.negotiation.detected;
                     graphics.protocol = model.capabilities.graphics;
@@ -259,6 +263,9 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                         )?;
                     }
                     hold.mark_painted();
+                    if !model.find.waiting && !model.find.cancelling {
+                        model.note_painted();
+                    }
                 }
                 let now = std::time::Instant::now();
                 let input_wait = wait::poll_wait_ms(
@@ -284,6 +291,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     hover.reset();
                     window.changed();
                     frame.clear();
+                    model.clear_painted();
                     keycaps.resume();
                 }
                 wire.drain_wake();

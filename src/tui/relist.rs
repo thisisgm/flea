@@ -25,6 +25,12 @@ pub(in crate::tui) struct RowIdentity {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+pub(in crate::tui) struct TargetSnapshot {
+    rows_rev: u64,
+    row: RowIdentity,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub(in crate::tui) enum ArmTargets {
     Folder(PathBuf),
     Cursor {
@@ -68,6 +74,25 @@ pub(in crate::tui) fn row_identity(model: &Model) -> Option<RowIdentity> {
         modified: row.modified,
         link: row.link.clone(),
     })
+}
+
+pub(in crate::tui) fn target_snapshot(model: &Model) -> Option<TargetSnapshot> {
+    Some(TargetSnapshot {
+        rows_rev: model.rows_rev,
+        row: row_identity(model)?,
+    })
+}
+
+pub(in crate::tui) fn same_proven_target(
+    seen: Option<&TargetSnapshot>,
+    current: Option<&TargetSnapshot>,
+) -> bool {
+    match (seen, current) {
+        (Some(before), Some(now)) => {
+            before.row == now.row && (before.rows_rev == now.rows_rev || before.row.source.is_some())
+        }
+        _ => false,
+    }
 }
 
 pub(in crate::tui) fn arm_targets(model: &Model, action: &str) -> Option<ArmTargets> {

@@ -131,6 +131,7 @@ pub fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<()> {
     m.rows.retain(|i, _| rows.binary_search(i).is_ok());
     m.row_sources.retain(|i, _| rows.binary_search(i).is_ok());
     m.rows_rev = m.rows_rev.wrapping_add(1);
+    m.revalidate_key_arm();
     m.name_filter.rows = Some(rows);
     m.name_filter.waiting = false;
     if std::mem::take(&mut m.name_filter.refreshed) {

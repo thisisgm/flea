@@ -55,6 +55,11 @@ impl Row {
                 .into(),
         }
     }
+
+    pub(in crate::tui) fn parse_with_source(row: &Json, kinds: &[Json]) -> (Self, Option<String>) {
+        let source = text(row, "source");
+        (Self::parse(row, kinds), (!source.is_empty()).then(|| source.into()))
+    }
 }
 #[derive(Clone)]
 pub struct Tab {

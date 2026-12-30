@@ -34,9 +34,15 @@ impl Model {
             && self.navigation_before.is_none()
             && self.prompts.trash.is_none()
             && self.search.is_empty();
-        let before_target = same_folder
-            .then(|| tui::relist::row_identity(self))
-            .flatten();
+        let before_target = if !same_folder {
+            None
+        } else if let Some(painted) = self.relist.input.painted_target() {
+            painted
+        } else if self.held || self.relist.input.is_active() || self.name_filter.waiting {
+            self.relist.input.preserved_before_target()
+        } else {
+            tui::relist::target_snapshot(self)
+        };
         self.relist.input.start_with(same_folder, before_target);
         self.pending = Some(path.clone());
         let result = wire.send(vec![
@@ -263,10 +269,48 @@ impl Model {
         self.find.marks.retain(|i, _| self.selected.contains(i));
         self.remember_visible_selection();
     }
+    pub(in crate::tui) fn track_paint(&mut self) {
+        self.relist.input.track_paint();
+    }
+    pub(in crate::tui) fn note_painted(&mut self) {
+        let snapshot = tui::relist::target_snapshot(self);
+        self.relist.input.note_painted(snapshot);
+    }
+    pub(in crate::tui) fn clear_painted(&mut self) {
+        self.relist.input.clear_painted();
+    }
     pub(in crate::tui) fn clear_key_arm(&mut self) {
         self.key_arm.clear();
         self.trash_armed_at = None;
         self.key_arm_targets = None;
+    }
+    pub(in crate::tui) fn revalidate_key_arm(&mut self) {
+        if self
+            .key_arm_targets
+            .as_ref()
+            .is_some_and(|armed| !tui::relist::arm_still_valid(self, armed))
+        {
+            self.clear_key_arm();
+        }
+    }
+    pub(in crate::tui) fn publish_rows(
+        &mut self,
+        keep: impl Fn(usize) -> bool,
+        incoming: impl IntoIterator<Item = (usize, Row, Option<String>)>,
+    ) {
+        self.rows.retain(|&i, _| keep(i));
+        self.row_sources.retain(|&i, _| keep(i));
+        for (index, row, source) in incoming {
+            self.rows.insert(index, row);
+            if let Some(source) = source {
+                self.row_sources.insert(index, source);
+            } else {
+                self.row_sources.remove(&index);
+            }
+        }
+        self.rows_rev = self.rows_rev.wrapping_add(1);
+        self.detail.invalidate();
+        self.revalidate_key_arm();
     }
     pub fn invalidate_rows(&mut self) {
         self.parity17.follow = None;

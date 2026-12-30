@@ -193,7 +193,7 @@ fn loop4_r3_queued_rename_does_not_commit_against_unseen_replacement() {
     receive(
         &mut m,
         &mut wire,
-        r#"{"t":"rows","listing":2,"start":0,"rows":[{"n":"a.txt"}]}"#,
+        r#"{"t":"rows","listing":2,"start":0,"rows":[{"n":"a.txt","source":"1:10:32768"}]}"#,
     );
     drain(&mut wire);
     m.refresh(&mut wire).unwrap();
@@ -215,7 +215,7 @@ fn loop4_r3_queued_rename_does_not_commit_against_unseen_replacement() {
     receive(
         &mut m,
         &mut wire,
-        r#"{"t":"rows","listing":3,"start":0,"rows":[{"n":"a.txt"}]}"#,
+        r#"{"t":"rows","listing":3,"start":0,"rows":[{"n":"a.txt","source":"1:10:32768"}]}"#,
     );
     drain(&mut wire);
 

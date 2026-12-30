@@ -41,6 +41,7 @@ impl Model {
                     self.searching = false;
                     self.search_from = None;
                     if !same {
+                        self.clear_painted();
                         self.relist.input.start(false);
                         self.filter.clear();
                         if self.editor.as_ref().is_some_and(|editor| editor.kind == "filter") {
@@ -169,42 +170,28 @@ impl Model {
                 let start = count(&value, "start");
                 // An answered filter keeps the drawn matches other windows brought, and only those.
                 let drawn = tui::filter::answered(self).map(|_| self.visible());
-                let kept = |i: &usize| drawn.as_ref().is_some_and(|drawn| drawn.contains(i));
-                self.rows.retain(|i, _| kept(i));
-                self.row_sources.retain(|i, _| kept(i));
-                self.detail.invalidate();
-                for (i, row) in rows.iter().enumerate() {
-                    if drawn.is_none() || kept(&(start + i)) {
-                        self.rows.insert(start + i, Row::parse(row, kinds));
-                        let source = text(row, "source");
-                        if source.is_empty() {
-                            self.row_sources.remove(&(start + i));
-                        } else {
-                            self.row_sources.insert(start + i, source.into());
-                        }
-                    }
-                }
-                self.rows_rev = self.rows_rev.wrapping_add(1);
+                let kept = |i: usize| drawn.as_ref().is_some_and(|drawn| drawn.contains(&i));
+                let incoming = rows.iter().enumerate().filter_map(|(i, row)| {
+                    let index = start + i;
+                    (drawn.is_none() || kept(index)).then(|| {
+                        let (parsed, source) = Row::parse_with_source(row, kinds);
+                        (index, parsed, source)
+                    })
+                });
+                self.publish_rows(kept, incoming);
                 tui::preview::words::refresh_head(self);
                 self.remember_selection();
                 if let Some(path) = &self.restore_path
                     && let Some((&i, _)) = self.rows.iter().find(|(_, r)| self.row_path(r) == *path)
-                    {
-                        if self.cursor != i {
-                            self.clear_key_arm();
-                        }
-                        self.cursor = i;
-                        self.restore_path = None;
-                        if self.cursor < self.top || self.cursor >= self.top + self.file_capacity() {
-                            self.window(wire)?;
-                        }
-                    }
-                if self
-                    .key_arm_targets
-                    .as_ref()
-                    .is_some_and(|armed| !tui::relist::arm_still_valid(self, armed))
                 {
-                    self.clear_key_arm();
+                    if self.cursor != i {
+                        self.clear_key_arm();
+                    }
+                    self.cursor = i;
+                    self.restore_path = None;
+                    if self.cursor < self.top || self.cursor >= self.top + self.file_capacity() {
+                        self.window(wire)?;
+                    }
                 }
             }
             "fsinfo" if self.pending.is_none() && text(&value, "path") == self.path.exact_text() => {

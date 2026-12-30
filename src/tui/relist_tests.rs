@@ -199,3 +199,5 @@ mod r3;
 mod r4;
 #[path = "relist_r4_jump_tests.rs"]
 mod r4_jump;
+#[path = "relist_r5_tests.rs"]
+mod r5;
