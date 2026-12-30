@@ -1,28 +1,30 @@
 .pragma library
+.import "SummonDoc.js" as Doc
 
 // Shared summon.json ring coordinator across all monitor Panel instances in omarchy-shell.
 
-var MAX_EPOCH_BYTES = 64
-var MAX_SAFE_SUMMON = 9007199254740991
 var panels = []
 var lastRing = -1, lastEpoch = "", primedMissing = false, seqGen = 0
 var confirmSeq = 0, pending = null, pendingResult = null
-var invalidReads = 0, lastInvalidText = "", missingReads = 0, confirmedMissings = 0
+var disabledObs = Doc.emptyDisabled()
+var invalidReads = 0, invalidObserver = null, missingReads = 0, confirmedMissings = 0
 
 function clearState() {
   lastRing = -1; lastEpoch = ""; primedMissing = false; seqGen = 0; pending = null; pendingResult = null
+  Doc.clearDisabled(disabledObs)
+  invalidObserver = null
 }
 
-function register(panel, service, screenOf, confirmBell) {
+function register(panel, service, screenOfFn, confirmBell) {
   if (!panel) return
   var cb = typeof confirmBell === "function" ? confirmBell : null
   for (var i = 0; i < panels.length; i++) {
     if (panels[i].panel === panel) {
-      panels[i].service = service; panels[i].screenOf = screenOf; panels[i].confirm = cb
+      panels[i].service = service; panels[i].screenOf = screenOfFn; panels[i].confirm = cb
       return
     }
   }
-  panels.push({ panel: panel, service: service, screenOf: screenOf, confirm: cb })
+  panels.push({ panel: panel, service: service, screenOf: screenOfFn, confirm: cb })
 }
 
 function unregister(panel) {
@@ -33,78 +35,30 @@ function unregister(panel) {
   if (pending && pending.panel === panel) {
     var prev = pending
     pending = null
-    requestConfirm(null, prev.focus, prev.key, prev.disabled)
+    requestConfirm(null, prev.focus, prev.key)
   }
 }
 
 function reset() {
   panels = []; clearState()
-  confirmSeq = 0; invalidReads = 0; lastInvalidText = ""; missingReads = 0; confirmedMissings = 0
+  confirmSeq = 0; invalidReads = 0; missingReads = 0; confirmedMissings = 0
 }
 
+function setInvalidObserver(fn) { invalidObserver = typeof fn === "function" ? fn : null }
 function registeredCount() { return panels.length }
 function currentRing() { return lastRing }
 function currentEpoch() { return lastEpoch }
 function pendingConfirm() { return pending ? pending.id : 0 }
 function invalidCount() { return invalidReads }
-function lastInvalid() { return lastInvalidText }
 function missingCount() { return missingReads }
 function confirmedMissingCount() { return confirmedMissings }
+function parse(text) { return Doc.parse(text) }
+function screenOf(bar, panel, win) { return Doc.screenOf(bar, panel, win) }
+function monitorName(monitor) { return Doc.monitorName(monitor) }
 
-function screenOf(bar, panel, win) {
-  var sources = [bar, panel, win]
-  for (var i = 0; i < sources.length; i++) {
-    var screen = sources[i] && sources[i].screen
-    if (screen && screen.name) return String(screen.name)
-  }
-  return ""
-}
-
-function monitorName(monitor) { return monitor && monitor.name ? String(monitor.name) : "" }
-
-function isValidCount(n) {
-  return typeof n === "number" && isFinite(n) && n >= 0 && n <= MAX_SAFE_SUMMON && Math.floor(n) === n
-}
-
-function utf8Bytes(s) {
-  var bytes = 0
-  for (var i = 0; i < s.length; i++) {
-    var c = s.charCodeAt(i)
-    if (c <= 0x7f) bytes += 1
-    else if (c <= 0x7ff) bytes += 2
-    else if (c >= 0xd800 && c <= 0xdbff) {
-      if (i + 1 >= s.length) return -1
-      var lo = s.charCodeAt(i + 1)
-      if (lo < 0xdc00 || lo > 0xdfff) return -1
-      bytes += 4; i += 1
-    } else if (c >= 0xdc00 && c <= 0xdfff) return -1
-    else bytes += 3
-  }
-  return bytes
-}
-
-function isValidEpoch(ep) {
-  if (typeof ep !== "string") return false
-  var n = utf8Bytes(ep)
-  return n > 0 && n <= MAX_EPOCH_BYTES
-}
-
-function parse(text) {
-  var doc
-  try { doc = JSON.parse(String(text || "")) } catch (e) { return null }
-  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null
-  var keys = Object.keys(doc)
-  if (keys.length < 1 || keys.length > 2) return null
-  for (var i = 0; i < keys.length; i++) {
-    if (keys[i] !== "summon" && keys[i] !== "epoch") return null
-  }
-  if (!Object.prototype.hasOwnProperty.call(doc, "summon") || !isValidCount(doc.summon)) return null
-  var epoch = ""
-  if (Object.prototype.hasOwnProperty.call(doc, "epoch")) {
-    if (!isValidEpoch(doc.epoch)) return null
-    epoch = doc.epoch
-  }
-  return { count: doc.summon, epoch: epoch }
+function noteInvalid(text) {
+  invalidReads += 1
+  if (invalidObserver) invalidObserver(text)
 }
 
 function pickConfirmRunner(panel) {
@@ -117,17 +71,18 @@ function pickConfirmRunner(panel) {
   return fallback
 }
 
-function mergeDisabled(prevDis, obs) {
-  if (!obs) return prevDis
-  return (prevDis && prevDis.epoch === obs.epoch && prevDis.count >= obs.count) ? prevDis : obs
+function anyEnabled() {
+  for (var i = 0; i < panels.length; i++) {
+    if (panels[i].panel && Doc.isEnabled(panels[i])) return true
+  }
+  return false
 }
 
-function requestConfirm(panel, focusedMonitor, key, disabledObs) {
+function requestConfirm(panel, focusedMonitor, key, obsEpoch, obsCount) {
   var runner = pickConfirmRunner(panel)
   if (!runner) return "confirming"
-  var dis = mergeDisabled(pending ? pending.disabled : null, disabledObs)
+  if (obsCount !== undefined && !anyEnabled()) Doc.recordDisabled(disabledObs, obsEpoch, obsCount)
   if (pending && pending.key === key) {
-    pending.disabled = dis
     if ((pending.focus === undefined || pending.focus === null) && focusedMonitor !== undefined && focusedMonitor !== null) {
       pending.focus = focusedMonitor
     }
@@ -135,7 +90,7 @@ function requestConfirm(panel, focusedMonitor, key, disabledObs) {
   }
   confirmSeq += 1
   var id = confirmSeq
-  pending = { id: id, panel: runner.panel, focus: focusedMonitor, key: key, disabled: dis }
+  pending = { id: id, panel: runner.panel, focus: focusedMonitor, key: key }
   pendingResult = null
   runner.confirm(id)
   if (!pending || pending.id !== id) {
@@ -146,41 +101,11 @@ function requestConfirm(panel, focusedMonitor, key, disabledObs) {
   return "confirming"
 }
 
-function isEnabled(entry) {
-  return !!entry && !!entry.service && !!entry.service.shelfSettings && entry.service.shelfSettings.enabled === true
-}
-
-function anyEnabled() {
-  for (var i = 0; i < panels.length; i++) {
-    if (panels[i].panel && isEnabled(panels[i])) return true
-  }
-  return false
-}
-
-function screenName(entry) {
-  if (!entry || typeof entry.screenOf !== "function") return ""
-  try {
-    var name = entry.screenOf()
-    return name ? String(name) : ""
-  } catch (e) { return "" }
-}
-
-function pickTarget(enabled, focusedMonitor) {
-  var raw = typeof focusedMonitor === "function" ? focusedMonitor() : focusedMonitor
-  var want = raw ? String(raw) : ""
-  if (want.length > 0) {
-    for (var i = 0; i < enabled.length; i++) {
-      if (screenName(enabled[i]) === want) return enabled[i]
-    }
-  }
-  return enabled.length > 0 ? enabled[0] : null
-}
-
 function applyDelta(delta, focusedMonitor) {
   var live = panels.slice(), enabled = [], open = []
   for (var i = 0; i < live.length; i++) {
     if (!live[i].panel) continue
-    if (isEnabled(live[i])) enabled.push(live[i])
+    if (Doc.isEnabled(live[i])) enabled.push(live[i])
     if (live[i].panel.opened === true) open.push(live[i])
   }
   if (enabled.length === 0) return "disabled"
@@ -191,7 +116,7 @@ function applyDelta(delta, focusedMonitor) {
     }
     return "closed"
   }
-  var target = pickTarget(enabled, focusedMonitor)
+  var target = Doc.pickTarget(enabled, focusedMonitor)
   if (!target) return "disabled"
   target.panel.open()
   return "opened"
@@ -202,10 +127,11 @@ function missing(panel, focusedMonitor) {
   missingReads += 1
   if (lastRing < 0) {
     lastRing = 0; lastEpoch = ""; primedMissing = true; seqGen = 1
+    Doc.clearDisabled(disabledObs)
     return true
   }
   if (primedMissing && lastRing === 0 && lastEpoch === "" && !pending) return false
-  requestConfirm(panel, focusedMonitor === undefined ? null : focusedMonitor, "m", null)
+  requestConfirm(panel, focusedMonitor === undefined ? null : focusedMonitor, "m")
   return false
 }
 
@@ -216,12 +142,12 @@ function confirmMissing(panel, id) { return confirm(panel, id, "missing", "", nu
 function confirm(panel, id, kind, text, focusedMonitor) {
   if (!id || !pending || id !== pending.id) return "stale"
   var focus = focusedMonitor !== undefined && focusedMonitor !== null ? focusedMonitor : pending.focus
-  var dis = pending.disabled
   pending = null
   function finish(res) { pendingResult = res; return res }
 
   if (kind === "missing") {
     confirmedMissings += 1
+    Doc.clearDisabled(disabledObs)
     if (lastRing < 0 || !primedMissing || lastRing !== 0 || lastEpoch !== "") {
       lastRing = 0; lastEpoch = ""; primedMissing = true; seqGen += 1
       return finish("reset")
@@ -230,67 +156,97 @@ function confirm(panel, id, kind, text, focusedMonitor) {
   }
   if (kind !== "ok") return finish("ignored")
 
-  var parsed = parse(text)
-  if (!parsed) { invalidReads += 1; lastInvalidText = String(text || ""); return finish("ignored") }
-  var count = parsed.count, ep = parsed.epoch
+  var parsed = Doc.parse(text)
+  if (!parsed) { noteInvalid(text); return finish("ignored") }
+  var count = parsed.count, ep = parsed.epoch, from = parsed.from
   if (lastRing < 0) {
     lastRing = count; lastEpoch = ep; primedMissing = false; seqGen += 1
+    Doc.clearDisabled(disabledObs)
     return finish("primed")
   }
 
-  var delta = 0
-  if (primedMissing || ep !== lastEpoch || (ep === "" && count < lastRing)) {
+  var wasMissing = primedMissing, prevEpoch = lastEpoch, prevRing = lastRing, delta = 0
+  if (wasMissing || ep !== prevEpoch || (ep === "" && count < prevRing)) {
     primedMissing = false; lastEpoch = ep; lastRing = count; seqGen += 1
-    if (count === 0) return finish("primed")
-    if (dis && dis.epoch === ep) {
-      if (count <= dis.count) return finish("disabled")
-      delta = count - dis.count
-    } else delta = count
-  } else if (count <= lastRing) {
+    if (count === 0) { Doc.clearDisabled(disabledObs); return finish("primed") }
+    var disNew = Doc.disabledCountFor(disabledObs, ep, 0, count)
+    if (disNew >= 0) {
+      delta = Doc.resolveDisabled(disabledObs, ep, count, disNew)
+      if (delta < 0) return finish("disabled")
+    } else if (!wasMissing && from !== null && from === prevEpoch) {
+      var disFrom = Doc.disabledCountFor(disabledObs, prevEpoch, prevRing, Doc.MAX_SAFE_SUMMON)
+      Doc.clearDisabled(disabledObs)
+      var base = disFrom > prevRing ? Math.min(Doc.MAX_SAFE_SUMMON, disFrom) : prevRing
+      delta = Doc.rolloverDelta(base, count)
+    } else {
+      Doc.clearDisabled(disabledObs)
+      delta = count
+    }
+  } else if (count <= prevRing) {
+    Doc.clearDisabled(disabledObs)
     return finish("stale")
   } else {
-    if (dis && dis.epoch === ep && dis.count > lastRing) {
-      if (count <= dis.count) { lastRing = count; return finish("disabled") }
-      delta = count - dis.count
-    } else delta = count - lastRing
+    var disSame = Doc.disabledCountFor(disabledObs, ep, prevRing, count)
     lastRing = count
+    if (disSame >= 0) {
+      delta = Doc.resolveDisabled(disabledObs, ep, count, disSame)
+      if (delta < 0) return finish("disabled")
+    } else {
+      Doc.clearDisabled(disabledObs)
+      delta = count - prevRing
+    }
   }
   return finish(applyDelta(delta, focus))
 }
 
-function ringText(text, focusedMonitor, panel) {
-  var parsed = parse(text)
-  if (!parsed) { invalidReads += 1; lastInvalidText = String(text || ""); return "ignored" }
-  return ring(parsed.count, focusedMonitor, panel, parsed.epoch)
-}
-
-// Handle a parsed ring count. Returns: "ignored", "primed", "stale", "confirming", "disabled", "noop", "closed", "opened".
-function ring(count, focusedMonitor, panel, epoch) {
-  if (!isValidCount(count)) { invalidReads += 1; return "ignored" }
-  var ep = ""
-  if (epoch !== undefined && epoch !== "") {
-    if (!isValidEpoch(epoch)) { invalidReads += 1; return "ignored" }
-    ep = epoch
-  }
+function ringParsed(count, ep, focusedMonitor, panel) {
   if (lastRing < 0) {
     lastRing = count; lastEpoch = ep; primedMissing = false; seqGen = 1
+    Doc.clearDisabled(disabledObs)
     return "primed"
   }
   if (primedMissing && seqGen === 1) {
     primedMissing = false; lastEpoch = ep; lastRing = count; pending = null
+    Doc.clearDisabled(disabledObs)
     return count === 0 ? "primed" : applyDelta(count, focusedMonitor)
   }
-  var key = "r:" + count + ":" + ep
-  var dis = anyEnabled() ? null : { epoch: ep, count: count }
-  if (primedMissing || ep !== lastEpoch) return requestConfirm(panel, focusedMonitor, key, dis)
+  if (primedMissing || ep !== lastEpoch) {
+    return requestConfirm(panel, focusedMonitor, "r:" + count + ":" + ep, ep, count)
+  }
   if (ep === "") {
-    if (count < lastRing) return pickConfirmRunner(panel) ? requestConfirm(panel, focusedMonitor, key, dis) : "stale"
     if (count === lastRing) return "stale"
-    if (seqGen > 1 || pending) return requestConfirm(panel, focusedMonitor, key, dis)
-  } else if (count <= lastRing) return "stale"
-  else if (pending) return requestConfirm(panel, focusedMonitor, key, dis)
-
-  var delta = count - lastRing
+    if (count < lastRing) {
+      return pickConfirmRunner(panel) ? requestConfirm(panel, focusedMonitor, "r:" + count + ":", ep, count) : "stale"
+    }
+    if (seqGen > 1 || pending) return requestConfirm(panel, focusedMonitor, "r:" + count + ":", ep, count)
+  } else {
+    if (count <= lastRing) return "stale"
+    if (pending) return requestConfirm(panel, focusedMonitor, "r:" + count + ":" + ep, ep, count)
+  }
+  var prevRing = lastRing
+  var dis = Doc.disabledCountFor(disabledObs, ep, prevRing, count)
   lastRing = count
-  return applyDelta(delta, focusedMonitor)
+  if (dis >= 0) {
+    var delta = Doc.resolveDisabled(disabledObs, ep, count, dis)
+    return delta < 0 ? "disabled" : applyDelta(delta, focusedMonitor)
+  }
+  Doc.clearDisabled(disabledObs)
+  return applyDelta(count - prevRing, focusedMonitor)
+}
+
+function ringText(text, focusedMonitor, panel) {
+  var parsed = Doc.parse(text)
+  if (!parsed) { noteInvalid(text); return "ignored" }
+  return ringParsed(parsed.count, parsed.epoch, focusedMonitor, panel)
+}
+
+// Handle a parsed ring count. Returns: "ignored", "primed", "stale", "confirming", "disabled", "noop", "closed", "opened".
+function ring(count, focusedMonitor, panel, epoch) {
+  if (!Doc.isValidCount(count)) { invalidReads += 1; return "ignored" }
+  var ep = ""
+  if (epoch !== undefined && epoch !== "") {
+    if (!Doc.isValidEpoch(epoch)) { invalidReads += 1; return "ignored" }
+    ep = epoch
+  }
+  return ringParsed(count, ep, focusedMonitor, panel)
 }

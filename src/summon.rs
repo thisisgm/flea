@@ -39,7 +39,7 @@ impl Summon {
     pub fn ring(&self) -> Result<u64, String> {
         uistore::make_dir(self.summon.parent().ok_or("the shelf has no folder to write in")?)?;
         let lock = self.take()?;
-        let current = match crate::persistdoc::read(&self.summon, crate::persistdoc::summon) {
+        let current = match crate::persistdoc::read_summon(&self.summon) {
             Ok(doc) => doc,
             Err(e) => {
                 self.give_back(lock);
@@ -49,20 +49,32 @@ impl Summon {
         let had_summon = current.get("summon").is_some();
         let count = current.get("summon").and_then(Json::as_f64).map(|n| n as u64).unwrap_or(0);
         let existing_epoch = current.get("epoch").and_then(Json::as_str).filter(|s| !s.is_empty());
-        let (next, epoch) = if !had_summon || count >= crate::persistdoc::MAX_SAFE_SUMMON {
+        let existing_from = current.get("from").and_then(Json::as_str);
+        let (next, epoch, from) = if !had_summon {
+            match mint_distinct_epoch(None) {
+                Ok(token) => (1, Some(token), None),
+                Err(e) => {
+                    self.give_back(lock);
+                    return Err(e);
+                }
+            }
+        } else if count >= crate::persistdoc::MAX_SAFE_SUMMON {
             match mint_distinct_epoch(existing_epoch) {
-                Ok(token) => (1, Some(token)),
+                Ok(token) => (1, Some(token), Some(existing_epoch.unwrap_or("").to_string())),
                 Err(e) => {
                     self.give_back(lock);
                     return Err(e);
                 }
             }
         } else {
-            (count + 1, existing_epoch.map(str::to_string))
+            (count + 1, existing_epoch.map(str::to_string), existing_from.map(str::to_string))
         };
         let mut fields = vec![("summon".to_string(), Json::Num(next.to_string()))];
         if let Some(epoch) = epoch {
             fields.push(("epoch".to_string(), Json::Str(epoch)));
+        }
+        if let Some(from) = from {
+            fields.push(("from".to_string(), Json::Str(from)));
         }
         let doc = Json::Obj(fields);
         let written = uistore::replace(&self.summon, &jsondoc::render(&doc));
@@ -85,7 +97,12 @@ impl Summon {
 
     #[cfg(test)]
     pub fn rings(&self) -> u64 {
-        read_doc(&self.summon, crate::persistdoc::summon).get("summon").and_then(Json::as_f64).map(|n| n as u64).unwrap_or(0)
+        crate::persistdoc::read_summon(&self.summon)
+            .unwrap_or_else(|_| crate::persistdoc::empty())
+            .get("summon")
+            .and_then(Json::as_f64)
+            .map(|n| n as u64)
+            .unwrap_or(0)
     }
 
     // Read by this file's own tests, which write a pile file the verbs then have to survive.

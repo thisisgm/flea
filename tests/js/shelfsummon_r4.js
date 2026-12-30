@@ -1,6 +1,7 @@
 .pragma library
 
 .import "../../shelf/Summon.js" as Summon
+.import "shelfsummon_r5.js" as SummonR5
 
 // Round 4 regression coverage: pending-safe forward rings + coalescing, UTF-8 byte-length and
 // safe-integer parity, and disabled-at-observation context preservation across async confirmation.
@@ -231,4 +232,6 @@ function run(check, makeDiskHost, stateOf) {
   check("monitor unplug handoff preserves disabled-at-observation context without replay",
         [handoffDis, Summon.currentEpoch(), Summon.currentRing(), d3b.opened].join("|"),
         "stale,disabled|E2|1|false")
+
+  SummonR5.run(check, stateOf)
 }

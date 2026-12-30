@@ -188,23 +188,97 @@ fn summon_safe_integer_limit_rotates_epoch_at_max_and_rejects_overflow() {
     fs::write(&summon.summon, &at_max).unwrap();
     assert_eq!(summon.ring().unwrap(), 1);
     let rotated = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
-    let new_epoch = rotated.get("epoch").and_then(Json::as_str).unwrap();
+    let new_epoch = rotated.get("epoch").and_then(Json::as_str).unwrap().to_string();
     assert_eq!(new_epoch.len(), EPOCH_BYTES * 2);
     assert_ne!(new_epoch, "ep-max");
+    assert_eq!(rotated.get("from").and_then(Json::as_str), Some("ep-max"));
+
+    // Subsequent increments preserve rollover origin until deletion/recreation.
+    assert_eq!(summon.ring().unwrap(), 2);
+    let after_inc = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    assert_eq!(after_inc.get("epoch").and_then(Json::as_str), Some(new_epoch.as_str()));
+    assert_eq!(after_inc.get("from").and_then(Json::as_str), Some("ep-max"));
+
+    fs::remove_file(&summon.summon).unwrap();
+    assert_eq!(summon.ring().unwrap(), 1);
+    let recreated = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    assert!(recreated.get("from").is_none(), "ordinary recreation after deletion must omit from");
 
     let legacy_max = format!("{{\"summon\":{}}}\n", crate::persistdoc::MAX_SAFE_SUMMON);
     fs::write(&summon.summon, &legacy_max).unwrap();
     assert_eq!(summon.ring().unwrap(), 1);
     let legacy_rotated = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
-    assert_eq!(legacy_rotated.get("epoch").and_then(Json::as_str).unwrap().len(), EPOCH_BYTES * 2);
+    let leg_epoch = legacy_rotated.get("epoch").and_then(Json::as_str).unwrap().to_string();
+    assert_eq!(leg_epoch.len(), EPOCH_BYTES * 2);
+    assert_eq!(legacy_rotated.get("from").and_then(Json::as_str), Some(""));
+    assert_eq!(summon.ring().unwrap(), 2);
+    let leg_inc = jsondoc::parse(&fs::read_to_string(&summon.summon).unwrap()).unwrap();
+    assert_eq!(leg_inc.get("epoch").and_then(Json::as_str), Some(leg_epoch.as_str()));
+    assert_eq!(leg_inc.get("from").and_then(Json::as_str), Some(""));
 
     for bad in [
         "{\"summon\":9007199254740992}",
         "{\"summon\":9007199254740992,\"epoch\":\"ep-over\"}",
         "{\"summon\":9007199254740993,\"epoch\":\"ep-over\"}",
+        "{\"summon\":1,\"from\":\"ep-max\"}",
+        "{\"summon\":1,\"from\":\"\"}",
+        "{\"summon\":1,\"epoch\":\"ep-same\",\"from\":\"ep-same\"}",
+        "{\"summon\":1,\"epoch\":\"ep-2\",\"from\":123}",
     ] {
         fs::write(&summon.summon, bad).unwrap();
         assert!(summon.ring().unwrap_err().contains("left unchanged"), "expected refusal for {}", bad);
         assert_eq!(fs::read_to_string(&summon.summon).unwrap(), bad);
     }
+}
+
+#[test]
+fn summon_rejects_raw_escaped_lone_surrogates_and_keeps_valid_pairs_and_fffd() {
+    let dir = TestDir::new("summon-surrogates");
+    let summon = Summon::at(dir.path());
+    fs::create_dir_all(summon.summon.parent().unwrap()).unwrap();
+
+    for bad in [
+        r#"{"summon":7,"epoch":"\ud800"}"#,
+        r#"{"summon":7,"epoch":"\udc00"}"#,
+        r#"{"summon":7,"epoch":"\ud800\u0041"}"#,
+        r#"{"summon":7,"epoch":"\ud800x"}"#,
+        r#"{"summon":7,"epoch":"\ud800\ud800\udc00"}"#,
+        r#"{"summon":7,"epoch":"\\\ud800"}"#,
+        r#"{"summon":7,"epoch":"e2","from":"\ud800"}"#,
+        r#"{"summon":7,"epoch":"e2","from":"\udc00"}"#,
+    ] {
+        assert!(crate::persistdoc::parse_summon(bad).is_err(), "parse_summon must reject {}", bad);
+        fs::write(&summon.summon, bad).unwrap();
+        assert!(summon.ring().unwrap_err().contains("left unchanged"), "ring must refuse {}", bad);
+        assert_eq!(fs::read_to_string(&summon.summon).unwrap(), bad);
+    }
+
+    let ok_from_64 = format!("{{\"summon\":2,\"epoch\":\"e2\",\"from\":\"{}\"}}", "\u{00e9}".repeat(32));
+    let bad_from_66 = format!("{{\"summon\":2,\"epoch\":\"e2\",\"from\":\"{}\"}}", "\u{00e9}".repeat(33));
+    assert!(crate::persistdoc::parse_summon(&ok_from_64).is_ok());
+    assert!(crate::persistdoc::parse_summon(&bad_from_66).is_err());
+
+    for (raw, want_epoch) in [
+        (r#"{"summon":7,"epoch":"\ud83d\ude00"}"#, "\u{1F600}"),
+        (r#"{"summon":7,"epoch":"\uD83D\uDE00"}"#, "\u{1F600}"),
+        (r#"{"summon":7,"epoch":"\ufffd"}"#, "\u{FFFD}"),
+        ("{\"summon\":7,\"epoch\":\"\u{FFFD}\"}", "\u{FFFD}"),
+        (r#"{"summon":7,"epoch":"\\ud800"}"#, r"\ud800"),
+    ] {
+        let parsed = crate::persistdoc::parse_summon(raw).expect("valid summon document");
+        assert_eq!(parsed.get("epoch").and_then(Json::as_str), Some(want_epoch));
+        fs::write(&summon.summon, raw).unwrap();
+        assert_eq!(summon.ring().unwrap(), 8);
+        let next = crate::persistdoc::read_summon(&summon.summon).unwrap();
+        assert_eq!(next.get("summon").and_then(Json::as_f64), Some(8.0));
+        assert_eq!(next.get("epoch").and_then(Json::as_str), Some(want_epoch));
+    }
+
+    // Valid surrogate pair and genuine U+FFFD in from are also preserved across increments.
+    let valid_from = r#"{"summon":1,"epoch":"\ud83d\ude00","from":"\ufffd"}"#;
+    fs::write(&summon.summon, valid_from).unwrap();
+    assert_eq!(summon.ring().unwrap(), 2);
+    let kept = crate::persistdoc::read_summon(&summon.summon).unwrap();
+    assert_eq!(kept.get("epoch").and_then(Json::as_str), Some("\u{1F600}"));
+    assert_eq!(kept.get("from").and_then(Json::as_str), Some("\u{FFFD}"));
 }

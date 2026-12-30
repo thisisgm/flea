@@ -68,7 +68,15 @@ ShellRoot {
   property int writerExitCode: 0
   property int markCount: 0
   property string markInvalidText: ""
+  property bool observedExactInvalid: false
   property string injectedResult: ""
+  Component.onCompleted: {
+    if (typeof Summon.setInvalidObserver === "function") {
+      Summon.setInvalidObserver(function (text) {
+        if (String(text || "").trim() === shell.markInvalidText) shell.observedExactInvalid = true
+      })
+    }
+  }
   Process {
     id: writer
     onExited: function (code) { shell.writerExitCode = code; shell.writerDone = true }
@@ -80,7 +88,6 @@ ShellRoot {
   function epochNow() { return typeof Summon.currentEpoch === "function" ? Summon.currentEpoch() : "" }
   function pendingNow() { return typeof Summon.pendingConfirm === "function" ? Summon.pendingConfirm() : 0 }
   function invalidNow() { return typeof Summon.invalidCount === "function" ? Summon.invalidCount() : -1 }
-  function lastInvalidNow() { return typeof Summon.lastInvalid === "function" ? Summon.lastInvalid().trim() : "" }
   function missingNow() { return typeof Summon.confirmedMissingCount === "function" ? Summon.confirmedMissingCount() : -1 }
   function ringTextNow(text, focus, panel) {
     return typeof Summon.ringText === "function" ? Summon.ringText(text, focus, panel) : "missing-ringText"
@@ -141,12 +148,15 @@ ShellRoot {
   function writeInvalidStep(n, text) {
     shell.markCount = shell.invalidNow()
     shell.markInvalidText = text
+    shell.observedExactInvalid = false
     shell.nextStep(n, function () { shell.writeAtomic(shell.summonPath, text) })
   }
 
   function observedInvalid() {
-    var matched = shell.invalidNow() > shell.markCount
-      && (typeof Summon.lastInvalid !== "function" || shell.lastInvalidNow() === shell.markInvalidText)
+    var matched = typeof Summon.setInvalidObserver === "function"
+      ? shell.observedExactInvalid
+      : (shell.invalidNow() > shell.markCount
+         && (typeof Summon.lastInvalid !== "function" || Summon.lastInvalid().trim() === shell.markInvalidText))
     return matched || Summon.currentRing() !== 13 || shell.openCount() !== 0
   }
 
