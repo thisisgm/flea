@@ -169,8 +169,9 @@ pub(super) fn copy_dir_at(
             p.note_unverified_remnant();
             return Err(e);
         }
-        if cancelled(p) {
-            // A half-copied tree goes with the cancel, gated on the flag not the message.
+        if cancelled(p) && !p.unverified_remnant() {
+            // A half-copied tree goes with the cancel, gated on the flag not the message. One that holds an item which can be
+            // another program's stays, and only its records say what Undo takes.
             p.partial = remove_tree(dst.at).err().map(|()| dst.named.to_path_buf());
             if p.partial.is_some() {
                 // Still there, so the journal is told which folder it is and where.

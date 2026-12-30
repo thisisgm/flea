@@ -62,8 +62,8 @@ pub(crate) fn unproven(dst: &Path) -> FleaError {
 }
 
 // The step for a copy that a failed transfer, duplicate or redo left behind, with its records. Only the copy that is known to be
-// the one published gets a step. A folder that can hold an item nobody checked gets one only with records, which leave that item
-// out. Without a step the error says why.
+// the one published gets a step. A folder that stopped partway, or that can hold an item nobody checked, gets one only with
+// records, which leave that item out. Without a step the error says why.
 pub(crate) fn partial_step(src: &Path, source: ItemIdentity, p: &mut Progress, err: &mut FleaError) -> Option<Step> {
     let path = p.partial.take()?;
     let (manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());

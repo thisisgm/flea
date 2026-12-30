@@ -10,10 +10,21 @@ use std::path::Path;
 pub(crate) type See<'a> = &'a mut dyn FnMut(&Path, &Path, &Metadata) -> io::Result<()>;
 
 pub(crate) fn walk(root: &Path, see: See) -> io::Result<()> {
-    walk_open(root, open_dir, see)
+    walk_open(root, open_dir, &mut || Ok(()), see)
 }
 
-pub(super) fn walk_open(root: &Path, open: impl FnMut(&Path) -> io::Result<File>, mut see: See) -> io::Result<()> {
+// `found` hears of every entry below the root as its folder is read, before the name of one is kept for later, so a limit there
+// bounds the names of a folder with any number of folders in it.
+pub(crate) fn walk_found(root: &Path, found: &mut dyn FnMut() -> io::Result<()>, see: See) -> io::Result<()> {
+    walk_open(root, open_dir, found, see)
+}
+
+pub(super) fn walk_open(
+    root: &Path,
+    open: impl FnMut(&Path) -> io::Result<File>,
+    found: &mut dyn FnMut() -> io::Result<()>,
+    mut see: See,
+) -> io::Result<()> {
     let meta = root.symlink_metadata()?;
     if !meta.is_dir() {
         return see(root, root, &meta);
@@ -22,7 +33,7 @@ pub(super) fn walk_open(root: &Path, open: impl FnMut(&Path) -> io::Result<File>
         root,
         &mut see,
         open,
-        |see, dir, named| look(dir, named, *see),
+        |see, dir, named| look(dir, named, found, *see),
         |see, parent, name, named| seen(&held_path(parent).join(name), named, *see),
     )?;
     see(root, root, &meta)
@@ -64,11 +75,12 @@ pub(super) fn descend<S>(
 }
 
 // Shows everything in the folder that is not a folder and answers the folders, which the walk enters next.
-fn look(dir: &File, named: &Path, see: See) -> io::Result<Vec<OsString>> {
+fn look(dir: &File, named: &Path, found: &mut dyn FnMut() -> io::Result<()>, see: See) -> io::Result<Vec<OsString>> {
     let at = held_path(dir);
     let mut folders = Vec::new();
     for entry in std::fs::read_dir(&at)? {
         let entry = entry?;
+        found()?;
         let name = entry.file_name();
         match entry.file_type() {
             Ok(kind) if kind.is_dir() => folders.push(name),

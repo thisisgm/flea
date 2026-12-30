@@ -150,7 +150,7 @@ impl Chain {
 
 #[path = "deepwalk.rs"]
 mod walked;
-pub(crate) use walked::walk;
+pub(crate) use walked::{walk, walk_found};
 
 pub(crate) fn walk_copy(root: &Path, cutoff: (i64, i64), see: walked::See<'_>) -> io::Result<()> {
     walked::walk_open(root, |at| {
@@ -165,7 +165,7 @@ pub(crate) fn walk_copy(root: &Path, cutoff: (i64, i64), see: walked::See<'_>) -
             return Err(changed_since());
         }
         Ok(dir)
-    }, see)
+    }, &mut || Ok(()), see)
 }
 
 // `fix` lends a folder whose mode refuses removal the owner's bits, for a copy this run made; a move's source gets none.

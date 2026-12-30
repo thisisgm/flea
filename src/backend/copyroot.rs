@@ -3,6 +3,7 @@ use super::{deep, held_path, At, Progress};
 use crate::backend::copymanifest::{drive_type, own_times, Tree, Writer};
 use crate::backend::copystage::Folder;
 use crate::backend::fsinfo::magic_of;
+use crate::backend::renamecompat::rename_noreplace;
 use crate::backend::undo::ItemIdentity;
 use crate::error::FleaError;
 use std::fs::{File, Metadata};
@@ -69,21 +70,27 @@ fn only_renamed(p: &mut Progress, (into, to): (&File, &Path), (before, mode): (&
     }
 }
 
-// A staged folder that failed goes whole, so its name never holds part of a tree; one that will not go is journaled.
+// The end of a kept folder's name. The sweep of old hidden copies does not take a name that ends like this for one of them.
+const KEPT: &str = "-kept";
+
+// A staged folder that failed goes whole, so its name never holds part of a tree; one that will not go is journaled. One that
+// holds an item which can be another program's is not removed at all.
 pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &std::fs::File, e: FleaError) -> FleaError {
-    let leaf = folder
-        .at()
-        .file_name()
-        .map(|leaf| dst.named.with_file_name(leaf));
-    #[cfg(test)]
-    let removed = if STUCK_FOLDER.with(|v| v.replace(false)) {
+    let mut leaf = folder.at().file_name().map(ToOwned::to_owned);
+    let removed = if p.unverified_remnant() {
+        if let Some(mut kept) = leaf.clone() {
+            kept.push(KEPT);
+            if rename_noreplace(folder.at(), &folder.at().with_file_name(&kept)).is_ok() {
+                leaf = Some(kept);
+            }
+        }
+        Err(())
+    } else if stuck() {
         Err(())
     } else {
         remove_tree(folder.at())
     };
-    #[cfg(not(test))]
-    let removed = remove_tree(folder.at());
-    p.partial = removed.err().and(leaf);
+    p.partial = removed.err().and(leaf).map(|leaf| dst.named.with_file_name(leaf));
     if let Some(partial) = &p.partial {
         if let Some(writer) = p.manifest.as_mut()
             && writer.root() == dst.named
@@ -92,6 +99,7 @@ pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &std
         }
         // The held staged root, rather than the last child copied, owns this remainder.
         remember_root(p, into);
+        want_records(p);
     }
     if let Some(durability) = p.durability.as_mut() {
         if removed.is_ok() {
@@ -177,6 +185,13 @@ pub(crate) fn test_fail_settled() {
 #[cfg(test)]
 thread_local! {
     static STUCK_FOLDER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn stuck() -> bool {
+    #[cfg(test)]
+    return STUCK_FOLDER.with(|v| v.replace(false));
+    #[cfg(not(test))]
+    false
 }
 
 // The next failed staged folder on this thread stays, as one whose removal the drive refuses would.

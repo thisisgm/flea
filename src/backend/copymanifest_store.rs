@@ -178,7 +178,8 @@ impl Handle {
             };
             let (start, end) = (parse_u64(start)?, parse_u64(end)?);
             let count = usize::try_from(parse_u64(count)?).ok()?;
-            if end.checked_sub(start)? > MAX_BYTES || count == 0 || count > MAX_ENTRIES {
+            let bytes = end.checked_sub(start)?;
+            if bytes == 0 || bytes > MAX_BYTES || count == 0 || count > MAX_ENTRIES {
                 return None;
             }
             let coverage = if parse_u64(complete)? == 1 {

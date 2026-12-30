@@ -165,9 +165,13 @@ pub fn magic_of(path: &Path) -> Option<i64> {
 }
 
 // The same type for a folder that must still be one. The question goes to the held folder, so a link that took its name since
-// is refused and the drive behind that link is never asked.
-pub fn folder_magic(path: &Path) -> io::Result<i64> {
-    let folder = OpenOptions::new().read(true).custom_flags(O_PATH | O_NOFOLLOW | O_DIRECTORY).open(path)?;
+// is refused and the drive behind that link is never asked. None is a name that is not there. An error of the drive itself is
+// never that, whatever its number, since the folder was open by then.
+pub fn folder_magic(path: &Path) -> io::Result<Option<i64>> {
+    let folder = match OpenOptions::new().read(true).custom_flags(O_PATH | O_NOFOLLOW | O_DIRECTORY).open(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        opened => opened?,
+    };
     #[cfg(test)]
     {
         STATFS_CALLS.with(|n| n.set(n.get() + 1));
@@ -175,16 +179,18 @@ pub fn folder_magic(path: &Path) -> io::Result<i64> {
             return Err(io::Error::from_raw_os_error(libc::EIO));
         }
     }
-    // Every field is written by the call, so the zeroed value is never read as a result.
+    // SAFETY: every field of StatFs is an integer or an array of them, for which zero bytes are a value.
     let mut buf: StatFs = unsafe { std::mem::zeroed() };
+    // SAFETY: folder keeps its descriptor open for the call, buf is writable and lives past it, and StatFs has the layout of the
+    // kernel's struct statfs on this target, so the call writes only inside buf.
     if unsafe { fstatfs(folder.as_raw_fd(), &mut buf) } != 0 {
         return Err(io::Error::last_os_error());
     }
     #[cfg(test)]
     if let Some(magic) = FAKE_MAGIC.get() {
-        return Ok(magic);
+        return Ok(Some(magic));
     }
-    Ok(buf.f_type)
+    Ok(Some(buf.f_type))
 }
 
 // An unknown filesystem reports its own magic rather than a wrong name or an empty string.
@@ -315,10 +321,10 @@ mod tests {
         let d = TestDir::new("fsinfofolder");
         let (folder, link) = (d.dir("folder"), d.join("link"));
         std::os::unix::fs::symlink(&folder, &link).unwrap();
-        assert_eq!(folder_magic(&folder).ok(), magic_of(&folder));
+        assert_eq!(folder_magic(&folder).unwrap(), magic_of(&folder));
         test_reset_statfs();
         assert!(folder_magic(&link).is_err() && statfs_calls() == 0);
-        assert_eq!(folder_magic(&d.join("gone")).unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert_eq!(folder_magic(&d.join("gone")).unwrap(), None);
     }
 
     #[test]

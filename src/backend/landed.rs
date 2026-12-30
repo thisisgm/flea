@@ -1,4 +1,5 @@
 // A written file counts only once its close answers and a fresh look by name shows all of it (S8-12).
+use super::link::{holds, Seen};
 use crate::error::FleaError;
 use std::ffi::c_int;
 use std::fs::Metadata;
@@ -140,14 +141,18 @@ pub(super) fn land_failed(p: &mut super::Progress, dst: super::At, written: Writ
 }
 
 // A link or node this copy just made, read once by its name. Another item there by now belongs to somebody else, so it is
-// neither recorded nor journaled, and the error names it.
-pub(super) fn made(p: &mut super::Progress, dst: super::At, ours: impl FnOnce(&Metadata) -> bool) -> Result<(), FleaError> {
-    let Some(meta) = dst.at.symlink_metadata().ok().filter(ours) else {
+// neither recorded nor journaled, and the error names it. One that the drive hides can be either. It counts as copied, but it
+// gets no record, and the mark on the copy keeps every removal that would go by it from starting.
+pub(super) fn made(p: &mut super::Progress, dst: super::At, look: impl FnOnce(&Metadata) -> Seen) -> Result<(), FleaError> {
+    let looked = dst.at.symlink_metadata().ok().map(|meta| (look(&meta), meta));
+    let Some((seen, meta)) = looked.filter(|(seen, _)| *seen == Seen::Ours || *seen == Seen::Hidden && p.durability.is_some()) else {
         p.note_unverified_remnant();
         return Err(super::regular::torn_error(p, dst));
     };
     super::remember_landed(p, &meta);
-    if let Some(writer) = p.manifest.as_mut() {
+    if seen == Seen::Hidden {
+        p.note_unverified_remnant();
+    } else if let Some(writer) = p.manifest.as_mut() {
         writer.record(dst.named, &meta);
     }
     Ok(())
@@ -187,7 +192,7 @@ pub(crate) fn same_as_source(src: &Path, dst: &Path) -> Result<Metadata, Unlande
     }
     if source.is_symlink() {
         let target = std::fs::read_link(src).map_err(Unlanded::Failed)?;
-        return super::link::holds(dst, &landed, target.as_os_str()).then_some(landed).ok_or(Unlanded::Replaced);
+        return (holds(dst, &landed, target.as_os_str()) == Seen::Ours).then_some(landed).ok_or(Unlanded::Replaced);
     }
     Ok(landed)
 }

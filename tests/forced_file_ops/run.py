@@ -106,6 +106,7 @@ CASES = {
         recovery_r3.publish_copy_child_replaced,
         recovery_r3.folder_batch_low_limit,
         recovery_r3.merge_undo_reuses_stage, recovery_r3.merge_undo_unread_drive_keeps_everything,
+        recovery_r3.merge_undo_missing_drive_keeps_everything,
         *safeguards.CASES,
         *storage.CASES,
         *publication.CASES,

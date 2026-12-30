@@ -238,7 +238,7 @@ def merge_undo_reuses_stage(fixture, other):
     assert len(claims) == 1 and tree(target) == {}, len(claims)
 
 
-def merge_undo_unread_drive_keeps_everything(fixture, other):
+def merge_undo_unread_drive_keeps_everything(fixture, other, code=errno.EIO):
     """The drive fails when it is asked for its type before the undo of a merge, so whether its change times can be trusted is
     not known. Nothing is removed then."""
     source, dest = transfer_paths(fixture, other, folder=True)
@@ -250,6 +250,11 @@ def merge_undo_unread_drive_keeps_everything(fixture, other):
         wire.transfer_result(source.name)
     merged = tree(target)
     assert merged == {**tree(source), "own": OLD}
-    with fixture.backend("statfs", target, errno.EIO) as wire:
+    with fixture.backend("statfs", target, code) as wire:
         reply = wire.undo()
     assert reply["t"] == "error" and tree(target) == merged, (reply, tree(target))
+
+
+def merge_undo_missing_drive_keeps_everything(fixture, other):
+    """The same when the drive says that the folder is not there, which it can say of one that is."""
+    merge_undo_unread_drive_keeps_everything(fixture, other, errno.ENOENT)

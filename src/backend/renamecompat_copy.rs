@@ -1,6 +1,6 @@
 use super::{Source, KEPT, RENAME_UNCONFIRMED, STRANDED};
 use crate::backend::copyfile::stamps::{self, Stamps};
-use crate::backend::copyfile::{copy_any, sync, take_back_copy, Progress};
+use crate::backend::copyfile::{all_shown, copy_any, sync, take_back_copy, Progress};
 use crate::backend::undo::ItemIdentity;
 use crate::backend::durable::Durability;
 use crate::error::{from_io, FleaError};
@@ -13,17 +13,18 @@ use super::FAIL_TAKE_BACK;
 // The tests drive the copy fallback uncancelled through this name.
 #[cfg(test)]
 pub(crate) fn copy_then_remove(from: &Path, to: &Path) -> Result<(), FleaError> {
-    copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item, &mut true)
+    copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item, &mut true).map(|_| ())
 }
 
-// Exclusive copy creation refuses an existing destination and cleans up its own files on cancel.
+// Exclusive copy creation refuses an existing destination and cleans up its own files on cancel. The answer is the copy as it
+// was published.
 pub(super) fn copy_then_remove_with(
     from: &Path,
     to: &Path,
     cancel: &AtomicBool,
     source: Source,
     retry_safe: &mut bool,
-) -> Result<(), FleaError> {
+) -> Result<Option<ItemIdentity>, FleaError> {
     let mut sink = |_: u64, _: u64| {};
     // EXDEV and a GVFS WebDAV rename land here too, and a dav share is a durable destination.
     let mut durability = Durability::begin(to.parent().unwrap_or(from));
@@ -38,8 +39,15 @@ pub(super) fn copy_then_remove_with(
         copied_entries: 0,
     };
     if let Err(error) = copy_any(from, to, &mut progress) {
-        *retry_safe &= !progress.unverified_remnant();
+        let unverified = progress.unverified_remnant();
+        *retry_safe &= !unverified;
         return Err(match progress.partial.as_deref() {
+            // It holds an item that can be another program's, so none of it goes.
+            Some(partial) if unverified => {
+                let mut error = rename_error(error);
+                error.msg.push_str(&format!("; the partial copy was left as {}", flea::bytename::path_text(partial)));
+                error
+            }
             Some(partial) if partial == to => rollback(to, durability.landed.as_ref(), rename_error(error), "the partial copy could not be removed", retry_safe),
             Some(_) => {
                 *retry_safe = false;
@@ -49,6 +57,10 @@ pub(super) fn copy_then_remove_with(
         });
     }
     let seen = stamps::take();
+    if let Err(error) = all_shown(&progress, to) {
+        *retry_safe = false;
+        return Err(rename_error(error));
+    }
     // Roll back the landed copy if its containing directory could not be confirmed.
     if progress.durability.as_deref_mut().is_some_and(|durability| durability.flush_dirs().and_then(|()| settle(durability, to, source)).is_err()) {
         let published = progress.durability.as_deref().and_then(|durability| durability.landed.as_ref());
@@ -74,7 +86,8 @@ pub(super) fn copy_then_remove_with(
         *retry_safe = false;
         return Err(rename_error(error));
     }
-    remove_source(from, to, source, seen.as_ref(), published.as_ref(), retry_safe)
+    remove_source(from, to, source, seen.as_ref(), published.as_ref(), retry_safe)?;
+    Ok(published)
 }
 
 // A stage is this job's own copy of an item still in place, so only an item's own bytes are worth the wait.

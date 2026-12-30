@@ -224,10 +224,11 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     if commit.durable && (!batch || commit.inflight) {
         crate::backend::durable::fsync_file(&w).map_err(|e| target.sync_failure(p, &w, e))?;
     }
-    // A copy that keeps no records has only its number to be told by, which no drive changes when the name does.
-    let by_number = commit.stage.settles_on_close() || !p.for_move && p.manifest.is_none();
+    // Only a drive that finishes a file after its close, or dates it then, can show another length or date than the open file had.
+    // Everywhere else that is an edit. A move and a copy with records want the date on SMB as well.
+    let settling = commit.stage.settles_on_close() || !p.for_move && p.manifest.is_none() && commit.stage.own_times();
     let seen = w.metadata();
-    let written = landed::Written::of(&seen, by_number);
+    let written = landed::Written::of(&seen, settling);
     // NFS keeps an open file whose part name goes as .nfs until it closes, so a named part closes before it takes the name.
     let w = if !batch && commit.stage.sibling_leaf().is_some() {
         if let Err(e) = landed::close_file(w) {

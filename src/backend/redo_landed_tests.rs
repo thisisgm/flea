@@ -233,3 +233,52 @@ fn undo_takes_back_a_cancelled_redo_that_would_not_go() {
         assert_eq!((source.join("a").exists(), source.join("b").exists(), landed.exists()), (true, true, false));
     }
 }
+
+// The item crosses to another drive and Undo copies it back. Another link of the same length and date takes the old name then,
+// and only what the copy published tells the two apart.
+#[test]
+fn undo_of_the_copy_below_an_undone_move_between_drives_keeps_a_lookalike() {
+    use std::os::unix::fs::{symlink, MetadataExt};
+    let d = TestDir::new("undodrives");
+    let here = d.path().metadata().unwrap().dev();
+    let there = ["/dev/shm", "/var/tmp", "/tmp"].map(Path::new).into_iter()
+        .find(|root| root.metadata().is_ok_and(|meta| meta.dev() != here)).expect("a second drive");
+    for replaced in [false, true] {
+        let other = TestDir::new_in("undodrives", there);
+        let (source, copied, landed) = (d.join("item"), d.join("copied"), other.join("copied"));
+        let _ = fs::remove_file(&source);
+        symlink("ours", &source).unwrap();
+        let mut first = copy(&source, &copied);
+        let input = ItemIdentity::inspect(&copied).unwrap();
+        crate::backend::renamecompat::copy_then_remove(&copied, &landed).unwrap();
+        let moved = Entry { op: "move".into(), steps: vec![undo::moved(&copied, &landed, input).unwrap()] };
+        let Step::Moved { before, after, .. } = &moved.steps[0] else { panic!("a move") };
+        first.rebase(before, after);
+        let mut journal = Journal::new();
+        journal.push(first);
+        journal.push(moved);
+        let (at, aside) = (copied.clone(), d.join("aside"));
+        let hook = preflight::on_after_rename(move |_| {
+            if replaced {
+                let meta = at.symlink_metadata().unwrap();
+                fs::rename(&at, &aside).unwrap();
+                symlink("new!", &at).unwrap();
+                date_link(&at, (meta.mtime(), meta.mtime_nsec()));
+            }
+        });
+        journal.undo().unwrap();
+        drop(hook);
+        let second = journal.undo();
+        let left = fs::read_link(&copied).ok();
+        assert_eq!(left.as_deref(), replaced.then_some(Path::new("new!")), "{second:?}");
+        assert!(source.is_symlink() && second.is_err() == replaced, "replaced {replaced}: {second:?}");
+    }
+}
+
+fn date_link(at: &Path, (seconds, nanos): (i64, i64)) {
+    let path = std::ffi::CString::new(at.as_os_str().as_encoded_bytes()).unwrap();
+    let time = libc::timespec { tv_sec: seconds, tv_nsec: nanos };
+    // SAFETY: the path is a live NUL-terminated string and the call reads exactly the two times of the array.
+    let set = unsafe { libc::utimensat(libc::AT_FDCWD, path.as_ptr(), [time; 2].as_ptr(), libc::AT_SYMLINK_NOFOLLOW) };
+    assert_eq!(set, 0);
+}

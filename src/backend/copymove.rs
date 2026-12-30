@@ -80,6 +80,10 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
     })?;
     let seen = stamps::take();
     let mut published = p.durability.as_mut().and_then(|d| d.landed.take());
+    if let Err(error) = all_shown(p, dst) {
+        let copy_to_undo = retain_copy(p, dst, published);
+        return Err(Unmoved { error, copy_to_undo, retry_safe: false });
+    }
     // An unconfirmed copy is journaled like a partial one, so undo can take it back while the source stays whole.
     if let Err(e) = confirm_dest(p, dst) {
         let copy_to_undo = retain_copy(p, dst, published);
@@ -106,6 +110,18 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
         touch(p, parent);
     }
     Ok(())
+}
+
+// A link that the drive hides can be another program's by now, and then the source is the only one there is.
+pub(crate) fn all_shown(p: &Progress, dst: &Path) -> Result<(), FleaError> {
+    if !p.unverified_remnant() {
+        return Ok(());
+    }
+    Err(FleaError {
+        where_: "move".into(),
+        path: flea::bytename::path_text(dst).into_owned(),
+        msg: "the drive did not show where a copied link leads; both kept".into(),
+    })
 }
 
 pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut Option<ItemIdentity>) -> Result<(), FleaError> {

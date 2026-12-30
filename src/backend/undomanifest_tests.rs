@@ -277,17 +277,17 @@ fn a_symlink_the_copy_made_goes_without_touching_its_target() {
 }
 
 #[test]
-fn a_successful_copy_journals_no_manifest() {
+fn a_duplicated_folder_journals_whole_records_and_a_file_none() {
     let d = TestDir::new("undocopysuccess");
     let file = d.file("photo.jpg", "pixels");
     let (outcome, steps) = ops::duplicate(&file);
     assert!(outcome.is_ok());
-    assert!(matches!(&steps[..], [Step::Copied { manifest: None, .. }]), "a success keeps today's step: {:?}", steps);
+    assert!(matches!(&steps[..], [Step::Copied { manifest: None, .. }]), "a file is told by its own look: {:?}", steps);
     let src = d.dir("tree");
     std::fs::write(src.join("inside.txt"), "body").unwrap();
     let (outcome, steps) = ops::duplicate(&src);
     assert!(outcome.is_ok());
-    assert!(matches!(&steps[..], [Step::Copied { manifest: None, .. }]), "a successful tree too: {:?}", steps);
+    assert!(matches!(&steps[..], [Step::Copied { manifest: Some(handle), .. }] if handle.complete()), "{steps:?}");
 }
 
 fn walk_bins(root: &Path) -> Vec<PathBuf> {

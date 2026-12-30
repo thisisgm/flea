@@ -223,9 +223,18 @@ pub(crate) fn copy_seen(
         Some(e) => {
             stamps::take();
             p.partial = Some(dst.to_path_buf());
+            root::want_records(p);
             Err(e)
         }
-        None => Ok(()),
+        None => {
+            // Undo removes what a finished copy names, so one with a link that the drive hides names nothing.
+            if !p.for_move && p.unverified_remnant()
+                && let Some(durability) = p.durability.as_mut()
+            {
+                durability.landed = durability.landed.take().map(super::undo::ItemIdentity::unproven);
+            }
+            Ok(())
+        }
     }
 }
 
@@ -283,7 +292,10 @@ fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaE
     // A fifo, a socket and a device node are the rest, and none of them has contents copy_file could
     // stream: the fifo's open waits, the socket's fails, and the device's would never end.
     crate::backend::copynode::copy_node(&meta, src.at, dst, p.tree.is_some().then_some(src.at))?;
-    landed::made(p, dst, |made| made.file_type() == meta.file_type() && made.rdev() == meta.rdev())?;
+    landed::made(p, dst, |made| {
+        let same = made.file_type() == meta.file_type() && made.rdev() == meta.rdev();
+        if same { link::Seen::Ours } else { link::Seen::Replaced }
+    })?;
     if let Some(parent) = dst.named.parent() {
         touch(p, parent);
     }
@@ -329,7 +341,7 @@ mod link;
 pub(crate) use link::test_after_link;
 #[path = "copymove.rs"]
 mod movement;
-pub(crate) use movement::verify_copied_tree;
+pub(crate) use movement::{all_shown, verify_copied_tree};
 #[path = "copyregular.rs"]
 mod regular;
 #[path = "copyroot.rs"]

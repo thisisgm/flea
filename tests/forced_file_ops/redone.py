@@ -179,8 +179,9 @@ def link_source(other, name, target, nested):
     return source, Path(name, "nested/link")
 
 
-def replaced_link(fixture, wire, op, redo, item, change):
-    """Runs the operation up to a new link, where `change` takes the link's place, and then an Undo."""
+def replaced_link(fixture, wire, op, redo, item, change, lands):
+    """Runs the operation up to a new link, where `change` takes the link's place, and then an Undo. `lands` is whether the
+    operation still reports success."""
     source, dest, at = item
     if redo:
         wire.send(c="redo")
@@ -193,7 +194,7 @@ def replaced_link(fixture, wire, op, redo, item, change):
     change(place)
     wire.resume()
     done, seen = wire.until("redone", "error") if redo else wire.until("transferdone")
-    assert done["t"] == "error" if redo else done["ok"] == 0, (item, seen)
+    assert (done["t"] == "redone" if redo else done["ok"] == 1) == lands, (item, seen)
     return seen, wire.undo()
 
 
@@ -216,7 +217,12 @@ def to(target):
     return relink
 
 
-def linked(fixture, other, op, redo=False, target="two", changes=None, label="plain"):
+# An sshfs drive that serves /srv, one that does not say where its folder is, and a drive of another kind.
+SSHFS, HOME, OTHER = "fuse.sshfs me@nas:/srv", "fuse.sshfs me@nas:", "fuse.other nas:/srv"
+EVERY = (("copy", False), ("move", False), ("copy", True), ("move", True))
+
+
+def linked(fixture, other, op, redo=False, target="two", changes=None, label="plain", drive=None, lands=False):
     """Another program's item takes the name of a copied link before the copy looks at it. Undo leaves that item alone, and a
     move keeps its source."""
     for nested in (False, True):
@@ -228,20 +234,20 @@ def linked(fixture, other, op, redo=False, target="two", changes=None, label="pl
             if redo:
                 with fixture.backend() as wire:
                     taken_back(wire, op, source, dest, link=not nested)
-            with drive_table(fixture, dest, label):
+            with drive_table(fixture, dest, drive):
                 fixture.env["FLEA_FAULT_ONCE"] = "1"
                 with fixture.backend("linked", f"{dest}/" if nested else dest / at, "resume") as wire:
-                    seen, reply = replaced_link(fixture, wire, op, redo, (source, dest, at), change)
+                    seen, reply = replaced_link(fixture, wire, op, redo, (source, dest, at), change, lands)
                 del fixture.env["FLEA_FAULT_ONCE"]
             assert same(change, dest / at), (name, seen, reply)
             assert os.readlink(other / at) == target and (not nested or sorted(os.listdir(source)) == before), (name, seen)
 
 
 @contextmanager
-def drive_table(fixture, dest, label):
-    """An sshfs drive at `dest` that serves /srv, except for the plain cases."""
-    if label != "plain":
-        fixture.env.update(FLEA_FAULT_MOUNTS=mounted(fixture, dest, "fuse.sshfs me@nas:/srv"), FLEA_FAULT_SHOWN_ON=str(dest))
+def drive_table(fixture, dest, drive):
+    """The mount table with `drive` at `dest`, and the drive's own answers for the links there."""
+    if drive:
+        fixture.env.update(FLEA_FAULT_MOUNTS=mounted(fixture, dest, drive), FLEA_FAULT_SHOWN_ON=str(dest))
     yield
     for key in ("FLEA_FAULT_MOUNTS", "FLEA_FAULT_SHOWN_ON"):
         fixture.env.pop(key, None)
@@ -260,53 +266,85 @@ def move_keeps_source_of_replaced_link(fixture, other):
     linked(fixture, other, "move", True)
 
 
-def shown_differently(fixture, other, label, target, answer):
-    """Every operation takes a link whose target the drive does not show as it was stored, and Undo takes a copied one back. The
+def shown_differently(fixture, other, label, target, answer, drive=SSHFS, told=True):
+    """The drive shows a link's target in another way than it was stored. When that way still tells the link, every operation
+    takes it and Undo takes a copied one back. When it does not, the copy lands and Undo leaves it, and a move keeps both. The
     undo of a move has to read the target from the drive, so what it does there is the drive's own answer."""
-    for op, redo in (("copy", False), ("move", False), ("copy", True), ("move", True)):
+    for op, redo in EVERY:
         for nested in (False, True):
             name = f"shown-{label}-{op}-{redo}-{nested}"
             source, at = link_source(other, name, target, nested)
             dest = landing(fixture.root, f"to-{name}")
+            before = sorted(os.listdir(source)) if nested else None
             fixture.env["FLEA_FAULT_SHOWN"] = f"{target}={answer(nested)}"
             if redo:
                 with fixture.backend() as wire:
                     taken_back(wire, op, source, dest, link=not nested)
-            with drive_table(fixture, dest, label), fixture.backend() as wire:
+            with drive_table(fixture, dest, drive), fixture.backend() as wire:
                 if redo:
                     wire.send(c="redo")
-                    reply, _ = wire.until("redone", "error")
-                    assert reply["t"] == "redone", (name, reply)
+                    done, seen = wire.until("redone", "error")
                 else:
                     wire.transfer(op, source, dest)
-                    wire.transfer_result(name)
-                assert os.readlink(dest / at) == target and os.path.lexists(source) == (op == "copy"), name
-                if op == "copy":
+                    done, seen = wire.until("transferdone")
+                landed = done["t"] == "redone" if redo else done["ok"] == 1
+                assert landed == (told or op == "copy"), (name, seen)
+                assert os.readlink(dest / at) == target and os.path.lexists(source) == (op == "copy" or not told), (name, seen)
+                if op == "copy" and told:
                     reply = wire.undo()
                     assert reply["t"] == "undone" and not os.listdir(dest), (name, reply)
-                    assert os.readlink(other / at) == target, name
+            if not told:
+                # The history says so after a restart as well.
+                with drive_table(fixture, dest, drive), fixture.backend() as wire:
+                    reply = wire.undo()
+                assert os.readlink(dest / at) == target, (name, reply)
+                assert op == "move" or "did not show where a copied link leads" in reply["msg"], (name, reply)
+            if op == "copy" or not told:
+                assert os.readlink(other / at) == target and (not nested or sorted(os.listdir(source)) == before), name
 
 
 def link_target_not_shown(fixture, other):
-    """sshfs refuses to show a target that leads out of the drive. The length of the link still tells it from another one."""
-    for index, target in enumerate(("/elsewhere/two", "../two")):
-        shown_differently(fixture, other, f"hidden-{index}", target, lambda _: "!13")
+    """sshfs refuses to show a target that leads out of the drive. The length of the link tells some other links from it, and
+    not one of the same length, so neither Undo nor a move removes anything by it."""
+    for index, (target, alike) in enumerate((("/elsewhere/two", "/elsewhere/one"), ("../two", "../one"))):
+        shown_differently(fixture, other, f"hidden-{index}", target, lambda _: "!13", told=False)
         longer = f"{target}s"
-        fixture.env["FLEA_FAULT_SHOWN"] = f"{target}=!13\n{longer}=!13"
-        for op, redo in (("copy", False), ("move", False), ("copy", True), ("move", True)):
-            linked(fixture, other, op, redo, target, lambda _: (write, to(longer)), f"hidden-{index}")
+        fixture.env["FLEA_FAULT_SHOWN"] = "\n".join(f"{link}=!13" for link in (target, longer, alike))
+        for op, redo in EVERY:
+            linked(fixture, other, op, redo, target, lambda _: (write, to(longer)), f"hidden-{index}", SSHFS)
+            linked(fixture, other, op, redo, target, lambda _: (to(alike),), f"alike-{index}", SSHFS, op == "copy")
+
+
+def link_refused_on_other_drive(fixture, other):
+    """Only sshfs hides a target. A link that cannot be read on another drive is not taken for the copied one by its length."""
+    target, alike = "/elsewhere/two", "/elsewhere/one"
+    fixture.env["FLEA_FAULT_SHOWN"] = f"{target}=!13\n{alike}=!13"
+    for op, redo in EVERY:
+        linked(fixture, other, op, redo, target, lambda _: (to(alike),), "other", OTHER)
+
+
+def way(nested, leaf="two"):
+    return f"../../{leaf}" if nested else leaf
 
 
 def link_target_rewritten(fixture, other):
     """sshfs can show an absolute target as the way from the link to it. Another link shows another way."""
-    def way(nested, leaf="two"):
-        return f"../../{leaf}" if nested else leaf
-
     shown_differently(fixture, other, "way", "/srv/two", way)
-    for op, redo in (("copy", False), ("move", False), ("copy", True), ("move", True)):
+    shown_differently(fixture, other, "home", "/srv/two", way, HOME, False)
+    for op, redo in EVERY:
         for nested in (False, True):
             fixture.env["FLEA_FAULT_SHOWN"] = f"/srv/two={way(nested)}\n/srv/one={way(nested, 'one')}"
-            linked(fixture, other, op, redo, "/srv/two", lambda inside: (write, to("/srv/one")) if inside == nested else (), "way")
+            changes = (write, to("/srv/one"))
+            linked(fixture, other, op, redo, "/srv/two", lambda inside: changes if inside == nested else (), "way", SSHFS)
+
+
+def link_with_padded_target_is_another(fixture, other):
+    """A relative link that leads to the same place, padded with slashes to the same length, is still another link."""
+    fixture.env["FLEA_FAULT_SHOWN"] = "/srv/two=two"
+    for drive in (SSHFS, HOME):
+        for op, redo in EVERY:
+            label = f"padded-{drive == HOME}"
+            linked(fixture, other, op, redo, "/srv/two", lambda inside: () if inside else (to("two/////"),), label, drive)
 
 
 def move_undo_keeps_replaced_folder(fixture, other):
@@ -331,5 +369,5 @@ CASES = (
     redo_move_undo_keeps_replacement, redo_move_undo_clears_own_copy, redo_move_undo_keeps_same_tick_replacement,
     redo_copy_undo_keeps_replacement, redo_undo_clears_half_removed_copy, copy_undo_keeps_replaced_link,
     redo_copy_undo_keeps_replaced_link, move_undo_keeps_replaced_folder, move_keeps_source_of_replaced_link,
-    link_target_not_shown, link_target_rewritten,
+    link_target_not_shown, link_refused_on_other_drive, link_target_rewritten, link_with_padded_target_is_another,
 )

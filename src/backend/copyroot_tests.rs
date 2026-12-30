@@ -1,6 +1,6 @@
 use super::{test_after_publish, test_fail_settled};
 use crate::backend::collide::{tests::owned, Policy};
-use crate::backend::copyfile::{move_cross_device, test_after_link, test_force_exdev, Progress};
+use crate::backend::copyfile::{move_cross_device, test_after_link, test_before_folder_open, test_force_exdev, Progress};
 use crate::backend::copymanifest::test_room;
 use crate::backend::copystage::test_in_place;
 use crate::backend::durable::Durability;
@@ -219,4 +219,112 @@ fn undo_takes_back_a_cancelled_copy_that_would_not_go() {
     journal.push(Entry { op: "move".into(), steps: vec![step.unwrap_or_else(|| panic!("{}", error.msg))] });
     journal.undo().unwrap();
     assert_eq!((source.read_dir().unwrap().count(), landed.exists()), (10, false));
+}
+
+// The names of everything below a folder that holds what the other program wrote.
+fn theirs_in(folder: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    crate::backend::copyfile::deep::walk(folder, &mut |named, at, meta| {
+        if meta.is_file() && fs::read(at)? == b"theirs" {
+            found.push(named.file_name().unwrap().to_string_lossy().into_owned());
+        }
+        Ok(())
+    }).unwrap();
+    found
+}
+
+// The drive takes no link, so the folder is a partial copy, and there was no room for its records. Its own change time covers
+// the file that another program put in it, so nothing tells whose file that is.
+#[test]
+fn undo_keeps_a_file_put_in_a_partial_copy_without_records() {
+    for redone in [false, true] {
+        let d = TestDir::new("rootadded");
+        let source = d.dir("source/item");
+        fs::write(source.join("a"), "a").unwrap();
+        std::os::unix::fs::symlink("a", source.join("link")).unwrap();
+        let _drives = Drives::apart();
+        let (cancel, mut journal) = (Arc::new(AtomicBool::new(false)), Journal::new());
+        if redone {
+            journal.push(transfer(&d, false, &source, &cancel).1);
+            journal.undo().unwrap();
+        }
+        crate::backend::unheld::test_force_linkless(true);
+        test_in_place(true);
+        test_room(Some(0));
+        test_before_folder_open(|at| fs::write(at.join("added"), "theirs").unwrap());
+        let said = if redone {
+            journal.redo(1, &cancel, &channel().0).unwrap_err().msg
+        } else {
+            let entry = transfer(&d, false, &source, &cancel).1;
+            if !entry.steps.is_empty() {
+                journal.push(entry);
+            }
+            String::new()
+        };
+        let refused = journal.undo();
+        assert_eq!(theirs_in(&d.join("dest")), ["added"], "redone {redone}: {refused:?}");
+        assert!(refused.is_err() && (!redone || said.contains("undo cannot remove the partial copy of item")), "{said}");
+    }
+}
+
+// Another program's file takes the place of a link and the copy is cancelled right then. Neither the cleanup of the cancel nor
+// Undo removes that file, in a folder under its own name and in a hidden one.
+#[test]
+fn a_cancel_keeps_what_replaced_a_copied_link() {
+    for (in_place, moving) in [(false, false), (false, true), (true, false), (true, true)] {
+        let d = TestDir::new("rootcancelled");
+        let source = d.dir("source/item");
+        fs::write(source.join("a"), "a").unwrap();
+        fs::create_dir(source.join("nested")).unwrap();
+        std::os::unix::fs::symlink("nowhere", source.join("nested/link")).unwrap();
+        let _drives = Drives::apart();
+        test_in_place(in_place);
+        let (cancel, mut journal) = (Arc::new(AtomicBool::new(false)), Journal::new());
+        let late = Arc::clone(&cancel);
+        test_after_link(move |at| {
+            fs::remove_file(at).unwrap();
+            fs::write(at, "theirs").unwrap();
+            late.store(true, Ordering::Release);
+        });
+        let (ok, entry) = transfer(&d, moving, &source, &cancel);
+        let what = format!("in place {in_place}, moving {moving}");
+        assert_eq!((ok, theirs_in(&d.join("dest"))), (0, vec!["link".to_string()]), "{what}");
+        // A later copy to this folder sweeps the hidden leftovers of copies that died, and this one is not among them.
+        for left in fs::read_dir(d.join("dest")).unwrap() {
+            let name = left.unwrap().file_name().into_string().unwrap();
+            assert!(if in_place { name == "item" } else { name.ends_with("-kept") }, "{what}: {name}");
+        }
+        if !entry.steps.is_empty() {
+            journal.push(entry);
+        }
+        let undone = journal.undo();
+        assert_eq!(theirs_in(&d.join("dest")), ["link"], "{what}: {undone:?}");
+        assert!(source.join("nested/link").is_symlink() && source.join("a").exists(), "{what}");
+    }
+}
+
+// Undo copies a moved folder back from another drive, and another program's file takes the place of a link in it. The move
+// back is refused, and its cleanup leaves that file alone.
+#[test]
+fn a_refused_undo_of_a_move_keeps_what_replaced_a_link() {
+    use crate::backend::renamecompat::test_fail_renameat2;
+    for in_place in [false, true] {
+        let d = TestDir::new("rootback");
+        let (source, landed) = (d.dir("source/item"), d.join("dest/item"));
+        fs::create_dir(source.join("nested")).unwrap();
+        std::os::unix::fs::symlink("nowhere", source.join("nested/link")).unwrap();
+        let mut journal = Journal::new();
+        journal.push(transfer(&d, true, &source, &Arc::new(AtomicBool::new(false))).1);
+        assert!(landed.is_dir() && !source.exists());
+        let _drives = Drives::apart();
+        test_in_place(in_place);
+        test_fail_renameat2(libc::EXDEV);
+        test_after_link(|at| {
+            fs::remove_file(at).unwrap();
+            fs::write(at, "theirs").unwrap();
+        });
+        let refused = journal.undo();
+        assert_eq!(theirs_in(&d.join("source")), ["link"], "in place {in_place}: {refused:?}");
+        assert!(refused.is_err() && landed.join("nested/link").is_symlink(), "in place {in_place}");
+    }
 }

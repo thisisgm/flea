@@ -1,6 +1,6 @@
 // Confirm a copied folder is still what the copy left, before a move removes its source or Undo removes any of it.
 use super::{Handle, Writer, decode, remove::held_entry};
-use crate::backend::copyfile::{deep::{changed_since, walk}, held_path};
+use crate::backend::copyfile::{deep::{changed_since, walk_found}, held_path};
 use crate::backend::copyread::FUSE_MAGIC;
 use crate::backend::fsinfo::folder_magic;
 use crate::backend::iomount;
@@ -32,7 +32,7 @@ pub(crate) fn drive_type<T: Send + 'static>(
 // None is a drive that did not tell its type, or no folder at `root` any more, so nothing below it is verified.
 pub(crate) fn times_hold(root: &Path, to: &Path, cancel: &AtomicBool) -> Option<bool> {
     let named = root.to_path_buf();
-    drive_type(to, cancel, move || folder_magic(&named)).ok()?.ok().map(|magic| !own_times(magic))
+    drive_type(to, cancel, move || folder_magic(&named)).ok()?.ok()?.map(|magic| !own_times(magic))
 }
 
 pub(crate) fn own_times(magic: i64) -> bool {
@@ -102,7 +102,7 @@ impl Writer {
 
     // Whether the tree holds every recorded item as it was left and nothing else. The look ends at the first item more
     // than was recorded and at a cancel, so it never outgrows the record caps. Without usable records, or on a drive that
-    // does not tell its type, the tree is Unreadable.
+    // does not tell its type, the tree is Unreadable. A folder's names count as it is read, before they are kept.
     pub(crate) fn holds_only(&mut self, root: &Path, cancel: &AtomicBool) -> Tree {
         if !self.usable() {
             return Tree::Unreadable;
@@ -111,16 +111,21 @@ impl Writer {
         let Ok(records) = held else { return Tree::Unreadable };
         // Asked first, because the walk has no limit of its own on a drive that stopped answering.
         let Some(times) = times_hold(root, &self.root, cancel) else { return Tree::Unreadable };
-        let mut found = 0;
-        let walked = walk(root, &mut |_, _, _| {
+        // The root is the first of the items recorded, and the walk shows it last.
+        let (mut named, mut found) = (1, 0);
+        let more = || io::Error::from(io::ErrorKind::Interrupted);
+        let walked = walk_found(root, &mut || {
+            named += 1;
+            if named > self.count || cancel.load(Ordering::Relaxed) { Err(more()) } else { Ok(()) }
+        }, &mut |_, _, _| {
             found += 1;
-            if found > self.count || cancel.load(Ordering::Relaxed) {
-                return Err(io::ErrorKind::Interrupted.into());
-            }
-            Ok(())
+            if found > self.count || cancel.load(Ordering::Relaxed) { Err(more()) } else { Ok(()) }
         });
-        if cancel.load(Ordering::Relaxed) || walked.is_err() && found <= self.count {
+        if cancel.load(Ordering::Relaxed) || walked.is_err() && named.max(found) <= self.count {
             return Tree::Unreadable;
+        }
+        if named > self.count {
+            return Tree::Changed(PathBuf::new());
         }
         if found != self.count {
             return Tree::Changed(PathBuf::new());

@@ -220,7 +220,7 @@ fn copy_to_local_stage(
         let file_at = dir_at.join("part");
         let gio_dst = child_path(&file_at);
         let outcome = run_with_progress(src_named, &gio_dst, len, req.total, p);
-        let stage = Stage::existing_in_dir(dir_at, file_at);
+        let stage = Stage::existing_in_dir(dir_at, file_at, req.dest_magic);
         match outcome {
             Ok(gio::Outcome::Completed) => return Ok(Some(stage)),
             Ok(outcome @ (gio::Outcome::NoGio | gio::Outcome::Occupied)) => {

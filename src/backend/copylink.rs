@@ -29,28 +29,42 @@ pub(super) fn copy_symlink_at(src: At, dst: At, p: &mut Progress) -> Result<(), 
     Ok(())
 }
 
+// What a look at a link that was just made says.
+#[derive(Debug, PartialEq)]
+pub(super) enum Seen {
+    Ours,
+    // An sshfs drive does not show enough to tell this link from another one of the same length. The copy counts, and nothing
+    // is ever removed on the strength of it.
+    Hidden,
+    Replaced,
+}
+
 // Whether `at`, just seen as `meta`, is a link made with `target`. The bytes are compared, since a path comparison takes
 // "file" and "file/" for one target. An sshfs drive can refuse to show a target that leads out of it, or show another one,
-// and then the length it reports for the link still is the stored target's.
-pub(super) fn holds(at: &Path, meta: &Metadata, target: &OsStr) -> bool {
+// and then the length it reports for the link still is the stored target's. No other drive does that.
+pub(super) fn holds(at: &Path, meta: &Metadata, target: &OsStr) -> Seen {
     if !meta.is_symlink() {
-        return false;
+        return Seen::Replaced;
     }
-    let (to, sized) = (Path::new(target), meta.len() == target.len() as u64);
-    match std::fs::read_link(at) {
-        Ok(shown) => shown.as_os_str() == target || sized && rewritten(at, &shown, to).unwrap_or(false),
-        Err(e) => {
-            let leaves = to.is_absolute() || to.components().any(|part| part == Component::ParentDir);
-            e.kind() == ErrorKind::PermissionDenied && sized && leaves
-        }
+    let shown = std::fs::read_link(at);
+    if shown.as_ref().is_ok_and(|shown| shown.as_os_str() == target) {
+        return Seen::Ours;
+    }
+    if meta.len() != target.len() as u64 {
+        return Seen::Replaced;
+    }
+    let Some((link, source)) = on_sshfs(at) else { return Seen::Replaced };
+    let to = Path::new(target);
+    match shown {
+        Ok(shown) => rewritten(&link, &source, target.as_bytes(), shown.as_os_str().as_bytes()),
+        Err(e) if e.kind() == ErrorKind::PermissionDenied
+            && (to.is_absolute() || to.components().any(|part| part == Component::ParentDir)) => Seen::Hidden,
+        Err(_) => Seen::Replaced,
     }
 }
 
-// sshfs with transform_symlinks shows an absolute target as the way from the link to the same place on the drive.
-fn rewritten(at: &Path, shown: &Path, target: &Path) -> Option<bool> {
-    if !target.is_absolute() || shown.is_absolute() {
-        return None;
-    }
+// The link's place below the root of its sshfs drive, and what that drive serves.
+fn on_sshfs(at: &Path) -> Option<(PathBuf, PathBuf)> {
     let mounts = iomount::mount_table().ok()?;
     // The folder is reached through its descriptor, and the drive counts the way from its real name.
     let folder = at.parent()?.canonicalize().ok()?;
@@ -59,33 +73,57 @@ fn rewritten(at: &Path, shown: &Path, target: &Path) -> Option<bool> {
         return None;
     }
     let link = folder.strip_prefix(mount.mount()).ok()?.join(at.file_name()?);
-    let way = |base: &Path| target.strip_prefix(base).is_ok_and(|rest| same_parts(&way_to(&link, rest), shown));
-    let source = unescape_path(mount.source());
-    Some(match served(&source) {
-        Some(base) => way(base),
-        // The mount names a folder below the login folder, or no folder, so any part of the target can be the served one.
-        None => target.ancestors().any(way),
-    })
+    Some((link, unescape_path(mount.source()).to_path_buf()))
+}
+
+// sshfs with transform_symlinks shows an absolute target as the way from the link to the same place on the drive. With the
+// length, that way tells the target, unless the served folder is not known or the target can be spelled in two ways.
+fn rewritten(link: &Path, source: &Path, target: &[u8], shown: &[u8]) -> Seen {
+    if !target.starts_with(b"/") || shown.starts_with(b"/") {
+        return Seen::Replaced;
+    }
+    if let Some(base) = served(source).filter(|base| !loose(base) && !loose(target)) {
+        return match way_to(link, base, target) {
+            // A relative target of this very length would be shown just as it is.
+            Some(way) if way == shown && way.len() == target.len() => Seen::Hidden,
+            Some(way) if way == shown => Seen::Ours,
+            _ => Seen::Replaced,
+        };
+    }
+    let mut down = shown;
+    while let Some(rest) = down.strip_prefix(b"../") {
+        down = rest;
+    }
+    let ends = down.is_empty() || down == b"." || target.strip_suffix(down).is_some_and(|up| up.ends_with(b"/"));
+    if ends { Seen::Hidden } else { Seen::Replaced }
+}
+
+// Whether a path has slashes that another spelling of it can do without.
+fn loose(path: &[u8]) -> bool {
+    path.ends_with(b"/") || path.windows(2).any(|pair| pair == b"//")
 }
 
 // Sample input: "me@nas:/srv/files" serves /srv/files, and "me@nas:files" does not say where that is.
-fn served(source: &Path) -> Option<&Path> {
+fn served(source: &Path) -> Option<&[u8]> {
     let source = source.as_os_str().as_bytes();
     let colon = source.windows(2).position(|pair| pair == b":/")?;
-    Some(Path::new(OsStr::from_bytes(&source[colon + 1..])))
+    let base = &source[colon + 1..];
+    Some(base.strip_suffix(b"/").unwrap_or(base))
 }
 
-// Both paths start at the root of the drive. The link's own name is not a step on the way.
-fn way_to(link: &Path, target: &Path) -> PathBuf {
-    let shared = link.components().zip(target.components()).take_while(|(a, b)| a == b).count();
-    let up = link.components().count().saturating_sub(shared + 1);
-    std::iter::repeat_n(Component::ParentDir, up).chain(target.components().skip(shared)).collect()
-}
-
-// sshfs writes "." for the link's own folder.
-fn same_parts(a: &Path, b: &Path) -> bool {
-    let parts = |path: &'_ Path| path.components().filter(|part| *part != Component::CurDir).map(|part| part.as_os_str().to_owned()).collect::<Vec<_>>();
-    parts(a) == parts(b)
+// The way as sshfs spells it, or None for a target outside the served folder. The link's own name is not a step on the way.
+fn way_to(link: &Path, base: &[u8], target: &[u8]) -> Option<Vec<u8>> {
+    let below = target.strip_prefix(base)?;
+    let below = if below.is_empty() { below } else { below.strip_prefix(b"/")? };
+    let parts: Vec<&[u8]> = below.split(|byte| *byte == b'/').collect();
+    let shared = link.components().zip(&parts).take_while(|(step, part)| step.as_os_str().as_bytes() == **part).count();
+    let up = link.components().count().checked_sub(shared + 1)?;
+    let mut way = b"../".repeat(up);
+    way.extend(parts[shared..].join(&b'/'));
+    if way.is_empty() {
+        way.push(b'.');
+    }
+    Some(way)
 }
 
 #[cfg(test)]

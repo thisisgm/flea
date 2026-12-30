@@ -1,5 +1,6 @@
 use super::*;
 use crate::backend::testdir::TestDir;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn recorded(d: &TestDir, names: &[&str]) -> Handle {
     let root = d.dir("root");
@@ -211,4 +212,41 @@ fn an_unreadable_record_is_kept_with_a_plain_reason() {
     };
     assert_eq!(report.kept.len(), 1);
     assert_eq!(report.kept[0].reason, "the record of this copy could not be read");
+}
+
+#[test]
+fn saved_records_need_a_range_that_can_hold_them() {
+    let read = |tree: &str| Handle::from_tree(PathBuf::from("/d/copy"), Some(7), &crate::jsondoc::parse(tree).unwrap());
+    let good = read("[0,90,1,1]");
+    assert_eq!((good.count, good.complete()), (1, true));
+    for bad in ["[0,0,1,0]", "[0,0,1,1]", "[90,90,3,1]", "[90,0,1,1]", "[0,90,0,1]"] {
+        let handle = read(bad);
+        assert_eq!((handle.count, handle.complete()), (0, false), "{bad}");
+        assert!(handle.requires_records() && handle.records().is_err(), "{bad} is refused");
+    }
+}
+
+#[test]
+fn a_look_for_foreign_items_stops_at_the_first_name_too_many() {
+    let d = TestDir::new("manifestbudget");
+    let root = d.dir("root");
+    let mut writer = Writer::create(&root).unwrap();
+    writer.record(&root, &root.symlink_metadata().unwrap());
+    let cancel = AtomicBool::new(false);
+    assert!(matches!(writer.holds_only(&root, &cancel), Tree::Untouched));
+    for name in 0..9 {
+        std::fs::create_dir(root.join(name.to_string())).unwrap();
+    }
+    assert!(matches!(writer.holds_only(&root, &cancel), Tree::Changed(_)));
+    cancel.store(true, Ordering::Relaxed);
+    assert!(matches!(writer.holds_only(&root, &cancel), Tree::Unreadable));
+    let (mut named, mut seen) = (0, 0);
+    let ended = crate::backend::copyfile::deep::walk_found(&root, &mut || {
+        named += 1;
+        if named > 3 { Err(std::io::ErrorKind::Interrupted.into()) } else { Ok(()) }
+    }, &mut |_, _, _| {
+        seen += 1;
+        Ok(())
+    });
+    assert!(ended.is_err() && (named, seen) == (4, 0), "{named} names, {seen} items");
 }

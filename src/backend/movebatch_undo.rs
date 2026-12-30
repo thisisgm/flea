@@ -119,11 +119,11 @@ impl UndoBatch {
             || is_same_item_for_move(to, from)
         {
             self.flush(mounts, on_moved)?;
-            rename_path_with_retry(to, from, &mut self.retry_safe)?;
+            let published = rename_path_with_retry(to, from, &mut self.retry_safe)?;
             self.landed.push(self.at);
             if rebase {
                 let now = put_back(from, mounts)?;
-                if current.moved_to(&now) { on_moved(current, now); }
+                if let Some(now) = current.put_back(published, now) { on_moved(current, now); }
             }
             return Ok(());
         }
@@ -138,8 +138,9 @@ impl UndoBatch {
                 self.landed.push(self.at);
                 if rebase {
                     match put_back(from, mounts) {
-                        Ok(now) if current.moved_to(&now) => on_moved(current, now),
-                        Ok(_) => {}
+                        Ok(now) => {
+                            if let Some(now) = current.put_back(None, now) { on_moved(current, now); }
+                        }
                         Err(e) => {
                             self.flush(mounts, on_moved)?;
                             return Err(e);
@@ -156,7 +157,7 @@ impl UndoBatch {
                 fail.error.where_ = "rename".into();
                 self.retry_safe &= !fail.unverified_remnant;
                 match fail.partial.as_deref() {
-                    Some(partial) if partial == from => {
+                    Some(partial) if partial == from && !fail.unverified_remnant => {
                         if let Err(cleanup) = take_back(from, fail.published.as_ref()) {
                             self.retry_safe = false;
                             fail.error.path = from.to_string_lossy().into();

@@ -112,19 +112,28 @@ pub fn duplicate(path: &Path) -> (Result<PathBuf, FleaError>, Vec<Step>) {
         manifest: crate::backend::copymanifest::writer_for(path, &dst), durability: Some(&mut durability), for_move: false, copied_entries: 0 };
     match copy_any(path, &dst, &mut p) {
         Ok(()) => {
+            let records = p.manifest.take();
             drop(p);
             // Another item can have the name by now, so the step holds the copy as it landed.
             let landed = durability.landed.take();
             // The bytes landed; only the folder confirmation can still fail, so the step stays journalled either way.
             let unconfirmed = durability.flush_dirs().is_err();
-            match landed.map(|created| undo::copied_as(path, &dst, source, created)) {
+            let step = landed.map(|created| {
+                let mut step = undo::copied_as(path, &dst, source, created);
+                // On a FUSE or SMB drive only the records tell the items of a folder from another program's.
+                if let Step::Copied { manifest, .. } = &mut step {
+                    *manifest = crate::backend::copymanifest::finish_complete(records);
+                }
+                step
+            });
+            match step {
                 Some(step) if !unconfirmed => (Ok(dst), vec![step]),
                 Some(step) => (Err(named("duplicate", &dst, crate::backend::durable::DIR_UNCONFIRMED)), vec![step]),
                 None => (Err(crate::backend::opsreq::transferitem::unproven(&dst)), Vec::new()),
             }
         }
         Err(mut error) => {
-            // A success journals the plain step above, so its undo is byte-for-byte today's; only a partial carries what the copy managed to create.
+            // A partial carries the records of what the copy managed to create.
             let steps = Vec::from_iter(crate::backend::opsreq::transferitem::partial_step(path, source, &mut p, &mut error));
             (Err(error), steps)
         }

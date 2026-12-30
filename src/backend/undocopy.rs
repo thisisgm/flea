@@ -24,6 +24,9 @@ pub(super) fn remove_copied(
     // a copy that stopped partway, since only the records tell which of the items there are the copy's.
     let manifest = manifest.filter(|handle| !(handle.complete() && handle.gone()));
     let current = created.asked_in(to, mounts)?;
+    if created.is_unproven() {
+        return Err(copymanifest::undo_err(to, "the drive did not show where a copied link leads, so undo left the copy in place".into()));
+    }
     let manifest_root =
         manifest.is_some_and(|handle| !handle.complete()) && created.same_item(&current);
     if !manifest_root && !created.unchanged_for_move(&current) {

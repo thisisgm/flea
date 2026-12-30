@@ -5,7 +5,7 @@ use super::{ItemIdentity, Step, PASTE_OP};
 use crate::backend::copymanifest::{self, Outcome};
 use crate::backend::link::{self, LinkKind, Unlike};
 use crate::backend::redo::undone_in;
-use crate::backend::renamecompat::rename_path;
+use crate::backend::renamecompat::rename_path_with_retry;
 use crate::backend::statx::fresh::Share;
 use crate::error::{from_io, FleaError};
 use std::fs::File;
@@ -60,12 +60,15 @@ pub(super) fn reverse_in(
                     msg: "the moved item was replaced, so undo left it in place".into(),
                 });
             }
-            rename_path(to, from)?;
+            let published = rename_path_with_retry(to, from, &mut true)?;
             if !after.unchanged_for_move(&current) {
                 return Ok(Reversed::Done);
             }
             let now = ItemIdentity::inspect_in(from, mounts)?;
-            return Ok(if current.moved_to(&now) { Reversed::Moved(current, now) } else { Reversed::Done });
+            return Ok(match current.put_back(published, now) {
+                Some(now) => Reversed::Moved(current, now),
+                None => Reversed::Done,
+            });
         }
         Step::RemovedEmptyDir { path, mode } => {
             crate::backend::mergeapply::recreate_emptied(path, *mode)?

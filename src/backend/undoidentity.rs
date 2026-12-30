@@ -38,6 +38,13 @@ impl ItemIdentity {
             born: crate::backend::permissions::born_of(meta),
         }
     }
+    // For a copy that cannot be told from another program's item. No item has such a change time, so nothing matches it.
+    pub(crate) fn unproven(self) -> Self {
+        Self { ino: 0, changed: (0, 0), born: None, ..self }
+    }
+    pub(crate) fn is_unproven(&self) -> bool {
+        self.ino == 0 && self.changed == (0, 0)
+    }
     // The same by the number the asker knows the item under.
     pub(crate) fn looked(meta: &std::fs::Metadata, ino: u64) -> Self {
         Self { ino, ..Self::record(meta) }
@@ -123,10 +130,10 @@ impl ItemIdentity {
     pub(crate) fn unedited(&self, current: &Self) -> bool {
         self.same_item(current) && self.len == current.len && self.mtime == current.mtime
     }
-    // Whether the item Undo put back is the one at its old name now. An older copy step follows only this proof, since its own Undo
-    // deletes what it names. An item that crossed to another drive is copied, so there its length and date have to do.
-    pub(crate) fn moved_to(&self, now: &Self) -> bool {
-        if self.dev == now.dev { self.unedited(now) } else { self.same_content(now) }
+    // What an item is that Undo put back, for the older steps that name it. The Undo of an older copy deletes what its step names,
+    // so only a proof counts. A copy to another drive tells what it published, and a renamed item keeps number, length and date.
+    pub(crate) fn put_back(&self, published: Option<Self>, now: Self) -> Option<Self> {
+        published.or_else(|| self.unedited(&now).then_some(now))
     }
     // Any write or mode change moves the ctime, and no call can set it back.
     pub(crate) fn changed_after(&self, was: &Self) -> bool {

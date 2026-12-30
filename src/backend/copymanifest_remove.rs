@@ -32,8 +32,7 @@ pub(crate) fn remove_owned_in(handle: &Handle, mounts: &str, copies: &mut CopyCl
     // Settled before the first item goes. A folder that is gone has no drive to ask, and what is left of the copy is judged
     // by its change times too. Any other failure leaves the type unknown, so nothing is removed.
     let times = match drive_type(&handle.root, &AtomicBool::new(false), move || folder_magic(&root)) {
-        Ok(Ok(magic)) => !own_times(magic),
-        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Ok(Ok(magic)) => magic.is_none_or(|magic| !own_times(magic)),
         _ => return Outcome::Fallback,
     };
     remove_owned_at(handle, &handle.root, mounts, (false, true, times), copies)

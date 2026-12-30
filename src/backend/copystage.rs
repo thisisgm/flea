@@ -43,27 +43,30 @@ pub(crate) struct Stage {
     at: PathBuf,
     held: Held,
     settles_on_close: bool,
+    own_times: bool,
 }
 
 impl Stage {
     // Creates the file exclusively with the source's mode; inside a folder this copy staged, the folder hides it already.
     pub(crate) fn create(dst: &Path, magic: Option<i64>, mode: u32, inside: bool) -> io::Result<(Stage, File)> {
         let open = |at: &Path| std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(at);
+        let own_times = magic.is_none_or(crate::backend::copymanifest::own_times);
         if inside || !stages(magic) {
-            return open(dst).map(|file| (Stage { at: dst.to_path_buf(), held: Held::InPlace, settles_on_close: magic.is_none_or(|magic| magic == FUSE_MAGIC) }, file));
+            return open(dst).map(|file| (Stage { at: dst.to_path_buf(), held: Held::InPlace, settles_on_close: magic.is_none_or(|magic| magic == FUSE_MAGIC), own_times }, file));
         }
         let parent = dst.parent().unwrap_or(Path::new("/"));
         if let Some(file) = unnamed(parent, magic, mode)? {
             let at = crate::backend::copyfile::held_path(&file);
-            return Ok((Stage { at, held: Held::Unnamed, settles_on_close: false }, file));
+            return Ok((Stage { at, held: Held::Unnamed, settles_on_close: false, own_times }, file));
         }
         let (at, file) = sibling(parent, open)?;
-        Ok((Stage { at, held: Held::Sibling, settles_on_close: false }, file))
+        Ok((Stage { at, held: Held::Sibling, settles_on_close: false, own_times }, file))
     }
 
     // Wraps a file written inside a private 0700 .flea-part- folder (for example by a native gio download).
-    pub(crate) fn existing_in_dir(dir: PathBuf, file: PathBuf) -> Stage {
-        Stage { at: file, held: Held::PrivateDir(dir), settles_on_close: false }
+    pub(crate) fn existing_in_dir(dir: PathBuf, file: PathBuf, magic: Option<i64>) -> Stage {
+        let own_times = magic.is_none_or(crate::backend::copymanifest::own_times);
+        Stage { at: file, held: Held::PrivateDir(dir), settles_on_close: false, own_times }
     }
 
     // The path that reaches the file: its name, its sibling's, or its own descriptor's /proc entry.
@@ -87,6 +90,11 @@ impl Stage {
 
     pub(super) fn settles_on_close(&self) -> bool {
         self.settles_on_close
+    }
+
+    // Whether the drive can give the file a date of its own once it is closed.
+    pub(super) fn own_times(&self) -> bool {
+        self.own_times
     }
 
     pub(crate) fn staged(&self) -> bool {

@@ -75,3 +75,26 @@ fn a_two_hundred_fifty_five_byte_name_duplicates() {
     assert_eq!(std::fs::read_to_string(&made).unwrap(), "body");
     assert!(made.file_name().unwrap().len() <= NAME_MAX && steps.len() == 1);
 }
+
+// Change times prove nothing on a FUSE drive, so there only the records take a duplicated folder back.
+#[test]
+fn undo_takes_back_a_duplicated_folder_on_a_fuse_drive() {
+    use crate::backend::{copymanifest::test_room, fsinfo::test_magic, undo::{Entry, Journal}};
+    for records in [true, false] {
+        let d = TestDir::new("dupfolder");
+        let original = d.dir("item");
+        std::fs::create_dir(original.join("nested")).unwrap();
+        std::fs::write(original.join("nested/a"), "body").unwrap();
+        test_magic(Some(crate::backend::copyread::FUSE_MAGIC));
+        test_room((!records).then_some(0));
+        let (outcome, steps) = duplicate(&original);
+        test_room(None);
+        let mut journal = Journal::new();
+        journal.push(Entry { op: "duplicate".into(), steps });
+        let undone = journal.undo();
+        test_magic(None);
+        let made = outcome.map_err(|e| e.msg).unwrap();
+        assert_eq!((undone.is_ok(), made.exists()), (records, !records), "records {records}: {undone:?}");
+        assert!(original.join("nested/a").exists());
+    }
+}
