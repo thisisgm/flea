@@ -14,6 +14,9 @@ mod pictures_tests;
 #[cfg(test)]
 #[path = "row_pictures_tests.rs"]
 mod row_pictures_tests;
+#[cfg(test)]
+#[path = "rtl_paint_tests.rs"]
+mod rtl_paint_tests;
 mod tags;
 mod tip;
 

@@ -2,7 +2,7 @@
   "keys.label.35d0cc8746d0": "Voorbeeldachtergrond",
   "keys.action.previewBackground": "Achtergrond",
   "keys.action.clearSelection": "Selectie wissen",
-  "keys.action.clearTags": "Labels wissen",
+  "keys.action.clearTags": "Tags wissen",
   "keys.action.compressPassword": "Comprimeren met wachtwoord",
   "keys.action.sortCreated": "Sorteren op aanmaakdatum",
   "keys.action.sortKind": "Sorteren op type",
@@ -2936,5 +2936,14 @@
   "jump.label": "Spring naar",
   "keys.action.jumpTo": "Spring naar",
   "keys.action.nextJumpMatch": "Volgende sprongtreffer",
-  "keys.action.prevJumpMatch": "Vorige sprongtreffer"
+  "keys.action.prevJumpMatch": "Vorige sprongtreffer",
+  "palette.reason.pdf_only": "Alleen bij PDF-voorbeeld",
+  "emblem.synced": "Gesynchroniseerd",
+  "emblem.syncing": "Synchroniseren",
+  "emblem.partial": "Gedeeltelijk",
+  "emblem.conflict": "Conflict",
+  "emblem.excluded": "Uitgesloten",
+  "emblem.shared": "Gedeeld",
+  "emblem.error": "Fout",
+  "emblem.locked": "Vergrendeld"
 }

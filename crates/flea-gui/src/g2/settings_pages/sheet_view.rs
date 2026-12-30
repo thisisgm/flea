@@ -323,6 +323,11 @@ impl Render for SheetView {
             let pad = palette_layout::BOTTOM_PAD;
             card.child(self.palette_search_field(window, &ink, layout.field, cx))
                 .child(self.palette_results(&layout, &ink, window, cx))
+                .child(crate::accessibility::announcement(
+                    "palette-active-result",
+                    self.palette_active_announcement(),
+                    false,
+                ))
                 .children(
                     [
                         ("palette-scroll-top", pad + layout.body + 3., scroll > 0.),

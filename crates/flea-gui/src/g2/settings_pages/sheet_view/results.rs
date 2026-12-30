@@ -178,6 +178,7 @@ impl SheetView {
                     format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
                 )));
             }
+            let raw_keys = keys;
             let keys = self
                 .keys(&row.action, keys, key_run, lifted, ink)
                 .when(layout.share_chord_space, |keys| {
@@ -209,7 +210,16 @@ impl SheetView {
                     crate::controls::focus_row_edge(line, ink.controls, 0., lifted.then_some(edge));
                 crate::controls::hover_row(line, ink.controls, lifted, hover_on)
             };
-            let buttons = self.edit_buttons(index, &row.action, ink, cx, lifted, layout.stacked());
+            let buttons = self.edit_buttons(
+                index,
+                &row.action,
+                &label,
+                raw_keys,
+                ink,
+                cx,
+                lifted,
+                layout.stacked(),
+            );
             let line = if let Some(caption) = layout.caption {
                 line.flex_col()
                     .items_stretch()

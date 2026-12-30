@@ -2936,5 +2936,14 @@
   "jump.label": "Hüppa asukohta",
   "keys.action.jumpTo": "Hüppa asukohta",
   "keys.action.nextJumpMatch": "Järgmine hüppevaste",
-  "keys.action.prevJumpMatch": "Eelmine hüppevaste"
+  "keys.action.prevJumpMatch": "Eelmine hüppevaste",
+  "palette.reason.pdf_only": "Ainult PDF-eelvaates",
+  "emblem.synced": "Sünkroonitud",
+  "emblem.syncing": "Sünkroonimine",
+  "emblem.partial": "Osaline",
+  "emblem.conflict": "Konflikt",
+  "emblem.excluded": "Välistatud",
+  "emblem.shared": "Jagatud",
+  "emblem.error": "Tõrge",
+  "emblem.locked": "Lukustatud"
 }

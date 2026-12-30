@@ -6,10 +6,7 @@ use super::marks;
 use super::panel::{Panel, Side};
 use super::seams::{Ink, Request};
 use crate::list::Typeface;
-use flea::ui_logic_settings_pages::{
-    pages::SECTIONS,
-    rows::{Kind, Row},
-};
+use flea::ui_logic_settings_pages::{pages::SECTIONS, rows::Row};
 use gpui::{
     div, linear_color_stop, linear_gradient, prelude::*, px, Context, Div, EventEmitter,
     FocusHandle, KeyDownEvent, MouseButton, MouseUpEvent, Render, ScrollEvent, Stateful, Window,
@@ -183,29 +180,12 @@ impl SettingsView {
         let width = self.panel.pane.0;
         for line in &mut lines {
             line.lifted &= window.is_window_active() && !self.choice_menu.opened();
-            line.segment = line.row.kind == Kind::Choice && self.fits(line.row, width, window);
-            let room = self.room(line.row, line.segment, width, window);
-            line.summary = self.summary(line.row, room.value, window);
-            line.room = Some(room);
-            super::draw::user_keys::measure(
-                line,
-                &self.typeface,
-                &self.panel.catalog,
-                window,
-                width,
-            );
-            if line.row.kind == Kind::Hint && !line.row.elide_right {
-                line.units = self.hint_units(line.row, width, window);
-            }
+            self.layout_line(line, width, window);
         }
         let results: Option<Vec<Row>> =
             searching.then(|| lines.iter().map(|line| line.row.clone()).collect());
         let heights = if let Some(rows) = &results {
-            let measured = self.measure(
-                lines.iter().map(|line| (line.row, line.bold_run())),
-                width,
-                window,
-            );
+            let measured = self.measure_lines(&lines, width, window);
             g::heights(rows, &measured, self.panel.scale)
         } else {
             self.panel.heights()
@@ -380,7 +360,7 @@ impl Render for SettingsView {
                 .border_1()
                 .border_color(ink.muted_frame)
                 .rounded(px(corner))
-                .child(self.head(&ink, cx))
+                .child(self.head(&ink, card_w, window, cx))
                 .child(
                     div()
                         .flex()

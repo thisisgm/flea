@@ -2936,5 +2936,14 @@
   "jump.label": "Прескочи до",
   "keys.action.jumpTo": "Прескочи до",
   "keys.action.nextJumpMatch": "Следващо съвпадение",
-  "keys.action.prevJumpMatch": "Предишно съвпадение"
+  "keys.action.prevJumpMatch": "Предишно съвпадение",
+  "palette.reason.pdf_only": "Само за PDF преглед",
+  "emblem.synced": "Синхронизиран",
+  "emblem.syncing": "Синхронизиране",
+  "emblem.partial": "Частичен",
+  "emblem.conflict": "Конфликт",
+  "emblem.excluded": "Изключен",
+  "emblem.shared": "Споделен",
+  "emblem.error": "Грешка",
+  "emblem.locked": "Заключен"
 }

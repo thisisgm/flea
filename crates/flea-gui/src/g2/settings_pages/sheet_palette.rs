@@ -13,13 +13,6 @@ use flea::ui_logic_settings_pages::{
 use flea::ui_logic_trash_browser::host as trash_host;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::g2::settings_pages) enum PaletteScroll {
-    Selection,
-    // The wheel can move the viewport independently of the selected row.
-    Wheel,
-}
-
 // Off-sheet GUI listing actions that stay bound in keys.toml and belong in the Command Palette.
 const OFF_SHEET_ACTIONS: &[&str] = &[
     "print",
@@ -279,7 +272,6 @@ impl Sheet {
         let delta = delta - i64::from(!self.browsed && delta > 0);
         self.cursor = step_cursor(self.cursor as i64, delta, count) as usize;
         self.hover = None;
-        self.palette_scroll = PaletteScroll::Selection;
         self.moved = true;
         self.browsed = true;
     }
@@ -293,7 +285,6 @@ impl Sheet {
         }
         self.cursor = (self.cursor as i64 + delta).clamp(0, (count - 1) as i64) as usize;
         self.hover = None;
-        self.palette_scroll = PaletteScroll::Selection;
         self.moved = true;
         self.browsed = true;
     }
@@ -335,6 +326,26 @@ impl Sheet {
             }
             _ => {}
         }
+    }
+
+    pub(super) fn reranked_cursor(
+        &self,
+        selected: Option<&Candidate>,
+        kept: Option<usize>,
+        cursor: usize,
+        device: bool,
+    ) -> (usize, bool) {
+        if self.is_palette() && !(device && kept.is_none()) {
+            let was_disabled = selected.is_some_and(|row| row.disabled);
+            if let Some(index) = kept.filter(|&i| was_disabled || !self.ranked[i].disabled) {
+                return (index, false);
+            }
+            return (self.cursor, self.browsed && !self.ranked.is_empty());
+        }
+        (
+            kept.unwrap_or_else(|| cursor.min(self.ranked.len().saturating_sub(1))),
+            false,
+        )
     }
 
     pub(super) fn extend_places_and_recents(&self, all: &mut Vec<Candidate>) {

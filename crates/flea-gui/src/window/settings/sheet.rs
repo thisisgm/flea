@@ -120,7 +120,11 @@ impl Shell {
                     Eligibility::CAN_FORWARD,
                     !host.nav.history.paths(Stack::Forward).is_empty(),
                 );
-                let preview_ctx = host.preview.as_ref().map(|p| p.read(cx).key_context());
+                let preview_ctx = host
+                    .preview
+                    .as_ref()
+                    .filter(|p| p.read(cx).visible)
+                    .map(|p| p.read(cx).key_context());
                 elig.set(
                     Eligibility::HAS_PREVIEW,
                     preview_ctx.is_some() || self.quick_look_open(cx),
@@ -239,7 +243,7 @@ impl Shell {
             sheet.set_keyboard(self.sheet_keyboard(preset, window.layout_mirrored(), cx));
         } else {
             self.apply_trash_sheet(&mut sheet, cx);
-            sheet.rerank();
+            sheet.requery();
         }
         self.mount_sheet(sheet, window, cx);
     }

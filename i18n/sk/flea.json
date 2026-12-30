@@ -2,7 +2,7 @@
   "keys.label.35d0cc8746d0": "Pozadie náhľadu",
   "keys.action.previewBackground": "Pozadie",
   "keys.action.clearSelection": "Zrušiť výber",
-  "keys.action.clearTags": "Vymazať štítky",
+  "keys.action.clearTags": "Vymazať značky",
   "keys.action.compressPassword": "Komprimovať s heslom",
   "keys.action.sortCreated": "Zoradiť podľa vytvorenia",
   "keys.action.sortKind": "Zoradiť podľa typu",
@@ -3052,5 +3052,14 @@
   "jump.label": "Skočiť na",
   "keys.action.jumpTo": "Skočiť na",
   "keys.action.nextJumpMatch": "Ďalšia zhoda skoku",
-  "keys.action.prevJumpMatch": "Predchádzajúca zhoda"
+  "keys.action.prevJumpMatch": "Predchádzajúca zhoda",
+  "palette.reason.pdf_only": "Iba v náhľade PDF",
+  "emblem.synced": "Synchronizované",
+  "emblem.syncing": "Synchronizuje sa",
+  "emblem.partial": "Čiastočné",
+  "emblem.conflict": "Konflikt",
+  "emblem.excluded": "Vylúčené",
+  "emblem.shared": "Zdieľané",
+  "emblem.error": "Chyba",
+  "emblem.locked": "Zamknuté"
 }

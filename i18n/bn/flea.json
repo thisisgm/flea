@@ -2936,5 +2936,14 @@
   "jump.label": "এখানে যান",
   "keys.action.jumpTo": "এখানে যান",
   "keys.action.nextJumpMatch": "পরবর্তী জাম্প মিল",
-  "keys.action.prevJumpMatch": "পূর্ববর্তী জাম্প মিল"
+  "keys.action.prevJumpMatch": "পূর্ববর্তী জাম্প মিল",
+  "palette.reason.pdf_only": "শুধুমাত্র PDF প্রিভিউতে",
+  "emblem.synced": "সিঙ্ক হয়েছে",
+  "emblem.syncing": "সিঙ্ক হচ্ছে",
+  "emblem.partial": "আংশিক",
+  "emblem.conflict": "দ্বন্দ্ব",
+  "emblem.excluded": "বাদ দেওয়া",
+  "emblem.shared": "শেয়ার করা",
+  "emblem.error": "ত্রুটি",
+  "emblem.locked": "লক করা"
 }

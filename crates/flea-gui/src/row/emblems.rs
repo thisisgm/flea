@@ -185,6 +185,20 @@ pub fn take_recorded() -> Vec<PaintedEmblem> {
     RECORDED.with(|slot| slot.borrow_mut().take().unwrap_or_default())
 }
 
+/// Resolve the configured physical corner into logical window coordinates so mirrored RTL
+/// painting still places the badge and its stacking direction on the named physical side.
+pub fn logical_corner(corner: EmblemCorner, mirrored: bool) -> EmblemCorner {
+    if !mirrored {
+        return corner;
+    }
+    match corner {
+        EmblemCorner::BottomRight => EmblemCorner::BottomLeft,
+        EmblemCorner::BottomLeft => EmblemCorner::BottomRight,
+        EmblemCorner::TopRight => EmblemCorner::TopLeft,
+        EmblemCorner::TopLeft => EmblemCorner::TopRight,
+    }
+}
+
 /// Paint up to two theme-colored status badges anchored at the configured corner of `icon_slot`.
 /// `ground` is the opaque row ground color used for the subtle knockout halo.
 ///
@@ -209,6 +223,7 @@ pub fn paint(
     if count == 0 {
         return 0;
     }
+    let draw_corner = logical_corner(corner, window.layout_mirrored());
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
     let mut knockout_color = ground;
     knockout_color.a = 1.0;
@@ -218,7 +233,7 @@ pub fn paint(
         let Some(emblem) = shown[slot_index] else {
             continue;
         };
-        let bounds = badge_bounds(icon_slot, corner, style, slot_index);
+        let bounds = badge_bounds(icon_slot, draw_corner, style, slot_index);
         let halo = bounds.dilate(px(style.knockout));
         let halo_radius = px((style.diameter / 2.0) + style.knockout);
         let badge_fill = fill_color(emblem, &theme);
@@ -257,3 +272,7 @@ pub fn paint(
 #[cfg(test)]
 #[path = "emblems_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "emblems_rtl_tests.rs"]
+mod rtl_tests;

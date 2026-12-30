@@ -39,6 +39,10 @@ impl ListElement {
         facts: &flea::protocol::RowFacts,
         (position, index): (usize, usize),
         state: RowState,
+        (emblems, words): (
+            flea::ui_logic_plugin_settings::emblems::EmblemPair,
+            &crate::row::format::Words,
+        ),
         row_height: f32,
     ) {
         let grow = self.states.grow;
@@ -50,7 +54,7 @@ impl ListElement {
                 point(viewport.left(), viewport.top() + px(top)),
                 size(viewport.size.width, px(height)),
             ),
-            node: row_node(facts, state),
+            node: row_node(facts, state, emblems, words),
             target: ListingRow::new(self.held.listing, index, position, facts),
             focused: state.cursor && self.states.focused,
         });
@@ -90,10 +94,23 @@ impl ListElement {
     }
 }
 
-fn row_node(facts: &flea::protocol::RowFacts, state: RowState) -> Node {
+fn row_node(
+    facts: &flea::protocol::RowFacts,
+    state: RowState,
+    emblems: flea::ui_logic_plugin_settings::emblems::EmblemPair,
+    words: &crate::row::format::Words,
+) -> Node {
     let display = crate::list::outline::display(facts);
     let mut node = Node::new(Role::ListItem);
     node.set_label(crate::row::shown_name(&display.name).as_ref());
+    let badges: Vec<&str> = emblems
+        .into_iter()
+        .flatten()
+        .map(|emblem| words.emblem_label(emblem))
+        .collect();
+    if !badges.is_empty() {
+        node.set_description(badges.join(", "));
+    }
     node.set_selected(state.selected);
     node.add_action(Action::Click);
     if state.cursor {

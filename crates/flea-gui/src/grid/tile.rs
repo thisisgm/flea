@@ -65,6 +65,10 @@ pub struct Shaping {
     pub scale: f32,
 }
 
+fn trim_caption_end(text: &str) -> &str {
+    text.trim_end_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
+}
+
 fn shaped(
     text: &str,
     range: Range<usize>,
@@ -74,15 +78,19 @@ fn shaped(
     window: &Window,
 ) -> Line {
     let (rtl, suffix_at, marks) = style;
-    let trimmed = if rtl { text.trim_end() } else { text };
+    let trimmed = trim_caption_end(text);
     let suffix = suffix_at.and_then(|at| trimmed.get(at..));
     let (label, indices) = filename::display_with_suffix(trimmed, rtl, suffix);
     let text_system = window.text_system();
-    let layout = if !marks.is_empty() {
-        let mut spans: Vec<(usize, usize)> = marks
-            .iter()
-            .map(|mark| indices.span((mark.start, mark.end.min(trimmed.len()))))
-            .collect();
+    let mut spans: Vec<(usize, usize)> = marks
+        .iter()
+        .filter_map(|mark| {
+            let start = mark.start.min(trimmed.len());
+            let end = mark.end.min(trimmed.len());
+            (start < end).then(|| indices.span((start, end)))
+        })
+        .collect();
+    let layout = if !spans.is_empty() {
         spans.sort_unstable();
         let runs = crate::columns::cache::bold_runs(&label, &spans, font);
         text_system.layout_line(label.as_ref(), size, &runs, None)
@@ -98,14 +106,7 @@ fn shaped(
         text_system.layout_line(label.as_ref(), size, &[run], None)
     };
     let run = GlyphRun::new(layout);
-    let centred = if rtl {
-        f32::from(run.line().width)
-    } else {
-        let trimmed = text
-            .trim_end_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
-            .len();
-        f32::from(run.line().x_for_index(trimmed))
-    };
+    let centred = f32::from(run.line().width);
     Line {
         run,
         range,
@@ -203,14 +204,16 @@ pub fn washes(tile: &Tile, marks: &[LineMark], label_width: f32, line_height: f3
         let Some(line) = tile.lines.get(mark.line) else {
             continue;
         };
+        let trimmed_len = trim_caption_end(&tile.caption[line.range.clone()]).len();
+        let start = mark.run.start.min(trimmed_len);
+        let end = mark.run.end.min(trimmed_len);
+        if start >= end {
+            continue;
+        }
         let layout = line.run.line();
-        let bytes = line.indices.span((mark.run.start, mark.run.end));
+        let bytes = line.indices.span((start, end));
         let height = f32::from(layout.ascent + layout.descent).ceil();
-        let centred = if line.rtl {
-            line.centred
-        } else {
-            f32::from(layout.x_for_index(mark.centred))
-        };
+        let centred = line.centred;
         for (from, to) in filename::washes(layout, &[bytes], line.rtl) {
             out.push(Rect {
                 x: (label_width - centred) / 2. + f32::from(from),

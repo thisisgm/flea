@@ -2,7 +2,7 @@
   "keys.label.35d0cc8746d0": "Bakgrunn for forhåndsvisning",
   "keys.action.previewBackground": "Bakgrunn",
   "keys.action.clearSelection": "Fjern merking",
-  "keys.action.clearTags": "Fjern merkelapper",
+  "keys.action.clearTags": "Fjern etiketter",
   "keys.action.compressPassword": "Komprimer med passord",
   "keys.action.sortCreated": "Sorter etter opprettet",
   "keys.action.sortKind": "Sorter etter type",
@@ -2936,5 +2936,14 @@
   "jump.label": "Hopp til",
   "keys.action.jumpTo": "Hopp til",
   "keys.action.nextJumpMatch": "Neste hopptreff",
-  "keys.action.prevJumpMatch": "Forrige hopptreff"
+  "keys.action.prevJumpMatch": "Forrige hopptreff",
+  "palette.reason.pdf_only": "Kun ved PDF-forhåndsvisning",
+  "emblem.synced": "Synkronisert",
+  "emblem.syncing": "Synkroniserer",
+  "emblem.partial": "Delvis",
+  "emblem.conflict": "Konflikt",
+  "emblem.excluded": "Utelatt",
+  "emblem.shared": "Delt",
+  "emblem.error": "Feil",
+  "emblem.locked": "Låst"
 }

@@ -2,7 +2,7 @@
   "keys.label.35d0cc8746d0": "Nền bản xem trước",
   "keys.action.previewBackground": "Nền",
   "keys.action.clearSelection": "Bỏ chọn",
-  "keys.action.clearTags": "Xóa thẻ",
+  "keys.action.clearTags": "Xóa nhãn",
   "keys.action.compressPassword": "Nén có mật khẩu",
   "keys.action.sortCreated": "Sắp xếp theo ngày tạo",
   "keys.action.sortKind": "Sắp xếp theo loại",
@@ -2820,5 +2820,14 @@
   "jump.label": "Nhảy tới",
   "keys.action.jumpTo": "Nhảy tới",
   "keys.action.nextJumpMatch": "Kết quả nhảy tiếp theo",
-  "keys.action.prevJumpMatch": "Kết quả nhảy trước đó"
+  "keys.action.prevJumpMatch": "Kết quả nhảy trước đó",
+  "palette.reason.pdf_only": "Chỉ trong xem trước PDF",
+  "emblem.synced": "Đã đồng bộ",
+  "emblem.syncing": "Đang đồng bộ",
+  "emblem.partial": "Một phần",
+  "emblem.conflict": "Xung đột",
+  "emblem.excluded": "Đã loại trừ",
+  "emblem.shared": "Đã chia sẻ",
+  "emblem.error": "Lỗi",
+  "emblem.locked": "Đã khóa"
 }

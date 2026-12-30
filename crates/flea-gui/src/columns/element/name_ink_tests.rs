@@ -235,3 +235,102 @@ fn columns_cursor_on_a_marked_row_keeps_the_custom_selection_ink(cx: &mut TestAp
         "a focused cursor on a marked row keeps its selection ink"
     );
 }
+
+#[test]
+fn rtl_columns_match_highlight_lands_on_matched_glyphs() {
+    struct QueryTrack {
+        views: Rc<[TrackView]>,
+        held: Rc<crate::pane::Held>,
+        focus: Rc<Focus>,
+        paint: Rc<RefCell<TrackPaint>>,
+    }
+    impl Render for QueryTrack {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(
+                TrackElement::new(
+                    self.views.clone(),
+                    0,
+                    Some(self.held.clone()),
+                    self.focus.clone(),
+                    0.,
+                    None,
+                    self.paint.clone(),
+                    Rc::default(),
+                )
+                .with_query("re".into())
+                .with_languages(false),
+            )
+        }
+    }
+    let listing = held(vec![
+        RowFacts {
+            name: "Projects".into(),
+            mode: 0o100644,
+            ..RowFacts::default()
+        },
+        RowFacts {
+            name: "Other".into(),
+            mode: 0o100644,
+            ..RowFacts::default()
+        },
+    ]);
+    let mut cx = real_cx();
+    let paint = Rc::new(RefCell::new(TrackPaint::new(bench_typeface())));
+    let window = cx.open_window(size(px(320.), px(200.)), |window, _| {
+        window.set_scale_factor(1.);
+        window.set_layout_mirrored(true);
+        QueryTrack {
+            views: vec![TrackView {
+                slot: Slot::Active,
+                x: 0.,
+                width: 320.,
+                path: "/docs".into(),
+                rows: TrackRows::Listing,
+                dim: false,
+                lifted: None,
+                lifted_at: None,
+                divider: false,
+                state: TrackState::Rows,
+                enabled: true,
+            }]
+            .into(),
+            held: listing,
+            focus: Rc::new(Focus {
+                cursor: Some(1),
+                ..Focus::default()
+            }),
+            paint: paint.clone(),
+        }
+    });
+    let (quads, win_w, name_x, line_width, wash_start, wash_end) = cx
+        .update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx);
+            let p = paint.borrow();
+            let drawn = p.drawn.as_ref().unwrap();
+            let (_, prepared, _) = &p.visible[0];
+            let prepared = prepared.as_ref().unwrap();
+            let (from, to) = prepared.washes(false, false)[0];
+            let name_x = super::cells_in(320., &drawn.metrics, true, false, drawn.size_w).name_x;
+            (
+                window.painted_quads(),
+                f32::from(window.viewport_size().width),
+                name_x,
+                f32::from(prepared.name(false).line().width),
+                f32::from(from),
+                f32::from(to),
+            )
+        })
+        .unwrap();
+    let expected_phys_left = win_w - (name_x + line_width) + wash_start;
+    let expected_phys_width = wash_end - wash_start;
+    let hit = quads.iter().find(|q| {
+        (q.bounds.origin.x.0 - expected_phys_left).abs() <= 1.0
+            && (q.bounds.size.width.0 - expected_phys_width).abs() <= 1.0
+    });
+    assert!(
+        hit.is_some(),
+        "expected RTL columns wash at x={expected_phys_left:.2} w={expected_phys_width:.2}; quads={:?}",
+        quads.iter().map(|q| q.bounds).collect::<Vec<_>>()
+    );
+}

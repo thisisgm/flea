@@ -2820,5 +2820,14 @@
   "jump.label": "바로 이동",
   "keys.action.jumpTo": "바로 이동",
   "keys.action.nextJumpMatch": "다음 이동 일치",
-  "keys.action.prevJumpMatch": "이전 이동 일치"
+  "keys.action.prevJumpMatch": "이전 이동 일치",
+  "palette.reason.pdf_only": "PDF 미리 보기에서만 사용 가능",
+  "emblem.synced": "동기화됨",
+  "emblem.syncing": "동기화 중",
+  "emblem.partial": "부분 동기화",
+  "emblem.conflict": "충돌",
+  "emblem.excluded": "제외됨",
+  "emblem.shared": "공유됨",
+  "emblem.error": "오류",
+  "emblem.locked": "잠김"
 }

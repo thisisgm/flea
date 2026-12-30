@@ -249,4 +249,14 @@ fn tailnet_sidebar_rows_announce_online_or_offline_not_mounted() {
     row.mounted = Some(true);
     let device_mounted = row_node(&row, Group::Device, &model, true, &catalog);
     assert_eq!(device_mounted.description(), Some("Mounted"));
+    row.usage = Some(usage::LaidUsage {
+        bar_rect: rect,
+        fill_width: 40.,
+        percent: 38,
+        tone: usage::UsageTone::Accent,
+        label: "38%".into(),
+        label_rect: None,
+    });
+    let with_usage = row_node(&row, Group::Device, &model, true, &catalog);
+    assert_eq!(with_usage.description(), Some("Mounted, 38%"));
 }

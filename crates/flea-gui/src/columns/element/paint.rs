@@ -84,23 +84,14 @@ impl TrackElement {
                 }
                 if let Some(prepared) = prepared {
                     let chevron = prepared.dir && (cursor || lifted);
-                    for &(from, to) in prepared.washes(chevron, cursor) {
+                    let washes = prepared.washes(chevron, cursor);
+                    if !washes.is_empty() {
                         let line = prepared.name(chevron).line();
                         let x = left + px(cells_in(width, metrics, active, chevron, size_w).name_x);
-                        let y = top + (px(self.band) - line.ascent - line.descent) / 2.;
-                        window.paint_quad(fill(
-                            Bounds::new(
-                                point(x + from, y),
-                                size(to - from, line.ascent + line.descent),
-                            ),
-                            if selected {
-                                palette.selection.matched
-                            } else {
-                                palette
-                                    .accent
-                                    .opacity(crate::g2::file_search::run::RUN_WASH)
-                            },
-                        ));
+                        let y = top + (px(self.band) - (line.ascent + line.descent)) / 2.;
+                        paint_washes::paint_name_washes(
+                            washes, line, x, y, selected, &palette, window,
+                        );
                     }
                 }
             }
@@ -392,6 +383,9 @@ fn name_ink(
     }
     hidden
 }
+
+#[path = "paint_washes.rs"]
+mod paint_washes;
 
 #[cfg(test)]
 #[path = "name_ink_tests.rs"]

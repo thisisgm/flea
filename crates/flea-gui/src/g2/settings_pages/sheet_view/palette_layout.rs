@@ -1,7 +1,68 @@
-//! A single set of dimensions for the palette card and its scroll viewport.
-use super::{fit, SheetView, CLAMP, PAD};
+//! A single set of dimensions and row inks for the palette card and its scroll viewport.
+use super::{fit, Ink, SheetView, CLAMP, PAD};
 use crate::g2::settings_pages::geometry::Scale;
-use gpui::Window;
+use crate::palette::{color, on_ground};
+use gpui::{Hsla, Window};
+
+pub(super) fn palette_rows(ink: &Ink) -> [Ink; 3] {
+    [(0., 1.), (0.065, 1.22), (0.15, 1.42)]
+        .map(|(tint, separation)| palette_row(ink, tint, separation))
+}
+
+fn palette_row(ink: &Ink, tint: f32, separation: f64) -> Ink {
+    let surface = on_ground(
+        ink.surface.blend(ink.accent.opacity(tint)),
+        color(ink.surface).quantized(),
+        separation,
+    );
+    let ground = color(surface).quantized();
+    let foreground = on_ground(ink.foreground, ground, 7.1);
+    Ink {
+        surface,
+        foreground,
+        muted: on_ground(ink.muted, ground, 5.6),
+        controls: crate::controls::Colors {
+            disabled_ink: on_ground(ink.controls.disabled_ink, ground, 4.65),
+            focus: on_ground(ink.controls.focus, ground, 3.15),
+            ..ink.controls
+        },
+        ..*ink
+    }
+}
+
+pub(super) fn match_wash(surface: Hsla, accent: Hsla) -> Hsla {
+    on_ground(
+        surface.blend(accent.opacity(0.22)),
+        color(surface).quantized(),
+        1.38,
+    )
+}
+
+pub(super) struct KeycapInk {
+    pub(super) fill: Hsla,
+    pub(super) border: Hsla,
+    pub(super) text: Hsla,
+    pub(super) wash: Hsla,
+}
+
+pub(super) fn keycap_ink(ink: &Ink, disabled: bool, matched: bool) -> KeycapInk {
+    let (tint, text) = if disabled {
+        (0.03, ink.controls.disabled_ink)
+    } else if matched {
+        (0.06, ink.foreground)
+    } else {
+        (0.06, ink.muted)
+    };
+    let fill = ink.surface.blend(ink.foreground.opacity(tint));
+    let ground = color(fill).quantized();
+    let border = on_ground(ink.muted_frame, color(ink.surface).quantized(), 3.15);
+    KeycapInk {
+        fill,
+        border: on_ground(border, ground, 3.15),
+        text: on_ground(text, ground, if disabled { 4.65 } else { 5.6 }),
+        wash: match_wash(fill, ink.accent),
+    }
+}
 
 const WIDTH: f32 = 540.;
 const MAX_HEIGHT: f32 = 460.;

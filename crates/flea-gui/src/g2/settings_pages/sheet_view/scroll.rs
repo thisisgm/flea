@@ -1,6 +1,5 @@
 //! The sheet's scroll: the resting grid or the results under the wheel, and the highlighted result kept in view.
 use super::{card_rect, results::ResultRows, SheetView, FIELD_H, PAD, STACK_GAP, TITLE_H};
-use crate::g2::settings_pages::sheet::PaletteScroll;
 use crate::g2::settings_pages::wheel::travel;
 use gpui::{div, prelude::*, px, Context, Div, KeyDownEvent, ScrollEvent, Window};
 
@@ -93,7 +92,6 @@ impl SheetView {
         if std::mem::take(&mut self.sheet.moved)
             && let Some((top, bottom)) = layout.selected
         {
-            self.sheet.palette_scroll = PaletteScroll::Selection;
             let scroll = self.sheet.scroll;
             self.sheet.scroll = if top < scroll {
                 top
@@ -107,8 +105,8 @@ impl SheetView {
         self.probe.clear();
     }
 
-    pub(super) fn reveal_wheel_hidden_selection(&mut self, window: &Window) -> bool {
-        if self.sheet.palette_scroll != PaletteScroll::Wheel || !self.sheet.browsed {
+    pub(super) fn reveal_hidden_selection(&mut self, window: &Window) -> bool {
+        if !self.sheet.browsed {
             return false;
         }
         let layout = self.palette_layout(window);
@@ -205,7 +203,6 @@ impl SheetView {
         let travel = travel(event.delta, viewport);
         let scroll = (self.sheet.scroll + travel).clamp(0., most);
         if palette && travel != 0. && scroll != self.sheet.scroll {
-            self.sheet.palette_scroll = PaletteScroll::Wheel;
             self.sheet.moved = false;
         }
         self.sheet.scroll = scroll;

@@ -248,3 +248,52 @@ fn list_accessibility_click_can_focus_the_other_dual_pane(cx: &mut TestAppContex
         });
     });
 }
+
+#[gpui::test]
+fn list_accessibility_exposes_active_status_badge_names_in_description(cx: &mut TestAppContext) {
+    use flea::ui_logic_plugin_settings::emblems::Emblem;
+    let face = Typeface::omarchy_default();
+    let state = Rc::new(RefCell::new(ListState::with_words(
+        face,
+        crate::row::format::Words::from_catalog(&crate::test_catalogs::english()),
+    )));
+    let (listing, mut cx) = cx.add_window_view(|_, _| Listing {
+        held: Rc::new(Held {
+            listing: 1,
+            total: 3,
+            start: 0,
+            rows: vec![
+                RowFacts {
+                    name: "plain.txt".into(),
+                    ..RowFacts::default()
+                },
+                RowFacts {
+                    name: "synced.txt".into(),
+                    emblems: [Some(Emblem::Synced), None],
+                    ..RowFacts::default()
+                },
+                RowFacts {
+                    name: "pair.txt".into(),
+                    emblems: [Some(Emblem::Syncing), Some(Emblem::Shared)],
+                    ..RowFacts::default()
+                },
+            ],
+        }),
+        state: state.clone(),
+        rows: RowStates::cursor_only(1, 0),
+        scroll: 0.,
+        accessible: Rc::default(),
+    });
+    cx.simulate_resize(size(px(600.), px(200.)));
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx);
+    });
+    listing.read_with(&cx, |listing, _| {
+        let rows = listing.accessible.borrow();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].node.description(), None);
+        assert_eq!(rows[1].node.description(), Some("Synced"));
+        assert_eq!(rows[2].node.description(), Some("Syncing, Shared"));
+    });
+}

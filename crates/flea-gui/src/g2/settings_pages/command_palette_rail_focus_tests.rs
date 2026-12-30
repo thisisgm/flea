@@ -187,7 +187,7 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     // Activating Jump to from the Command Palette closes the palette and opens jump typing.
     shell.update(&mut cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().unwrap();
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             let pos = view
                 .sheet
                 .ranked
@@ -195,8 +195,11 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
                 .position(|r| r.action == "jumpTo")
                 .expect("jumpTo row");
             view.sheet.cursor = pos;
+            view.sheet.moved = true;
+            cx.notify();
         });
     });
+    cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     shell.read_with(&cx, |shell, _| {
@@ -270,7 +273,7 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
     cx.run_until_parked();
     shell.update(&mut cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().unwrap();
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             let pos = view
                 .sheet
                 .ranked
@@ -278,8 +281,11 @@ fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut Test
                 .position(|r| r.action == "nextJumpMatch")
                 .expect("nextJumpMatch row");
             view.sheet.cursor = pos;
+            view.sheet.moved = true;
+            cx.notify();
         });
     });
+    cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     shell.read_with(&cx, |shell, _| {

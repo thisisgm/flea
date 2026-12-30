@@ -30,6 +30,7 @@ pub struct Words {
     pub column_headings: String,
     pub sorted_ascending: String,
     pub sorted_descending: String,
+    pub emblems: [String; 8],
     /// Set once the words come from a catalog snapshot, whose thread already warmed the zone.
     pub ready: bool,
 }
@@ -52,7 +53,37 @@ impl Words {
             column_headings: catalog.tr("list.a11y.column_headings"),
             sorted_ascending: catalog.tr("list.a11y.sorted_ascending"),
             sorted_descending: catalog.tr("list.a11y.sorted_descending"),
+            emblems: [
+                catalog.tr("emblem.synced"),
+                catalog.tr("emblem.syncing"),
+                catalog.tr("emblem.partial"),
+                catalog.tr("emblem.conflict"),
+                catalog.tr("emblem.excluded"),
+                catalog.tr("emblem.shared"),
+                catalog.tr("emblem.error"),
+                catalog.tr("emblem.locked"),
+            ],
             ready: true,
+        }
+    }
+
+    pub fn emblem_label(&self, emblem: flea::ui_logic_plugin_settings::emblems::Emblem) -> &str {
+        use flea::ui_logic_plugin_settings::emblems::Emblem;
+        let (slot, fallback) = match emblem {
+            Emblem::Synced => (0, "Synced"),
+            Emblem::Syncing => (1, "Syncing"),
+            Emblem::Partial => (2, "Partial"),
+            Emblem::Conflict => (3, "Conflict"),
+            Emblem::Excluded => (4, "Excluded"),
+            Emblem::Shared => (5, "Shared"),
+            Emblem::Error => (6, "Error"),
+            Emblem::Locked => (7, "Locked"),
+        };
+        let label = self.emblems[slot].as_str();
+        if label.is_empty() {
+            fallback
+        } else {
+            label
         }
     }
 }

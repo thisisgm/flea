@@ -2820,5 +2820,14 @@
   "jump.label": "Lompat ke",
   "keys.action.jumpTo": "Lompat ke",
   "keys.action.nextJumpMatch": "Hasil berikutnya",
-  "keys.action.prevJumpMatch": "Hasil sebelumnya"
+  "keys.action.prevJumpMatch": "Hasil sebelumnya",
+  "palette.reason.pdf_only": "Hanya pratinjau PDF",
+  "emblem.synced": "Tersinkronisasi",
+  "emblem.syncing": "Menyinkronkan",
+  "emblem.partial": "Sebagian",
+  "emblem.conflict": "Konflik",
+  "emblem.excluded": "Dikecualikan",
+  "emblem.shared": "Dibagikan",
+  "emblem.error": "Galat",
+  "emblem.locked": "Terkunci"
 }

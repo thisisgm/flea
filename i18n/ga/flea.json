@@ -3284,5 +3284,14 @@
   "jump.label": "Léim go",
   "keys.action.jumpTo": "Léim go",
   "keys.action.nextJumpMatch": "Chéad mheaitseáil eile",
-  "keys.action.prevJumpMatch": "Meaitseáil roimhe seo"
+  "keys.action.prevJumpMatch": "Meaitseáil roimhe seo",
+  "palette.reason.pdf_only": "Réamhamharc PDF amháin",
+  "emblem.synced": "Sioncronaithe",
+  "emblem.syncing": "Ag sioncronú",
+  "emblem.partial": "Páirteach",
+  "emblem.conflict": "Coimhlint",
+  "emblem.excluded": "Eisiata",
+  "emblem.shared": "Comhroinnte",
+  "emblem.error": "Earráid",
+  "emblem.locked": "Faoi ghlas"
 }

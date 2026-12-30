@@ -62,8 +62,14 @@ fn segmented_track_contrast_clears_all_stock_palettes_and_fallback() {
                         "{name}: foreground polarity"
                     );
                     assert!(
-                        ratio(idle, rgb(track.hover)) >= 4.5,
+                        ratio(idle, rgb(track.hover)) >= 6.8,
                         "{name}: idle on hover"
+                    );
+                    let thin_glyph = well.mix(idle, 0.85).quantized();
+                    assert!(
+                        ratio(thin_glyph, well) >= 5.0,
+                        "{name}: simulated thin-glyph idle contrast {:.3}:1 < 5.0",
+                        ratio(thin_glyph, well)
                     );
                 }
                 let ink_floor = if !light && !high_contrast { 5.2 } else { 4.5 };
@@ -80,7 +86,7 @@ fn segmented_track_contrast_clears_all_stock_palettes_and_fallback() {
                             3.12
                         },
                     ),
-                    (idle, well, 4.5),
+                    (idle, well, 6.8),
                     (rgb(track.hover_ink), rgb(track.hover), 4.5),
                     (rgb(track.hover_ink), rgb(track.press), 4.5),
                     (thumb_ink, rgb(track.thumb_press), ink_floor),

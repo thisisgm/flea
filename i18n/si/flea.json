@@ -1027,7 +1027,7 @@
   "keys.action.menuRight": "මෙනුව දකුණට",
   "keys.action.movePaste": "මෙහි ගෙන එන්න",
   "keys.action.copyToOther": "අනෙක් කොටසට පිටපත්",
-  "keys.action.moveToOther": "අනෙක් කොටසට ගෙන යන්න",
+  "keys.action.moveToOther": "අනෙක් කොටසට මාරු",
   "keys.action.mute": "omarchy:keybindings.Mute",
   "keys.action.newFolder": "නව ෆෝල්ඩරය",
   "keys.action.nextSheet": "ඊළඟ පත්‍රය",
@@ -2936,5 +2936,14 @@
   "jump.label": "වෙත පනින්න",
   "keys.action.jumpTo": "වෙත පනින්න",
   "keys.action.nextJumpMatch": "ඊළඟ පැනීම් ගැළපුම",
-  "keys.action.prevJumpMatch": "පෙර පැනීම් ගැළපුම"
+  "keys.action.prevJumpMatch": "පෙර පැනීම් ගැළපුම",
+  "palette.reason.pdf_only": "PDF පෙරදසුනේ පමණි",
+  "emblem.synced": "සමමුහුර්තයි",
+  "emblem.syncing": "සමමුහුර්ත වෙමින්",
+  "emblem.partial": "අර්ධ",
+  "emblem.conflict": "ගැටුම",
+  "emblem.excluded": "බැහැර කළ",
+  "emblem.shared": "බෙදාගත්",
+  "emblem.error": "දෝෂය",
+  "emblem.locked": "අගුළු දැමූ"
 }

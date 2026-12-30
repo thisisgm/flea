@@ -32,6 +32,53 @@ impl GridElement {
             && self.overlay.drop.is_none()
     }
 
+    pub(super) fn paint_match_washes(
+        drawn: &Drawn,
+        origin: gpui::Point<Pixels>,
+        ink: &Ink,
+        window: &mut Window,
+    ) {
+        let Some(washes) = drawn.washes.as_deref().filter(|w| !w.is_empty()) else {
+            return;
+        };
+        let tint = if drawn.selected {
+            ink.selection.matched
+        } else {
+            ink.accent.opacity(super::MATCH_WASH)
+        };
+        let lines = drawn.tile.as_deref().map(|tile| tile.lines.as_slice());
+        for wash in washes {
+            let at = crate::grid::geometry::Rect {
+                x: drawn.caption.x + wash.x,
+                y: drawn.caption.y + wash.y,
+                ..*wash
+            };
+            let line_at = if drawn.pitch > 0. {
+                (wash.y / drawn.pitch).round().max(0.) as usize
+            } else {
+                0
+            };
+            let line_bounds = lines
+                .and_then(|lines| lines.get(line_at))
+                .map(|line| {
+                    let x = drawn.caption.x + (drawn.caption.width - line.centred) / 2.;
+                    bounds_of(
+                        origin,
+                        crate::grid::geometry::Rect {
+                            x,
+                            y: drawn.caption.y + wash.y,
+                            width: f32::from(line.run.line().width),
+                            height: wash.height,
+                        },
+                    )
+                })
+                .unwrap_or_else(|| bounds_of(origin, drawn.caption));
+            window.with_unmirrored(line_bounds, |window| {
+                window.paint_quad(gpui::fill(bounds_of(origin, at), tint));
+            });
+        }
+    }
+
     pub(super) fn paint_tile(
         &self,
         state: &GridState,

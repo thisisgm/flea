@@ -2936,5 +2936,14 @@
   "jump.label": "Μετάβαση σε",
   "keys.action.jumpTo": "Μετάβαση σε",
   "keys.action.nextJumpMatch": "Επόμενο ταίριασμα",
-  "keys.action.prevJumpMatch": "Προηγούμενο ταίριασμα"
+  "keys.action.prevJumpMatch": "Προηγούμενο ταίριασμα",
+  "palette.reason.pdf_only": "Μόνο σε προεπισκόπηση PDF",
+  "emblem.synced": "Συγχρονισμένο",
+  "emblem.syncing": "Συγχρονισμός",
+  "emblem.partial": "Μερικό",
+  "emblem.conflict": "Σύγκρουση",
+  "emblem.excluded": "Εξαιρεμένο",
+  "emblem.shared": "Κοινόχρηστο",
+  "emblem.error": "Σφάλμα",
+  "emblem.locked": "Κλειδωμένο"
 }

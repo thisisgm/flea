@@ -2936,5 +2936,14 @@
   "jump.label": "Hyppää kohteeseen",
   "keys.action.jumpTo": "Hyppää kohteeseen",
   "keys.action.nextJumpMatch": "Seuraava hyppyosuma",
-  "keys.action.prevJumpMatch": "Edellinen hyppyosuma"
+  "keys.action.prevJumpMatch": "Edellinen hyppyosuma",
+  "palette.reason.pdf_only": "Vain PDF-esikatselussa",
+  "emblem.synced": "Synkronoitu",
+  "emblem.syncing": "Synkronoidaan",
+  "emblem.partial": "Osittainen",
+  "emblem.conflict": "Ristiriita",
+  "emblem.excluded": "Ohitettu",
+  "emblem.shared": "Jaettu",
+  "emblem.error": "Virhe",
+  "emblem.locked": "Lukittu"
 }

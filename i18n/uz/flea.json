@@ -2936,5 +2936,14 @@
   "jump.label": "O‘tish",
   "keys.action.jumpTo": "O‘tish",
   "keys.action.nextJumpMatch": "Keyingi o‘tish mosligi",
-  "keys.action.prevJumpMatch": "Oldingi o‘tish mosligi"
+  "keys.action.prevJumpMatch": "Oldingi o‘tish mosligi",
+  "palette.reason.pdf_only": "Faqat PDF ko'rib chiqishda",
+  "emblem.synced": "Sinxronlangan",
+  "emblem.syncing": "Sinxronlanmoqda",
+  "emblem.partial": "Qisman",
+  "emblem.conflict": "Ziddiyat",
+  "emblem.excluded": "Chiqarib tashlangan",
+  "emblem.shared": "Ulashilgan",
+  "emblem.error": "Xato",
+  "emblem.locked": "Qulflangan"
 }

@@ -90,7 +90,18 @@ impl SheetView {
         ink: &Ink,
         primary: bool,
     ) -> Stateful<Div> {
-        let base = control(&id, &label);
+        self.edit_button_named(id, label.clone(), label, ink, primary)
+    }
+
+    fn edit_button_named(
+        &self,
+        id: String,
+        label: String,
+        aria_label: String,
+        ink: &Ink,
+        primary: bool,
+    ) -> Stateful<Div> {
+        let base = control(&id, &aria_label);
         let button = if primary {
             crate::controls::dialog_button(
                 base,
@@ -113,10 +124,13 @@ impl SheetView {
             .child(SharedString::from(label))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn edit_buttons(
         &self,
         index: usize,
         action: &str,
+        action_label: &str,
+        keys: &str,
         ink: &Ink,
         cx: &Context<Self>,
         lifted: bool,
@@ -126,6 +140,7 @@ impl SheetView {
             return None;
         }
         let catalog = &self.sheet.catalog;
+        let plain_keys = keys.trim_matches(|ch| matches!(ch, '\u{2066}'..='\u{2069}'));
         let width = self.edit_width;
         let mut buttons = div()
             .flex()
@@ -140,22 +155,19 @@ impl SheetView {
             return Some(buttons);
         }
         if self.sheet.custom_entries(action).next().is_some() {
+            let reset = catalog.tr("keys.edit.reset");
+            let aria = format!("{reset}: {action_label}");
             buttons = buttons.child(
-                self.edit_button(
-                    format!("sheet-reset-{action}"),
-                    catalog.tr("keys.edit.reset"),
-                    ink,
-                    false,
-                )
-                .w(px(self.reset_width))
-                .on_click(cx.listener({
-                    // The row this button was drawn for, wherever a requery has moved it since.
-                    let action = action.to_owned();
-                    move |view, _, _, cx| {
-                        view.reset(Some(&action), cx);
-                        cx.stop_propagation();
-                    }
-                })),
+                self.edit_button_named(format!("sheet-reset-{action}"), reset, aria, ink, false)
+                    .w(px(self.reset_width))
+                    .on_click(cx.listener({
+                        // The row this button was drawn for, wherever a requery has moved it since.
+                        let action = action.to_owned();
+                        move |view, _, _, cx| {
+                            view.reset(Some(&action), cx);
+                            cx.stop_propagation();
+                        }
+                    })),
             );
         }
         if self.sheet.can_bind(action) {
@@ -168,27 +180,28 @@ impl SheetView {
                     *fill = on_ground(*fill, ground, minimum);
                 }
             }
+            let verb = if unbound {
+                catalog.tr("plugins.add.confirm")
+            } else {
+                catalog.tr("keys.edit.change")
+            };
+            let aria = if plain_keys.is_empty() {
+                format!("{verb}: {action_label}")
+            } else {
+                format!("{verb}: {action_label}, {plain_keys}")
+            };
             buttons = buttons.child(
-                self.edit_button(
-                    format!("sheet-set-{action}"),
-                    if unbound {
-                        catalog.tr("plugins.add.confirm")
-                    } else {
-                        catalog.tr("keys.edit.change")
-                    },
-                    &change,
-                    false,
-                )
-                .ml_auto()
-                .w(px(width))
-                .on_click(cx.listener({
-                    let action = action.to_owned();
-                    move |view, _, _, cx| {
-                        view.begin(&action);
-                        cx.notify();
-                        cx.stop_propagation();
-                    }
-                })),
+                self.edit_button_named(format!("sheet-set-{action}"), verb, aria, &change, false)
+                    .ml_auto()
+                    .w(px(width))
+                    .on_click(cx.listener({
+                        let action = action.to_owned();
+                        move |view, _, _, cx| {
+                            view.begin(&action);
+                            cx.notify();
+                            cx.stop_propagation();
+                        }
+                    })),
             );
         }
         Some(buttons)

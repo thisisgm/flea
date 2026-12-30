@@ -47,7 +47,7 @@ fn palette_has_unbound(rows: &[Candidate], id: &str) -> bool {
 fn activate_section0(shell: &Entity<Shell>, cx: &mut VisualTestContext, action: &str) {
     shell.update(cx, |shell, cx| {
         let view = shell.settings.sheet.as_ref().expect("palette open");
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             let pos = view
                 .sheet
                 .ranked
@@ -55,8 +55,11 @@ fn activate_section0(shell: &Entity<Shell>, cx: &mut VisualTestContext, action: 
                 .position(|r| r.section == 0 && r.action == action && !r.disabled)
                 .unwrap_or_else(|| panic!("missing enabled section-0 command {action}"));
             view.sheet.cursor = pos;
+            view.sheet.moved = true;
+            cx.notify();
         });
     });
+    cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
 }

@@ -2935,6 +2935,15 @@
   "jump.count": "%1 / %2",
   "jump.label": "இங்கு தாவு",
   "keys.action.jumpTo": "இங்கு தாவு",
-  "keys.action.nextJumpMatch": "அடுத்த தாவல் பொருத்தம்",
-  "keys.action.prevJumpMatch": "முந்தைய தாவல் பொருத்தம்"
+  "keys.action.nextJumpMatch": "அடுத்த பொருத்தம்",
+  "keys.action.prevJumpMatch": "முந்தைய பொருத்தம்",
+  "palette.reason.pdf_only": "PDF முன்னோட்டத்தில் மட்டும்",
+  "emblem.synced": "ஒத்திசைக்கப்பட்டது",
+  "emblem.syncing": "ஒத்திசைக்கிறது",
+  "emblem.partial": "பகுதி",
+  "emblem.conflict": "முரண்பாடு",
+  "emblem.excluded": "விலக்கப்பட்டது",
+  "emblem.shared": "பகிரப்பட்டது",
+  "emblem.error": "பிழை",
+  "emblem.locked": "பூட்டப்பட்டது"
 }

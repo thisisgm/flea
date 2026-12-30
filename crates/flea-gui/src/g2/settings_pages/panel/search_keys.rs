@@ -214,7 +214,7 @@ impl Rows<'_> {
                 row.kind,
                 Kind::Action | Kind::Group | Kind::Favourite | Kind::TagName
             );
-        let row_label = if steps {
+        let row_label = if steps || row.kind == Kind::TagName {
             let value = row.value.resolve(&self.view.panel.catalog);
             if value.is_empty() {
                 self.text(row)
@@ -275,11 +275,11 @@ impl Rows<'_> {
                 crate::accessibility::button(base, row_label, None, false)
             });
         };
+        let panel = &self.view.panel;
+        let active = line.lifted && panel.query.is_none() && !panel.editing_tag();
         base.cursor(row_cursor(row)).when(clicks, |base| {
             crate::accessibility::button(base, row_label, (!steps).then_some(line.lifted), true)
-                .when(line.lifted && self.view.panel.query.is_none(), |base| {
-                    base.aria_active_descendant()
-                })
+                .when(active, |base| base.aria_active_descendant())
                 .on_click(cx.listener(move |view, event, window, cx| {
                     let Some(row) = view.shown_row(generation, index, None) else {
                         return;

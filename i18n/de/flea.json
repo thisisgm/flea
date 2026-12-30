@@ -2490,8 +2490,8 @@
   "keys.action.menu": "Menü",
   "keys.action.menuRight": "Im Menü nach rechts",
   "keys.action.movePaste": "Hierher verschieben",
-  "keys.action.copyToOther": "Kopieren (and. Bereich)",
-  "keys.action.moveToOther": "Schieben (and. Bereich)",
+  "keys.action.copyToOther": "Nach drüben kopieren",
+  "keys.action.moveToOther": "Nach drüben verschieben",
   "keys.action.openTerminal": "Terminal",
   "keys.action.openAgent": "Agenten hier öffnen",
   "keys.action.pasteAbsoluteLink": "Absolute Verknüpfung einfügen",
@@ -2936,5 +2936,14 @@
   "jump.label": "Springen zu",
   "keys.action.jumpTo": "Springen zu",
   "keys.action.nextJumpMatch": "Nächster Sprungtreffer",
-  "keys.action.prevJumpMatch": "Voriger Sprungtreffer"
+  "keys.action.prevJumpMatch": "Voriger Sprungtreffer",
+  "palette.reason.pdf_only": "Nur in PDF-Vorschau",
+  "emblem.synced": "Synchronisiert",
+  "emblem.syncing": "Synchronisiert gerade",
+  "emblem.partial": "Teilweise",
+  "emblem.conflict": "Konflikt",
+  "emblem.excluded": "Ausgeschlossen",
+  "emblem.shared": "Geteilt",
+  "emblem.error": "Fehler",
+  "emblem.locked": "Gesperrt"
 }

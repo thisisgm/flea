@@ -3052,5 +3052,14 @@
   "jump.label": "Salta a",
   "keys.action.jumpTo": "Salta a",
   "keys.action.nextJumpMatch": "Risultato successivo",
-  "keys.action.prevJumpMatch": "Risultato precedente"
+  "keys.action.prevJumpMatch": "Risultato precedente",
+  "palette.reason.pdf_only": "Solo anteprima PDF",
+  "emblem.synced": "Sincronizzato",
+  "emblem.syncing": "Sincronizzazione",
+  "emblem.partial": "Parziale",
+  "emblem.conflict": "Conflitto",
+  "emblem.excluded": "Escluso",
+  "emblem.shared": "Condiviso",
+  "emblem.error": "Errore",
+  "emblem.locked": "Bloccato"
 }

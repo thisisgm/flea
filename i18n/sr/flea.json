@@ -3052,5 +3052,14 @@
   "jump.label": "Скочи на",
   "keys.action.jumpTo": "Скочи на",
   "keys.action.nextJumpMatch": "Следеће поклапање скока",
-  "keys.action.prevJumpMatch": "Претходно поклапање"
+  "keys.action.prevJumpMatch": "Претходно поклапање",
+  "palette.reason.pdf_only": "Само у прегледу PDF-а",
+  "emblem.synced": "Синхронизовано",
+  "emblem.syncing": "Синхронизација",
+  "emblem.partial": "Делимично",
+  "emblem.conflict": "Сукоб",
+  "emblem.excluded": "Изузето",
+  "emblem.shared": "Дељено",
+  "emblem.error": "Грешка",
+  "emblem.locked": "Закључано"
 }

@@ -2937,5 +2937,14 @@
   "jump.label": "Jump to",
   "keys.action.jumpTo": "Jump to",
   "keys.action.nextJumpMatch": "Next jump match",
-  "keys.action.prevJumpMatch": "Previous jump match"
+  "keys.action.prevJumpMatch": "Previous jump match",
+  "palette.reason.pdf_only": "PDF preview only",
+  "emblem.synced": "Synced",
+  "emblem.syncing": "Syncing",
+  "emblem.partial": "Partial",
+  "emblem.conflict": "Conflict",
+  "emblem.excluded": "Excluded",
+  "emblem.shared": "Shared",
+  "emblem.error": "Error",
+  "emblem.locked": "Locked"
 }

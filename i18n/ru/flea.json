@@ -3168,5 +3168,14 @@
   "jump.label": "Перейти к",
   "keys.action.jumpTo": "Перейти к",
   "keys.action.nextJumpMatch": "Следующее совпадение",
-  "keys.action.prevJumpMatch": "Предыдущее совпадение"
+  "keys.action.prevJumpMatch": "Предыдущее совпадение",
+  "palette.reason.pdf_only": "Только в предпросмотре PDF",
+  "emblem.synced": "Синхронизировано",
+  "emblem.syncing": "Синхронизация",
+  "emblem.partial": "Частично",
+  "emblem.conflict": "Конфликт",
+  "emblem.excluded": "Исключено",
+  "emblem.shared": "Общий доступ",
+  "emblem.error": "Ошибка",
+  "emblem.locked": "Заблокировано"
 }

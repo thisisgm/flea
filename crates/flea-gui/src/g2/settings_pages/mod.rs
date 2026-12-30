@@ -68,6 +68,12 @@ mod keymap_sheet_order_tests;
 mod label_fit_tests;
 #[cfg(test)]
 mod label_wrap_tests;
+#[cfg(test)]
+mod loop9_a11y_tests;
+#[cfg(test)]
+mod loop9_narrow_tests;
+#[cfg(test)]
+mod loop9_palette_focus_tests;
 pub(crate) mod marks;
 #[cfg(test)]
 mod narrow_choice_label_tests;

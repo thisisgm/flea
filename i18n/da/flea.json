@@ -2936,5 +2936,14 @@
   "jump.label": "Spring til",
   "keys.action.jumpTo": "Spring til",
   "keys.action.nextJumpMatch": "Næste springmatch",
-  "keys.action.prevJumpMatch": "Forrige springmatch"
+  "keys.action.prevJumpMatch": "Forrige springmatch",
+  "palette.reason.pdf_only": "Kun ved PDF-forhåndsvisning",
+  "emblem.synced": "Synkroniseret",
+  "emblem.syncing": "Synkroniserer",
+  "emblem.partial": "Delvis",
+  "emblem.conflict": "Konflikt",
+  "emblem.excluded": "Udeladt",
+  "emblem.shared": "Delt",
+  "emblem.error": "Fejl",
+  "emblem.locked": "Låst"
 }

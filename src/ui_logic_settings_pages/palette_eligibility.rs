@@ -104,7 +104,11 @@ impl Eligibility {
                 Some("palette.reason.preview_only")
             }
             "zoomIn" | "zoomOut" | "expand" if !self.has(Self::HAS_PDF) => {
-                Some("palette.reason.preview_only")
+                if self.has(Self::HAS_PREVIEW) {
+                    Some("palette.reason.pdf_only")
+                } else {
+                    Some("palette.reason.preview_only")
+                }
             }
             "mute" if !self.has(Self::HAS_MEDIA) => Some("palette.reason.preview_only"),
             "historyBack" if !self.has(Self::CAN_BACK) => Some("palette.reason.no_history"),

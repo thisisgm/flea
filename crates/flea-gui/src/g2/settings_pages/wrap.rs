@@ -10,6 +10,32 @@ use unicode_segmentation::UnicodeSegmentation;
 mod label;
 
 impl SettingsView {
+    /// Populates shaped per-line layout measurements before painting rows.
+    pub(super) fn layout_line(
+        &self,
+        line: &mut super::draw::Line<'_>,
+        width: f32,
+        window: &Window,
+    ) {
+        line.segment = line.row.kind == Kind::Choice && self.fits(line.row, width, window);
+        let room = self.room(line.row, line.segment, width, window);
+        line.summary = self.summary(line.row, room.value, window);
+        if matches!(
+            line.row.kind,
+            Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
+        ) && !line.row.elide_right
+        {
+            let (lines, elided) = self.label_layout(line.row, line.bold_run(), room.label, window);
+            line.label_lines = lines;
+            line.label_elided = elided;
+        }
+        line.room = Some(room);
+        super::draw::user_keys::measure(line, &self.typeface, &self.panel.catalog, window, width);
+        if line.row.kind == Kind::Hint && !line.row.elide_right {
+            line.units = self.hint_units(line.row, width, window);
+        }
+    }
+
     /// Shapes every hint and colliding label at the pane's width, with each row's bold search run, so heights match the drawn wraps in any language and size.
     pub(super) fn measure<'r>(
         &self,

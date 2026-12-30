@@ -2,7 +2,7 @@
   "keys.label.35d0cc8746d0": "Тло попереднього перегляду",
   "keys.action.previewBackground": "Тло",
   "keys.action.clearSelection": "Зняти виділення",
-  "keys.action.clearTags": "Прибрати теги",
+  "keys.action.clearTags": "Прибрати мітки",
   "keys.action.compressPassword": "Стиснути з паролем",
   "keys.action.sortCreated": "Сортувати за датою створення",
   "keys.action.sortKind": "Сортувати за типом",
@@ -3168,5 +3168,14 @@
   "jump.label": "Перейти до",
   "keys.action.jumpTo": "Перейти до",
   "keys.action.nextJumpMatch": "Наступний збіг переходу",
-  "keys.action.prevJumpMatch": "Попередній збіг"
+  "keys.action.prevJumpMatch": "Попередній збіг",
+  "palette.reason.pdf_only": "Лише у перегляді PDF",
+  "emblem.synced": "Синхронізовано",
+  "emblem.syncing": "Синхронізація",
+  "emblem.partial": "Частково",
+  "emblem.conflict": "Конфлікт",
+  "emblem.excluded": "Виключено",
+  "emblem.shared": "Спільний доступ",
+  "emblem.error": "Помилка",
+  "emblem.locked": "Заблоковано"
 }
