@@ -182,6 +182,7 @@ impl Pane {
             .retained_cursor
             .unwrap_or_else(|| self.landing_cursor(&pending, &held));
         self.swap.retained_listing = retained.then_some(self.held.listing);
+        self.swap.fresh_top_listing = pending.options.start_at_top.then_some(held.listing);
         if retained {
             self.scroll_y = cursor as f32 * self.row_height
                 - (self.cursor as f32 * self.row_height - self.scroll_y);

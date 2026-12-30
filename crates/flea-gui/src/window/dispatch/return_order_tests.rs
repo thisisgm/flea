@@ -14,6 +14,19 @@ use flea::{
 };
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
+#[path = "fresh_order_tests.rs"]
+mod fresh_order;
+
+#[gpui::test]
+fn fresh_ignores_a_superseded_deep_listing(cx: &mut TestAppContext) {
+    fresh_order::check_superseded(cx, fresh_order::Original::Deep);
+}
+
+#[gpui::test]
+fn fresh_ignores_a_superseded_listing_at_the_top(cx: &mut TestAppContext) {
+    fresh_order::check_superseded(cx, fresh_order::Original::AtTop);
+}
+
 // Back leaves the parent for the child it was entered from, so the newer visit is on Forward.
 #[gpui::test]
 fn up_after_back_reads_the_latest_visit(cx: &mut TestAppContext) {
@@ -252,10 +265,10 @@ enum BackReplies {
 fn take_list(wire: &mut impl FnMut() -> Option<String>) -> String {
     std::iter::from_fn(wire)
         .find(|line| field_str(line, "c").as_deref() == Some("list"))
-        .expect("Back asked for a listing")
+        .expect("navigation asked for a listing")
 }
 
-fn answer_back(
+fn answer_list(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
     list: &str,
@@ -331,18 +344,18 @@ fn check_archive_result_during_back(cx: &mut TestAppContext, view: &str, replies
             // The selected folder was absent from the original scan and present for Retry.
             let mut original = folders(TOTAL);
             original.remove(DEEP);
-            answer_back(&shell, cx, &back, &original, 0, last + 1);
+            answer_list(&shell, cx, &back, &original, 0, last + 1);
             cx.executor()
                 .advance_clock(std::time::Duration::from_millis(LISTING_WAIT_MS + 1));
             cx.run_until_parked();
             last + 2
         }
         BackReplies::OriginalDeep => {
-            answer_back(&shell, cx, &back, &all, start, last + 1);
+            answer_list(&shell, cx, &back, &all, start, last + 1);
             last + 2
         }
     };
-    answer_back(&shell, cx, list, &all, start, listing);
+    answer_list(&shell, cx, list, &all, start, listing);
     if matches!(replies, BackReplies::OriginalDeep) {
         let top_reads = std::iter::from_fn(&mut wire)
             .filter(|line| {

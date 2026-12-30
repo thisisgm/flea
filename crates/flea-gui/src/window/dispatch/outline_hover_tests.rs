@@ -80,7 +80,9 @@ fn tree_mark_a_click_on_the_mark_opens_and_a_click_on_the_name_selects(cx: &mut 
     let lines = sent();
     assert_eq!(
         outlines(&lines),
-        [r#"{"c":"outline","rows":[2],"open":true,"anchor":0,"listing":1,"first":320}"#],
+        [
+            r#"{"c":"outline","rows":[2],"open":true,"anchor":0,"listing":1,"first":320,"pickerGen":2}"#
+        ],
         "{lines:?}"
     );
     assert_eq!(
@@ -162,7 +164,9 @@ fn tree_mark_greater_and_less_act_on_every_marked_folder(cx: &mut TestAppContext
     let lines = sent();
     assert_eq!(
         outlines(&lines),
-        [r#"{"c":"outline","rows":[1,3,900],"open":true,"anchor":5,"listing":1,"first":320}"#],
+        [
+            r#"{"c":"outline","rows":[1,3,900],"open":true,"anchor":5,"listing":1,"first":320,"pickerGen":2}"#
+        ],
         "every marked folder, no marked file, and a marked row outside the held window: {lines:?}"
     );
     rows[1].open = true;
@@ -229,7 +233,7 @@ fn tree_mark_marked_folders_alone_decide_and_an_unseen_mark_reaches_the_backend(
     let lines = sent();
     assert_eq!(
         outlines(&lines),
-        [r#"{"c":"outline","rows":[900],"open":true,"anchor":3,"listing":1,"first":320}"#],
+        [r#"{"c":"outline","rows":[900],"open":true,"anchor":3,"listing":1,"first":320,"pickerGen":2}"#],
         "a mark outside the held window goes to the backend, which opens the anchor's folder if it is no folder: {lines:?}"
     );
 }

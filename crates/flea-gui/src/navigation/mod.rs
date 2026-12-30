@@ -308,7 +308,7 @@ impl Navigator {
 
     fn emit_listing(&mut self, pane: &Pane, path: &str, want_changed: bool) {
         let mut listing = self.listing(pane, path, want_changed);
-        listing.request = (path == "/" || self.restore.is_some()).then_some(pane.list_requests);
+        listing.request = Some(pane.list_requests);
         self.emit(Command::List(listing));
     }
 

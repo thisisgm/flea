@@ -117,6 +117,8 @@ pub(crate) enum Own {
 pub struct Swap {
     /// The previous wire numbering retained by the last in-place commit.
     pub(crate) retained_listing: Option<usize>,
+    /// The Fresh takeover whose commit also sends Grid to the scroll origin.
+    pub(crate) fresh_top_listing: Option<usize>,
     pub pending: Option<Pending>,
     pub(crate) unheld_total: Option<usize>,
     pub(crate) unheld_own: Own,
