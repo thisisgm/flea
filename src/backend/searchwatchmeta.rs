@@ -185,8 +185,11 @@ impl ShownWindow {
         }) {
             changed = WindowChange::Touched;
         }
-        let check_create = delta.file_arrivals.seen() && !delta.kernel_overflow;
-        if check_create && let Some(session) = &mut st.search_session {
+        let rows = range.clone().zip(&window.rows).take_while(|(row, _)| *row < len);
+        let empty_file = |shown: &meta::Meta| shown.size == 0 && shown.mode & meta::S_IFMT == libc::S_IFREG;
+        let check_empty = write_activity && rows.clone().any(|(_, shown)| empty_file(shown) && shown.watch.is_some());
+        let check_inodes = !delta.kernel_overflow && (delta.file_arrivals.seen() || check_empty);
+        if check_inodes && let Some(session) = &mut st.search_session {
             session.row_cache.check_window_inodes();
         }
         if write_activity
@@ -194,8 +197,10 @@ impl ShownWindow {
         {
             return WindowChange::Indirect;
         }
+        let empty_evicted = check_empty && st.search_session.as_mut()
+            .is_some_and(|session| session.row_cache.take_empty_inode_evictions(st.generation));
+        let ambiguous_arrival = !delta.kernel_overflow && delta.file_arrivals.may_link();
         let link = |m: &meta::Meta| m.mode & meta::S_IFMT == meta::S_IFLNK;
-        let rows = range.clone().zip(&window.rows).take_while(|(row, _)| *row < len);
         let mut mounts = None;
         let direct_changed = |row, shown, rel: &Path, mounts: &mut _| {
             window.touch_requires_refresh(row, shown, delta.row_touches.get(rel).copied())
@@ -216,7 +221,7 @@ impl ShownWindow {
         {
             return WindowChange::Touched;
         }
-        let mut checked_inodes = check_create;
+        let mut checked_inodes = check_inodes;
         let mut inode_proven = |path: &Path, facts: RowWatchFacts| {
             let Some(session) = &mut st.search_session else { return false };
             let cache = &mut session.row_cache;
@@ -228,17 +233,16 @@ impl ShownWindow {
                 && cache.has_unchanged_inode_identity(st.generation, path, facts.dev, facts.ino)
         };
         // A temporary hard link can leave every observed link count at one.
-        if check_create {
+        if ambiguous_arrival {
             let mut unproven = |row, facts: RowWatchFacts| {
                 facts.nonempty_file() && !inode_proven(&st.listing.path(&st.base, row), facts)
             };
-            if (rows.clone().any(|(row, shown)| unproven(row, RowWatchFacts::from(shown)))
+            if rows.clone().any(|(row, shown)| unproven(row, RowWatchFacts::from(shown)))
                 || window.history.iter().any(|(&row, observed)| {
                     row < len && !range.contains(&row)
                         && matches!(observed, Observed::Stable(facts) if unproven(row, *facts))
                 })
-                || pending(&mut |path, row| window.facts(row).is_none_or(|facts| !inode_proven(path, facts))))
-                && delta.file_arrivals.may_link(&st.base)
+                || pending(&mut |path, row| window.facts(row).is_none_or(|facts| !inode_proven(path, facts)))
             {
                 return WindowChange::Indirect;
             }
@@ -281,9 +285,13 @@ impl ShownWindow {
                 continue;
             };
             let hard_link = aliasable && watch.links > 1;
-            if all || link(shown) || hard_link {
+            let compare_facts = all || link(shown) || hard_link;
+            let check_empty_proof = empty_file(shown) && (empty_evicted || ambiguous_arrival);
+            if compare_facts || check_empty_proof {
                 let path = st.base.join(rel);
-                if entry_changed(shown, &path, &mut mounts) {
+                if (compare_facts || !inode_proven(&path, RowWatchFacts::from(shown)))
+                    && entry_changed(shown, &path, &mut mounts)
+                {
                     return WindowChange::Indirect;
                 }
                 // Kernel overflow checks inode coverage for every nonempty file.

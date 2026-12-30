@@ -78,7 +78,7 @@ pub(crate) struct Cache {
     // A cold response reads current facts without changing the armed entries underneath it.
     reuse_rendered: bool,
     published_generation: Option<u64>,
-    dirty_inode_gen: Option<u64>,
+    inode_evictions: proof::InodeEvictions,
     kind_revision: u64,
     bytes: usize,
     #[cfg(test)]
@@ -166,7 +166,7 @@ impl Cache {
                     if mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO) != 0 {
                         self.inodes.invalidate(&changed);
                     }
-                    Self::invalidate_entry_paths(&mut self.entries, parent, &changed, self.published_generation, &mut self.dirty_inode_gen);
+                    Self::invalidate_entry_paths(&mut self.entries, parent, &changed, self.published_generation, &mut self.inode_evictions);
                 }
             }
         }

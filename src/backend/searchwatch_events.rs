@@ -1,45 +1,5 @@
 use super::*;
 
-// Keep arrivals separate from row reasons, which a later close can overwrite.
-#[derive(Default)]
-pub(in crate::backend) struct FileArrivals {
-    paths: BTreeSet<PathBuf>,
-    uncertain: bool,
-}
-
-impl FileArrivals {
-    pub(in crate::backend) fn seen(&self) -> bool {
-        self.uncertain || !self.paths.is_empty()
-    }
-
-    fn record(&mut self, path: PathBuf) {
-        let cap = super::super::searchrowcache::ROW_CAP;
-        if !self.uncertain && (self.paths.len() == cap || !self.paths.insert(path)) {
-            self.lose_paths();
-        }
-    }
-
-    fn lose_paths(&mut self) {
-        self.paths.clear();
-        self.uncertain = true;
-    }
-
-    pub(super) fn merge(&mut self, other: Self) {
-        if other.uncertain {
-            self.lose_paths();
-        }
-        for path in other.paths {
-            self.record(path);
-        }
-    }
-
-    pub(in crate::backend) fn may_link(&self, base: &Path) -> bool {
-        self.uncertain || self.paths.iter().any(|rel| {
-            super::super::statx::cached_link_count(&base.join(rel)) != Some(1)
-        })
-    }
-}
-
 // One common directory and the strongest reason bound the discarded path detail.
 pub(in crate::backend) struct LostTouch {
     pub(in crate::backend) dir: PathBuf,
@@ -214,6 +174,17 @@ impl Core {
         delta
     }
 
+    pub(crate) fn resolve_arrivals(&self, delta: &mut Delta) {
+        if delta.kernel_overflow || !delta.file_arrivals.resolve_links(&self.root) {
+            return;
+        }
+        // A name could have departed before its link count was sampled.
+        let _ = self.read_inner(true);
+        let state = self.state.lock().unwrap();
+        let pending = &state.delta;
+        delta.file_arrivals.check_departures(&pending.file_arrivals, pending.kernel_overflow || pending.failed);
+    }
+
     // A burst pairs move cookies and records raw relative paths before any subscriber is woken.
     #[cfg(test)]
     pub(crate) fn ingest(&self, bytes: &[u8]) {
@@ -315,9 +286,12 @@ impl Core {
                 if mask & (MOVED_TO | CREATE) != 0 && !name.is_empty() {
                     let path = rel.join(std::ffi::OsStr::from_bytes(name));
                     if mask & ISDIR == 0 {
-                        state.delta.file_arrivals.record(path.clone());
+                        state.delta.file_arrivals.record(&path);
                     }
                     state.delta.record_row_touch(path, RowTouch::Destination);
+                }
+                if mask & (DELETE | MOVED_FROM) != 0 && !name.is_empty() {
+                    state.delta.file_arrivals.depart(rel.join(std::ffi::OsStr::from_bytes(name)));
                 }
                 if mask & ISDIR != 0 && mask & STRUCTURAL != 0 {
                     state

@@ -2,14 +2,32 @@ use super::{Cache, Entry, Meta};
 use crate::backend::searchrowinodes::Change;
 use std::path::Path;
 
+#[derive(Default)]
+pub(super) struct InodeEvictions {
+    nonempty: bool,
+    empty: bool,
+}
+
+impl InodeEvictions {
+    fn record(&mut self, entry: &Entry, generation: Option<u64>) {
+        if generation == Some(entry.observed_gen) && entry.meta.mode & super::S_IFMT == libc::S_IFREG {
+            if entry.meta.size == 0 {
+                self.empty = true;
+            } else {
+                self.nonempty = true;
+            }
+        }
+    }
+}
+
 impl Cache {
     pub(super) fn invalidate_inode_changes(&mut self, change: Change) {
         match change {
             Change::Clean => {}
             Change::Dirty(paths) => {
                 for path in paths {
-                    if self.entries.remove(&path).is_some_and(|entry| entry.needs_inode_proof(self.published_generation)) {
-                        self.dirty_inode_gen = self.published_generation;
+                    if let Some(entry) = self.entries.remove(&path) {
+                        self.inode_evictions.record(&entry, self.published_generation);
                     }
                 }
             }
@@ -28,8 +46,8 @@ impl Cache {
     }
 
     fn lose_inode_proof(&mut self) {
-        if self.entries.values().any(|entry| entry.needs_inode_proof(self.published_generation)) {
-            self.dirty_inode_gen = self.published_generation;
+        for entry in self.entries.values() {
+            self.inode_evictions.record(entry, self.published_generation);
         }
         self.entries.clear();
     }
@@ -39,19 +57,23 @@ impl Cache {
         parent: &Path,
         changed: &Path,
         generation: Option<u64>,
-        dirty: &mut Option<u64>,
+        evictions: &mut InodeEvictions,
     ) {
         entries.retain(|path, entry| {
             let evict = path.starts_with(changed) || entry.directory && path == parent;
-            if evict && entry.needs_inode_proof(generation) {
-                *dirty = generation;
+            if evict {
+                evictions.record(entry, generation);
             }
             !evict
         });
     }
 
     pub(in crate::backend) fn dirty_inode(&self, generation: u64) -> bool {
-        self.dirty_inode_gen == Some(generation)
+        self.published_generation == Some(generation) && self.inode_evictions.nonempty
+    }
+
+    pub(in crate::backend) fn take_empty_inode_evictions(&mut self, generation: u64) -> bool {
+        self.published_generation == Some(generation) && std::mem::take(&mut self.inode_evictions.empty)
     }
 
     // Only drain the coverage armed before the published read. Rearming could miss the write.
@@ -66,7 +88,7 @@ impl Cache {
     pub(in crate::backend) fn publish_coverage(&mut self, generation: u64) {
         if self.published_generation == Some(generation) { return; }
         self.published_generation = Some(generation);
-        self.dirty_inode_gen = None;
+        self.inode_evictions = InodeEvictions::default();
         for entry in self.entries.values_mut() {
             entry.published = self.reuse_rendered;
             // A warm read serves or evicts every retained entry. A cold read serves none.
@@ -95,11 +117,5 @@ impl Entry {
     pub(super) fn bytes(&self, path: &Path) -> usize {
         path.as_os_str().len() + self.meta.target.len() + std::mem::size_of::<Self>()
             + self.rendered.as_ref().map_or(0, |(row, kind)| row.len() + kind.len())
-    }
-
-    // Empty regular files and entries retained from older listings cannot dirty this listing.
-    fn needs_inode_proof(&self, generation: Option<u64>) -> bool {
-        generation == Some(self.observed_gen)
-            && self.meta.mode & super::S_IFMT == libc::S_IFREG && self.meta.size != 0
     }
 }

@@ -364,3 +364,19 @@ fn touch_merge_keeps_discarded_reasons_in_either_order() {
     assert_eq!(first.touched.len(), 1);
     assert!(first.row_touches[Path::new("needle")] == RowTouch::Close);
 }
+
+#[test]
+fn touch_merge_keeps_arrival_departures_in_either_order() {
+    for departure in ["noise/other", "noise", "noise/unrelated"] {
+        for arrival_first in [false, true] {
+            let mut arrival = Delta::default();
+            arrival.file_arrivals.record(Path::new("noise/other"));
+            let mut removed = Delta::default();
+            removed.file_arrivals.depart(departure.into());
+            let (mut first, second) = if arrival_first { (arrival, removed) } else { (removed, arrival) };
+            first.merge_touches(second);
+            assert!(first.file_arrivals.seen());
+            assert_eq!(first.file_arrivals.may_link(), departure != "noise/unrelated");
+        }
+    }
+}

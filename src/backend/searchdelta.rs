@@ -45,7 +45,7 @@ impl Session {
     }
 
     pub(crate) fn apply_watch_deltas(&mut self) -> bool {
-        match self.apply_watch_delta_outcome() {
+        match self.reconcile_watch_delta(false) {
             DeltaOutcome::Structural(_) => true,
             DeltaOutcome::Meta(delta) => {
                 if delta.touched_all {
@@ -60,6 +60,11 @@ impl Session {
     }
 
     pub(crate) fn apply_watch_delta_outcome(&mut self) -> DeltaOutcome {
+        let resolve_arrivals = self.standing.as_ref().is_some_and(|(_, query, _)| !query.is_empty());
+        self.reconcile_watch_delta(resolve_arrivals)
+    }
+
+    fn reconcile_watch_delta(&mut self, resolve_arrivals: bool) -> DeltaOutcome {
         let Some(core) = self.watch.as_ref().map(|watch| Arc::clone(&watch.core)) else {
             return DeltaOutcome::None;
         };
@@ -89,6 +94,9 @@ impl Session {
         self.sync_refreshed_body();
         let before = self.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).partial_epoch;
         let mut delta = core.drain();
+        if resolve_arrivals {
+            core.resolve_arrivals(&mut delta);
+        }
         let owed = std::mem::take(&mut self.answer_debt);
         let mut changed = delta.failed || delta.kernel_overflow || owed != AnswerDebt::Clean;
         if delta.failed {

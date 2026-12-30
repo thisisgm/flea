@@ -28,7 +28,10 @@ const MASK: u32 =
 pub(super) const TOUCHED_CAP: usize = 4096;
 #[path = "searchwatch_events.rs"]
 mod events;
-pub(super) use events::{FileArrivals, LostTouch};
+#[path = "searchwatch_arrivals.rs"]
+mod arrivals;
+pub(super) use arrivals::FileArrivals;
+pub(super) use events::LostTouch;
 
 const FLAGS: c_int = 0x80000 | 0x800;
 static NEXT: AtomicUsize = AtomicUsize::new(1);
