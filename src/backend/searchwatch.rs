@@ -28,7 +28,7 @@ const MASK: u32 =
 pub(super) const TOUCHED_CAP: usize = 4096;
 #[path = "searchwatch_events.rs"]
 mod events;
-pub(super) use events::LostTouch;
+pub(super) use events::{FileArrivals, LostTouch};
 
 const FLAGS: c_int = 0x80000 | 0x800;
 static NEXT: AtomicUsize = AtomicUsize::new(1);
@@ -58,6 +58,7 @@ pub(crate) struct Delta {
     pub touched: BTreeSet<PathBuf>,
     pub(super) row_touches: BTreeMap<PathBuf, RowTouch>,
     pub touched_all: bool,
+    pub(super) file_arrivals: FileArrivals,
     pub(super) lost_touch: Option<LostTouch>,
     pub kernel_overflow: bool,
     pub failed: bool,
@@ -111,6 +112,7 @@ impl Delta {
 
     pub(super) fn merge_touches(&mut self, other: Self) {
         self.kernel_overflow |= other.kernel_overflow;
+        self.file_arrivals.merge(other.file_arrivals);
         if other.touched_all {
             self.lose_touches();
         }

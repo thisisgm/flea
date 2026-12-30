@@ -1,5 +1,45 @@
 use super::*;
 
+// Keep arrivals separate from row reasons, which a later close can overwrite.
+#[derive(Default)]
+pub(in crate::backend) struct FileArrivals {
+    paths: BTreeSet<PathBuf>,
+    uncertain: bool,
+}
+
+impl FileArrivals {
+    pub(in crate::backend) fn seen(&self) -> bool {
+        self.uncertain || !self.paths.is_empty()
+    }
+
+    fn record(&mut self, path: PathBuf) {
+        let cap = super::super::searchrowcache::ROW_CAP;
+        if !self.uncertain && (self.paths.len() == cap || !self.paths.insert(path)) {
+            self.lose_paths();
+        }
+    }
+
+    fn lose_paths(&mut self) {
+        self.paths.clear();
+        self.uncertain = true;
+    }
+
+    pub(super) fn merge(&mut self, other: Self) {
+        if other.uncertain {
+            self.lose_paths();
+        }
+        for path in other.paths {
+            self.record(path);
+        }
+    }
+
+    pub(in crate::backend) fn may_link(&self, base: &Path) -> bool {
+        self.uncertain || self.paths.iter().any(|rel| {
+            super::super::statx::cached_link_count(&base.join(rel)) != Some(1)
+        })
+    }
+}
+
 // One common directory and the strongest reason bound the discarded path detail.
 pub(in crate::backend) struct LostTouch {
     pub(in crate::backend) dir: PathBuf,
@@ -273,9 +313,11 @@ impl Core {
                 out.structural = true;
                 // Atomic rename over an existing file leaves names unchanged, so track the target for row refresh.
                 if mask & (MOVED_TO | CREATE) != 0 && !name.is_empty() {
-                    state
-                        .delta
-                        .record_row_touch(rel.join(std::ffi::OsStr::from_bytes(name)), RowTouch::Destination);
+                    let path = rel.join(std::ffi::OsStr::from_bytes(name));
+                    if mask & ISDIR == 0 {
+                        state.delta.file_arrivals.record(path.clone());
+                    }
+                    state.delta.record_row_touch(path, RowTouch::Destination);
                 }
                 if mask & ISDIR != 0 && mask & STRUCTURAL != 0 {
                     state

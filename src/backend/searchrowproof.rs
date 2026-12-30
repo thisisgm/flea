@@ -8,7 +8,7 @@ impl Cache {
             Change::Clean => {}
             Change::Dirty(paths) => {
                 for path in paths {
-                    if self.entries.remove(&path).is_some_and(|entry| entry.needs_inode_proof()) {
+                    if self.entries.remove(&path).is_some_and(|entry| entry.needs_inode_proof(self.published_generation)) {
                         self.dirty_inode_gen = self.published_generation;
                     }
                 }
@@ -28,7 +28,7 @@ impl Cache {
     }
 
     fn lose_inode_proof(&mut self) {
-        if self.entries.values().any(Entry::needs_inode_proof) {
+        if self.entries.values().any(|entry| entry.needs_inode_proof(self.published_generation)) {
             self.dirty_inode_gen = self.published_generation;
         }
         self.entries.clear();
@@ -43,7 +43,7 @@ impl Cache {
     ) {
         entries.retain(|path, entry| {
             let evict = path.starts_with(changed) || entry.directory && path == parent;
-            if evict && entry.needs_inode_proof() {
+            if evict && entry.needs_inode_proof(generation) {
                 *dirty = generation;
             }
             !evict
@@ -69,6 +69,10 @@ impl Cache {
         self.dirty_inode_gen = None;
         for entry in self.entries.values_mut() {
             entry.published = self.reuse_rendered;
+            // A warm read serves or evicts every retained entry. A cold read serves none.
+            if self.reuse_rendered {
+                entry.observed_gen = generation;
+            }
         }
     }
 
@@ -88,8 +92,14 @@ impl Cache {
 }
 
 impl Entry {
-    // Empty regular files have no bytes to hide behind equal stat facts.
-    fn needs_inode_proof(&self) -> bool {
-        self.meta.mode & super::S_IFMT == libc::S_IFREG && self.meta.size != 0
+    pub(super) fn bytes(&self, path: &Path) -> usize {
+        path.as_os_str().len() + self.meta.target.len() + std::mem::size_of::<Self>()
+            + self.rendered.as_ref().map_or(0, |(row, kind)| row.len() + kind.len())
+    }
+
+    // Empty regular files and entries retained from older listings cannot dirty this listing.
+    fn needs_inode_proof(&self, generation: Option<u64>) -> bool {
+        generation == Some(self.observed_gen)
+            && self.meta.mode & super::S_IFMT == libc::S_IFREG && self.meta.size != 0
     }
 }

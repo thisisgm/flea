@@ -56,6 +56,10 @@ impl From<&meta::Meta> for RowWatchFacts {
 }
 
 impl RowWatchFacts {
+    fn nonempty_file(self) -> bool {
+        self.mode & meta::S_IFMT == libc::S_IFREG && self.size != 0
+    }
+
     fn may_have_alias(self) -> bool {
         self.mode & meta::S_IFMT != libc::S_IFDIR && self.watch.is_none_or(|watch| watch.links > 1)
     }
@@ -181,6 +185,10 @@ impl ShownWindow {
         }) {
             changed = WindowChange::Touched;
         }
+        let check_create = delta.file_arrivals.seen() && !delta.kernel_overflow;
+        if check_create && let Some(session) = &mut st.search_session {
+            session.row_cache.check_window_inodes();
+        }
         if write_activity
             && st.search_session.as_ref().is_some_and(|session| session.row_cache.dirty_inode(st.generation))
         {
@@ -208,7 +216,7 @@ impl ShownWindow {
         {
             return WindowChange::Touched;
         }
-        let mut checked_inodes = false;
+        let mut checked_inodes = check_create;
         let mut inode_proven = |path: &Path, facts: RowWatchFacts| {
             let Some(session) = &mut st.search_session else { return false };
             let cache = &mut session.row_cache;
@@ -219,6 +227,22 @@ impl ShownWindow {
             !cache.dirty_inode(st.generation) && facts.watch.is_some()
                 && cache.has_unchanged_inode_identity(st.generation, path, facts.dev, facts.ino)
         };
+        // A temporary hard link can leave every observed link count at one.
+        if check_create {
+            let mut unproven = |row, facts: RowWatchFacts| {
+                facts.nonempty_file() && !inode_proven(&st.listing.path(&st.base, row), facts)
+            };
+            if (rows.clone().any(|(row, shown)| unproven(row, RowWatchFacts::from(shown)))
+                || window.history.iter().any(|(&row, observed)| {
+                    row < len && !range.contains(&row)
+                        && matches!(observed, Observed::Stable(facts) if unproven(row, *facts))
+                })
+                || pending(&mut |path, row| window.facts(row).is_none_or(|facts| !inode_proven(path, facts))))
+                && delta.file_arrivals.may_link(&st.base)
+            {
+                return WindowChange::Indirect;
+            }
+        }
         // Off-window aliases need the same continuous proof as visible hard links.
         if write_activity && !delta.kernel_overflow && window.any_alias
             && (window.history.iter().any(|(&row, observed)| {

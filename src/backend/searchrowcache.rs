@@ -58,13 +58,7 @@ struct Entry {
     directory: bool,
     rendered: Option<(String, String)>,
     published: bool,
-}
-
-impl Entry {
-    fn bytes(&self, path: &Path) -> usize {
-        path.as_os_str().len() + self.meta.target.len() + std::mem::size_of::<Self>()
-            + self.rendered.as_ref().map_or(0, |(row, kind)| row.len() + kind.len())
-    }
+    observed_gen: u64,
 }
 
 #[derive(Default)]
@@ -309,18 +303,21 @@ impl Cache {
         self.reuse_rendered = true;
         let mut metas = Vec::with_capacity(end - start);
         let mut devices: HashMap<_, _> = HashMap::default();
+        let observed_gen = self.published_generation.unwrap_or_default();
         for row in start..end {
             let path = listing.path(base, row);
             let directory = listing.is_dir(row);
             let is_touched = touched.is_some_and(|set| set.contains(flea::bytename::text_path(listing.name(row)).as_ref()));
             if touched.is_some() && !is_touched
-                && let Some(entry) = self.entries.get(&path).filter(|entry| entry.directory == directory) {
+                && let Some(entry) = self.entries.get_mut(&path).filter(|entry| entry.directory == directory) {
+                    entry.observed_gen = observed_gen;
                     metas.push(entry.meta.clone());
                     continue;
                 }
             let stamp = self.requested.contains(&path).then(|| stamp::read(&path)).flatten();
             if !is_touched
-                && let Some(entry) = self.entries.get(&path).filter(|entry| entry.directory == directory && Some(entry.stamp) == stamp) {
+                && let Some(entry) = self.entries.get_mut(&path).filter(|entry| entry.directory == directory && Some(entry.stamp) == stamp) {
+                    entry.observed_gen = observed_gen;
                     metas.push(entry.meta.clone());
                     continue;
                 }
@@ -338,7 +335,7 @@ impl Cache {
             if let Some(stamp) = stamp.filter(|_| self.fd.is_some() && self.inodes.covered(&path) && self.requested.contains(&path) && meta.mode != 0 && meta.mode & S_IFMT != S_IFLNK
                 && !device_blind && self.bytes + bytes <= BYTE_CAP) {
                 self.bytes += bytes;
-                self.entries.insert(path, Entry { meta: meta.clone(), stamp, directory, rendered: None, published: false });
+                self.entries.insert(path, Entry { meta: meta.clone(), stamp, directory, rendered: None, published: false, observed_gen });
             }
             metas.push(meta);
         }

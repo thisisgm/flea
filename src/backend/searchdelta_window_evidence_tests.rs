@@ -340,3 +340,6 @@ fn equal_facts_tail_hard_link_rewrite_then_refill_and_shift_retires_thumbnail() 
 fn equal_facts_tail_hard_link_rewrite_then_refill_and_shift_preserves_inode_evidence() {
     assert_shifted_alias_refreshes(ROW_CAP, true, false, false);
 }
+
+#[path = "searchdelta_creation_tests.rs"]
+mod creation;
