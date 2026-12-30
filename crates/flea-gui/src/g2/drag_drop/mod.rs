@@ -348,6 +348,9 @@ mod u_drag_drop_recent_tests;
 mod native_start_tests;
 
 #[cfg(test)]
+mod external_finish_tests;
+
+#[cfg(test)]
 mod link_refusal_tests;
 #[cfg(test)]
 mod link_target_tests;

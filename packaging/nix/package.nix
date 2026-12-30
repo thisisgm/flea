@@ -92,8 +92,8 @@ rustPlatform.buildRustPackage {
   cargoLock = {
     lockFile = ../../Cargo.lock;
     outputHashes = {
-      # gpui-omarchy 5658efd29a29232e9c16e992c8375c6ed83fa6ef; a new pin needs a new hash, or Nix cannot build.
-      "gpui-0.3.0" = "sha256-FByppAIqLdyf5KJFZcBV3awTiJmwqpv3l0pqdacGw5A=";
+      # gpui-omarchy 6a1fc314fdea3d087160fe694311dc0d3925963c; a new pin needs a new hash, or Nix cannot build.
+      "gpui-0.3.0" = "sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE=";
       # GPUI scheduler's async-task e91a66cfe9fbdbebe189d86a30d7957cececdc71.
       "async-task-4.8.0" = "sha256-0ydnBuZmJE+C/WlVFCL3SRL4RN0VQETaqBQtXFNJW48=";
     };
