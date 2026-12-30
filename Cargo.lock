@@ -1042,7 +1042,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1179,7 +1179,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1755,7 +1755,7 @@ dependencies = [
 [[package]]
 name = "gpui"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -1823,7 +1823,7 @@ dependencies = [
 [[package]]
 name = "gpui-macros"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -1834,7 +1834,7 @@ dependencies = [
 [[package]]
 name = "gpui_bench_metrics"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "anyhow",
  "criterion",
@@ -1845,7 +1845,7 @@ dependencies = [
 [[package]]
 name = "gpui_derive_refineable"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1855,7 +1855,7 @@ dependencies = [
 [[package]]
 name = "gpui_http_client"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1872,7 +1872,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -1884,7 +1884,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_linux"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -1925,7 +1925,7 @@ dependencies = [
 [[package]]
 name = "gpui_refineable"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "gpui_derive_refineable",
 ]
@@ -1933,7 +1933,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1964,7 +1964,7 @@ dependencies = [
 [[package]]
 name = "gpui_scheduler"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "async-task 4.8.0 (git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71)",
  "backtrace",
@@ -1980,7 +1980,7 @@ dependencies = [
 [[package]]
 name = "gpui_shared_string"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "schemars",
  "serde",
@@ -1990,7 +1990,7 @@ dependencies = [
 [[package]]
 name = "gpui_sum_tree"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "heapless",
  "rayon",
@@ -1999,7 +1999,7 @@ dependencies = [
 [[package]]
 name = "gpui_util"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5703533958b585039ddd4fd97c5dfcdabacb16d1#5703533958b585039ddd4fd97c5dfcdabacb16d1"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=5658efd29a29232e9c16e992c8375c6ed83fa6ef#5658efd29a29232e9c16e992c8375c6ed83fa6ef"
 dependencies = [
  "anyhow",
  "log",
@@ -3714,7 +3714,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4205,7 +4205,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5084,7 +5084,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

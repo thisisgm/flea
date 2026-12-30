@@ -130,3 +130,30 @@ fn noscene_dual_panes_take_the_touchpad_stroke_gain(cx: &mut TestAppContext) {
         });
     }
 }
+
+#[gpui::test]
+fn page_scroll_list_moves_one_viewport_per_page(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (backend, _requests) = Backend::test_channel();
+    let (shell, mut cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    cx.run_until_parked_with_frame();
+    let (at, height) = shell.read_with(&cx, |shell, _| {
+        let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
+        assert!(frame.max_scroll() > 3. * frame.viewport());
+        (frame.bounds.center(), frame.viewport())
+    });
+    let mut positions = Vec::new();
+    for pages in [-1., 0.25, -0.5, 1.] {
+        cx.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pages(point(0., pages)),
+            ..Default::default()
+        });
+        positions.push(
+            shell.read_with(&cx, |shell, _| {
+                shell.panes[0].as_ref().unwrap().pane.scroll_y
+            }) / height,
+        );
+    }
+    assert_eq!(positions, [1., 0.75, 1.25, 0.25]);
+}

@@ -138,6 +138,7 @@ fn accessible_names_use_upstream_mode_labels_and_stable_distinct_ids() {
                 id: 1,
                 mode,
                 still: None,
+                frame: Default::default(),
             },
             side: 16.,
             ink: gpui::Hsla::default(),

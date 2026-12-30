@@ -193,3 +193,46 @@ fn non_left_presses_dismiss_the_address_popup_without_choosing(cx: &mut TestAppC
         assert!(!events.iter().any(|out| matches!(out, Out::Open { .. })));
     }
 }
+
+#[gpui::test]
+fn page_scroll_suggestions_use_the_popup_inner_height(cx: &mut TestAppContext) {
+    let (view, _events, _subscription, mut cx) = popup(cx);
+    let mut moved = Vec::new();
+    let mut expected = Vec::new();
+    for height in [360., 620.] {
+        cx.simulate_resize(size(px(700.), px(height)));
+        view.update(&mut cx, |view, cx| {
+            view.jump.entries = (0..150)
+                .map(|row| {
+                    let text = format!("/test/Projects-{row}");
+                    crate::path::suggestions::Suggestion {
+                        path: text.clone(),
+                        text,
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            view.jump.cursor = Some(0);
+            view.scroll = 0.;
+            view.wheel = 0.;
+            cx.notify();
+        });
+        draw(&mut cx);
+        let (popup, window_height) = cx.update(|window, cx| {
+            (
+                view.read(cx).paint.borrow().popup.unwrap(),
+                window.viewport_size().height,
+            )
+        });
+        assert!(popup.inner < f32::from(window_height));
+        let (x, y) = row_point(&view, &mut cx, 0);
+        cx.simulate_event(gpui::ScrollEvent {
+            position: point(px(x), px(y)),
+            delta: gpui::ScrollDelta::Pages(point(0., -1.)),
+            ..Default::default()
+        });
+        moved.push(view.read_with(&cx, |view, _| view.jump.cursor.unwrap()));
+        expected.push((popup.inner / popup.scale.row) as usize);
+    }
+    assert_eq!(moved, expected);
+}

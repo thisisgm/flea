@@ -213,3 +213,36 @@ fn the_crawl_stops_asking_for_frames_once_the_card_is_gone(cx: &mut TestAppConte
     assert!(vcx.debug_bounds("op1-job-14-mark").is_none());
     assert_eq!(frames(&mut vcx, 64), 0);
 }
+
+#[gpui::test]
+fn active_jobs_share_one_redraw_target_without_membership_scans(cx: &mut TestAppContext) {
+    let mut counts = Vec::new();
+    for active in [6, 12] {
+        // Keep every spiral in view, including the oldest job at the foot of the card.
+        let (overlay, mut vcx) = open_card(cx, 1100., 2000., |o| {
+            let catalog = o.catalog.clone();
+            for id in 1..=active {
+                o.model.line(&catalog, &job(id, "running"), 0);
+            }
+        });
+        for id in 1..=active {
+            let selector = format!("op1-job-{id}-mark");
+            assert!(vcx.update(|window, _| window.debug_bounds(&selector).is_some()));
+        }
+        for _ in 0..4 {
+            let (targets, comparisons) =
+                vcx.update(|window, cx| crate::feedback::spinner::pending_frame(window, cx));
+            counts.push((active, targets.len(), comparisons));
+            if targets.len() == 1 {
+                assert_ne!(
+                    targets,
+                    [overlay.entity_id()],
+                    "the shell observes the overlay"
+                );
+            }
+            assert_eq!(frames(&mut vcx, 1), 1);
+        }
+    }
+    assert_eq!(counts[..4], [(6, 1, 0); 4], "all frames: {counts:?}");
+    assert_eq!(counts[4..], [(12, 1, 0); 4]);
+}

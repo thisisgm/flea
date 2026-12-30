@@ -338,10 +338,14 @@ impl PathView {
     }
 
     // The popup steps its highlight like a menu: one row a notch, one row per row height of touchpad travel.
-    fn menu_wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn menu_wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
-        let row = self.paint.borrow().scale().row;
-        self.wheel -= f32::from(event.delta.pixel_delta(px(row), window.viewport_size()).y) / row;
+        let Some(popup) = self.paint.borrow().popup else {
+            return;
+        };
+        let row = popup.scale.row;
+        let viewport = gpui::size(px(popup.width), px(popup.inner));
+        self.wheel -= f32::from(event.delta.pixel_delta(px(row), viewport).y) / row;
         let mut moved = false;
         while self.wheel.abs() >= 1. {
             let step = self.wheel.signum();

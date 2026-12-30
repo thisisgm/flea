@@ -380,3 +380,6 @@ fn trash_sheet_keyboard_shows_the_keys_trash_answers() {
         );
     });
 }
+
+#[path = "page_scroll_tests.rs"]
+mod page_tests;

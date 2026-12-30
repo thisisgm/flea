@@ -360,3 +360,6 @@ fn the_wheel_delta_is_the_list_notch_for_every_view() {
 
 #[path = "nav_actions_tests.rs"]
 mod nav_actions;
+
+#[path = "page_wheel_tests.rs"]
+mod page_tests;

@@ -35,6 +35,19 @@ macro_rules! input_handler {
                     .then(|| self.editor().entry.ime_selection())
             }
 
+            fn set_selected_text_range_with_direction(
+                &mut self,
+                selection: gpui::UTF16Selection,
+                window: &mut gpui::Window,
+                cx: &mut gpui::Context<Self>,
+            ) {
+                use $crate::g2::settings_pages::input::Host;
+                if self.accepts_input(window) {
+                    self.editor_mut().entry.ime_select(selection);
+                    cx.notify();
+                }
+            }
+
             fn marked_text_range(
                 &self,
                 window: &mut gpui::Window,

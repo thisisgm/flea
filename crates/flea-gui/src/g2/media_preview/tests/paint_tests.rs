@@ -185,9 +185,10 @@ impl Render for Card {
     }
 }
 
-// GPUI allocates the four pointer listeners and records them for the frame. Count those
-// registrations separately so the pane and the rest of the strip still spend nothing.
+// Four callbacks plus replay bookkeeping in Window::on_mouse_event cost seven
+// allocations after warmup. The pane and the rest of the strip spend nothing.
 const LISTENERS: usize = 4;
+const MAX_REGISTRATION_ALLOCS: u64 = 7;
 
 #[test]
 fn pv3_a_playing_strip_and_its_pane_allocate_nothing_of_their_own_per_frame() {
@@ -205,7 +206,7 @@ fn pv3_a_playing_strip_and_its_pane_allocate_nothing_of_their_own_per_frame() {
     );
     let handle = cx.add_window(|_, _| card);
     use crate::g2::media_preview::strip::LISTENER_PAINT;
-    let mut worst = (0, 0);
+    let mut worst = (0, 0, 0);
     for frame in 0..24 {
         // Inside one second the clock text stays, so nothing is shaped again.
         position.set(frame * 20);
@@ -216,12 +217,28 @@ fn pv3_a_playing_strip_and_its_pane_allocate_nothing_of_their_own_per_frame() {
         if frame >= 4 {
             let (listeners, gpui) = LISTENER_PAINT.get();
             assert_eq!(listeners, LISTENERS);
-            worst = (worst.0.max(pane.get()), worst.1.max(strip.get() - gpui));
+            assert!(
+                gpui <= MAX_REGISTRATION_ALLOCS,
+                "pointer registration allocated {gpui}"
+            );
+            let total = strip.get();
+            assert!(
+                total <= MAX_REGISTRATION_ALLOCS,
+                "strip paint allocated {total}"
+            );
+            assert_eq!(total - gpui, 0, "the strip outside pointer registration");
+            worst = (
+                worst.0.max(pane.get()),
+                worst.1.max(total),
+                worst.2.max(gpui),
+            );
         }
     }
-    eprintln!("PV3_PAINT_ALLOCS pane={} strip={}", worst.0, worst.1);
+    eprintln!(
+        "PV3_PAINT_ALLOCS pane={} strip={} registration={}",
+        worst.0, worst.1, worst.2
+    );
     assert_eq!(worst.0, 0, "the audio pane");
-    assert_eq!(worst.1, 0, "the strip outside pointer registration");
 }
 
 struct Bare {

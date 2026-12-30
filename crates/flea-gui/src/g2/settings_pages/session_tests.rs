@@ -116,3 +116,26 @@ fn i50_settings_sheet_clear_and_close_retire_callbacks(cx: &mut TestAppContext) 
         assert!(view.sheet.query.is_empty());
     });
 }
+
+#[gpui::test]
+fn reversed_selection_applies_to_the_live_settings_session(cx: &mut TestAppContext) {
+    let (view, mut cx) = settings(cx);
+    platform(&mut cx, |input| {
+        input.replace_text_in_range(None, "a\u{1f680}bc")
+    });
+    draw(&mut cx);
+    platform(&mut cx, |input| {
+        input.set_selected_text_range_with_direction(gpui::UTF16Selection {
+            range: 1..4,
+            reversed: true,
+        });
+        let actual = input.selected_text_range(false).unwrap();
+        assert_eq!(actual.range, 1..4);
+        assert!(actual.reversed);
+    });
+    view.read_with(&cx, |view, _| {
+        assert_eq!(view.editor.entry.selected, 1..6);
+        assert_eq!(view.editor.entry.cursor(), 1);
+        assert_eq!(view.panel.query.as_deref(), Some("a\u{1f680}bc"));
+    });
+}

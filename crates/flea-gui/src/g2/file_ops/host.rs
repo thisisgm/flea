@@ -41,7 +41,7 @@ pub struct Overlay {
     pub(super) progress: super::progress::Presentation,
     epoch: Clock,
     beat: Option<beat::Wake>,
-    rate_frame: Option<Entity<beat::RateFrame>>,
+    jobs_frame: Option<Entity<beat::JobsFrame>>,
     activation: Option<gpui::Subscription>,
 }
 
@@ -64,7 +64,7 @@ impl Overlay {
             progress: Default::default(),
             epoch: Clock::default(),
             beat: None,
-            rate_frame: None,
+            jobs_frame: None,
             activation: None,
         }
     }
@@ -315,13 +315,13 @@ impl Render for Overlay {
                 .first()
                 .map(|(_, block)| (block.id, &self.feedback_paint)),
         };
-        if let Some(card) =
-            view::jobs_snapshot(&self.progress.jobs, &self.model, &scene, window_size)
-        {
-            let rate_frame = self
-                .rate_frame
-                .get_or_insert_with(|| cx.new(|_| beat::RateFrame));
-            root = root.child(rate_frame.clone());
+        if !self.progress.jobs.folded && self.progress.jobs.visible() {
+            let jobs_frame = self
+                .jobs_frame
+                .get_or_insert_with(|| cx.new(|_| beat::JobsFrame));
+            let frame = super::glyph::SpiralFrame::for_target(jobs_frame.entity_id());
+            let card = view::jobs_snapshot(&self.model, &scene, window_size, frame);
+            root = root.child(jobs_frame.clone());
             // Keep the board's clearance above the live footer at every text size.
             let footer = crate::list::Metrics::for_typeface(&typeface).chrome + self.footer_detail;
             let bottom = footer + (card::JOBS_BOTTOM - crate::list::Metrics::BAR_HEIGHT);

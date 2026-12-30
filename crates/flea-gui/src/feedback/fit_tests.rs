@@ -110,6 +110,7 @@ impl Render for Surfaces {
                         id: 123,
                         mode: self.0,
                         still: Some(0.),
+                        frame: Default::default(),
                     },
                     side: 16.,
                     ink: cx

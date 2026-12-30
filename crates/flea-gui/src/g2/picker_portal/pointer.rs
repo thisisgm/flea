@@ -252,15 +252,13 @@ impl Picker {
         if delivery.pixel == 0. && delivery.angle == 0. {
             return;
         }
-        let input = ZoomInput {
-            touchpad: scroll::is_touchpad(delivery.phase),
-            pixels: delivery.pixel as f32,
-            angle: delivery.angle as f32,
-        };
         let before_zoom = zooming.then(|| view.visible_range());
         let next = self.browse.listing.update(cx, |view, cx| {
             let next = if zooming {
-                view.zoom_grid(input)
+                view.zoom_grid(ZoomInput::from_scroll(
+                    event.delta,
+                    scroll::GPUI_TOUCHPAD_SCALE as f32,
+                ))
             } else {
                 let delta = match event.delta {
                     ScrollDelta::Pixels(_) => scroll::touch_distance(delivery.pixel) as f32,

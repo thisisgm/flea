@@ -21,6 +21,7 @@ pub(crate) fn delivery(event: &ScrollEvent, in_stroke: bool, viewport: f64) -> O
         ScrollDelta::Pages(pages) => Wheel {
             angle: f64::from(pages.y) * viewport * scroll::NOTCH_UNITS
                 / (scroll::NOTCH_PX * scroll::MULTIPLIER),
+            lines: 1.,
             ..Wheel::default()
         },
         ScrollDelta::Pixels(pixels) => {

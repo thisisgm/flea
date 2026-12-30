@@ -313,3 +313,24 @@ fn bfx_picker_grid_zoom_respects_preference_and_surface(cx: &mut TestAppContext)
         "an unavailable picker cannot open the location input"
     );
 }
+
+#[gpui::test]
+fn page_scroll_picker_zoom_takes_one_step_at_each_window_height(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
+    grid(&mut f);
+    let mut sizes = Vec::new();
+    for height in [600., 900.] {
+        f.cx.simulate_resize(gpui::size(px(1000.), px(height)));
+        f.cx.run_until_parked_with_frame();
+        for pages in [1., -1.] {
+            wheel(
+                &mut f,
+                ScrollDelta::Pages(point(0., pages)),
+                true,
+                TouchPhase::Moved,
+            );
+            sizes.push(thumb(&mut f));
+        }
+    }
+    assert_eq!(sizes, ["large", "medium", "large", "medium"]);
+}

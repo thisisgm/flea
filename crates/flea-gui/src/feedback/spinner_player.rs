@@ -133,27 +133,59 @@ impl Motion {
     }
 }
 
+struct PendingFrame {
+    targets: Vec<EntityId>,
+    #[cfg(test)]
+    comparisons: usize,
+}
+
 #[derive(Default)]
-struct Frames(HashMap<WindowId, Weak<RefCell<Vec<EntityId>>>>);
+struct Frames(HashMap<WindowId, Weak<RefCell<PendingFrame>>>);
 impl Global for Frames {}
 
-pub fn request_frame(window: &Window, cx: &mut App) {
+pub(crate) fn request_frame_for(entity: EntityId, window: &Window, cx: &mut App) {
     let frames = cx.default_global::<Frames>();
     frames.0.retain(|_, pending| pending.strong_count() > 0);
     let id = window.window_handle().window_id();
-    let entity = window.current_view();
     if let Some(pending) = frames.0.get(&id).and_then(Weak::upgrade) {
         let mut pending = pending.borrow_mut();
-        if !pending.contains(&entity) {
-            pending.push(entity);
+        let PendingFrame {
+            targets,
+            #[cfg(test)]
+            comparisons,
+        } = &mut *pending;
+        if !targets.iter().any(|&target| {
+            #[cfg(test)]
+            {
+                *comparisons += 1;
+            }
+            target == entity
+        }) {
+            targets.push(entity);
         }
         return;
     }
-    let pending = Rc::new(RefCell::new(vec![entity]));
+    let pending = Rc::new(RefCell::new(PendingFrame {
+        targets: vec![entity],
+        #[cfg(test)]
+        comparisons: 0,
+    }));
     frames.0.insert(id, Rc::downgrade(&pending));
     window.on_next_frame(move |_, cx| {
-        for entity in pending.borrow().iter() {
+        for entity in pending.borrow().targets.iter() {
             cx.notify(*entity);
         }
     });
+}
+
+#[cfg(test)]
+pub(crate) fn pending_frame(window: &Window, cx: &App) -> (Vec<EntityId>, usize) {
+    let id = window.window_handle().window_id();
+    cx.try_global::<Frames>()
+        .and_then(|frames| frames.0.get(&id))
+        .and_then(Weak::upgrade)
+        .map_or_else(Default::default, |pending| {
+            let pending = pending.borrow();
+            (pending.targets.clone(), pending.comparisons)
+        })
 }

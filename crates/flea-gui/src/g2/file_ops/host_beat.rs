@@ -8,10 +8,10 @@ pub(super) struct Wake {
     _task: Task<()>,
 }
 
-// Sampled rates change only the Jobs card. The file pane reads the overlay's operation state.
-pub(super) struct RateFrame;
+// Animations and sampled rates redraw Jobs independently of the observed operation state.
+pub(super) struct JobsFrame;
 
-impl Render for RateFrame {
+impl Render for JobsFrame {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         Empty
     }
@@ -51,7 +51,7 @@ impl Overlay {
                 let now = this.now(cx);
                 this.model.tick(&this.catalog, now);
                 if state_due.is_none_or(|deadline| now < deadline)
-                    && let Some(frame) = &this.rate_frame
+                    && let Some(frame) = &this.jobs_frame
                 {
                     App::notify(cx, frame.entity_id());
                 } else {

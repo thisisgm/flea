@@ -240,3 +240,20 @@ fn a_batched_stroke_keeps_its_device_spacing_for_the_tail() {
         "without stamps one read squeezes the stroke into the span floor: {collapsed}"
     );
 }
+
+#[test]
+fn page_scroll_columns_moves_one_viewport_per_page() {
+    let mut state = track();
+    let now = Instant::now();
+    let height = state.input.frame.unwrap().viewport();
+    let mut positions = Vec::new();
+    for pages in [-1., 0.25, -0.5, 1.] {
+        let event = ScrollEvent {
+            delta: ScrollDelta::Pages(point(0., pages)),
+            ..Default::default()
+        };
+        assert!(state.wheel(&event, (now, None), true));
+        positions.push(state.input.frame.unwrap().scroll / height);
+    }
+    assert_eq!(positions, [1., 0.75, 1.25, 0.25]);
+}
