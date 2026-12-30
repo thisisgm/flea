@@ -94,38 +94,59 @@ fn held_trashdelete_restore_records_all_created_missing_ancestors_in_ticket() {
     assert_eq!(std::fs::read_dir(d.join("recovery")).unwrap().count(), 0);
 }
 
-// Blocker 3b: on a forced restore failure after creating multi-level missing ancestors under a held folder,
-// every created ancestor (dest, a, a/b, a/b/c) is still tracked and synced in the ticket, and the failed item stays in Trash.
+// Blocker 3b: on a restore failure after creating its own fresh multi-level missing ancestors under
+// a held folder, every created ancestor (fail_root, a, a/b, a/b/c) is still tracked and synced in
+// the ticket, while a succeeding item restores into a separate chain and the failed item stays in Trash.
 #[test]
 fn held_trashdelete_restore_tracks_created_ancestors_on_forced_failure() {
     let _g = BatchProbeGuard;
     let d = TestDir::new("trashdelete-held-ancestors-fail");
     let dest = d.dir("dest").canonicalize().unwrap();
-    // Both items share dest/a/b/c/same so item0 creates dest/a/b/c and lands, while item1 collides and rolls back.
+    let ok_root = d.dir("dest/ok_root").canonicalize().unwrap();
+    let fail_root = d.dir("dest/fail_root").canonicalize().unwrap();
+    // Item 0 succeeds in its own chain; item 1 creates a separate fresh chain fail_root/a/b/c and
+    // then fails in rename (ENAMETOOLONG on a 256-byte leaf), so item 1 alone creates and tracks
+    // fail_root and fail_root/a/b/c before rolling back.
+    let overlong_leaf = "z".repeat(256);
     let shown = vec![
-        dest.join("a/b/c/same"),
-        dest.join("a/b/c/same"),
+        ok_root.join("sub/ok_item"),
+        fail_root.join("a/b/c").join(&overlong_leaf),
     ];
     let reviewed = fixture_in(&d, &shown);
     let held = DestDir::recorded(&dest).unwrap();
-    let held_target = held.at().join("a/b/c/same");
+    let held_targets = [
+        held.at().join("ok_root/sub/ok_item"),
+        held.at().join("fail_root/a/b/c").join(&overlong_leaf),
+    ];
 
     TEST_FS_MAGIC.with(|slot| slot.set(Some(EXT4_MAGIC)));
     SYNCFS_CALLS.with(|count| count.set(0));
     FSYNC_DIRS.with(|dirs| dirs.borrow_mut().clear());
 
-    let requests = [(&reviewed[0], held_target.as_path()), (&reviewed[1], held_target.as_path())];
+    let requests = [
+        (&reviewed[0], held_targets[0].as_path()),
+        (&reviewed[1], held_targets[1].as_path()),
+    ];
     let results = restore_many(&requests, &d.join("recovery"));
     assert!(results[0].is_ok(), "first item restores: {:?}", results[0]);
-    assert!(results[1].is_err(), "second item collides and rolls back");
+    assert!(
+        results[1].is_err(),
+        "second item must fail in rename after creating its own missing ancestors"
+    );
     assert_eq!(SYNCFS_CALLS.with(|count| count.get()), 0);
+    assert!(
+        fail_root.join("a/b/c").is_dir(),
+        "failing item must have created its fresh missing ancestor chain before failing"
+    );
 
     let moved_dirs = synced_dirs_in("completed moves");
     for expected in [
-        dest.clone(),
-        dest.join("a"),
-        dest.join("a/b"),
-        dest.join("a/b/c"),
+        ok_root.clone(),
+        ok_root.join("sub"),
+        fail_root.clone(),
+        fail_root.join("a"),
+        fail_root.join("a/b"),
+        fail_root.join("a/b/c"),
     ] {
         let canon = std::fs::canonicalize(&expected).unwrap();
         assert!(

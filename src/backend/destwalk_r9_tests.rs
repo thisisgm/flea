@@ -194,11 +194,12 @@ fn r9_folded_sibling_failure_with_mtp_like_folder_name_still_fails_and_retries()
         .env("PATH", path)
         .output()
         .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}\n{stderr}");
     assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        stdout.contains("1 passed") && !stdout.contains("0 passed"),
+        "expected child --exact run to execute 1 test:\n{stdout}\n{stderr}"
     );
 }
 
@@ -342,12 +343,14 @@ fn r9_fake_gio_early_exit_fails_promptly_without_hanging() {
         std::thread::sleep(Duration::from_millis(20));
     };
 
-    let combined = format!(
-        "{}\n{}",
-        fs::read_to_string(&out_path).unwrap_or_default(),
-        fs::read_to_string(&err_path).unwrap_or_default()
-    );
+    let stdout = fs::read_to_string(&out_path).unwrap_or_default();
+    let stderr = fs::read_to_string(&err_path).unwrap_or_default();
+    let combined = format!("{stdout}\n{stderr}");
     assert!(!status.success(), "expected failure when fake gio exits early:\n{combined}");
+    assert!(
+        stdout.contains("1 failed"),
+        "expected child --exact run to execute and fail 1 test:\n{combined}"
+    );
     assert!(
         combined.contains("fake gio never connected before transfer finished"),
         "expected prompt readiness-handshake failure diagnostic, got:\n{combined}"

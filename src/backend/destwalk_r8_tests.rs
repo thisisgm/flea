@@ -83,11 +83,12 @@ fn r8_cancel_mtp_upload_after_earlier_sibling_failure_preserves_leftover_warning
         .env("PATH", path)
         .output()
         .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}\n{stderr}");
     assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        stdout.contains("1 passed") && !stdout.contains("0 passed"),
+        "expected child --exact run to execute 1 test:\n{stdout}\n{stderr}"
     );
 }
 
