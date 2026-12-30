@@ -152,3 +152,50 @@ fn persian_display_page_formats_effective_size_and_scale_with_persian_digits() {
     assert_eq!(scale_label(1.0).resolve(&en), "1x");
     assert_eq!(scale_label(1.25).resolve(&en), "1.25x");
 }
+
+#[test]
+fn all_catalogs_keep_jump_match_labels_distinct_from_tab_navigation() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    let mut count = 0usize;
+    let mut saw_tamil = false;
+    for entry in std::fs::read_dir(root.join("i18n")).unwrap() {
+        let dir = entry.unwrap().path();
+        let file = dir.join("flea.json");
+        if !file.is_file() {
+            continue;
+        }
+        let code = dir.file_name().unwrap().to_str().unwrap();
+        let doc = flea::jsondoc::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let get = |key: &str| {
+            doc.get(key)
+                .and_then(Json::as_str)
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| panic!("{code}: missing {key}"))
+        };
+        let next_jump = get("keys.action.nextJumpMatch");
+        let prev_jump = get("keys.action.prevJumpMatch");
+        let tab_next = get("keys.action.tabNext");
+        let tab_prev = get("keys.action.tabPrevious");
+        assert_ne!(
+            next_jump, tab_next,
+            "{code}: keys.action.nextJumpMatch duplicates keys.action.tabNext ({next_jump:?})"
+        );
+        assert_ne!(
+            prev_jump, tab_prev,
+            "{code}: keys.action.prevJumpMatch duplicates keys.action.tabPrevious ({prev_jump:?})"
+        );
+        assert_ne!(
+            next_jump, prev_jump,
+            "{code}: keys.action.nextJumpMatch duplicates keys.action.prevJumpMatch"
+        );
+        if code == "ta" {
+            saw_tamil = true;
+        }
+        count += 1;
+    }
+    assert_eq!(count, 50, "checked all 50 i18n catalogs");
+    assert!(saw_tamil, "checked Tamil catalog");
+}

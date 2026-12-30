@@ -7,6 +7,7 @@ use super::{
 };
 use flea::jsondoc::{self, Json};
 use flea::ui_logic_settings_pages::palette::Eligibility;
+use gpui::accesskit::{Action, ActionRequest, NodeId, Role as AkRole, TreeId};
 use gpui::{px, size, TestAppContext, VisualTestContext};
 
 fn a11y_tree(cx: &mut VisualTestContext) -> Json {
@@ -49,6 +50,62 @@ fn selected_item(tree: &Json) -> (&str, &Json) {
         .expect("selected ListItem in tree")
 }
 
+fn str_field<'a>(obj: &'a Json, key: &str) -> Option<&'a str> {
+    obj.get(key).and_then(Json::as_str)
+}
+
+fn keys(cx: &mut VisualTestContext, seq: &str) {
+    cx.simulate_keystrokes(seq);
+    cx.run_until_parked();
+}
+
+fn palette_list_active_and_selected(cx: &mut VisualTestContext) -> (Option<NodeId>, NodeId) {
+    cx.update(|window, _| {
+        let update = window.last_a11y_update().expect("a11y update");
+        let selected = update
+            .tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == AkRole::ListItem && n.is_selected() == Some(true))
+            .expect("selected ListItem NodeId");
+        let list = update
+            .tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == AkRole::List && node.children().contains(&selected.0))
+            .expect("palette-results List node owning selected ListItem");
+        (list.1.active_descendant(), selected.0)
+    })
+}
+
+fn find_list_item_node(cx: &mut VisualTestContext, label: &str) -> (NodeId, bool, bool) {
+    cx.update(|window, _| {
+        let update = window.last_a11y_update().expect("a11y update");
+        let (id, node) = update
+            .tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == AkRole::ListItem && n.label() == Some(label))
+            .unwrap_or_else(|| panic!("ListItem {label:?} not found"));
+        (*id, node.is_disabled(), node.supports_action(Action::Click))
+    })
+}
+
+fn dispatch_a11y_click(cx: &mut VisualTestContext, target_node: NodeId) {
+    cx.update(|window, cx| {
+        window.perform_a11y_action(
+            ActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node,
+                data: None,
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+}
+
 #[gpui::test]
 fn command_palette_a11y_exposes_input_rows_shortcuts_selection_and_disabled(
     cx: &mut TestAppContext,
@@ -57,35 +114,28 @@ fn command_palette_a11y_exposes_input_rows_shortcuts_selection_and_disabled(
     cx.simulate_resize(size(px(1280.), px(800.)));
     cx.simulate_accessibility_activation();
 
-    cx.simulate_keystrokes("ctrl-shift-p");
-    cx.run_until_parked();
+    keys(&mut cx, "ctrl-shift-p");
     let tree0 = a11y_tree(&mut cx);
     let inputs = find_nodes(&tree0, "TextInput");
     assert_eq!(inputs.len(), 1, "palette exposes one editable TextInput");
     let (input_id, input_aria) = inputs[0];
-    assert_eq!(
-        input_aria.get("label").and_then(Json::as_str),
-        Some("Type a command")
-    );
-    assert_eq!(
-        tree0.get("active_descendant_focus").and_then(Json::as_str),
-        Some(input_id)
-    );
+    assert_eq!(str_field(input_aria, "label"), Some("Type a command"));
+    assert_eq!(str_field(&tree0, "active_descendant_focus"), Some(input_id));
 
     let (selected0_id, selected0_aria) = selected_item(&tree0);
-    let selected0_label = selected0_aria
-        .get("label")
-        .and_then(Json::as_str)
-        .unwrap()
-        .to_owned();
+    let selected0_label = str_field(selected0_aria, "label").unwrap().to_owned();
     let selected0_id = selected0_id.to_owned();
+    let (active0, selected0_node) = palette_list_active_and_selected(&mut cx);
+    assert_eq!(active0, Some(selected0_node));
 
-    cx.simulate_keystrokes("down down");
-    cx.run_until_parked();
+    keys(&mut cx, "down down");
     let tree1 = a11y_tree(&mut cx);
     let (selected1_id, selected1_aria) = selected_item(&tree1);
     assert_ne!(selected1_id, selected0_id, "Down moves selected ListItem");
-    let label1 = selected1_aria.get("label").and_then(Json::as_str).unwrap();
+    let (active1, selected1_node) = palette_list_active_and_selected(&mut cx);
+    assert_ne!(selected1_node, selected0_node);
+    assert_eq!(active1, Some(selected1_node));
+    let label1 = str_field(selected1_aria, "label").unwrap();
     assert_ne!(label1, selected0_label);
     assert!(
         node_labels(&tree1, "Status")
@@ -94,30 +144,20 @@ fn command_palette_a11y_exposes_input_rows_shortcuts_selection_and_disabled(
         "live status announces moved command {label1:?}"
     );
 
-    cx.simulate_keystrokes("r e n a m e");
-    cx.run_until_parked();
+    keys(&mut cx, "r e n a m e");
     let tree2 = a11y_tree(&mut cx);
     let (_, rename) = find_nodes(&tree2, "ListItem")
         .into_iter()
-        .find(|(_, aria)| aria.get("label").and_then(Json::as_str) == Some("Rename"))
+        .find(|(_, aria)| str_field(aria, "label") == Some("Rename"))
         .expect("filtered Rename row exposed");
-    assert!(rename
-        .get("keyboard_shortcut")
-        .and_then(Json::as_str)
-        .is_some_and(|keys| !keys.is_empty()));
-    assert!(rename
-        .get("description")
-        .and_then(Json::as_str)
-        .is_some_and(|desc| !desc.is_empty()));
+    assert!(str_field(rename, "keyboard_shortcut").is_some_and(|k| !k.is_empty()));
+    assert!(str_field(rename, "description").is_some_and(|d| !d.is_empty()));
     assert!(has_click(rename), "enabled Rename supports Click");
     assert_eq!(node_labels(&tree2, "TextInput"), vec!["Type a command"]);
 
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("ctrl-shift-p");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("t r a s h");
-    cx.run_until_parked();
+    keys(&mut cx, "escape");
+    keys(&mut cx, "ctrl-shift-p");
+    keys(&mut cx, "t r a s h");
     let tree3 = a11y_tree(&mut cx);
     assert!(
         node_labels(&tree3, "ListItem")
@@ -125,15 +165,28 @@ fn command_palette_a11y_exposes_input_rows_shortcuts_selection_and_disabled(
             .any(|name| name.to_ascii_lowercase().contains("trash")),
         "trash query exposes matching palette rows"
     );
-    let _ = shell;
 
-    let (_empty_shell, mut ecx, _esent) = shell_with_files(&[], &mut cx);
+    // Dispatch AccessKit Click on an enabled result row and verify end-to-end activation.
+    keys(&mut cx, "escape");
+    keys(&mut cx, "ctrl-shift-p");
+    keys(&mut cx, "g r i d");
+    let _tree_grid = a11y_tree(&mut cx);
+    let (grid_node, grid_disabled, grid_clickable) = find_list_item_node(&mut cx, "Grid view");
+    assert!(!grid_disabled && grid_clickable);
+    let (grid_active, grid_selected) = palette_list_active_and_selected(&mut cx);
+    assert_eq!(grid_selected, grid_node);
+    assert_eq!(grid_active, Some(grid_node));
+    dispatch_a11y_click(&mut cx, grid_node);
+    shell.read_with(&cx, |shell, _| {
+        assert!(shell.settings.sheet.is_none(), "AT Click closes palette");
+        assert_eq!(shell.view, crate::window::startup::View::Grid);
+    });
+
+    let (empty_shell, mut ecx, _esent) = shell_with_files(&[], &mut cx);
     ecx.simulate_resize(size(px(1280.), px(800.)));
     ecx.simulate_accessibility_activation();
-    ecx.simulate_keystrokes("ctrl-shift-p");
-    ecx.run_until_parked();
-    ecx.simulate_keystrokes("r e n a m e");
-    ecx.run_until_parked();
+    keys(&mut ecx, "ctrl-shift-p");
+    keys(&mut ecx, "r e n a m e");
     let empty_tree = a11y_tree(&mut ecx);
     let (_, disabled_rename) = find_nodes(&empty_tree, "ListItem")
         .into_iter()
@@ -144,6 +197,13 @@ fn command_palette_a11y_exposes_input_rows_shortcuts_selection_and_disabled(
         .get("description")
         .and_then(Json::as_str)
         .is_some_and(|desc| desc.contains("No items")));
+    let (disabled_id, is_disabled, supports_click) = find_list_item_node(&mut ecx, "Rename");
+    assert!(is_disabled && !supports_click);
+    dispatch_a11y_click(&mut ecx, disabled_id);
+    assert!(
+        empty_shell.read_with(&ecx, |s, _| s.settings.sheet.is_some()),
+        "AT Click on disabled row does not activate or close palette"
+    );
 }
 
 #[gpui::test]
@@ -196,12 +256,9 @@ fn settings_tag_name_exposes_saved_alias_and_named_reset(cx: &mut TestAppContext
     cx.simulate_resize(size(px(1280.), px(800.)));
     cx.simulate_accessibility_activation();
 
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("U r g e n t");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
+    keys(&mut cx, "enter");
+    keys(&mut cx, "U r g e n t");
+    keys(&mut cx, "enter");
 
     let saved = a11y_tree(&mut cx);
     let buttons = node_labels(&saved, "Button");
@@ -256,20 +313,17 @@ fn palette_eligibility_distinguishes_hidden_text_and_pdf_previews() {
 fn palette_filters_hidden_retained_preview_and_reports_pdf_only_for_text(cx: &mut TestAppContext) {
     let (shell, mut cx, _sent) = shell_with_files(&["sample.txt"], cx);
     cx.simulate_resize(size(px(1280.), px(800.)));
-    cx.simulate_keystrokes("ctrl-1");
-    cx.run_until_parked();
+    keys(&mut cx, "ctrl-1");
 
     // Open text preview pane (Alt+P in default preset).
-    cx.simulate_keystrokes("alt-p");
-    cx.run_until_parked();
+    keys(&mut cx, "alt-p");
     shell.read_with(&cx, |shell, cx| {
         let preview = shell.panes[0].as_ref().unwrap().preview.as_ref().unwrap();
         assert!(preview.read(cx).visible, "preview pane is visible");
     });
 
     // With text preview open: focusPreview enabled; zoomIn/zoomOut/expand say "PDF preview only".
-    cx.simulate_keystrokes("ctrl-shift-p");
-    cx.run_until_parked();
+    keys(&mut cx, "ctrl-shift-p");
     shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         let find = |action: &str| {
@@ -298,16 +352,13 @@ fn palette_filters_hidden_retained_preview_and_reports_pdf_only_for_text(cx: &mu
     });
 
     // Close palette, hide preview (Alt+P retains preview entity with visible=false), reopen palette.
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("alt-p");
-    cx.run_until_parked();
+    keys(&mut cx, "escape");
+    keys(&mut cx, "alt-p");
     shell.read_with(&cx, |shell, cx| {
         let preview = shell.panes[0].as_ref().unwrap().preview.as_ref().unwrap();
         assert!(!preview.read(cx).visible, "preview entity retained hidden");
     });
-    cx.simulate_keystrokes("ctrl-shift-p");
-    cx.run_until_parked();
+    keys(&mut cx, "ctrl-shift-p");
     shell.read_with(&cx, |shell, cx| {
         let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
         let find = |action: &str| {
