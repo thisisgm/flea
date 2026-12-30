@@ -1,6 +1,7 @@
 use super::*;
 use crate::backend::testdir::{removable, TestDir};
 use std::os::unix::fs::MetadataExt;
+use std::process::Command;
 use std::time::{Duration, UNIX_EPOCH};
 
 const OMARCHY_SHAPE: &str = "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nimage/png=imv.desktop\n\n[Added Associations]\ninode/directory=com.thisisgm.flea.desktop;\n";
@@ -309,5 +310,33 @@ fn drop_default_keeps_a_last_line_with_no_newline_intact() {
     assert_eq!(
         out,
         Some("[Default Applications]\nimage/png=imv.desktop".to_string())
+    );
+}
+
+#[test]
+fn trash_scheme_handler_shadowing_and_drop_match_directory_rules() {
+    let dir = crate::backend::testdir::TestDir::new("trash-mime-shadow");
+    let hyprland = dir.file(
+        "hyprland-mimeapps.list",
+        "[Default Applications]\nx-scheme-handler/trash=folio.desktop;\n",
+    );
+    assert_eq!(
+        shadowing_mimeapps_for(dir.path(), "Hyprland", TRASH_MIME, "folio.desktop"),
+        Some(hyprland)
+    );
+    assert_eq!(
+        shadowing_mimeapps_for(dir.path(), "Hyprland", MIME, "folio.desktop"),
+        None
+    );
+    assert_eq!(
+        drop_default(
+            "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nx-scheme-handler/trash=com.thisisgm.flea.desktop;folio.desktop;\n",
+            TRASH_MIME,
+            DESKTOP_ID,
+        ),
+        Some(
+            "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nx-scheme-handler/trash=folio.desktop\n"
+                .to_string()
+        )
     );
 }

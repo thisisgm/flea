@@ -341,3 +341,45 @@ fn tui_fix_1101_trashed_non_text_draws_nothing_under_the_facts() {
         finish(w, reader);
     }
 }
+
+#[test]
+fn trash_uri_startup_opens_trashview_directly_and_leaves_to_home() {
+    let expected_home = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::current_dir().unwrap());
+    let expected_home = crate::tui::completion::lexical(&expected_home);
+    for raw in ["trash://", "trash:///", "TRASH:///", "trash:///?sort=date"] {
+        let (target, open_trash) = startup_target(Some(raw)).unwrap();
+        assert!(open_trash, "{raw} must open Trash directly");
+        assert_eq!(target, expected_home, "{raw} return folder must be Home");
+    }
+    let (plain, open_trash) = startup_target(Some("/tmp")).unwrap();
+    assert!(!open_trash);
+    assert_eq!(plain, PathBuf::from("/tmp"));
+
+    let (mut w, reader) = echo_wire();
+    let (home, open_trash) = startup_target(Some("trash:///")).unwrap();
+    let mut m = Model::new(home.clone(), &crate::uischema::defaults());
+    m.resize_body(27);
+    open_startup(&mut m, home.clone(), open_trash, &mut w).unwrap();
+    assert!(m.prompts.trash.is_some(), "TUI must start in TrashView");
+    assert!(m.error.is_empty(), "startup must not record a folder error: {}", m.error);
+    let sent = drain(&mut w);
+    let asked = requests(&sent, "trashbrowse");
+    assert_eq!(asked.len(), 1, "must request trashbrowse list");
+    assert_eq!(text(asked[0], "op"), "list");
+    assert!(requests(&sent, "list").is_empty(), "must never list trash:/ as a directory");
+
+    m.receive(parse(LISTED).unwrap(), &mut w).unwrap();
+    assert_eq!(m.total, 1);
+    press(&mut m, &mut w, Key::named("Escape", ""));
+    assert!(m.prompts.trash.is_none(), "Escape must leave TrashView");
+    assert_eq!(m.path, home, "leaving TrashView must return to Home");
+    let left_sent = drain(&mut w);
+    assert_eq!(
+        requests(&left_sent, "list").iter().map(|v| text(v, "path")).collect::<Vec<_>>(),
+        [home.to_string_lossy().as_ref()]
+    );
+    finish(w, reader);
+}

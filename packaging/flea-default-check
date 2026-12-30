@@ -34,11 +34,13 @@ as_user mkdir -p "$home/.config/hypr" "$home/.local/share/applications"
 # A binding of the user's own, which the claim must add beside and the release must leave.
 own_binding='bindd = SUPER, T, Terminal, exec, alacritty'
 printf '%s\n' "$own_binding" | write_user "$bindings"
-# Another handler holds folders first, as on any box that had a file manager before Flea.
-printf '[Desktop Entry]\nType=Application\nName=Other\nExec=/usr/bin/true\nMimeType=inode/directory;\n' > "$home/.local/share/applications/other.desktop"
+# Another handler holds folders and trash first, as on any box that had a file manager before Flea.
+printf '[Desktop Entry]\nType=Application\nName=Other\nExec=/usr/bin/true\nMimeType=inode/directory;x-scheme-handler/trash;\n' > "$home/.local/share/applications/other.desktop"
 chown "$user:" "$home/.local/share/applications/other.desktop"
 as_user xdg-mime default other.desktop inode/directory
 [ "$(as_user xdg-mime query default inode/directory)" = other.desktop ] || fail "the stand-in handler could not be made the default"
+as_user xdg-mime default other.desktop x-scheme-handler/trash
+[ "$(as_user xdg-mime query default x-scheme-handler/trash)" = other.desktop ] || fail "the stand-in trash handler could not be made the default"
 # The FileChooser value xdg-desktop-portal reads: the last one in [preferred], since a key file's later duplicate wins.
 # Sample input, a claimed portals.conf: [preferred] then default=hyprland;gtk then org.freedesktop.impl.portal.FileChooser=flea;gtk
 chooser_route() {
@@ -69,6 +71,7 @@ seed_probe '[other]\norg.freedesktop.impl.portal.FileChooser=flea\n'
 claim() {
   as_user flea --default || fail "flea --default exited $? ($1)"
   [ "$(as_user xdg-mime query default inode/directory)" = "$entry" ] || fail "folders do not open in Flea after the claim ($1)"
+  [ "$(as_user xdg-mime query default x-scheme-handler/trash)" = "$entry" ] || fail "trash:/// does not open in Flea after the claim ($1)"
   [ -f "$service" ] || fail "no Show in folder registration at $service ($1)"
   # Sample input: the written registration's line `Exec=/usr/lib/flea/flea-filemanager1`.
   exec_path=$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "$service")
@@ -114,9 +117,10 @@ desktop=Hyprland
 omarchy_defaults=$home/omarchy-defaults
 data_dirs=$omarchy_defaults:$data_dirs
 as_user mkdir -p "$omarchy_defaults/applications"
-printf '[Desktop Entry]\nType=Application\nName=Folio\nExec=/usr/bin/true\nMimeType=inode/directory;\n' | write_user "$omarchy_defaults/applications/folio.desktop"
-printf '[Default Applications]\ninode/directory=folio.desktop\n' | write_user "$omarchy_defaults/applications/mimeapps.list"
+printf '[Desktop Entry]\nType=Application\nName=Folio\nExec=/usr/bin/true\nMimeType=inode/directory;x-scheme-handler/trash;\n' | write_user "$omarchy_defaults/applications/folio.desktop"
+printf '[Default Applications]\ninode/directory=folio.desktop\nx-scheme-handler/trash=folio.desktop\n' | write_user "$omarchy_defaults/applications/mimeapps.list"
 [ "$(as_user xdg-mime query default inode/directory)" = folio.desktop ] || fail "Folio is not the Omarchy 4.6 directory default"
+[ "$(as_user xdg-mime query default x-scheme-handler/trash)" = folio.desktop ] || fail "Folio is not the Omarchy 4.6 trash default"
 plain_portals=$portals
 portals=$(dirname "$portals")/hyprland-portals.conf
 folio_portals='[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n'
@@ -165,6 +169,7 @@ as_user flea --icons sync >/dev/null || fail "flea --icons sync failed after off
 [ ! -e "$home/.config/omarchy/icons" ] || fail "flea --icons sync brought back the icons off removed"
 [ "$(wc -l < "$home/icon-runs")" -eq 2 ] || fail "off did not invoke omarchy-theme-set-icons"
 [ "$(as_user xdg-mime query default inode/directory)" = folio.desktop ] || fail "off did not restore Folio as the directory default"
+[ "$(as_user xdg-mime query default x-scheme-handler/trash)" = folio.desktop ] || fail "off did not restore Folio as the trash default"
 seed_probe "$folio_portals"
 cmp -s "$route_probe" "$portals" || fail "off did not restore $portals byte for byte"
 [ "$(cat "$plain_portals")" = "$own_portals" ] || fail "the Omarchy 4.6 scenario changed $plain_portals"

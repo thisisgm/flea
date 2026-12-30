@@ -89,6 +89,56 @@ fn hex_digit(b: u8) -> Option<u8> {
     }
 }
 
+// Sample input: "file:///d/my%20dir" and "file://localhost/d/my%20dir" answer /d/my dir; remote hosts return None.
+pub fn local_file_uri(raw: &str) -> Option<PathBuf> {
+    let scheme = raw.get(..7)?;
+    if !scheme.eq_ignore_ascii_case("file://") {
+        return None;
+    }
+    let body = &raw[7..];
+    let (authority, rest) = match body.find('/') {
+        Some(cut) => (&body[..cut], &body[cut..]),
+        None => (body, ""),
+    };
+    if authority.is_empty() {
+        return rest.starts_with('/').then(|| uri_path(rest));
+    }
+    if authority.eq_ignore_ascii_case("localhost") {
+        return Some(uri_path(if rest.is_empty() { "/" } else { rest }));
+    }
+    None
+}
+
+// A reveal names a file; the window opens on its parent with that entry selected.
+pub fn select_target(raw: &str) -> Option<(PathBuf, PathBuf)> {
+    if flea::trash_uri::parse(raw).is_some() {
+        return None;
+    }
+    let path = if let Some(local) = local_file_uri(raw) {
+        local
+    } else if let Some(rest) = raw.strip_prefix("file://") {
+        uri_path(rest)
+    } else {
+        flea::bytename::exact(raw)
+    };
+    let parent = path.parent()?.to_path_buf();
+    Some((parent, path))
+}
+
+// Resolves a startup positional argument: canonicalizes trash:// root, rejects trash subpaths, decodes local file:// URIs, and absolutizes relative paths.
+pub fn resolve_start(raw: &str) -> Result<String, &'static str> {
+    match flea::trash_uri::parse(raw) {
+        Some(flea::trash_uri::TrashUri::Root) => Ok(flea::trash_uri::CANONICAL.to_string()),
+        Some(flea::trash_uri::TrashUri::Subpath) => {
+            Err("trash:// URIs only open the Trash root (use trash:///)")
+        }
+        None => match local_file_uri(raw) {
+            Some(path) => Ok(flea::bytename::path_text(&path).into_owned()),
+            None => Ok(commandline_path(raw)),
+        },
+    }
+}
+
 // A relative argument made absolute and folded lexically, never above /, as g_file_new_for_commandline_arg reads one; anything else passes through.
 pub fn commandline_path(arg: &str) -> String {
     if arg.starts_with('/') || arg.contains("://") {
@@ -310,5 +360,20 @@ mod tests {
     fn a_relative_trailing_slash_is_kept_once() {
         assert_eq!(commandline_path("a/"), format!("{}/a/", here()));
         assert_eq!(commandline_path("a//"), format!("{}/a/", here()));
+    }
+
+    #[test]
+    fn resolve_start_handles_trash_and_local_file_uris() {
+        for raw in ["trash://", "trash:///", "TRASH:///", "trash:///?a=1#b"] {
+            assert_eq!(resolve_start(raw).as_deref(), Ok("trash:///"), "{raw:?}");
+        }
+        for bad in ["trash:///foo", "trash://host/item", "TRASH:///sub/file"] {
+            assert!(resolve_start(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(resolve_start("file:///tmp/My%20Dir").as_deref(), Ok("/tmp/My Dir"));
+        assert_eq!(resolve_start("FILE://localhost/tmp/a%20b").as_deref(), Ok("/tmp/a b"));
+        assert_eq!(resolve_start("file://otherhost/tmp").as_deref(), Ok("file://otherhost/tmp"));
+        assert_eq!(resolve_start("smb://host/share").as_deref(), Ok("smb://host/share"));
+        assert_eq!(resolve_start("trash:").as_deref(), Ok(format!("{}/trash:", here()).as_str()));
     }
 }

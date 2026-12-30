@@ -33,15 +33,18 @@ class AppStreamMetainfo(unittest.TestCase):
 
         desktop = ConfigParser(interpolation=None)
         desktop.optionxform = str
-        # Sample input: [Desktop Entry]\nExec=flea --gui %f
+        # Sample input: [Desktop Entry]\nExec=flea --gui %u
         desktop.read(DESKTOP, encoding="utf-8")
         entry = desktop["Desktop Entry"]
         self.assertEqual(component.findtext("name"), entry["Name"])
         self.assertEqual(component.findtext("summary"), entry["Comment"])
         self.assertEqual(component.findtext("launchable[@type='desktop-id']"), DESKTOP.name)
         self.assertEqual(component.findtext("provides/binary"), "flea")
-        # Sample input: Exec=flea --gui %f
+        # Sample input: Exec=flea --gui %u
         self.assertEqual(entry["Exec"].split()[0], "flea")
+        self.assertEqual(entry["Exec"].split()[-1], "%u")
+        mimes = [m for m in entry["MimeType"].split(";") if m]
+        self.assertEqual(mimes, ["inode/directory", "x-scheme-handler/trash"])
 
         fields = {
             "developer[@id='com.thisisgm']/name": "GM",

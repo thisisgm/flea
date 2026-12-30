@@ -191,7 +191,7 @@ rustPlatform.buildRustPackage {
     grep -qF "  \"version\": \"${version}\"," "$out/share/flea/shelf/manifest.json"
 
     substituteInPlace "$out/share/applications/com.thisisgm.flea.desktop" \
-      --replace-fail "Exec=flea --gui %f" "Exec=$out/bin/flea --gui %f"
+      --replace-fail "Exec=flea --gui %u" "Exec=$out/bin/flea --gui %u"
 
     install -Dm644 packaging/airdrop/flea-airdropd.service -t "$out/lib/systemd/system"
     install -Dm644 packaging/airdrop/com.thisisgm.flea.AirDrop.conf -t "$out/share/dbus-1/system.d"

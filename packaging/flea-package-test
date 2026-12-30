@@ -242,11 +242,20 @@ for arg in "$work/dir with space" "file://$work/dir%20with%20space"; do
   for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$log" ] && break; sleep 0.3; done
   got=$(cat "$log")
   if [ "$got" = "$expected" ]; then
-    pass "%f gives one decoded path for: $arg"
+    pass "%u gives one decoded path for: $arg"
   else
-    fail "%f gave '$got' for: $arg"
+    fail "%u gave '$got' for: $arg"
   fi
 done
+: > "$log"
+gio launch "$apps/com.thisisgm.flea.desktop" "trash:///" >/dev/null 2>&1
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$log" ] && break; sleep 0.3; done
+got=$(cat "$log")
+if [ "$got" = " [--gui] [trash:///]" ]; then
+  pass "%u forwards trash:/// untouched"
+else
+  fail "%u gave '$got' for: trash:///"
+fi
 
 echo
 if [ "$fails" = 0 ]; then

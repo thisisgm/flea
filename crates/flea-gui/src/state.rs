@@ -234,6 +234,9 @@ impl Shell {
         if let Some(device) = shell.launch.unlock.take() {
             shell.open_unlock_device(&device, window, cx);
         }
+        if shell.launch.open_trash {
+            shell.open_startup_trash(window, cx);
+        }
         shell
     }
 

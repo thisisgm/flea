@@ -1,14 +1,15 @@
 // flea --default: the per-user steps pacman cannot own, see docs/install.md "Make Flea the default".
 use crate::error::io_message;
 use crate::hyprkeys;
-use crate::userfile::{config_home, create_file, data_file, data_home, read_text, replace_file};
+use crate::userfile::{create_file, data_file, data_home, replace_file};
 use flea::udiskierule;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 #[path = "defaults_bus.rs"]
 mod bus;
+#[path = "defaults/mime.rs"]
+mod mime;
 #[path = "omarchydock.rs"]
 mod omarchydock;
 #[path = "omarchyicons.rs"]
@@ -18,8 +19,10 @@ const MIMEAPPS_MAX: u64 = 1024 * 1024;
 
 // The entry packaging/ installs; the desktop resolves the id to that file, so a missing file is a claim on nothing.
 pub const DESKTOP_ID: &str = "com.thisisgm.flea.desktop";
-// Directories only: the entry registers nothing else, and a file manager that takes image or archive types is a bad citizen.
+// Directories and trash:// only: a file manager that takes image or archive types is a bad citizen.
 const MIME: &str = "inode/directory";
+#[cfg(test)]
+use mime::{exited, missing_xdg_mime, shadowing_mimeapps, shadowing_mimeapps_for, TRASH_MIME};
 // The bus name a desktop's "Show in folder" calls, which folio, nautilus, dolphin, thunar and nemo register for too.
 const BUS_NAME: &str = "org.freedesktop.FileManager1";
 // Flea's own packaged registration, read for its Exec so this never invents an install path.
@@ -68,12 +71,13 @@ fn claim_with(entry: Option<PathBuf>, udiskie: bool) -> i32 {
         );
         return EXIT_UNINSTALLED;
     }
+    let mimes = mime::CLAIMED_MIMES.map(mime::claim_mime_for);
     let mut rest = vec![claim_service(), hyprkeys::claim()];
     if udiskie {
         rest.push(udiskierule::claim());
     }
     rest.extend([omarchydock::claim(), omarchyicons::claim()]);
-    report(claim_mime(), rest)
+    report_all(mimes.into_iter().chain(rest.into_iter().map(|r| r.map_err(Refusal::from))))
 }
 
 // flea --default off
@@ -87,21 +91,27 @@ pub fn release_without_udiskie() -> i32 {
 }
 
 fn release_with(udiskie: bool) -> i32 {
+    let mimes = mime::CLAIMED_MIMES.map(mime::release_mime_for);
     let mut rest = vec![release_service(), hyprkeys::release()];
     if udiskie {
         rest.push(udiskierule::release());
     }
     rest.extend([omarchydock::release(), omarchyicons::release()]);
-    report(release_mime(), rest)
+    report_all(mimes.into_iter().chain(rest.into_iter().map(|r| r.map_err(Refusal::from))))
 }
 
 // Each half stands on its own, so a failure in one still leaves the others' lines on screen.
+#[cfg(test)]
 fn report(
     mime: Result<String, Refusal>,
     rest: impl IntoIterator<Item = Result<String, String>>,
 ) -> i32 {
+    report_all(std::iter::once(mime).chain(rest.into_iter().map(|r| r.map_err(Refusal::from))))
+}
+
+fn report_all(halves: impl IntoIterator<Item = Result<String, Refusal>>) -> i32 {
     let mut status = 0;
-    for half in std::iter::once(mime).chain(rest.into_iter().map(|r| r.map_err(Refusal::from))) {
+    for half in halves {
         match half {
             Ok(line) => println!("{}", line),
             Err(refusal) => {
@@ -114,61 +124,6 @@ fn report(
         }
     }
     status
-}
-
-fn claim_mime() -> Result<String, Refusal> {
-    let was = query_default()?;
-    if was == DESKTOP_ID {
-        return Ok(format!("{}: already {}", MIME, DESKTOP_ID));
-    }
-    xdg_mime(&["default", DESKTOP_ID, MIME])?;
-    // xdg-mime exits 0 whatever it wrote, so the answer is read back rather than trusted.
-    let now = query_default()?;
-    if now != DESKTOP_ID {
-        let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-        if let Some(path) = config_home()
-            .ok()
-            .and_then(|dir| shadowing_mimeapps(&dir, &desktops, &now))
-        {
-            return Err(format!(
-                "xdg-mime default exited 0 but {} still resolves to {}. {} defines it in [Default Applications] and takes precedence over mimeapps.list",
-                MIME,
-                handler_name(&now),
-                path.display()
-            )
-            .into());
-        }
-        return Err(format!(
-            "xdg-mime default exited 0 but {} still resolves to {}; the desktop skips an entry whose Exec is not on PATH, so check that flea is",
-            MIME,
-            handler_name(&now)
-        )
-        .into());
-    }
-    Ok(format!(
-        "{}: {}, was {}; written to {} by xdg-mime",
-        MIME,
-        DESKTOP_ID,
-        handler_name(&was),
-        mimeapps_path()?.display()
-    ))
-}
-
-fn release_mime() -> Result<String, Refusal> {
-    let path = mimeapps_path()?;
-    let text = match fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(format!("{}: nothing to undo, {} does not exist", MIME, path.display()));
-        }
-        Err(e) => return Err(format!("{} could not be read: {}", path.display(), io_message(&e)).into()),
-    };
-    let Some(without) = drop_default(&text, MIME, DESKTOP_ID) else {
-        return Ok(format!("{}: nothing to undo, {} does not name {}", MIME, path.display(), DESKTOP_ID));
-    };
-    replace_file(&path, &without)?;
-    let now = query_default()?;
-    Ok(format!("{}: now {}, Flea's line removed from {}", MIME, handler_name(&now), path.display()))
 }
 
 // D-Bus keeps the FIRST registration for a name it reads, and it reads the data home before every
@@ -285,85 +240,6 @@ fn service_dir() -> Result<PathBuf, String> {
 
 fn service_path() -> Result<PathBuf, String> {
     Ok(service_dir()?.join(format!("{}.service", BUS_NAME)))
-}
-
-fn handler_name(id: &str) -> &str {
-    if id.is_empty() {
-        "nothing"
-    } else {
-        id
-    }
-}
-
-fn query_default() -> Result<String, Refusal> {
-    xdg_mime(&["query", "default", MIME])
-}
-
-// xdg-mime keeps its own stderr, so its complaint reaches the user and nothing here restates it.
-fn xdg_mime(args: &[&str]) -> Result<String, Refusal> {
-    let mut command = if args.first() == Some(&"query") {
-        crate::backend::locale::command("xdg-mime")
-    } else {
-        Command::new("xdg-mime")
-    };
-    let out = command
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::inherit())
-        .output()
-        .map_err(|_| missing_xdg_mime())?;
-    if !out.status.success() {
-        return Err(exited(args, out.status.code()));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-}
-
-fn missing_xdg_mime() -> Refusal {
-    Refusal { text: "xdg-mime is not installed. Install xdg-utils.".to_string(), status: EXIT_XDG_MIME }
-}
-
-// A signal leaves no status, which reads as -1.
-fn exited(args: &[&str], code: Option<i32>) -> Refusal {
-    Refusal { text: format!("xdg-mime {} could not finish (exit status {})", args.join(" "), code.unwrap_or(-1)), status: EXIT_XDG_MIME }
-}
-
-fn mimeapps_path() -> Result<PathBuf, String> {
-    Ok(config_home()?.join("mimeapps.list"))
-}
-
-// Sample: hyprland-mimeapps.list has [Default Applications] with inode/directory=folio.desktop.
-fn shadowing_mimeapps(config: &Path, desktops: &str, now: &str) -> Option<PathBuf> {
-    if now.is_empty() || now == DESKTOP_ID {
-        return None;
-    }
-    for desktop in desktops
-        .split(':')
-        .filter(|name| !name.is_empty() && !name.contains('/'))
-    {
-        let path = config.join(format!("{}-mimeapps.list", desktop.to_ascii_lowercase()));
-        let Ok(text) = read_text(&path, MIMEAPPS_MAX) else {
-            continue;
-        };
-        let mut in_defaults = false;
-        for line in text.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with('[') {
-                in_defaults = trimmed == "[Default Applications]";
-            } else if in_defaults {
-                let Some(value) = trimmed
-                    .strip_prefix(MIME)
-                    .and_then(|rest| rest.strip_prefix('='))
-                else {
-                    continue;
-                };
-                if value.split(';').any(|id| id.trim() == now) {
-                    return Some(path);
-                }
-                break;
-            }
-        }
-    }
-    None
 }
 
 // Proof the package landed, the same search chooser::installed_portal() makes for its own file.

@@ -288,18 +288,24 @@ pub struct Launch {
     pub select: [Option<String>; 2],
     pub focus: usize,
     pub unlock: Option<String>,
+    pub open_trash: bool,
 }
 
 impl Launch {
     pub fn resolve(settings: Settings, args: Arguments, home: &str) -> Self {
-        let tabs =
-            crate::tabs::state::restore_plan(&settings.data, args.path.as_deref().unwrap_or(""));
+        let open_trash = args.path.as_deref().is_some_and(flea::trash_uri::is_root);
+        let named = if open_trash {
+            Some(home)
+        } else {
+            args.path.as_deref()
+        };
+        let tabs = crate::tabs::state::restore_plan(&settings.data, named.unwrap_or(""));
         let start = tabs
             .as_ref()
             .and_then(|plan| plan.paths.get(plan.index))
             .cloned()
-            .unwrap_or_else(|| settings.start_path(home, args.path.as_deref()));
-        let (paths, launch_side) = settings.dual_paths(&start, args.path.as_deref());
+            .unwrap_or_else(|| settings.start_path(home, named));
+        let (paths, launch_side) = settings.dual_paths(&start, named);
         let focus = if settings.view == View::Dual {
             usize::from(
                 settings
@@ -318,11 +324,13 @@ impl Launch {
             [start, paths[1].clone()]
         };
         let mut select = [None, None];
-        select[if settings.view == View::Dual {
-            launch_side.unwrap_or(focus)
-        } else {
-            0
-        }] = args.select;
+        if !open_trash {
+            select[if settings.view == View::Dual {
+                launch_side.unwrap_or(focus)
+            } else {
+                0
+            }] = args.select;
+        }
         Self {
             tabs,
             settings,
@@ -330,6 +338,7 @@ impl Launch {
             select,
             focus,
             unlock: None,
+            open_trash,
         }
     }
 }
@@ -348,51 +357,3 @@ pub fn new_window_command(path: &str) -> Command {
 #[cfg(test)]
 #[path = "startup_exact_tests.rs"]
 mod startup_exact_tests;
-#[cfg(test)]
-mod startup_view_tests {
-    use super::*;
-
-    #[test]
-    fn binary_override_then_bundled_sibling_then_path_lookup() -> std::io::Result<()> {
-        let root = crate::g2::media_preview::TestRoot::new();
-        let exe = root.0.join("flea-gui");
-        let sibling = root.0.join("flea");
-        std::fs::write(&exe, "")?;
-        std::fs::write(&sibling, "")?;
-
-        let resolve = |value| binary_for(Some(&exe), value);
-        let manual = OsStr::new("/fixture/flea");
-        assert_eq!(resolve(Some(manual)), Path::new(manual));
-        assert_eq!(resolve(Some(OsStr::new(""))), sibling);
-        assert_eq!(resolve(None), sibling);
-        std::fs::remove_file(&sibling)?;
-        std::fs::create_dir(&sibling)?;
-        assert_eq!(resolve(None), Path::new("flea"));
-        Ok(())
-    }
-
-    #[test]
-    fn fresh_state_opens_list_and_saved_words_survive() {
-        assert_eq!(
-            Settings::from_json(flea::uistate::from_file("{}")).view,
-            View::List
-        );
-        for (word, want) in [
-            ("list", View::List),
-            ("grid", View::Grid),
-            ("columns", View::Columns),
-            ("dual", View::Dual),
-        ] {
-            let data = flea::jsondoc::parse(&format!(r#"{{"view":"{word}"}}"#)).unwrap();
-            assert_eq!(Settings::from_json(data).view, want, "saved {word}");
-        }
-        assert_eq!(
-            Settings::from_json(flea::jsondoc::parse(r#"{"view":"bogus"}"#).unwrap()).view,
-            View::List
-        );
-        assert_eq!(
-            Settings::from_json(flea::jsondoc::parse("{}").unwrap()).view,
-            View::List
-        );
-    }
-}

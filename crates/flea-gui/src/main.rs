@@ -180,6 +180,12 @@ fn main() {
             startup_failed(&locale, error.key, &error.argument);
         }
     };
+    if args.path.as_deref().is_some_and(|path| {
+        flea::trash_uri::parse(path) == Some(flea::trash_uri::TrashUri::Subpath)
+    }) {
+        eprintln!("flea-gui: trash:// URIs only open the Trash root (use trash:///)");
+        refusal::end(2);
+    }
     let presenting = match std::thread::Builder::new()
         .name("flea-presentation-startup".into())
         .spawn(presentation::Service::prepare)

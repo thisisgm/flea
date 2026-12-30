@@ -77,6 +77,8 @@ mod parity_sweep_tests;
 #[cfg(test)]
 mod relist_tests;
 #[cfg(test)]
+mod startup_uri_tests;
+#[cfg(test)]
 mod status_line_tests;
 #[cfg(test)]
 mod tab_reach_tests;

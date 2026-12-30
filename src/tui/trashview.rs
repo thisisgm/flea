@@ -29,6 +29,38 @@ enum Listing {
     Ready,
     Failed(String),
 }
+// Resolves the startup target: a trash:// root URI opens Trash with Home as its return folder.
+pub(super) fn startup_target(path: Option<&str>) -> io::Result<(PathBuf, bool)> {
+    if path.is_some_and(flea::trash_uri::is_root) {
+        let home = std::env::var_os("HOME")
+            .filter(|h| !h.is_empty())
+            .map(PathBuf::from)
+            .map_or_else(std::env::current_dir, Ok)?;
+        return Ok((super::completion::lexical(&home), true));
+    }
+    let path = path.map(flea::bytename::exact).unwrap_or(std::env::current_dir()?);
+    let path = if path.is_absolute() {
+        path
+    } else {
+        std::env::current_dir()?.join(path)
+    };
+    Ok((super::completion::lexical(&path), false))
+}
+
+// Opens Trash directly when launched on a trash:// URI, otherwise lists the start folder.
+pub(super) fn open_startup(
+    model: &mut Model,
+    path: PathBuf,
+    open_trash: bool,
+    wire: &mut Wire,
+) -> io::Result<()> {
+    if open_trash {
+        open(model, wire)
+    } else {
+        model.open(path, wire)
+    }
+}
+
 // Opens Trash from the folder on screen, or lists it again when it is already open.
 pub fn open(m: &mut Model, w: &mut Wire) -> io::Result<()> {
     if m.prompts.trash.is_none() {
