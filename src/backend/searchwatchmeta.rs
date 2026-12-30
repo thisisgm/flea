@@ -20,6 +20,8 @@ pub(in crate::backend) struct ShownWindow {
     start: usize,
     rows: Vec<meta::Meta>,
     history: HashMap<usize, Observed>,
+    any_changed: bool,
+    any_alias: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -39,6 +41,20 @@ struct RowWatchFacts {
     watch: Option<WatchFacts>,
 }
 
+impl From<&meta::Meta> for RowWatchFacts {
+    fn from(shown: &meta::Meta) -> Self {
+        Self {
+            dev: shown.dev,
+            ino: shown.ino,
+            birth: shown.birth,
+            size: shown.size,
+            mtime: shown.mtime,
+            mode: shown.mode,
+            watch: shown.watch,
+        }
+    }
+}
+
 impl ShownWindow {
     pub(in crate::backend) fn record(
         &mut self,
@@ -46,27 +62,28 @@ impl ShownWindow {
         start: usize,
         rows: &[meta::Meta],
     ) {
-        if self.generation != generation {
+        let previous = if self.generation == generation {
+            self.rows.as_slice()
+        } else {
             self.history.clear();
-        }
+            self.any_changed = false;
+            self.any_alias = false;
+            &[]
+        };
         self.generation = generation;
         for (offset, shown) in rows.iter().enumerate() {
             let row = start + offset;
-            let facts = RowWatchFacts {
-                dev: shown.dev,
-                ino: shown.ino,
-                birth: shown.birth,
-                size: shown.size,
-                mtime: shown.mtime,
-                mode: shown.mode,
-                watch: shown.watch,
-            };
+            let facts = RowWatchFacts::from(shown);
+            self.any_alias |= shown.watch.is_none_or(|watch| watch.links > 1);
             if let Some(prior) = self.history.get_mut(&row) {
                 if matches!(prior, Observed::Stable(first) if *first != facts) {
                     *prior = Observed::Changed;
+                    self.any_changed = true;
                 }
             } else if self.history.len() < ROW_CAP {
                 self.history.insert(row, Observed::Stable(facts));
+            } else if let Some(prior) = row.checked_sub(self.start).and_then(|offset| previous.get(offset)) {
+                self.any_changed |= RowWatchFacts::from(prior) != facts;
             }
         }
         self.start = start;
@@ -96,7 +113,7 @@ impl ShownWindow {
     pub(super) fn overflow_unchanged(st: &mut State) -> bool {
         let window = &st.search_remap.window;
         let rows = (window.start..st.listing.len()).zip(&window.rows);
-        if rows.clone().any(|(row, _)| !window.stable(row)) {
+        if window.any_changed || rows.clone().any(|(row, _)| !window.stable(row)) {
             return false;
         }
         let mut files = rows
@@ -111,44 +128,43 @@ impl ShownWindow {
         files.all(|(row, shown)| cache.has_unchanged_inode(st.generation, &st.listing.path(&st.base, row), shown))
     }
 
-    pub(super) fn changed(
-        &self,
-        st: &State,
-        count: usize,
-        delta: &Delta,
-        all: bool,
-    ) -> WindowChange {
+    pub(super) fn changed(st: &mut State, count: usize, delta: &Delta, all: bool) -> WindowChange {
+        let window = &st.search_remap.window;
         let len = st.listing.len();
         if len == 0 {
             return WindowChange::Unchanged;
         }
-        if self.generation != st.generation {
+        if window.generation != st.generation {
             return WindowChange::Indirect;
         }
-        let window = self.start..self.start + self.rows.len();
+        let range = window.start..window.start + window.rows.len();
         // Earlier published rows have no current snapshot after scrolling.
         let mut changed = WindowChange::Unchanged;
         let rel_path = |row| flea::bytename::text_path(st.listing.name(row));
         let touched = &delta.touched;
         let keys_lost = delta.touched_all || delta.kernel_overflow;
+        let write_activity = !touched.is_empty() || delta.lost_touch.is_some();
+        if window.any_changed && (keys_lost || write_activity) {
+            return if all { WindowChange::Touched } else { WindowChange::Indirect };
+        }
         if (keys_lost || !touched.is_empty())
-            && self.outside(st, count).any(|row| keys_lost || touched.contains(rel_path(row).as_ref()))
+            && window.outside(st, count).any(|row| keys_lost || touched.contains(rel_path(row).as_ref()))
         {
             changed = WindowChange::Touched;
         }
         let link = |m: &meta::Meta| m.mode & meta::S_IFMT == meta::S_IFLNK;
-        let rows = window.zip(&self.rows).take_while(|(row, _)| *row < len);
+        let rows = range.zip(&window.rows).take_while(|(row, _)| *row < len);
         let mut mounts = None;
         let direct_changed = |row, shown, rel: &Path, mounts: &mut _| {
-            self.touch_requires_refresh(row, shown, delta.row_touches.get(rel).copied())
+            window.touch_requires_refresh(row, shown, delta.row_touches.get(rel).copied())
                 || entry_changed(shown, &st.base.join(rel), mounts)
         };
         // A direct hit settles a full check before any unrelated entry needs a stat.
         if all && (changed == WindowChange::Touched
             || delta.lost_touch.as_ref().is_some_and(|lost| rows.clone().any(|(row, shown)| {
-                self.touch_requires_refresh(row, shown, Some(lost.kind))
+                window.touch_requires_refresh(row, shown, Some(lost.kind))
                     && (lost.kind == RowTouch::OwnWrite
-                        || self.possible_alias(st, row, shown)
+                        || window.possible_alias(st, row, shown)
                         || rel_path(row).starts_with(&lost.dir))
             }))
             || !touched.is_empty() && rows.clone().any(|(row, shown)| {
@@ -158,6 +174,7 @@ impl ShownWindow {
         {
             return WindowChange::Touched;
         }
+        let mut checked_inodes = false;
         for (row, shown) in rows {
             let rel = rel_path(row);
             if touched.contains(rel.as_ref()) {
@@ -167,8 +184,10 @@ impl ShownWindow {
                 continue;
             }
             let aliasable = !st.listing.is_dir(row);
-            // A refill may already have lost the link count from publication.
-            if aliasable && !self.stable(row) {
+            // An untracked row may have lost an earlier link count.
+            if aliasable && !window.stable(row) && (keys_lost || delta.lost_touch.is_some()
+                || window.any_alias || shown.watch.is_none_or(|watch| watch.links > 1))
+            {
                 return WindowChange::Indirect;
             }
             let Some(watch) = shown.watch else {
@@ -178,17 +197,33 @@ impl ShownWindow {
                 }
                 continue;
             };
-            if (all || link(shown) || aliasable && watch.links > 1)
-                && entry_changed(shown, &st.base.join(rel), &mut mounts)
-            {
-                return WindowChange::Indirect;
+            let hard_link = aliasable && watch.links > 1;
+            if all || link(shown) || hard_link {
+                let path = st.base.join(rel);
+                if entry_changed(shown, &path, &mut mounts) {
+                    return WindowChange::Indirect;
+                }
+                // Kernel overflow checks inode coverage for every nonempty file.
+                if hard_link && write_activity && !delta.kernel_overflow
+                    && shown.mode & meta::S_IFMT == libc::S_IFREG && shown.size != 0
+                {
+                    let Some(session) = &mut st.search_session else { return WindowChange::Indirect };
+                    let cache = &mut session.row_cache;
+                    if !checked_inodes {
+                        cache.check_window_inodes();
+                        checked_inodes = true;
+                    }
+                    if !cache.has_unchanged_inode(st.generation, &path, shown) {
+                        return WindowChange::Indirect;
+                    }
+                }
             }
         }
         if changed == WindowChange::Touched {
             return changed;
         }
-        if self.rows.iter().any(link) {
-            let mut current = self.rows.clone();
+        if window.rows.iter().any(link) {
+            let mut current = window.rows.clone();
             // The bounded resolver only sets folder targets, so start each probe with a clean flag.
             for row in &mut current {
                 row.target_is_dir = false;
@@ -196,8 +231,8 @@ impl ShownWindow {
                     watch.target = None;
                 }
             }
-            windowreq::search_links::resolve(&st.base, &st.listing, self.start, &mut current);
-            if self.rows.iter().zip(&current).any(|(old, new)| {
+            windowreq::search_links::resolve(&st.base, &st.listing, window.start, &mut current);
+            if window.rows.iter().zip(&current).any(|(old, new)| {
                 old.target_is_dir != new.target_is_dir
                     || old.watch.and_then(|watch| watch.target) != new.watch.and_then(|watch| watch.target)
             }) {

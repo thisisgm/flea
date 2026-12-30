@@ -76,13 +76,18 @@ fn kernel_overflow_with_surviving_close_recovers_hidden_staging_rewrite() {
 }
 
 fn refill_window(h: &mut R2NoopHarness) -> &str {
+    refill_rows(h, 0, 1)
+}
+
+fn refill_rows(h: &mut R2NoopHarness, start: usize, count: usize) -> &str {
     let generation = h.st.generation;
     h.out.clear();
-    windowreq::write_window(&mut h.out, &mut h.st, 0, 1, &h.tb);
+    windowreq::write_window(&mut h.out, &mut h.st, start, count, &h.tb);
     let wire = std::str::from_utf8(&h.out).unwrap();
     assert_eq!(h.st.generation, generation, "{wire}");
     assert_eq!(wire.lines().count(), 1, "{wire}");
     assert!(wire.contains(r#""t":"rows""#), "{wire}");
+    assert_eq!(crate::json::field_usize(wire, "start"), Some(start), "{wire}");
     wire
 }
 
@@ -125,7 +130,10 @@ fn bare_kernel_overflow_after_refill_recovers_hidden_staging_truncation() {
 }
 
 fn hold_thumbnail(h: &mut R2NoopHarness, dir: &TestDir, needle: &Path) -> thumbs::Job {
-    assert_eq!(h.st.listing.len(), 1);
+    hold_row_thumbnail(h, dir, needle, 0)
+}
+
+fn hold_row_thumbnail(h: &mut R2NoopHarness, dir: &TestDir, needle: &Path, row: usize) -> thumbs::Job {
     assert_eq!(h.st.generation, 1);
     h.tb.thumbs = Arc::new(Thumbnailers::from_entries(
         &[(
@@ -142,7 +150,8 @@ fn hold_thumbnail(h: &mut R2NoopHarness, dir: &TestDir, needle: &Path) -> thumbs
         listing: h.st.generation,
     };
     let options = thumbreq::identity::Options { cache_only: false, refresh: false, identity: Some(identity) };
-    thumbreq::thumb_rows(&mut h.out, &[0], &mut h.st, &h.tb, &h.pool, &cache, options);
+    h.out.clear();
+    thumbreq::thumb_rows(&mut h.out, &[row], &mut h.st, &h.tb, &h.pool, &cache, options);
     assert!(h.out.is_empty());
     let [job]: [thumbs::Job; 1] = h.pool.cancel_all().try_into().ok().expect("one in-flight thumbnail");
     assert_eq!(job.path, needle);
@@ -152,6 +161,10 @@ fn hold_thumbnail(h: &mut R2NoopHarness, dir: &TestDir, needle: &Path) -> thumbs
 fn assert_thumbnail_retired(mut h: R2NoopHarness, dir: &TestDir, job: thumbs::Job) {
     while h.rx.try_recv().is_ok() {}
     let wire = h.drain_worker_delta();
+    assert_thumbnail_retired_after(h, dir, job, &wire);
+}
+
+fn assert_thumbnail_retired_after(mut h: R2NoopHarness, dir: &TestDir, job: thumbs::Job, wire: &str) {
     let mut completion = Vec::new();
     thumbreq::report_done(&mut completion, &mut h.st, &h.pool, thumbs::Done {
         replies: job.replies,
@@ -354,3 +367,6 @@ fn kernel_overflow_refreshes_when_inode_coverage_was_cleared() {
     assert_eq!(wire.matches(r#""t":"listed""#).count(), 1, "{wire}");
     h.close();
 }
+
+#[path = "searchdelta_window_evidence_tests.rs"]
+mod window_evidence;

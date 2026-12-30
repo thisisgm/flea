@@ -68,6 +68,15 @@ impl Core {
     }
 
     #[cfg(test)]
+    pub(crate) fn assert_touch_cap_saturated(&self) {
+        self.flush();
+        let state = self.state.lock().unwrap();
+        assert!(!state.delta.kernel_overflow, "kernel queue overflowed");
+        assert!(!state.delta.failed, "recursive watch failed");
+        assert!(state.delta.touched_all, "touch cap did not saturate");
+    }
+
+    #[cfg(test)]
     pub(crate) fn wait_structural(&self) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {

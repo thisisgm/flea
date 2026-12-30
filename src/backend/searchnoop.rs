@@ -159,8 +159,8 @@ pub(super) fn try_suppress_delta(
     let touches = &delta.touches;
     let all = touches.touched_all || touches.kernel_overflow;
     if answersizes::affects_displayed(&st.listing, &st.dirsizes, &touches.touched, all)
-        || (all || !touches.touched.is_empty())
-            && st.search_remap.window.changed(st, answer.count, touches, true) != WindowChange::Unchanged
+        || (all || !touches.touched.is_empty() || touches.lost_touch.is_some())
+            && super::ShownWindow::changed(st, answer.count, touches, true) != WindowChange::Unchanged
         || touches.kernel_overflow && !super::ShownWindow::overflow_unchanged(st)
     {
         return false;

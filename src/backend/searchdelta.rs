@@ -258,7 +258,7 @@ pub(crate) fn apply_meta_delta(
     let changed = if size_hit {
         WindowChange::Indirect
     } else {
-        st.search_remap.window.changed(st, count, &delta, delta.touched_all)
+        ShownWindow::changed(st, count, &delta, delta.touched_all)
     };
     if changed == WindowChange::Unchanged {
         return;

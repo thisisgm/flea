@@ -255,6 +255,18 @@ fn hidden_stage_rename_back_after_touch_cap_preserves_destination() {
 fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
     use crate::backend::{searchwatch::TOUCHED_CAP, windowreq};
 
+    if burst_after_rewrite.is_some() {
+        // Each create and close uses a queue slot, plus up to five staging events.
+        let required = 2 * TOUCHED_CAP + 5;
+        let capacity = std::fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")
+            .ok()
+            .and_then(|value| value.trim().parse::<usize>().ok());
+        if capacity.is_none_or(|capacity| capacity < required) {
+            eprintln!("SKIP touch-cap saturation requires {required} queued events, found {capacity:?}");
+            return;
+        }
+    }
+
     for (before_bytes, after_bytes) in [("", ""), ("old", "new")] {
         let dir = TestDir::new("hidden-stage-rename-back");
         let needle = dir.isolated_file("needle", before_bytes);
@@ -272,7 +284,6 @@ fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
                 .status()
                 .unwrap();
             assert!(status.success(), "fixture writer exited with {status}");
-            h.watch_core().wait_touched(Path::new("only-a-saturated-batch-can-report-this-path"));
         };
         if burst_after_rewrite == Some(false) {
             burst();
@@ -296,6 +307,9 @@ fn assert_hidden_stage_rename_back(burst_after_rewrite: Option<bool>) {
         h.st.search_remap.window.record(stamp, 0, &shown);
 
         h.watch_core().flush();
+        if burst_after_rewrite.is_some() {
+            h.watch_core().assert_touch_cap_saturated();
+        }
         let wire = h.drain_worker_delta();
         let expected = usize::from(before_bytes != after_bytes);
         assert_eq!(h.st.generation, stamp + expected as u64, "destination {before_bytes:?}: {wire}");
