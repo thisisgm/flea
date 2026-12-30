@@ -338,3 +338,7 @@ fn failed(why: &str) -> i32 {
 #[cfg(test)]
 #[path = "summon_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "summon_r7_tests.rs"]
+mod r7_tests;

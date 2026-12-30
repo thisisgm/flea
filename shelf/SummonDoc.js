@@ -5,6 +5,8 @@
 var MAX_EPOCH_BYTES = 64
 var MAX_SAFE_SUMMON = 9007199254740991
 var MAX_DISABLED_OBS = 32
+var MAX_DEPTH = 32
+var JSON_NUM_RE = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/
 
 function isValidCount(n) {
   return typeof n === "number" && isFinite(n) && n >= 0 && n <= MAX_SAFE_SUMMON && Math.floor(n) === n
@@ -57,50 +59,98 @@ function hex4(s, at) {
   return out
 }
 
-// Mirror src/persistdoc.rs::has_lone_surrogate_escape across all JSON string literals before JSON.parse.
-function hasLoneSurrogateEscape(s) {
-  var inStr = false, i = 0
-  while (i < s.length) {
-    var c = s.charCodeAt(i)
-    if (!inStr) {
-      inStr = c === 34
-      i += 1
-    } else if (c === 34) {
-      inStr = false
-      i += 1
-    } else if (c !== 92) {
-      if (c >= 0xd800 && c <= 0xdbff) {
-        if (i + 1 >= s.length) return true
-        var nextLo = s.charCodeAt(i + 1)
-        if (nextLo < 0xdc00 || nextLo > 0xdfff) return true
-        i += 2
-      } else if (c >= 0xdc00 && c <= 0xdfff) {
-        return true
-      } else {
-        i += 1
-      }
-    } else if (i + 1 >= s.length || s.charCodeAt(i + 1) !== 117) {
-      i += 2
-    } else {
-      var code = hex4(s, i + 2)
-      if (code < 0) return true
-      i += 6
-      if (code >= 0xd800 && code <= 0xdbff) {
-        var lo = i + 5 < s.length && s.charCodeAt(i) === 92 && s.charCodeAt(i + 1) === 117
-          ? hex4(s, i + 2) : -1
-        if (lo < 0xdc00 || lo > 0xdfff) return true
-        i += 6
-      } else if (code >= 0xdc00 && code <= 0xdfff) {
-        return true
-      }
-    }
+function isNumChar(c) {
+  return (c >= 48 && c <= 57) || c === 45 || c === 43 || c === 46 || c === 101 || c === 69
+}
+
+function hasNonZeroSignificand(tok) {
+  for (var i = 0; i < tok.length; i++) {
+    var c = tok.charCodeAt(i)
+    if (c === 101 || c === 69) return false
+    if (c >= 49 && c <= 57) return true
   }
   return false
 }
 
+function isValidJsonNumber(tok) {
+  if (!JSON_NUM_RE.test(tok)) return false
+  var n = Number(tok)
+  if (!isFinite(n)) return false
+  return !(n === 0 && hasNonZeroSignificand(tok))
+}
+
+// Mirror src/jsondoc_parse.rs and src/persistdoc.rs::parse_summon before JSON.parse:
+// reject lone UTF-16 surrogates, non-RFC-8259 numbers, underflow-to-zero, and depth >= 32.
+function hasInvalidRawJson(s) {
+  var i = 0, depth = 0
+  while (i < s.length) {
+    var c = s.charCodeAt(i)
+    if (c === 32 || c === 9 || c === 10 || c === 13) { i += 1; continue }
+    if (c === 125 || c === 93) {
+      if (depth === 0) return true
+      depth -= 1
+      i += 1
+      continue
+    }
+    if (depth >= MAX_DEPTH) return true
+    if (c === 123 || c === 91) { depth += 1; i += 1; continue }
+    if (c === 44 || c === 58) { i += 1; continue }
+    if (c === 34) {
+      i += 1
+      var closed = false
+      while (i < s.length) {
+        c = s.charCodeAt(i)
+        if (c === 34) { i += 1; closed = true; break }
+        if (c !== 92) {
+          if (c >= 0xd800 && c <= 0xdbff) {
+            if (i + 1 >= s.length) return true
+            var nextLo = s.charCodeAt(i + 1)
+            if (nextLo < 0xdc00 || nextLo > 0xdfff) return true
+            i += 2
+          } else if (c >= 0xdc00 && c <= 0xdfff) {
+            return true
+          } else {
+            i += 1
+          }
+        } else if (i + 1 >= s.length) {
+          return true
+        } else if (s.charCodeAt(i + 1) !== 117) {
+          i += 2
+        } else {
+          var code = hex4(s, i + 2)
+          if (code < 0) return true
+          i += 6
+          if (code >= 0xd800 && code <= 0xdbff) {
+            var lo = i + 5 < s.length && s.charCodeAt(i) === 92 && s.charCodeAt(i + 1) === 117
+              ? hex4(s, i + 2) : -1
+            if (lo < 0xdc00 || lo > 0xdfff) return true
+            i += 6
+          } else if (code >= 0xdc00 && code <= 0xdfff) {
+            return true
+          }
+        }
+      }
+      if (!closed) return true
+    } else if (c === 45 || c === 43 || c === 46 || (c >= 48 && c <= 57)) {
+      var start = i
+      while (i < s.length && isNumChar(s.charCodeAt(i))) i += 1
+      if (!isValidJsonNumber(s.slice(start, i))) return true
+    } else if (c === 116 && s.slice(i, i + 4) === "true") {
+      i += 4
+    } else if (c === 102 && s.slice(i, i + 5) === "false") {
+      i += 5
+    } else if (c === 110 && s.slice(i, i + 4) === "null") {
+      i += 4
+    } else {
+      return true
+    }
+  }
+  return depth !== 0
+}
+
 function parse(text) {
   var raw = String(text || "")
-  if (hasLoneSurrogateEscape(raw)) return null
+  if (hasInvalidRawJson(raw)) return null
   var doc
   try { doc = JSON.parse(raw) } catch (e) { return null }
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null

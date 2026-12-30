@@ -1,6 +1,7 @@
 .pragma library
 
 .import "../../shelf/Summon.js" as Summon
+.import "shelfsummon_r7.js" as SummonR7
 
 // Round 6 regression coverage: unresolved confirmation after err/malformed reads,
 // null-prototype __proto__ disabled tracking, and shadowed duplicate lone-surrogate rejection.
@@ -287,4 +288,5 @@ function run(check, stateOf) {
   check("ringText ignores shadowed lone surrogates without mutating state and next E1/7 opens",
         [rBad1, rBad2, stillPend, rGood, stateOf([sa, sb]), Summon.currentEpoch(), Summon.currentRing()].join("|"),
         "ignored|ignored|0|opened|DP-2:1|DP-3:0|E1|7")
+  SummonR7.run(check, stateOf)
 }

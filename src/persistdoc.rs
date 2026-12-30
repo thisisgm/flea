@@ -29,10 +29,10 @@ pub(crate) fn read_pile(path: &Path) -> Result<Json, String> {
     read_text(path, shelf, |text| text.trim().is_empty())
 }
 
-// Summon documents reject raw escaped lone UTF-16 surrogates before decoding maps them to U+FFFD.
+// Summon documents reject raw escaped lone UTF-16 surrogates and numeric underflow-to-zero.
 pub(crate) fn parse_summon(text: &str) -> Result<Json, String> {
     let doc = parse(text, summon)?;
-    if has_lone_surrogate_escape(text.as_bytes()) {
+    if has_invalid_summon_raw(text.as_bytes()) {
         return Err("foreign or newer-schema document".to_string());
     }
     Ok(doc)
@@ -61,13 +61,50 @@ fn hex4(bytes: &[u8], at: usize) -> Option<u16> {
     Some(out)
 }
 
-fn has_lone_surrogate_escape(bytes: &[u8]) -> bool {
+fn has_nonzero_significand(bytes: &[u8]) -> bool {
+    for &b in bytes {
+        if matches!(b, b'e' | b'E') {
+            return false;
+        }
+        if matches!(b, b'1'..=b'9') {
+            return true;
+        }
+    }
+    false
+}
+
+fn number_underflows_or_nonfinite(bytes: &[u8]) -> bool {
+    if !has_nonzero_significand(bytes) {
+        return false;
+    }
+    std::str::from_utf8(bytes)
+        .ok()
+        .and_then(|s| s.parse::<f64>().ok())
+        .is_none_or(|n| !n.is_finite() || n == 0.0)
+}
+
+fn has_invalid_summon_raw(bytes: &[u8]) -> bool {
     let (mut in_str, mut i) = (false, 0);
     while i < bytes.len() {
         let b = bytes[i];
         if !in_str {
-            in_str = b == b'"';
-            i += 1;
+            if b == b'"' {
+                in_str = true;
+                i += 1;
+            } else if b == b'-' || b.is_ascii_digit() {
+                let start = i;
+                while i < bytes.len()
+                    && (bytes[i].is_ascii_digit()
+                        || matches!(bytes[i], b'-' | b'+' | b'.' | b'e' | b'E'))
+                {
+                    i += 1;
+                }
+                if number_underflows_or_nonfinite(&bytes[start..i]) {
+                    return true;
+                }
+            } else {
+                i += 1;
+            }
         } else if b == b'"' {
             in_str = false;
             i += 1;
