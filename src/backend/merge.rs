@@ -87,8 +87,9 @@ pub struct Counts {
 const REPORTED_FAILURES: usize = 3;
 
 impl Counts {
-    // Keeps a cancellation stop flag separate from collected sibling failures so cancelling a
-    // later child never drops earlier failures or their retry while isolated cancel stays skipped.
+    // Keeps a cancellation stop flag and any non-plain cancellation recovery warning separate from
+    // the capped sibling failure summary so cancelling a later child never drops earlier failures,
+    // their retry, or recovery diagnostics while isolated cancel stays unchanged.
     pub(crate) fn finish_merge(
         &mut self,
         before: usize,
@@ -96,14 +97,15 @@ impl Counts {
         walked: Result<(), crate::error::FleaError>,
         cancelled_flag: bool,
     ) -> Result<(), crate::error::FleaError> {
+        let mut recovery = None;
         if let Err(e) = walked {
             if crate::backend::collide::cancelled(&e.msg) {
                 self.cancelled = true;
                 if self.failed[before..].is_empty() {
                     return Err(e);
                 }
-                if !crate::backend::collide::cancelled_without_failed_restore(&e.msg) {
-                    self.failed.push(e.msg);
+                if e.msg != crate::backend::collide::CANCELLED {
+                    recovery = Some(e.msg);
                 }
             } else {
                 if cancelled_flag {
@@ -117,11 +119,15 @@ impl Counts {
             Ok(())
         } else {
             let shown = own.iter().take(REPORTED_FAILURES).cloned().collect::<Vec<_>>().join("; ");
-            let msg = if own.len() > REPORTED_FAILURES {
+            let mut msg = if own.len() > REPORTED_FAILURES {
                 format!("{shown}; and {} more", own.len() - REPORTED_FAILURES)
             } else {
                 shown
             };
+            if let Some(warning) = recovery {
+                msg.push_str("; ");
+                msg.push_str(&warning);
+            }
             Err(crate::error::FleaError {
                 where_: "transfer".into(),
                 path: dst_dir.to_string_lossy().to_string(),
