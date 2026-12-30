@@ -1,7 +1,7 @@
 // Compare the rows actually sent to the last viewport after a recursive watch batch.
 use super::super::{
     iomount, meta, metarow::WatchFacts, mountinfo::MountTable, searchrowcache::ROW_CAP,
-    searchwatch::{Delta, RowTouch}, state::State, statx, windowreq,
+    searchwatch::{Delta, RowTouch}, state::State, statx, thumbreq::identity::any_pending_row, windowreq,
 };
 use foldhash::HashMap;
 use std::path::Path;
@@ -55,6 +55,12 @@ impl From<&meta::Meta> for RowWatchFacts {
     }
 }
 
+impl RowWatchFacts {
+    fn may_have_alias(self) -> bool {
+        self.mode & meta::S_IFMT != libc::S_IFDIR && self.watch.is_none_or(|watch| watch.links > 1)
+    }
+}
+
 impl ShownWindow {
     pub(in crate::backend) fn record(
         &mut self,
@@ -74,7 +80,7 @@ impl ShownWindow {
         for (offset, shown) in rows.iter().enumerate() {
             let row = start + offset;
             let facts = RowWatchFacts::from(shown);
-            self.any_alias |= shown.watch.is_none_or(|watch| watch.links > 1);
+            self.any_alias |= facts.may_have_alias();
             if let Some(prior) = self.history.get_mut(&row) {
                 if matches!(prior, Observed::Stable(first) if *first != facts) {
                     *prior = Observed::Changed;
@@ -96,6 +102,15 @@ impl ShownWindow {
         matches!(self.history.get(&row), Some(Observed::Stable(_)))
     }
 
+    fn facts(&self, row: usize) -> Option<RowWatchFacts> {
+        row.checked_sub(self.start).and_then(|offset| self.rows.get(offset))
+            .map(RowWatchFacts::from)
+            .or_else(|| match self.history.get(&row) {
+                Some(Observed::Stable(facts)) => Some(*facts),
+                _ => None,
+            })
+    }
+
     fn possible_alias(&self, st: &State, row: usize, shown: &meta::Meta) -> bool {
         !st.listing.is_dir(row) && (!self.stable(row) || shown.watch.is_some_and(|watch| watch.links > 1))
     }
@@ -113,7 +128,10 @@ impl ShownWindow {
     pub(super) fn overflow_unchanged(st: &mut State) -> bool {
         let window = &st.search_remap.window;
         let rows = (window.start..st.listing.len()).zip(&window.rows);
-        if window.any_changed || rows.clone().any(|(row, _)| !window.stable(row)) {
+        if window.any_changed || rows.clone().any(|(row, _)| !window.stable(row))
+            || any_pending_row(&st.asked, &st.thumb_replies, st.generation, |_, _| true)
+            || st.search_session.as_ref().is_some_and(|session| session.row_cache.dirty_inode(st.generation))
+        {
             return false;
         }
         let mut files = rows
@@ -125,7 +143,8 @@ impl ShownWindow {
         let Some(session) = &mut st.search_session else { return false };
         let cache = &mut session.row_cache;
         cache.check_window_inodes();
-        files.all(|(row, shown)| cache.has_unchanged_inode(st.generation, &st.listing.path(&st.base, row), shown))
+        !cache.dirty_inode(st.generation)
+            && files.all(|(row, shown)| cache.has_unchanged_inode(st.generation, &st.listing.path(&st.base, row), shown))
     }
 
     pub(super) fn changed(st: &mut State, count: usize, delta: &Delta, all: bool) -> WindowChange {
@@ -143,8 +162,8 @@ impl ShownWindow {
         let rel_path = |row| flea::bytename::text_path(st.listing.name(row));
         let touched = &delta.touched;
         let keys_lost = delta.touched_all || delta.kernel_overflow;
-        let write_activity = !touched.is_empty() || delta.lost_touch.is_some();
-        if window.any_changed && (keys_lost || write_activity) {
+        let write_activity = keys_lost || !touched.is_empty() || delta.lost_touch.is_some();
+        if window.any_changed && write_activity {
             return if all { WindowChange::Touched } else { WindowChange::Indirect };
         }
         if (keys_lost || !touched.is_empty())
@@ -152,8 +171,23 @@ impl ShownWindow {
         {
             changed = WindowChange::Touched;
         }
+        let pending = |matches_row: &mut dyn FnMut(&Path, usize) -> bool| {
+            any_pending_row(&st.asked, &st.thumb_replies, st.generation, matches_row)
+        };
+        if write_activity && pending(&mut |path, _| {
+            keys_lost || path.strip_prefix(&st.base).is_ok_and(|rel| {
+                touched.contains(rel) || delta.lost_touch.as_ref().is_some_and(|lost| rel.starts_with(&lost.dir))
+            })
+        }) {
+            changed = WindowChange::Touched;
+        }
+        if write_activity
+            && st.search_session.as_ref().is_some_and(|session| session.row_cache.dirty_inode(st.generation))
+        {
+            return WindowChange::Indirect;
+        }
         let link = |m: &meta::Meta| m.mode & meta::S_IFMT == meta::S_IFLNK;
-        let rows = range.zip(&window.rows).take_while(|(row, _)| *row < len);
+        let rows = range.clone().zip(&window.rows).take_while(|(row, _)| *row < len);
         let mut mounts = None;
         let direct_changed = |row, shown, rel: &Path, mounts: &mut _| {
             window.touch_requires_refresh(row, shown, delta.row_touches.get(rel).copied())
@@ -175,6 +209,31 @@ impl ShownWindow {
             return WindowChange::Touched;
         }
         let mut checked_inodes = false;
+        let mut inode_proven = |path: &Path, facts: RowWatchFacts| {
+            let Some(session) = &mut st.search_session else { return false };
+            let cache = &mut session.row_cache;
+            if !checked_inodes {
+                cache.check_window_inodes();
+                checked_inodes = true;
+            }
+            !cache.dirty_inode(st.generation) && facts.watch.is_some()
+                && cache.has_unchanged_inode_identity(st.generation, path, facts.dev, facts.ino)
+        };
+        // Off-window aliases need the same continuous proof as visible hard links.
+        if write_activity && !delta.kernel_overflow && window.any_alias
+            && (window.history.iter().any(|(&row, observed)| {
+                row < len && !range.contains(&row)
+                    && matches!(observed, Observed::Stable(facts) if facts.may_have_alias()
+                        && !inode_proven(&st.listing.path(&st.base, row), *facts))
+            }) || pending(&mut |path, row| {
+                row < len && !st.listing.is_dir(row) && match window.facts(row) {
+                    Some(facts) => facts.may_have_alias() && !inode_proven(path, facts),
+                    None => true,
+                }
+            }))
+        {
+            return WindowChange::Indirect;
+        }
         for (row, shown) in rows {
             let rel = rel_path(row);
             if touched.contains(rel.as_ref()) {
@@ -206,16 +265,9 @@ impl ShownWindow {
                 // Kernel overflow checks inode coverage for every nonempty file.
                 if hard_link && write_activity && !delta.kernel_overflow
                     && shown.mode & meta::S_IFMT == libc::S_IFREG && shown.size != 0
+                    && !inode_proven(&path, RowWatchFacts::from(shown))
                 {
-                    let Some(session) = &mut st.search_session else { return WindowChange::Indirect };
-                    let cache = &mut session.row_cache;
-                    if !checked_inodes {
-                        cache.check_window_inodes();
-                        checked_inodes = true;
-                    }
-                    if !cache.has_unchanged_inode(st.generation, &path, shown) {
-                        return WindowChange::Indirect;
-                    }
+                    return WindowChange::Indirect;
                 }
             }
         }

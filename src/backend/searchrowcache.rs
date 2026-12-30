@@ -84,6 +84,7 @@ pub(crate) struct Cache {
     // A cold response reads current facts without changing the armed entries underneath it.
     reuse_rendered: bool,
     published_generation: Option<u64>,
+    dirty_inode_gen: Option<u64>,
     kind_revision: u64,
     bytes: usize,
     #[cfg(test)]
@@ -142,7 +143,7 @@ impl Cache {
             self.burst(&buffer[..count as usize]);
             if self.fd.is_none() { return; }
         }
-        self.discard_descriptor();
+        self.discard_after_watch_loss();
     }
 
     // Sample input: wd 1, mask 0x00000100, cookie 0, len 16, then "NEWFILE.txt\0\0\0\0\0".
@@ -154,11 +155,11 @@ impl Cache {
             let wd = i32::from_ne_bytes(word(bytes, at, WD_AT));
             let mask = u32::from_ne_bytes(word(bytes, at, MASK_AT));
             let len = u32::from_ne_bytes(word(bytes, at, LEN_AT)) as usize;
-            if len > bytes.len() - at - EVENT_HEADER { self.clear(); return false; }
+            if len > bytes.len() - at - EVENT_HEADER { self.clear_after_watch_loss(); return false; }
             at += EVENT_HEADER + len;
             if mask == IN_IGNORED && self.retired.remove(&wd) { continue; }
             if mask & SELF_OR_LOST != 0 {
-                self.clear();
+                self.clear_after_watch_loss();
                 clean = false;
                 continue;
             }
@@ -171,11 +172,11 @@ impl Cache {
                     if mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO) != 0 {
                         self.inodes.invalidate(&changed);
                     }
-                    self.entries.retain(|path, entry| !path.starts_with(&changed) && !(entry.directory && path == parent));
+                    Self::invalidate_entry_paths(&mut self.entries, parent, &changed, self.published_generation, &mut self.dirty_inode_gen);
                 }
             }
         }
-        if at != bytes.len() { self.clear(); return false; }
+        if at != bytes.len() { self.clear_after_watch_loss(); return false; }
         self.recount();
         clean
     }

@@ -164,7 +164,7 @@ fn assert_thumbnail_retired(mut h: R2NoopHarness, dir: &TestDir, job: thumbs::Jo
     assert_thumbnail_retired_after(h, dir, job, &wire);
 }
 
-fn assert_thumbnail_retired_after(mut h: R2NoopHarness, dir: &TestDir, job: thumbs::Job, wire: &str) {
+fn finish_thumbnail(h: &mut R2NoopHarness, dir: &TestDir, job: thumbs::Job) -> Vec<u8> {
     let mut completion = Vec::new();
     thumbreq::report_done(&mut completion, &mut h.st, &h.pool, thumbs::Done {
         replies: job.replies,
@@ -175,6 +175,11 @@ fn assert_thumbnail_retired_after(mut h: R2NoopHarness, dir: &TestDir, job: thum
         ms: 0.0,
         trace: None,
     });
+    completion
+}
+
+fn assert_thumbnail_retired_after(mut h: R2NoopHarness, dir: &TestDir, job: thumbs::Job, wire: &str) {
+    let completion = finish_thumbnail(&mut h, dir, job);
     assert_eq!(h.st.generation, 2, "{wire}{}", String::from_utf8_lossy(&completion));
     assert_eq!(wire.matches(r#""t":"listed""#).count(), 1, "{wire}");
     assert!(completion.is_empty(), "{}", String::from_utf8_lossy(&completion));
