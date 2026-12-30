@@ -16,7 +16,7 @@ pub(crate) use store::Batch;
 #[cfg(test)]
 pub(crate) use store::test_room;
 
-// Twice the largest tree this product is benched against; past it the copy still runs, but undo falls back to the whole-tree check rather than recording more.
+// Twice the largest tree this product is benched against; past it the copy still runs, and Undo refuses it.
 const MAX_ENTRIES: usize = 200_000;
 // About 32 bytes of header plus short names times the entry cap, rounded up.
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
@@ -70,11 +70,16 @@ impl Handle {
         self.coverage == Coverage::Complete
     }
 
+    #[cfg(test)]
+    pub(crate) fn test_complete(&mut self) {
+        self.coverage = Coverage::Complete;
+    }
+
     pub(crate) fn count(&self) -> usize {
         self.count
     }
 
-    // A finished copy without records. Undo then checks the whole tree, which has to hold this many items.
+    // A finished copy without records. Its count cannot authorize Undo.
     fn counted(root: &Path, count: usize) -> Self {
         Self { records: None, saved: None, root: root.to_path_buf(), count, coverage: Coverage::Complete }
     }
@@ -112,8 +117,7 @@ pub struct Report {
     pub unsaved: bool,
 }
 
-// Fallback means the stream never verified a record, so the caller runs today's whole-tree check.
-
+// Fallback means the stream never verified a record, so nothing is removed.
 pub enum Outcome {
     Done(Report),
     Fallback,
@@ -127,7 +131,7 @@ pub fn writer_for(src: &Path, dst: &Path) -> Option<Writer> {
     Batch::default().writer(src, dst)
 }
 
-// Past the caps, with no store, or with one that ran out of room, only the number of items is left: Undo then checks the whole tree.
+// Past the caps, with no store, or with one that ran out of room, only the number of items is left for history.
 // `entries` is how many items a copied folder at `root` holds, and none for anything else.
 pub(crate) fn finish_complete(writer: Option<Writer>, root: &Path, entries: usize) -> Option<Handle> {
     let (handle, error) = finish_loud(writer);
@@ -340,8 +344,6 @@ impl Decoded {
 
 #[path = "copymanifest_clear.rs"]
 mod clear;
-#[path = "copymanifest_fresh.rs"]
-mod fresh;
 #[path = "copymanifest_remove.rs"]
 mod remove;
 #[cfg(test)]

@@ -6,13 +6,13 @@ fn entry(op: &str, steps: Vec<Step>) -> Entry {
     Entry { op: op.to_string(), steps }
 }
 
-// The step of a finished copy, with the number of items it made and no records of them.
+// The step of a finished copy, with its creation records.
 fn copied_folder(source: &Path, copy: &Path) -> Step {
     let flag = std::sync::atomic::AtomicBool::new(false);
     let mut sink = |_: u64, _: u64| {};
     let mut p = crate::backend::copyfile::Progress { cancel: &flag, on_bytes: &mut sink, tree: None, partial: None, manifest: None, durability: None, for_move: false, copied_entries: 0 };
     crate::backend::copyfile::copy_any(source, copy, &mut p).expect("the copy this undo reverses");
-    let made = crate::backend::copymanifest::finish_complete(None, copy, p.copied_entries);
+    let made = crate::backend::copymanifest::finish_complete(p.manifest.take(), copy, p.copied_entries);
     copied_partial(source, copy, ItemIdentity::inspect(source).unwrap(), made).unwrap()
 }
 
@@ -117,8 +117,9 @@ fn a_copy_leaves_no_descendant_newer_than_the_root_it_records() {
     let mut sink = |_: u64, _: u64| {};
     let mut p = crate::backend::copyfile::Progress { cancel: &flag, on_bytes: &mut sink, tree: None, partial: None, manifest: None, durability: None, for_move: false, copied_entries: 0 };
     crate::backend::copyfile::copy_any(&source, &copy, &mut p).expect("copy");
+    let count = p.copied_entries;
     let root = ItemIdentity::inspect(&copy).unwrap().changed;
-    assert_eq!(newer_inside(&copy, root).unwrap(), None, "the copy's own tree is never newer than its root");
+    assert_eq!(newer_inside(&copy, root, count).unwrap(), None, "the copy's own tree is never newer than its root");
 }
 
 // A history from before the count was kept says nothing about how many items the copy made, so the folder stays.

@@ -248,9 +248,10 @@ def linked(fixture, other, op, redo=False, target="two", changes=None, label="pl
 def drive_table(fixture, dest, drive):
     """The mount table with `drive` at `dest`, and the drive's own answers for the links there."""
     if drive:
-        fixture.env.update(FLEA_FAULT_MOUNTS=mounted(fixture, dest, drive), FLEA_FAULT_SHOWN_ON=str(dest))
+        fixture.env.update(FLEA_FAULT_MOUNTS=mounted(fixture, dest, drive, match_device=True),
+                           FLEA_FAULT_SHOWN_ON=str(dest), FLEA_FAULT_FUSE=str(dest))
     yield
-    for key in ("FLEA_FAULT_MOUNTS", "FLEA_FAULT_SHOWN_ON"):
+    for key in ("FLEA_FAULT_MOUNTS", "FLEA_FAULT_SHOWN_ON", "FLEA_FAULT_FUSE"):
         fixture.env.pop(key, None)
 
 

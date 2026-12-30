@@ -56,6 +56,7 @@ impl Journal {
             queue.push(crate::backend::renamework::Publication::Release);
             return;
         }
+        self.retry_pending();
         for ready in self.gate.release() {
             self.file(ready);
         }
@@ -71,7 +72,7 @@ impl Journal {
         if entry.steps.is_empty() {
             return;
         }
-        if !self.pending.is_empty() {
+        if self.has_pending() {
             self.pending.push(entry);
             return;
         }

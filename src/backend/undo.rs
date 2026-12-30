@@ -181,6 +181,7 @@ pub struct Journal {
     recorded: Option<UndoToken>,
     // Entries a busy shared lock turned away, filed in order before any later entry.
     pending: Vec<Entry>,
+    retry_list: Option<pass::RetryList>,
     redo: Vec<Result<super::redo::Replay, FleaError>>,
     shared: Option<super::undoshare::Shared>,
     // Entries queue behind open trash or rename reservations, so they file in acceptance order.
@@ -235,6 +236,7 @@ impl Journal {
             revision: 0,
             recorded: None,
             pending: Vec::new(),
+            retry_list: None,
             redo: Vec::new(),
             shared: None,
             gate: Default::default(),

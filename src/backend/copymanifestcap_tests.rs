@@ -1,4 +1,4 @@
-//! A folder past the record caps, or one with no drive to keep its records on, still moves and undoes by the whole-tree check.
+//! A folder past the record caps, or one with no drive to keep its records on, can be copied, and deletion needs the creation records.
 use crate::backend::collide::tests::owned;
 use crate::backend::collide::Policy;
 use crate::backend::copyfile::{self, test_after_publish, test_force_exdev};
@@ -101,24 +101,22 @@ fn edit(path: &Path, root: &Path) {
 }
 
 #[test]
-fn a_move_with_no_records_lands_and_goes_back() {
+fn a_move_with_no_records_keeps_both_trees() {
     for entries in [NO_STORE, PAST_THE_CAP] {
         let _room = Room::hold(entries);
         let d = TestDir::new("capmove");
         let source = folder(&d);
         let (ok, entry) = transfer(&d, true, &source);
-        assert_eq!((ok, source.exists()), (1, false), "room for {entries:?}");
+        assert_eq!((ok, source.exists()), (0, true), "room for {entries:?}");
         assert_eq!(names(&d.join("dest/item")), ["a", "b", "c"]);
-        assert_eq!(undo(entry).unwrap(), "move");
-        assert_eq!(
-            (names(&source).len(), d.join("dest/item").exists()),
-            (3, false)
-        );
+        assert!(undo(entry).is_err());
+        assert_eq!(names(&source), ["a", "b", "c"]);
+        assert_eq!(names(&d.join("dest/item")), ["a", "b", "c"]);
     }
 }
 
 #[test]
-fn a_copy_with_no_records_undoes_whole_or_not_at_all() {
+fn a_copy_with_no_records_refuses_undo_even_before_an_edit() {
     for entries in [NO_STORE, PAST_THE_CAP] {
         let _room = Room::hold(entries);
         let d = TestDir::new("capcopy");
@@ -126,13 +124,12 @@ fn a_copy_with_no_records_undoes_whole_or_not_at_all() {
         let landed = d.join("dest/item");
         let (ok, entry) = transfer(&d, false, &source);
         assert_eq!((ok, recorded(&entry)), (1, false), "room for {entries:?}");
-        assert_eq!(undo(entry).unwrap(), "copy");
-        assert!(!landed.exists());
-        let (_, entry) = transfer(&d, false, &source);
+        assert!(undo(entry.clone()).unwrap_err().msg.contains("could not be read"));
+        assert!(landed.is_dir());
         edit(&landed.join("b"), &landed);
         let error = undo(entry).unwrap_err();
         assert!(
-            error.msg.contains("inside the copied folder changed"),
+            error.msg.contains("could not be read"),
             "{}",
             error.msg
         );
@@ -170,7 +167,7 @@ fn a_folder_under_the_cap_keeps_its_records_and_needs_them_whole() {
 }
 
 #[test]
-fn a_move_with_no_records_refuses_a_landing_changed_since_its_root() {
+fn a_move_with_no_records_refuses_even_while_the_root_is_unchanged() {
     use std::sync::atomic::AtomicBool;
     let d = TestDir::new("capverify");
     let landed = folder(&d);
@@ -188,17 +185,17 @@ fn a_move_with_no_records_refuses_a_landing_changed_since_its_root() {
     // The root goes last, as a copy leaves it.
     std::fs::set_permissions(&landed, landed.metadata().unwrap().permissions()).unwrap();
     let mut published = Some(ItemIdentity::inspect(&landed).unwrap());
-    copyfile::verify_copied_tree(&mut progress, &landed, &mut published).expect("nothing changed");
+    copyfile::verify_copied_tree(&mut progress, &landed, &mut published).expect_err("even an unchanged root proves nothing");
     edit(&landed.join("a"), &landed);
     copyfile::verify_copied_tree(&mut progress, &landed, &mut published)
         .expect_err("the edit is newer than the root");
 }
 
-// The root as it is now is the one published, so nothing but the number of items tells the loss.
+// No number of items substitutes for creation records.
 #[test]
 fn a_move_with_no_records_refuses_a_landing_that_lost_or_gained_an_item() {
     use std::sync::atomic::AtomicBool;
-    for (made, whole) in [(4, true), (5, false), (3, false)] {
+    for made in [4, 5, 3] {
         let d = TestDir::new("capcount");
         let landed = folder(&d);
         let (cancel, mut sink) = (AtomicBool::new(false), |_: u64, _: u64| {});
@@ -215,7 +212,7 @@ fn a_move_with_no_records_refuses_a_landing_that_lost_or_gained_an_item() {
         std::fs::set_permissions(&landed, landed.metadata().unwrap().permissions()).unwrap();
         let mut published = Some(ItemIdentity::inspect(&landed).unwrap());
         let checked = copyfile::verify_copied_tree(&mut progress, &landed, &mut published);
-        assert_eq!(checked.is_ok(), whole, "{made} made, 4 there: {checked:?}");
+        assert!(checked.is_err(), "{made} made, 4 there: {checked:?}");
     }
 }
 
@@ -247,7 +244,7 @@ fn a_move_with_no_records_keeps_its_source_when_the_landing_cannot_be_read() {
         let mut published = Some(ItemIdentity::inspect(&landed).unwrap());
         let checked = copyfile::verify_copied_tree(&mut progress, &landed, &mut published);
         mode(&inner, 0o700);
-        assert_eq!(checked.is_ok(), bits == 0o700, "{checked:?}");
+        assert!(checked.is_err(), "{checked:?}");
     }
 }
 
@@ -305,7 +302,7 @@ fn a_child_replaced_as_its_folder_is_published_stays_with_no_records() {
 }
 
 #[test]
-fn an_untouched_folder_published_a_tick_late_moves_and_undoes_with_no_records() {
+fn a_late_publication_does_not_supply_missing_creation_records() {
     for entries in [NO_STORE, PAST_THE_CAP] {
         for moving in [true, false] {
             let _room = Room::hold(entries);
@@ -326,9 +323,9 @@ fn an_untouched_folder_published_a_tick_late_moves_and_undoes_with_no_records() 
                 std::fs::set_permissions(&at, at.metadata().unwrap().permissions()).unwrap();
             });
             let (ok, entry) = transfer(&d, moving, &source);
-            assert_eq!((ok, source.exists()), (1, !moving), "room for {entries:?}");
-            undo(entry).unwrap();
-            assert_eq!((names(&source).len(), landed.exists()), (8, false));
+            assert_eq!((ok, source.exists()), (usize::from(!moving), true), "room for {entries:?}");
+            assert!(undo(entry).is_err());
+            assert_eq!((names(&source).len(), names(&landed).len()), (8, 8));
         }
     }
 }
@@ -388,5 +385,5 @@ fn a_landed_folder_on_an_unknown_drive_is_refused_without_records() {
     let mut published = Some(ItemIdentity::inspect(&landed).unwrap());
     let _unread = FailStatfs::on();
     let refused = copyfile::verify_copied_tree(&mut progress, &landed, &mut published).unwrap_err();
-    assert_eq!(refused.msg, "could not verify copied items on this drive; both kept");
+    assert_eq!(refused.msg, "the record of this copied folder could not be read; both kept");
 }

@@ -183,6 +183,7 @@ impl List {
             from,
             to,
             source,
+            created,
             rename_fat,
             ..
         } = step
@@ -206,13 +207,26 @@ impl List {
                 .next(&mut first)
                 .ok()?
                 .filter(|head| same && head.starts_with(MAGIC))?;
-            let count = word(&head, 1)? as usize;
+            let full_count = usize::try_from(word(&head, 1)?).ok()?;
+            let (end, count) = if created == source {
+                (manifest.len(), full_count)
+            } else {
+                let (_, _, _, end, (count, nanos), changed, _) = created.to_parts();
+                let count = usize::try_from(count).ok()?;
+                if !source.same_item(created) || changed != (0, 0) || nanos != 0
+                    || end <= first || end >= manifest.len() || count == 0 || count >= full_count
+                {
+                    return None;
+                }
+                (end, count)
+            };
+            let reader = manifest.range(first, end).ok()?.reader();
             let base = PathBuf::from(std::ffi::OsStr::from_bytes(&head[2 * WORD..]));
             Some(List {
                 reader,
                 first,
                 at: first,
-                end: manifest.len(),
+                end,
                 base,
                 dest: to.clone(),
                 rename_fat: *rename_fat,
@@ -274,23 +288,15 @@ impl List {
         self.step(read)
     }
 
-    // Takes the newest `gone` files out of the list, once an undo has removed their copies. `end` is where the others end, and the
-    // answer is the step for those.
-    pub(crate) fn cut(&self, step: &Step, end: u64, gone: usize) -> std::io::Result<Step> {
-        let Step::Copied { from: path, to, source, manifest_nonce: Some(nonce), rename_fat, .. } = step else {
-            return Err(std::io::ErrorKind::InvalidInput.into());
-        };
-        let list = open_list(path).ok_or(std::io::ErrorKind::NotFound)?;
-        if ItemIdentity::record(&list.file().metadata()?).parts() != source.parts() {
-            return Err(std::io::ErrorKind::InvalidData.into());
+    // The synthetic step has two copies of the list identity. Keep the original in source and use
+    // created to carry a bounded prefix. The original list remains usable until the journal is saved.
+    pub(crate) fn remaining(&self, step: &Step, end: u64, gone: usize) -> Step {
+        let mut rest = step.clone();
+        if let Step::Copied { source, created, .. } = &mut rest {
+            let (dev, ino, kind) = source.parts();
+            *created = ItemIdentity::from_parts(dev, ino, kind, end, ((self.count.saturating_sub(gone)) as i64, 0), (0, 0), source.born());
         }
-        list.file().set_len(end)?;
-        list.file().write_all_at(&((self.count - gone) as u64).to_le_bytes(), COUNT_AT)?;
-        let mut rest = step_of(path, to, ItemIdentity::record(&list.file().metadata()?), *nonce);
-        if *rename_fat {
-            crate::backend::fatnames::mark_step(&mut rest);
-        }
-        Ok(rest)
+        rest
     }
 
     // Where the file that `previous` answers next ends.

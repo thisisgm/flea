@@ -119,10 +119,14 @@ fn a_source_its_folder_will_not_give_up_takes_its_landed_copy_back() {
     let src = d.dir("src");
     std::fs::create_dir(src.join("tree")).unwrap();
     std::fs::write(src.join("tree/a.txt"), "a").unwrap();
-    let copy = d.dir("copy");
-    std::fs::write(copy.join("a.txt"), "a").unwrap();
-    std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let outcome = finish_move(&src.join("tree"), &copy, None, None);
+    let copy = d.join("copy");
+    let tree = src.join("tree");
+    let shut = src.clone();
+    test_after_publish(move || std::fs::set_permissions(shut, std::fs::Permissions::from_mode(0o555)).unwrap());
+    let cancel = AtomicBool::new(false);
+    let mut sink = |_, _| {};
+    let mut p = quiet(&cancel, &mut sink);
+    let outcome = move_cross_device_checked(&tree, &copy, &mut p);
     std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o755)).unwrap();
     let unmoved = outcome.expect_err("the folder refuses");
     assert!(

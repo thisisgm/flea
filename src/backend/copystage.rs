@@ -1,6 +1,6 @@
 // A copied file or new folder takes its name only once whole, so no name holds a partial; see copysweep.rs for leftovers.
 use crate::backend::renamecompat::{try_rename_noreplace, RenameFail};
-use crate::backend::undo::ItemIdentity;
+use crate::backend::undo::{ItemIdentity, leafclaim::{self, Refused}};
 use std::ffi::CString;
 use std::fs::{File, Metadata};
 use std::io;
@@ -33,12 +33,11 @@ unsafe extern "C" {
     fn linkat(olddirfd: i32, oldpath: *const std::ffi::c_char, newdirfd: i32, newpath: *const std::ffi::c_char, flags: i32) -> i32;
 }
 
-#[derive(PartialEq)]
 enum Held {
     InPlace,
     Sibling,
     // The folder, and the file in it as the native copy left it.
-    PrivateDir(PathBuf, Option<ItemIdentity>),
+    PrivateDir(PathBuf, File, Option<ItemIdentity>),
     Unnamed,
 }
 
@@ -57,7 +56,7 @@ impl Stage {
         let open = |at: &Path| std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(at);
         // Only a drive known to settle a file late excuses a changed length or date. An unknown one is judged as strictly as a local one.
         let own_times = magic.is_some_and(crate::backend::copymanifest::own_times);
-        let steady = magic.is_some_and(|magic| STEADY.contains(&magic));
+        let steady = magic.is_none_or(|magic| STEADY.contains(&magic));
         if inside || !stages(magic) {
             return open(dst).map(|file| (Stage { at: dst.to_path_buf(), held: Held::InPlace, settles_on_close: magic == Some(FUSE_MAGIC), own_times, steady }, file));
         }
@@ -71,10 +70,10 @@ impl Stage {
     }
 
     // Wraps a file written inside a private 0700 .flea-part- folder (for example by a native gio download).
-    pub(crate) fn existing_in_dir(dir: PathBuf, file: PathBuf, magic: Option<i64>) -> Stage {
+    pub(crate) fn existing_in_dir(dir: PathBuf, file: PathBuf, held: File, magic: Option<i64>) -> Stage {
         let own_times = magic.is_some_and(crate::backend::copymanifest::own_times);
         let made = file.symlink_metadata().ok().map(|meta| ItemIdentity::record(&meta));
-        Stage { at: file, held: Held::PrivateDir(dir, made), settles_on_close: false, own_times, steady: false }
+        Stage { at: file, held: Held::PrivateDir(dir, held, made), settles_on_close: false, own_times, steady: false }
     }
 
     // The path that reaches the file: its name, its sibling's, or its own descriptor's /proc entry.
@@ -85,7 +84,7 @@ impl Stage {
     // The hidden .flea-part- entry name in the destination folder, for partial-leftover journaling.
     pub(crate) fn sibling_leaf(&self) -> Option<&std::ffi::OsStr> {
         match &self.held {
-            Held::PrivateDir(dir, _) => dir.file_name(),
+            Held::PrivateDir(dir, ..) => dir.file_name(),
             Held::Sibling => self.at.file_name(),
             Held::InPlace | Held::Unnamed => None,
         }
@@ -112,7 +111,7 @@ impl Stage {
     }
 
     pub(crate) fn staged(&self) -> bool {
-        self.held != Held::InPlace
+        !matches!(self.held, Held::InPlace)
     }
 
     // linkat and the no-clobber rename both answer EEXIST for a name another writer took, as the exclusive create did.
@@ -122,9 +121,9 @@ impl Stage {
             Held::InPlace => Ok(()),
             Held::Unnamed => failed_publish().map_or_else(|| link(&self.at, dst), Err).map_err(RenameFail::Hard),
             Held::Sibling => rename(),
-            Held::PrivateDir(dir, _) => {
+            Held::PrivateDir(dir, held, _) => {
                 rename()?;
-                let _ = std::fs::remove_dir(dir);
+                let _ = clear_empty(dir, held);
                 Ok(())
             }
         }
@@ -133,19 +132,15 @@ impl Stage {
     // An unnamed inode goes when its descriptor closes, so only a name needs removing. `made` is the file this copy wrote. The
     // answer is false when the name holds another item by now, which stays.
     pub(crate) fn discard(&self, made: Option<&Metadata>) -> io::Result<bool> {
-        if self.held == Held::Unnamed {
+        if matches!(self.held, Held::Unnamed) {
             return Ok(true);
         }
         #[cfg(test)]
         if let Some(errno) = FAIL_DISCARD.with(|v| v.take()) {
             return Err(io::Error::from_raw_os_error(errno));
         }
-        let gone = |removed: io::Result<()>| match removed {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            removed => removed,
-        };
         let (dir, left) = match &self.held {
-            Held::PrivateDir(dir, left) => (Some(dir), left.clone()),
+            Held::PrivateDir(dir, held, left) => (Some((dir, held)), left.clone()),
             _ => (None, None),
         };
         match self.at.symlink_metadata() {
@@ -154,14 +149,38 @@ impl Stage {
             Ok(now) => {
                 // Without a look at the open file nothing tells it from another one.
                 let made = made.map(ItemIdentity::record).or(left);
-                if !made.is_some_and(|made| made.same_item(&ItemIdentity::record(&now))) {
+                let Some(made) = made.filter(|made| made.unchanged_for_move(&ItemIdentity::record(&now))) else {
                     return Ok(false);
+                };
+                match leafclaim::remove(&self.at, |claimed| made.unedited(claimed)) {
+                    Ok(_) => {}
+                    Err(Refused::Replaced) => return Ok(false),
+                    Err(Refused::Io(e)) if e.kind() == io::ErrorKind::NotFound => {}
+                    Err(Refused::Io(e)) => return Err(e),
+                    Err(error) => return Err(io::Error::other(error.to_string())),
                 }
-                gone(std::fs::remove_file(&self.at))?;
             }
         }
-        dir.map_or(Ok(()), |dir| gone(std::fs::remove_dir(dir)))?;
+        if let Some((dir, held)) = dir {
+            clear_empty(dir, held)?;
+        }
         Ok(true)
+    }
+}
+
+// The directory stays pinned until we can check it under a claimed name.
+pub(crate) fn clear_empty(path: &Path, held: &File) -> io::Result<()> {
+    let made = ItemIdentity::record(&held.metadata()?);
+    match leafclaim::remove_with(path, |private| {
+        let at = private.item();
+        if !made.same_item(&ItemIdentity::record(&at.symlink_metadata()?)) {
+            return Ok(false);
+        }
+        std::fs::remove_dir(at).map(|()| true)
+    }) {
+        Ok(_) => Ok(()),
+        Err(Refused::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(io::Error::other(error.to_string())),
     }
 }
 

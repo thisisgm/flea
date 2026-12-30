@@ -1,6 +1,6 @@
 // Copy Undo validates the landing before claiming it or removing any of its children.
 use super::{Freed, ItemIdentity, Refused, Share};
-use crate::backend::copyfile::{deep, stamps};
+use crate::backend::copyfile::deep;
 use crate::backend::copymanifest::{self, Handle, Outcome, Tree};
 use crate::error::{FleaError, from_io};
 use std::os::unix::fs::MetadataExt;
@@ -20,27 +20,24 @@ pub(super) fn remove_copied(
         path: path.display().to_string(),
         msg: format!("{what} changed since this operation, so undo left it in place"),
     };
-    // The size cap on saved records takes the oldest, and the whole-tree check stands in for those where it can. It cannot for
-    // a copy that stopped partway, since only the records tell which of the items there are the copy's.
-    // The number of items a finished copy made outlives its records, and without either nothing tells an added item from a copied one.
-    let entries = manifest.filter(|handle| handle.complete()).map(Handle::count);
-    let manifest = manifest.filter(|handle| !(handle.complete() && handle.gone()));
-    let current = created.asked_in(to, mounts)?;
     if created.is_unproven() {
         return Err(copymanifest::undo_err(to, "the drive did not show where a copied link leads, so undo left the copy in place".into()));
     }
+    let current = created.asked_in(to, mounts)?;
     let manifest_root =
         manifest.is_some_and(|handle| !handle.complete()) && created.same_item(&current);
     if !manifest_root && !created.unchanged_for_move(&current) {
         return Err(left(to, "the copied item"));
     }
+    let manifest = if created.is_dir() {
+        Some(manifest.filter(|handle| handle.has_records()).ok_or_else(|| unread_records(to))?)
+    } else {
+        None
+    };
     // Only its records tell a folder's own items from another program's where change times prove nothing.
     // A drive that stops answering here refuses like one that cannot tell.
     let times = !created.is_dir()
         || copymanifest::times_hold(to, to, &AtomicBool::new(false)).ok_or_else(|| unread_records(to))?;
-    if manifest.is_none() && (!times || created.is_dir() && entries.is_none()) {
-        return Err(unread_records(to));
-    }
     let share = created.share(mounts);
     let current = current
         .after_probe(to, share)
@@ -51,56 +48,46 @@ pub(super) fn remove_copied(
     let removed = freed
         .copies
         .remove(to, &current, share != Share::Other, |at, claimed| {
-            if !created.is_dir() {
+            let Some(handle) = manifest else {
                 std::fs::remove_file(at)?;
                 return Ok(true);
-            }
-            let mut seen = None;
+            };
             // A whole copy goes whole or not at all, so one edit keeps every item beside it.
-            if manifest.is_none_or(Handle::complete) {
-                // An sshfs look can leave a second name for a moment, so there the records alone say what belongs to the copy.
-                let most = entries.filter(|_| share == Share::Other || manifest.is_none()).unwrap_or(usize::MAX);
-                (seen, detail) = copied_tree(at, to, created, share, most);
+            if handle.complete() {
+                detail = copied_tree(at, to, created, handle.count());
                 if detail.is_some() {
                     return Ok(false);
                 }
-                match manifest.map(|handle| copymanifest::check_owned(handle, at, share, times)) {
-                    None | Some(Tree::Untouched) => {}
-                    Some(Tree::Changed(rel)) => {
+                match copymanifest::check_owned(handle, at, share, times) {
+                    Tree::Untouched => {}
+                    Tree::Changed(rel) => {
                         detail = Some(changed_inside(&below(to, &rel)));
                         return Ok(false);
                     }
-                    Some(Tree::Unreadable) => {
+                    Tree::Unreadable => {
                         detail = Some(unread_records(to));
                         return Ok(false);
                     }
                 }
             }
-
-            if let Some(handle) = manifest {
-                match copymanifest::remove_owned_at(handle, at, mounts, (claimed, false, times), &mut children) {
-                    Outcome::Done(report) if report.kept.is_empty() => {
-                        return match at.symlink_metadata() {
-                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
-                            Err(e) => Err(e),
-                            Ok(_) => {
-                                partial_done = true;
-                                Ok(false)
-                            }
-                        };
+            match copymanifest::remove_owned_at(handle, at, mounts, (claimed, false, times), &mut children) {
+                Outcome::Done(report) if report.kept.is_empty() => match at.symlink_metadata() {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
+                    Err(e) => Err(e),
+                    Ok(_) => {
+                        partial_done = true;
+                        Ok(false)
                     }
-                    Outcome::Done(report) => {
-                        detail = Some(copymanifest::undo_err(to, copymanifest::summarize(&report)));
-                        return Ok(false);
-                    }
-                    // Records that cannot be read say nothing about what else is in the folder, so it is never removed whole.
-                    Outcome::Fallback => {
-                        detail = Some(unread_records(to));
-                        return Ok(false);
-                    }
+                },
+                Outcome::Done(report) => {
+                    detail = Some(copymanifest::undo_err(to, copymanifest::summarize(&report)));
+                    Ok(false)
+                }
+                Outcome::Fallback => {
+                    detail = Some(unread_records(to));
+                    Ok(false)
                 }
             }
-            deep::remove_counting(at, false, &mut 0, seen.as_ref()).map(|()| true)
         });
     match removed {
         Ok(()) => Ok(()),
@@ -147,24 +134,12 @@ fn changed_inside(path: &Path) -> FleaError {
     }
 }
 
-// The stamps of every item, and what keeps the tree: an item newer than the copy, or one more or less than the `most` it made.
-fn copied_tree(
-    at: &Path,
-    to: &Path,
-    created: &ItemIdentity,
-    share: Share,
-    most: usize,
-) -> (Option<stamps::Stamps>, Option<FleaError>) {
-    stamps::begin();
-    stamps::on(true, || share);
-    let checked = newest_inside(at, created.changed, most);
-    let seen = stamps::take();
-    let error = match checked {
+// The record count only bounds discovery. The creation records still have to match each item.
+fn copied_tree(at: &Path, to: &Path, created: &ItemIdentity, most: usize) -> Option<FleaError> {
+    match newest_inside(at, created.changed, most) {
         Ok(Inside::Same) => None,
         Ok(Inside::Newer(newer)) => {
-            let named = newer
-                .strip_prefix(at)
-                .map_or_else(|_| to.to_path_buf(), |rel| to.join(rel));
+            let named = newer.strip_prefix(at).map_or_else(|_| to.to_path_buf(), |rel| to.join(rel));
             Some(changed_inside(&named))
         }
         Ok(Inside::Other) => Some(changed_inside(to)),
@@ -172,13 +147,12 @@ fn copied_tree(
             error.path = to.display().to_string();
             Some(error)
         }
-    };
-    (seen, error)
+    }
 }
 
 #[cfg(test)]
-pub(crate) fn newer_inside(root: &Path, copied: (i64, i64)) -> Result<Option<PathBuf>, FleaError> {
-    Ok(match newest_inside(root, copied, usize::MAX)? {
+pub(crate) fn newer_inside(root: &Path, copied: (i64, i64), count: usize) -> Result<Option<PathBuf>, FleaError> {
+    Ok(match newest_inside(root, copied, count)? {
         Inside::Newer(path) => Some(path),
         _ => None,
     })
@@ -201,12 +175,11 @@ fn newest_inside(root: &Path, copied: (i64, i64), most: usize) -> Result<Inside,
         {
             newer = Some(path.to_path_buf());
         }
-        stamps::note(path, meta);
         Ok(())
     });
     if let Some(newer) = newer {
         return Ok(Inside::Newer(newer));
     }
     let whole = walk.map_err(|e| from_io("undo", &root.to_string_lossy(), &e))?;
-    Ok(if whole || most == usize::MAX { Inside::Same } else { Inside::Other })
+    Ok(if whole { Inside::Same } else { Inside::Other })
 }

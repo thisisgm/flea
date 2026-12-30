@@ -21,10 +21,16 @@ impl Journal {
     }
 
     pub(crate) fn has_pending(&self) -> bool {
-        !self.pending.is_empty()
+        self.retry_list.is_some() || !self.pending.is_empty()
     }
 
     pub(crate) fn retry_pending(&mut self) {
+        if let Some(retry) = self.retry_list.take()
+            && retry.save().is_err()
+        {
+            self.retry_list = Some(retry);
+            return;
+        }
         let mut pending = std::mem::take(&mut self.pending).into_iter();
         while let Some(entry) = pending.next() {
             self.file(entry);

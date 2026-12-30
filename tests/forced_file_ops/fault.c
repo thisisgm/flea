@@ -83,6 +83,8 @@ static int fault(const char *call, int bytes) {
     }
     if (!strcmp(mode, "resume")) {
         raise(SIGSTOP);
+        if (getenv("FLEA_FAULT_CANCEL_AFTER_STOP"))
+            usleep(100000);
         return 0;
     }
     // "slow1000" answers after 1000 milliseconds, every time.
@@ -140,12 +142,37 @@ ssize_t copy_file_range(int from, off64_t *from_off, int to, off64_t *to_off, si
     return next(from, from_off, to, to_off, len, flags);
 }
 
+// Replace one regular name at the filesystem boundary, keeping the original at the fixture's aside path.
+static atomic_int swapped;
+static void swap_file(int fd, const char *path, const char *leaf) {
+    const char *aside = getenv("FLEA_FAULT_SWAP_ASIDE");
+    const char *name = strrchr(path, '/');
+    struct stat st;
+    name = name ? name + 1 : path;
+    if (!aside || !leaf || (strcmp(leaf, ".flea-part-") ? strcmp(leaf, name) : strncmp(leaf, name, 11))
+            || fstatat(fd, path, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode) || atomic_exchange(&swapped, 1))
+        return;
+    if (renameat(fd, path, AT_FDCWD, aside))
+        _exit(125);
+    int replacement = openat(fd, path, O_WRONLY | O_EXCL | O_CREAT, 0600);
+    ssize_t (*next)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
+    if (replacement < 0 || next(replacement, "theirs", 6) != 6 || close(replacement))
+        _exit(125);
+}
+
 ssize_t write(int fd, const void *buf, size_t len) {
     ssize_t (*next)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
     char path[PATH_MAX];
     if (fd <= STDERR_FILENO || !len || !fd_path(fd, path) || !matches("write", path))
         return next(fd, buf, len);
     const char *mode = getenv("FLEA_FAULT_MODE");
+    if (getenv("FLEA_FAULT_ABANDON")) {
+        ssize_t done = next(fd, buf, len > 1 ? len / 2 : 1);
+        if (done <= 0)
+            _exit(125);
+        swap_file(AT_FDCWD, path, ".flea-part-");
+        return fault("write", (int)done);
+    }
     if (!atomic_exchange(&written, 1)) {
         size_t partial = len > 1 ? len / 2 : 1;
         ssize_t done = next(fd, buf, partial);
@@ -155,7 +182,37 @@ ssize_t write(int fd, const void *buf, size_t len) {
             return fault("write", (int)done);
         return done;
     }
-    return fault("write", 0);
+    int failed = fault("write", 0);
+    if (!failed && getenv("FLEA_FAULT_CANCEL_AFTER_STOP"))
+        return next(fd, buf, len);
+    return failed;
+}
+
+// A second storage error, after Undo has already hit the failed claim.
+static int checkpoint(const char *step, const char *path) {
+    static atomic_int used;
+    const char *mode = getenv("FLEA_FAULT_LIST");
+    if (!mode || strcmp(step, mode) || !atomic_load(&reported))
+        return 0;
+    const char *leaf = strrchr(path, '/');
+    if (!leaf || (!strcmp(step, "save") ? strcmp(leaf, "/undo-journal") : !strstr(path, "/undo-lists/")))
+        return 0;
+    if (atomic_exchange(&used, 1))
+        return 0;
+    dprintf(STDERR_FILENO, "failed checkpoint: %s\n", step);
+    errno = EIO;
+    return 1;
+}
+
+int ftruncate64(int fd, off64_t size) {
+    int (*next)(int, off64_t) = dlsym(RTLD_NEXT, "ftruncate64");
+    char path[PATH_MAX];
+    return fd_path(fd, path) && checkpoint("truncate", path) ? -1 : next(fd, size);
+}
+
+int rename(const char *from, const char *to) {
+    int (*next)(const char *, const char *) = dlsym(RTLD_NEXT, "rename");
+    return checkpoint("save", to) ? -1 : next(from, to);
 }
 
 // FLEA_FAULT_STORE is the errno every write to an unnamed file answers. A copy keeps its records in one.
@@ -164,7 +221,10 @@ ssize_t pwrite64(int fd, const void *buf, size_t len, off64_t offset) {
     static atomic_int told;
     char path[PATH_MAX];
     const char *store = getenv("FLEA_FAULT_STORE");
-    if (!store || !fd_path(fd, path) || !strstr(path, " (deleted)"))
+    int named = fd_path(fd, path);
+    if (named && checkpoint("write", path))
+        return -1;
+    if (!store || !named || !strstr(path, " (deleted)"))
         return next(fd, buf, len, offset);
     if (!atomic_exchange(&told, 1))
         dprintf(STDERR_FILENO, "forced fault: record-store %s 0\n", store);
@@ -198,6 +258,16 @@ int open64(const char *path, int flags, ...) {
         stall("records-open");
     if (look_fails("open64", path) || (at_matches("open", AT_FDCWD, path) && fault("open", 0)))
         return -1;
+    if (checkpoint("reopen", path))
+        return -1;
+    if (getenv("FLEA_FAULT_MOUNTINFO") && atomic_load(&reported) && !strcmp(path, "/proc/self/mountinfo")) {
+        errno = EIO;
+        return -1;
+    }
+    if ((flags & O_TMPFILE) == O_TMPFILE && getenv("FLEA_FAULT_NO_TMPFILE")) {
+        errno = EOPNOTSUPP;
+        return -1;
+    }
     const char *mounts = getenv("FLEA_FAULT_MOUNTS");
     return next(mounts && !strcmp(path, "/proc/self/mountinfo") ? mounts : path, flags, mode);
 }
@@ -287,6 +357,39 @@ ssize_t readlink(const char *path, char *out, size_t len) {
         return (ssize_t)shown;
     }
     return stored;
+}
+
+// The simulated sshfs server refuses hard links to the links it rewrites. This keeps a local kernel's
+// link/unlink ctime updates from standing in for the server's own readback.
+static int deny_link(const char *path) {
+    const char *drive = getenv("FLEA_FAULT_SHOWN_ON");
+    struct stat st;
+    if (!drive || lstat(path, &st) || !S_ISLNK(st.st_mode))
+        return 0;
+    const char *leaf = strrchr(path, '/');
+    if (!leaf)
+        return 0;
+    char *parent = strndup(path, (size_t)(leaf - path));
+    char *real = parent ? realpath(parent, NULL) : NULL;
+    size_t len = strlen(drive);
+    int refuse = real && !strncmp(real, drive, len) && (real[len] == 0 || real[len] == '/');
+    free(real);
+    free(parent);
+    if (refuse)
+        errno = EPERM;
+    return refuse;
+}
+
+int link(const char *from, const char *to) {
+    int (*next)(const char *, const char *) = dlsym(RTLD_NEXT, "link");
+    return deny_link(from) ? -1 : next(from, to);
+}
+
+int linkat(int from_fd, const char *from, int to_fd, const char *to, int flags) {
+    int (*next)(int, const char *, int, const char *, int) = dlsym(RTLD_NEXT, "linkat");
+    if ((from[0] == '/' || from_fd == AT_FDCWD) && deny_link(from))
+        return -1;
+    return next(from_fd, from, to_fd, to, flags);
 }
 
 // FLEA_FAULT_NOXATTR names a folder on a drive that keeps no attributes. The backend sets its own with direct system calls,
@@ -395,6 +498,13 @@ int renameat2(int oldfd, const char *old, int newfd, const char *new, unsigned f
     int (*next)(int, const char *, int, const char *, unsigned) = dlsym(RTLD_NEXT, "renameat2");
     if (at_matches("rename", newfd, new))
         return fault("rename", 0);
+    const char *abandon = getenv("FLEA_FAULT_ABANDON");
+    size_t len = strlen(new);
+    if (abandon && !strcmp(abandon, "keep-error") && len >= 5 && !strcmp(new + len - 5, "-kept")) {
+        errno = EIO;
+        return -1;
+    }
+    swap_file(oldfd, old, getenv("FLEA_FAULT_SWAP_LEAF"));
     if (at_matches("undo-claim", oldfd, old))
         fault("undo-claim", 0);
     if (at_matches("recovery-wait", newfd, new)) {
@@ -447,6 +557,7 @@ static int cleanup_fails(const char *path) {
 }
 
 int unlink(const char *path) {
+    swap_file(AT_FDCWD, path, getenv("FLEA_FAULT_SWAP_LEAF"));
     if (path[0] == '/' && cleanup_fails(path))
         return -1;
     if (at_matches("undo-tree", AT_FDCWD, path))

@@ -91,7 +91,7 @@ fn a_refused_undo_of_a_move_keeps_a_file_put_in_its_copy() {
 }
 
 // The whole folder is copied with no room for its records, and another program's file is in it before the folder is finished.
-// Only the number of items that the copy made tells that one is not its own.
+// Without creation records, the folder is never eligible for deletion.
 #[test]
 fn undo_keeps_a_file_put_in_a_whole_copy_without_records() {
     for redone in [false, true] {
@@ -108,7 +108,8 @@ fn undo_keeps_a_file_put_in_a_whole_copy_without_records() {
         test_room(Some(0));
         test_before_folder_open(|at| fs::write(at.join("added"), "theirs").unwrap());
         if redone {
-            let _ = journal.redo(1, &cancel, &channel().0);
+            journal.redo(1, &cancel, &channel().0).unwrap();
+            assert_eq!(journal.len(), 1);
         } else {
             let (ok, entry) = transfer(&d, false, &source, &cancel);
             assert_eq!(ok, 1);
@@ -120,9 +121,9 @@ fn undo_keeps_a_file_put_in_a_whole_copy_without_records() {
     }
 }
 
-// The same copy with nothing added goes whole, so the count does not refuse a folder that nobody touched.
+// Even an unchanged folder has no safe Undo when the creation records are unavailable.
 #[test]
-fn undo_takes_a_whole_copy_without_records() {
+fn undo_refuses_a_whole_copy_without_records() {
     for in_place in [false, true] {
         let d = TestDir::new("ownedwhole");
         let source = d.dir("source/item");
@@ -133,8 +134,9 @@ fn undo_takes_a_whole_copy_without_records() {
         test_in_place(in_place);
         test_room(Some(0));
         let (ok, entry) = transfer(&d, false, &source, &Arc::new(AtomicBool::new(false)));
-        assert_eq!((ok, undo(entry)), (1, Ok("copy".into())), "in place {in_place}");
-        assert!(names(&d.join("dest")).is_empty(), "in place {in_place}");
+        assert_eq!(ok, 1);
+        assert!(undo(entry).unwrap_err().contains("could not be read"), "in place {in_place}");
+        assert_eq!(names(&d.join("dest")), ["item"]);
     }
 }
 

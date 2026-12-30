@@ -105,9 +105,6 @@ mod sharelock;
 use sharelock::lock;
 #[path = "undoclaims.rs"]
 mod claims;
-#[path = "undosharefresh.rs"]
-mod fresh;
-pub(crate) use fresh::refresh;
 #[path = "undoshareredo.rs"]
 mod redone;
 pub(crate) use redone::{redo_info, redo_newest};
@@ -236,6 +233,7 @@ fn store(shared: &Shared, staged: &Staged) -> Result<(), String> {
         return Err("the undo history could not be saved".to_string());
     }
     std::fs::rename(&tmp, &dest)
+        .inspect_err(|_| { let _ = std::fs::remove_file(&tmp); })
         .map_err(|e| format!("the shared undo journal could not be published ({:?})", e.kind()))?;
     claims::store(&shared.dir, &file, staged);
     Ok(())
@@ -248,7 +246,6 @@ fn rebase_doc(doc: &mut Doc, map: &RebaseMap) {
     }
     for entry in &mut doc.undo {
         entry.rebase_with(&mut |identity| map.moved(identity));
-        entry.steps.iter_mut().for_each(|step| map.refresh(step));
     }
     for stored in &mut doc.redo {
         if let StoredRedo::Ok(replay) = stored {

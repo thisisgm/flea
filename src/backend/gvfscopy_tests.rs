@@ -24,6 +24,18 @@ with log.open("ab") as f:
 mode = os.environ.get("FAKE_GIO_MODE", "ok")
 if cmd == "copy":
     src, dst = os.fsencode(args[0]), os.fsencode(args[1])
+    if mode in ("occupied_part", "error_part", "cancel_part"):
+        with open(dst, "wb") as out:
+            out.write(b"theirs")
+        Path(os.environ["FAKE_GIO_READY"]).write_bytes(dst)
+        if mode == "occupied_part":
+            print("overwrite?")
+            sys.exit(0)
+        elif mode == "error_part":
+            sys.stderr.write(f"gio: file://{args[1]}: Connection reset by peer\n")
+        else:
+            time.sleep(30)
+        sys.exit(1)
     if mode == "fail_enospc":
         with open(dst, "wb") as out:
             out.write(b"partial")
@@ -85,7 +97,8 @@ pub(super) fn run_in_child(test_name: &str, mode: &str, body: impl FnOnce(&Path)
         body(&root);
         return;
     }
-    let sandbox = TestDir::new(&format!("gvfs-copy-{test_name}"));
+    let leaf = test_name.rsplit("::").next().unwrap_or(test_name);
+    let sandbox = TestDir::new(&format!("gvfs-copy-{leaf}"));
     sandbox.script("gio", FAKE_GIO);
     let path = env::var_os("PATH").unwrap_or_default();
     let path =

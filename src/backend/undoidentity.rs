@@ -147,10 +147,6 @@ impl ItemIdentity {
     pub(crate) fn renumbered(&self, now: &Self, mounts: &str) -> bool {
         self.dev == now.dev && self.same_content(now) && self.on_sshfs(mounts)
     }
-    // Whether a copy read this item, by what its open showed. sshfs makes the number up again.
-    pub(crate) fn read_as(&self, read: &Self) -> bool {
-        self.unchanged_for_move(read) || self.renumbered(read, &crate::backend::iomount::mountinfo().unwrap_or_default())
-    }
     // Asked of the device, since a path inside sshfs may go through a link to a local folder.
     pub(crate) fn on_sshfs(&self, mounts: &str) -> bool {
         fstype_for_dev(self.dev, mounts).as_deref() == Some("fuse.sshfs")

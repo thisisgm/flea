@@ -1,7 +1,6 @@
 use super::{Landed, Source, KEPT, RENAME_UNCONFIRMED, STRANDED};
 use crate::backend::copyfile::stamps::{self, Stamps};
 use crate::backend::copyfile::{all_shown, copy_any, sync, take_back_copy, Made, Progress};
-use crate::backend::copymanifest::{finish_complete, times_hold};
 use crate::backend::undo::ItemIdentity;
 use crate::backend::durable::Durability;
 use crate::error::{from_io, FleaError};
@@ -64,7 +63,7 @@ pub(super) fn copy_then_remove_with(
         return Err(rename_error(error));
     }
     let read = seen.as_ref().and_then(|seen| seen.root.as_ref());
-    if let Some(expected) = expected && !read.is_some_and(|read| expected.read_as(read)) {
+    if let Some(expected) = expected && !read.is_some_and(|read| expected.unchanged_for_move(read)) {
         let landed = progress.durability.as_deref_mut().and_then(|durability| durability.landed.take());
         let replaced = FleaError {
             where_: "undo".into(),
@@ -94,17 +93,13 @@ pub(super) fn copy_then_remove_with(
         });
     }
     let mut published = progress.durability.as_deref_mut().and_then(|durability| durability.landed.take());
-    if source == Source::Item && let Err(error) = crate::backend::copyfile::verify_copied_tree(&mut progress, to, &mut published) {
+    if let Err(error) = crate::backend::copyfile::verify_copied_tree(&mut progress, to, &mut published) {
         *retry_safe = false;
         return Err(rename_error(error));
     }
-    // Asked while the source is there. A folder edited since it landed is not the copy that an older step made.
-    let folder = progress.copied_entries > 0;
-    let untouched = folder && seen.as_ref().is_some_and(Stamps::newest_root) && times_hold(from, from, cancel) == Some(true);
     remove_source(from, to, source, seen.as_ref(), (published.as_ref(), progress.made()), retry_safe)?;
-    let entries = if untouched { progress.copied_entries } else { 0 };
-    let records = finish_complete(progress.manifest.take().filter(|_| untouched), to, entries);
-    Ok(published.map(|item| Landed { item, records }))
+    // A new folder identity carries no proof about the children of an older copy.
+    Ok(published.filter(|item| !item.is_dir()).map(|item| Landed { item }))
 }
 
 // A stage is this job's own copy of an item still in place, so only an item's own bytes are worth the wait.

@@ -15,36 +15,27 @@ UNRECORDED = "the record of this copied folder could not be read"
 
 
 def full_record_store(fixture, other):
-    """A runtime folder with no room for a folder's records costs neither the move nor its Undo."""
+    """A folder copy lands when the record store is full. Undo and move both require creation records."""
     source, dest = transfer_paths(fixture, other, folder=True)
     before = tree(source)
     target = dest / source.name
     fixture.env["FLEA_FAULT_STORE"] = str(errno.ENOSPC)
     with fixture.backend() as wire:
         wire.transfer("move", source, dest)
-        wire.transfer_result(source.name)
+        done, _ = wire.until("transferdone")
+        assert (done["ok"], done["failed"]) == (0, 1), done
         assert "forced fault: record-store" in (fixture.root / "backend.stderr").read_text()
-        assert not source.exists() and tree(target) == before
-        assert wire.undo()["t"] == "undone"
-        assert tree(source) == before and not target.exists()
+        assert tree(source) == tree(target) == before
+        assert wire.undo()["msg"] == UNRECORDED
+        target.rename(dest / "previous")
         wire.transfer("copy", source, dest)
         wire.transfer_result(source.name)
-        assert wire.undo()["t"] == "undone"
-        assert tree(dest) == {}
-        wire.transfer("copy", source, dest)
-        wire.transfer_result(source.name)
-        quiet()
-        (target / "one").write_bytes(OLD)
-        assert wire.undo()["msg"] == CHANGED
-    assert tree(target) == {**before, "one": OLD}
+        assert wire.undo()["msg"] == UNRECORDED
+    assert tree(target) == before
 
 
 def move_keeps_source_of_unread_copy(fixture, other):
-    """Past the record limits a move walks the landed tree, and a folder it cannot read there keeps the source.
-
-    When the folder's own change time moved as well, it is no longer the folder the copy published, and Undo does not take
-    it. A rename does that by itself in a later clock tick, so the first round, which leaves it to the machine, allows both.
-    """
+    """Past the record limits a move keeps both trees, even when the destination can be read."""
     source, dest = other / "long", fixture.root / "destination"
     dest.mkdir(mode=0o700)
     deepest = source
@@ -71,10 +62,6 @@ def move_keeps_source_of_unread_copy(fixture, other):
                 unread.chmod(0)
             wire.resume()
             done, seen = wire.until("transferdone")
-        if readable:
-            assert (done["ok"], done["failed"]) == (1, 0), seen
-            assert not source.exists() and len(os.listdir(unread)) == count
-            return
         unread.chmod(0o700)
         assert source.is_dir() and len(os.listdir(deepest)) == count, done
         item, = (row for row in seen if row["t"] == "transferitem")
@@ -319,7 +306,7 @@ def fuse_move_without_records_keeps_source(fixture, other):
         done, seen = wire.until("transferdone")
         item, = (row for row in seen if row["t"] == "transferitem")
         assert (done["ok"], done["failed"]) == (0, 1), done
-        assert item["err"].startswith("could not verify copied items on this drive; both kept"), item
+        assert item["err"].startswith(f"{UNRECORDED}; both kept"), item
         assert "forced fault: record-store" in (fixture.root / "backend.stderr").read_text()
         assert tree(source) == before and tree(target) == before
         # Nothing tells the copy that stayed from another program's files either, so Undo leaves it.

@@ -38,7 +38,7 @@ pub(super) fn discard_copy(
 pub(super) fn leave_theirs(p: &mut Progress, stage: &Stage, mut e: FleaError) -> FleaError {
     p.note_unverified_remnant();
     if stage.sibling_leaf().is_some() && !stage.private_folder() {
-        // Under a hidden copy's name the next sweep would take it.
+        // Make the retained item distinguishable from this copy's staging names.
         let (_, failed) = set_aside(stage.at());
         if let Some(why) = failed {
             e.msg.push_str(&why);

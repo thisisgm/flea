@@ -14,8 +14,8 @@ use std::sync::atomic::AtomicBool;
 impl Writer {
     // Removes the recorded items at or below `named`, which are reached through `at`. The answer is whether the folder is gone.
     // A cancel has already ended the copy, so nothing here listens to it.
-    pub(crate) fn clear(&mut self, named: &Path, at: &Path) -> bool {
-        self.try_clear(named, at).unwrap_or(false)
+    pub(crate) fn clear(&mut self, named: &Path, at: &Path, claimed: bool) -> bool {
+        self.try_clear(named, at, claimed).unwrap_or(false)
     }
 
     // Whether a recorded folder was closed by its own mode and is open to its owner now.
@@ -25,7 +25,7 @@ impl Writer {
         records.is_ok_and(|records| lend_folders(&records, prefix, at).unwrap_or(false))
     }
 
-    fn try_clear(&mut self, named: &Path, at: &Path) -> io::Result<bool> {
+    fn try_clear(&mut self, named: &Path, at: &Path, claimed: bool) -> io::Result<bool> {
         if !self.usable() {
             return Ok(false);
         }
@@ -44,7 +44,7 @@ impl Writer {
             let Some(mut record) = decode(&bytes) else { return Ok(false) };
             let Ok(rel) = record.rel.strip_prefix(&prefix) else { continue };
             record.rel = rel.to_path_buf();
-            remove_one(&handle, at, &record, &mounts, (true, false, times), &mut claims, &mut report);
+            remove_one(&handle, at, &record, &mounts, (claimed, true, times), &mut claims, &mut report);
         }
         Ok(at.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound))
     }

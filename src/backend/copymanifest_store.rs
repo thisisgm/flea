@@ -96,7 +96,7 @@ impl Batch {
             file.sync_data()
         })
         .inspect_err(|error| eprintln!("flea: could not keep copy records: {error}"));
-        // Unsaved records stay open in this process, and any other window checks the whole tree instead.
+        // Unsaved records stay open in this process. Another window cannot use them.
         let Ok(id) = stored else { return };
         for (handle, nonce) in trees {
             if let Some(records) = handle.records.take() {
@@ -134,8 +134,8 @@ pub(super) struct Saved {
 }
 
 impl Handle {
-    pub(crate) fn gone(&self) -> bool {
-        self.records.is_none() && matches!(self.records(), Ok(None))
+    pub(crate) fn has_records(&self) -> bool {
+        self.records.is_some() || self.records().is_ok_and(|records| records.is_some())
     }
 
     // What the shared history keeps for records that only this process has open. Without the records of a copy that stopped

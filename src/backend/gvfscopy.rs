@@ -217,32 +217,30 @@ fn copy_to_local_stage(
             Err(e) if e.raw_os_error() == Some(libc::EEXIST) => continue,
             Err(e) => return Err(refused_entry(&e, req.dst, p, req.src.at)),
         }
+        let held = super::open_dir(&dir_at)
+            .map_err(|e| from_io("copy", &req.dst.named.to_string_lossy(), &e))?;
         let file_at = dir_at.join("part");
         let gio_dst = child_path(&file_at);
         let outcome = run_with_progress(src_named, &gio_dst, len, req.total, p);
-        let stage = Stage::existing_in_dir(dir_at, file_at, req.dest_magic);
-        match outcome {
-            Ok(gio::Outcome::Completed) => return Ok(Some(stage)),
-            Ok(outcome @ (gio::Outcome::NoGio | gio::Outcome::Occupied)) => {
-                let error = match stage.discard(None) {
-                    Ok(true) => None,
-                    Ok(false) => Some(torn_error(p, req.dst)),
-                    Err(e) => Some(from_io("copy", &req.dst.named.to_string_lossy(), &e)),
-                };
-                if let Some(error) = error {
-                    return Err(local_stage_leftover(p, req.dst, &stage, error));
-                }
-                if matches!(outcome, gio::Outcome::NoGio) {
-                    return Ok(None);
-                }
-            }
-            Ok(gio::Outcome::Cancelled) => {
-                return Err(discard_local_err(p, req.dst, &stage, cancel_err(req.dst.named)));
-            }
-            Err(msg) => {
-                return Err(discard_local_err(p, req.dst, &stage, copy_err(req.dst.named, &msg)));
-            }
+        if matches!(outcome, Ok(gio::Outcome::Completed)) {
+            return Ok(Some(Stage::existing_in_dir(dir_at, file_at, held, req.dest_magic)));
         }
+        // Gio did not confirm creation. Only the empty directory we created can be taken back.
+        let cleared = !matches!(outcome, Ok(gio::Outcome::Occupied))
+            && copystage::clear_empty(&dir_at, &held).is_ok();
+        let error = match outcome {
+            Ok(gio::Outcome::NoGio) if cleared => return Ok(None),
+            Ok(gio::Outcome::NoGio | gio::Outcome::Occupied) => torn_error(p, req.dst),
+            Ok(gio::Outcome::Cancelled) => cancel_err(req.dst.named),
+            Err(msg) => copy_err(req.dst.named, &msg),
+            Ok(gio::Outcome::Completed) => unreachable!("completed downloads return their stage"),
+        };
+        if cleared {
+            return Err(error);
+        }
+        p.note_unverified_remnant();
+        let named = req.dst.named.with_file_name(dir_at.file_name().unwrap_or_default());
+        return Err(left_partial(p, &named, error));
     }
     Err(copy_err(
         req.dst.named,

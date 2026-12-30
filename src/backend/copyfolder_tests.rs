@@ -250,7 +250,7 @@ fn dead_pid() -> u32 {
     pid
 }
 
-// A crash's leftover file or folder goes on the next transfer into its folder; a live copy's sibling and any chosen name stay.
+// Only an empty directory from a dead copy is reclaimed by the next transfer.
 #[test]
 fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
     let d = TestDir::new("stage-sweep");
@@ -307,13 +307,13 @@ fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
         "the transfer itself landed"
     );
     assert!(
-        !dead.exists() && !empty_dir.exists(),
-        "a dead copy's file and empty folder went"
+        dead.is_file() && !empty_dir.exists(),
+        "the dead copy's regular name stays and its empty folder goes"
     );
     assert!(dead_dir.join("a.bin").exists(), "a folder with a file in it stays");
     assert!(
-        !other_boot.exists(),
-        "another boot's sibling on a local drive went"
+        other_boot.is_file(),
+        "another boot's regular name stays"
     );
     assert!(
         mine.exists() && live.exists() && live_dir.is_dir(),
@@ -332,46 +332,9 @@ fn the_next_transfer_sweeps_a_dead_copys_siblings_and_nothing_else() {
     assert_eq!(std::fs::read(to.join("VID_big.mp4")).unwrap().len(), BODY);
 }
 
-// On a share another machine may be writing the same folder, so another boot's sibling waits out its age there.
+// Another boot can still be using a shared directory. On a local drive that boot has ended.
 #[test]
-fn another_boots_sibling_on_a_share_goes_only_once_it_is_old() {
-    use crate::backend::copysweep::{
-        test_stale_foreign, test_stale_foreign_after, test_unchanged_for,
-    };
-    let d = TestDir::new("stage-shared");
-    let young = d.file("young", "half");
-    let meta = std::fs::metadata(&young).unwrap();
-    assert!(
-        !test_stale_foreign(&meta, true),
-        "a fresh one may be a copy still running elsewhere"
-    );
-    assert!(
-        test_stale_foreign(&meta, false),
-        "on a local drive another boot cannot be running it"
-    );
-    let backdated = d.file("backdated", "half");
-    let two_hours = std::time::Duration::from_secs(2 * 60 * 60);
-    std::fs::File::options()
-        .write(true)
-        .open(&backdated)
-        .unwrap()
-        .set_modified(std::time::SystemTime::now() - two_hours)
-        .unwrap();
-    assert!(
-        !test_stale_foreign(&std::fs::metadata(&backdated).unwrap(), true),
-        "a live copy's sibling carries the source's old mtime"
-    );
-    assert!(
-        test_stale_foreign_after(Some(two_hours), true),
-        "one left unchanged that long goes"
-    );
-    let folder = d.dir("folder");
-    assert!(
-        test_unchanged_for(&std::fs::metadata(&folder).unwrap()).is_none(),
-        "a folder's ctime never ages it out on a share"
-    );
-    assert!(
-        !test_stale_foreign_after(None, true) && test_stale_foreign_after(None, false),
-        "so on a share it stays, on a local drive it goes"
-    );
+fn another_boots_empty_staging_directory_is_only_stale_on_a_local_drive() {
+    assert!(!crate::backend::copysweep::test_stale_foreign(true));
+    assert!(crate::backend::copysweep::test_stale_foreign(false));
 }

@@ -140,11 +140,25 @@ def move_silent_drive_type(fixture, other):
 
 
 def full_store_move_silent_drive_type(fixture, other):
-    """The same without records, where the whole folder would be checked."""
-    fixture.env["FLEA_FAULT_STORE"] = str(errno.ENOSPC)
-    silent_move(fixture, other, "named")
-    silent_move(fixture, other, "every", silent=True)
-    silent_move(fixture, other, "cancelled", cancel=True)
+    """An in-place move with no records refuses removal before querying the landed folder's type."""
+    source, dest = folder(other, "item"), landing(fixture.root, "no-records")
+    (source / "one").rename(source / "nested/one")
+    before, target = tree(source), dest / source.name
+    release = silent_drive(fixture, dest, "no-records")
+    fixture.env.update(FLEA_FAULT_STORE=str(errno.ENOSPC), FLEA_FAULT_FUSE=str(dest), FLEA_FAULT_SILENT=str(target))
+    with fixture.backend() as wire:
+        try:
+            start = time.monotonic()
+            wire.transfer("move", source, dest)
+            done, seen = wire.until("transferdone")
+            assert time.monotonic() - start < 4.5, done
+        finally:
+            release.touch()
+        assert (done["ok"], done["failed"]) == (0, 1), done
+        item, = (row for row in seen if row["t"] == "transferitem")
+        assert item["err"].startswith("the record of this copied folder could not be read; both kept"), item
+    assert "silent drive asked" not in (fixture.root / "backend.stderr").read_text()
+    assert tree(source) == tree(target) == before
 
 
 CASES = (

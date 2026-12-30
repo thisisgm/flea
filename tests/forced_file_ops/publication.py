@@ -94,16 +94,16 @@ def untouched(fixture, other, op):
     """Nobody touches the folder, and its rename falls in a later clock tick than its last change."""
     source, target, before, done, reply = published(
         fixture, other, op, "undo-claim", lambda _: time.sleep(LATE))
-    assert (done["ok"], done["failed"]) == (1, 0), done
-    assert reply["t"] == "undone" and reply["ok"], reply
-    assert tree(source) == before and not target.exists(), reply
+    assert (done["ok"], done["failed"]) == (int(op == "copy"), int(op == "move")), done
+    assert reply["t"] == "error" and "record of this copied folder" in reply["msg"], reply
+    assert tree(source) == tree(target) == before, reply
 
 
-def full_store_move_accepts_late_publish(fixture, other):
+def full_store_move_keeps_source_after_late_publish(fixture, other):
     untouched(fixture, other, "move")
 
 
-def full_store_undo_accepts_late_publish(fixture, other):
+def full_store_undo_refuses_late_publish(fixture, other):
     untouched(fixture, other, "copy")
 
 
@@ -111,5 +111,5 @@ CASES = (
     full_store_move_keeps_late_replacement, full_store_undo_keeps_late_replacement,
     full_store_move_keeps_hidden_replacement, full_store_undo_keeps_hidden_replacement,
     full_store_move_keeps_nested_replacement, full_store_undo_keeps_nested_replacement,
-    full_store_move_accepts_late_publish, full_store_undo_accepts_late_publish,
+    full_store_move_keeps_source_after_late_publish, full_store_undo_refuses_late_publish,
 )

@@ -53,14 +53,16 @@ pub(super) fn reverse_in(
             from, to, after, ..
         } => {
             let current = ItemIdentity::inspect_in(to, mounts)?;
-            if !after.same_item(&current) && !after.renumbered(&current, mounts) {
+            let same = after.same_item(&current);
+            if !same && !after.renumbered(&current, mounts) {
                 return Err(FleaError {
                     where_: "undo".into(),
                     path: to.to_string_lossy().into(),
                     msg: "the moved item was replaced, so undo left it in place".into(),
                 });
             }
-            let published = rename_path_with_retry(to, from, &current, &mut true)?.map(|landed| landed.item);
+            let expected = if same { &current } else { after };
+            let published = rename_path_with_retry(to, from, expected, &mut true)?.map(|landed| landed.item);
             if !after.unchanged_for_move(&current) {
                 return Ok(Reversed::Done);
             }
@@ -87,16 +89,28 @@ pub(super) fn reverse_in(
         }
         // Newest first, and the first file that is not this copy's any more stops it, as a step each did.
         Step::Copied { .. } if super::list::is_list(step) => {
-            let mut files = super::list::List::open(step)?.backwards();
+            let mut files = super::list::List::open(step).inspect_err(|_| {
+                freed.unsaved = matches!(step, Step::Copied { source, created, .. } if source != created);
+            })?.backwards();
             let (mut gone, mut end) = (0, files.place());
-            while let Some(file) = files.previous()? {
+            loop {
+                let file = match files.previous() {
+                    Ok(Some(file)) => file,
+                    Ok(None) => break,
+                    Err(error) => {
+                        freed.unsaved = true;
+                        if gone > 0 {
+                            freed.rest = Some(files.remaining(step, end, gone));
+                        }
+                        return Err(error);
+                    }
+                };
                 if let Step::Copied { to, created, .. } = &file
                     && let Err(error) = remove_copied(to, created, mounts, freed, None)
                 {
                     // The files that are still there stay in the list for the next try.
                     if freed.unsaved && gone > 0 {
-                        freed.rest = files.cut(step, end, gone).ok();
-                        freed.unsaved = freed.rest.is_some();
+                        freed.rest = Some(files.remaining(step, end, gone));
                     }
                     return Err(error);
                 }

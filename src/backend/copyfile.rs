@@ -346,7 +346,7 @@ pub(crate) use movement::{all_shown, verify_copied_tree};
 mod regular;
 #[path = "copyroot.rs"]
 mod root;
-use root::{changed_below, clear_folder, drop_folder, mark_newest, remember_root};
+use root::{clear_folder, drop_folder, mark_newest, remember_root};
 #[cfg(test)]
 pub(crate) use root::{test_after_publish, test_fail_keep, test_fail_settled, test_stuck_folder};
 #[path = "copyspace.rs"]

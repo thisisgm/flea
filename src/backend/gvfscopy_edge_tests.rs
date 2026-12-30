@@ -154,7 +154,11 @@ fn failure_short_file_and_mutated_source_leave_nothing_at_destination() {
                 err.path.ends_with("big.bin") && err.msg.contains("No space left on device"),
                 "{err:?}"
             );
-            assert!(!dst.exists() && fs::read_dir(&local_dir).unwrap().next().is_none());
+            assert!(!dst.exists());
+            let left = p.partial.take().expect("GIO could not prove whose file was there");
+            assert_eq!(fs::read(left.join("part")).unwrap(), b"partial");
+            fs::remove_file(left.join("part")).unwrap();
+            fs::remove_dir(left).unwrap();
 
             unsafe { env::set_var("FAKE_GIO_MODE", "short") };
             let mut p = Progress {
@@ -364,3 +368,6 @@ fn downloads_of_every_size_keep_their_mode_in_a_folder_with_a_default_acl() {
         },
     );
 }
+
+#[path = "gvfscopy_part_tests.rs"]
+mod part_tests;

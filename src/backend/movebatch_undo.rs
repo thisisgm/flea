@@ -4,7 +4,6 @@ use super::stage::{
 };
 use super::{force_copy, BATCH_ITEMS};
 use crate::backend::copyfile::{take_back_copy, Made};
-use crate::backend::copymanifest::Handle;
 use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
 use crate::backend::renamecompat::{is_same_item_for_move, rename_path_with_retry, RENAME_UNCONFIRMED};
 use crate::backend::undo::ItemIdentity;
@@ -32,13 +31,11 @@ pub(crate) struct UndoBatch {
     pub(crate) at: usize,
     pub(crate) landed: Vec<usize>,
     pub(crate) retry_safe: bool,
-    // The folders that a copy from another drive put back, with the records of what is in them now.
-    pub(crate) fresh: Vec<(ItemIdentity, Handle)>,
 }
 
 impl UndoBatch {
     pub(crate) fn new() -> Self {
-        Self { pending: Vec::new(), durability: None, source_remote: None, at: 0, landed: Vec::new(), retry_safe: true, fresh: Vec::new() }
+        Self { pending: Vec::new(), durability: None, source_remote: None, at: 0, landed: Vec::new(), retry_safe: true }
     }
 
     // Records a recreated emptied directory when a durable destination context is already open.
@@ -104,7 +101,8 @@ impl UndoBatch {
                 return Err(e);
             }
         };
-        if !after.same_item(&current) && !after.renumbered(&current, mounts) {
+        let same = after.same_item(&current);
+        if !same && !after.renumbered(&current, mounts) {
             self.flush(mounts, on_moved)?;
             return Err(FleaError {
                 where_: "undo".into(),
@@ -122,12 +120,12 @@ impl UndoBatch {
             || is_same_item_for_move(to, from)
         {
             self.flush(mounts, on_moved)?;
-            let (published, records) = rename_path_with_retry(to, from, &current, &mut self.retry_safe)?.map(|landed| (landed.item, landed.records)).unzip();
+            let expected = if same { &current } else { after };
+            let published = rename_path_with_retry(to, from, expected, &mut self.retry_safe)?.map(|landed| landed.item);
             self.landed.push(self.at);
             if rebase {
                 let now = put_back(from, mounts)?;
                 if let Some(now) = current.put_back(published, now) {
-                    self.fresh.extend(records.flatten().map(|records| (now.clone(), records)));
                     on_moved(current, now);
                 }
             }

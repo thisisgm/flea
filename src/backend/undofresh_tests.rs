@@ -381,3 +381,6 @@ fn a_local_disk_is_not_asked() {
         assert!(!to.exists(), "{fstype}");
     }
 }
+
+#[path = "undofresh_budget_tests.rs"]
+mod budget_tests;

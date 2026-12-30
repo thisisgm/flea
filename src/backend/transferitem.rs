@@ -42,9 +42,13 @@ pub(super) fn one_item(
         Ok(()) => {
             let landed = p.durability.as_mut().and_then(|d| d.landed.take());
             let created = landed.ok_or_else(|| unproven(dst))?;
+            let folder = created.is_dir();
             let mut step = undo::copied_as(src, dst, source, created);
             if let Step::Copied { manifest, .. } = &mut step {
                 *manifest = crate::backend::copymanifest::finish_complete(p.manifest.take(), dst, p.copied_entries);
+                if folder && !manifest.as_ref().is_some_and(|handle| handle.has_records()) {
+                    eprintln!("flea: {}: copied, but undo cannot take this copy back", dst.display());
+                }
             }
             steps.push(step);
         }
@@ -70,7 +74,7 @@ pub(crate) fn partial_step(src: &Path, source: ItemIdentity, p: &mut Progress, e
     if let Some(e) = loud {
         err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
     }
-    // Every copy that stopped partway without records is marked as unverified, so this one is whole and its count tells what it made.
+    // A complete landing can keep a history entry even when its creation records could not be saved.
     if manifest.is_none() && p.copied_entries > 0 && !p.unverified_remnant() {
         manifest = crate::backend::copymanifest::finish_complete(None, &path, p.copied_entries);
     }

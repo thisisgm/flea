@@ -27,9 +27,10 @@ pub(super) fn exact(root: &Path, open: impl FnMut(&Path) -> io::Result<File>, (m
     let (mut named, mut found, mut over) = (1, 0, false);
     let stopped = || if cancel.load(Ordering::Relaxed) { Err(io::Error::other(CANCELLED)) } else { Ok(()) };
     let walked = walk_open(root, open, &mut || {
+        stopped()?;
         named += 1;
         over = named > most;
-        if over { Err(io::ErrorKind::Interrupted.into()) } else { stopped() }
+        if over { Err(io::ErrorKind::Interrupted.into()) } else { Ok(()) }
     }, &mut |named, at, meta| {
         found += 1;
         stopped()?;
@@ -104,6 +105,11 @@ fn look(dir: &File, named: &Path, found: &mut dyn FnMut() -> io::Result<()>, see
     let mut folders = Vec::new();
     for entry in std::fs::read_dir(&at)? {
         let entry = entry?;
+        #[cfg(test)]
+        if let Some(probe) = DISCOVER.with(|slot| slot.take()) {
+            probe();
+            DISCOVER.with(|slot| slot.set(Some(probe)));
+        }
         found()?;
         let name = entry.file_name();
         match entry.file_type() {
@@ -123,4 +129,22 @@ fn seen(at: &Path, named: &Path, see: See) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static DISCOVER: std::cell::Cell<Option<Box<dyn Fn()>>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn count_discovery<T>(probe: impl Fn() + 'static, run: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            DISCOVER.with(|slot| slot.take());
+        }
+    }
+    DISCOVER.with(|slot| slot.set(Some(Box::new(probe))));
+    let _reset = Reset;
+    run()
 }

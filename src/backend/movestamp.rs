@@ -12,7 +12,7 @@ use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 // The file-type bits of st_mode.
 const S_IFMT: u32 = 0o170000;
@@ -31,9 +31,8 @@ pub(crate) struct Stamps {
     left: RefCell<HashMap<u64, Left>>,
     pub(super) share: Share,
     pub(super) undo: bool,
-    // The item the copy opened, and the newest change to anything below it.
+    // The item the copy opened.
     pub(crate) root: Option<ItemIdentity>,
-    newest: (i64, i64),
     // A look at an entry on a share failed or found another item, so nobody knows whose the copy's folder is by now.
     pub(crate) unsure: Cell<bool>,
 }
@@ -76,8 +75,6 @@ pub(crate) fn note(named: &Path, meta: &Metadata) {
         if let Some(stamps) = open.borrow_mut().as_mut() {
             if stamps.root.is_none() {
                 stamps.root = Some(ItemIdentity::record(meta));
-            } else {
-                stamps.newest = stamps.newest.max((meta.ctime(), meta.ctime_nsec()));
             }
             stamps.seen.insert(stamps.stamp(named, meta, true));
             if meta.is_dir() || meta.nlink() < 2 {
@@ -112,11 +109,6 @@ pub(crate) fn take() -> Option<Stamps> {
 }
 
 impl Stamps {
-    // Whether nothing below the folder changed after the folder itself did, which a copy sets last.
-    pub(crate) fn newest_root(&self) -> bool {
-        self.root.as_ref().is_some_and(|root| self.newest <= root.to_parts().5)
-    }
-
     // No inode: vfat and FUSE hand out a new one once an entry leaves the cache. A folder's own times move with its entries, which are judged one by one.
     fn stamp(&self, named: &Path, meta: &Metadata, changed: bool) -> u64 {
         let shape = (!meta.is_dir()).then(|| (meta.len(), (meta.mtime(), meta.mtime_nsec())));
@@ -168,16 +160,14 @@ impl Stamps {
 
     // Refuses a source holding anything the copy never read, or read in an earlier state.
     pub(crate) fn unchanged(&self, src: &Path, cancel: &AtomicBool) -> io::Result<()> {
-        deep::walk(src, &mut |named, _, meta| {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(io::Error::other("cancelled"));
-            }
+        let whole = deep::walk_exact(src, (self.seen.len(), cancel), &mut |named, _, meta| {
             if self.seen.contains(&self.stamp(named, meta, true)) {
                 Ok(())
             } else {
                 Err(deep::changed_since())
             }
-        })
+        })?;
+        if whole { Ok(()) } else { Err(deep::changed_since()) }
     }
 }
 

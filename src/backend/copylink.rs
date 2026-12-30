@@ -8,7 +8,7 @@ use std::ffi::OsStr;
 use std::fs::Metadata;
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Component, Path, PathBuf};
 
 pub(super) fn copy_symlink_at(src: At, dst: At, p: &mut Progress) -> Result<(), FleaError> {
@@ -49,8 +49,10 @@ pub(super) fn holds(at: &Path, meta: &Metadata, target: &OsStr) -> Seen {
     }
     let shown = std::fs::read_link(at);
     let same = shown.as_ref().is_ok_and(|shown| shown.as_os_str() == target);
-    let Some((link, source)) = on_sshfs(at) else {
-        return if same { Seen::Ours } else { Seen::Replaced };
+    let (link, source) = match drive(at, meta.dev()) {
+        LinkDrive::Sshfs(link, source) => (link, source),
+        LinkDrive::Other => return if same { Seen::Ours } else { Seen::Replaced },
+        LinkDrive::Unknown => return Seen::Hidden,
     };
     if meta.len() != target.len() as u64 {
         return Seen::Replaced;
@@ -65,17 +67,26 @@ pub(super) fn holds(at: &Path, meta: &Metadata, target: &OsStr) -> Seen {
     }
 }
 
-// The link's place below the root of its sshfs drive, and what that drive serves.
-fn on_sshfs(at: &Path) -> Option<(PathBuf, PathBuf)> {
-    let mounts = iomount::mount_table().ok()?;
-    // The folder is reached through its descriptor, and the drive counts the way from its real name.
-    let folder = at.parent()?.canonicalize().ok()?;
-    let mount = mounts.enclosing_spelled(&folder)?;
-    if !mount.fstype().eq_ignore_ascii_case("fuse.sshfs") {
-        return None;
+enum LinkDrive {
+    Sshfs(PathBuf, PathBuf),
+    Other,
+    Unknown,
+}
+
+fn drive(at: &Path, dev: u64) -> LinkDrive {
+    let Ok(mounts) = iomount::mount_table() else { return LinkDrive::Unknown };
+    let Some(device) = mounts.by_dev(dev) else { return LinkDrive::Unknown };
+    if device.fstype() != "fuse.sshfs" {
+        return LinkDrive::Other;
     }
-    let link = folder.strip_prefix(mount.mount()).ok()?.join(at.file_name()?);
-    Some((link, unescape_path(mount.source()).to_path_buf()))
+    // Only sshfs needs the link's place under its actual mount, including through a held parent.
+    let sshfs = || {
+        let folder = at.parent()?.canonicalize().ok()?;
+        let mount = mounts.enclosing_raw(&folder).filter(|mount| mount.majmin() == device.majmin() && mount.fstype() == "fuse.sshfs")?;
+        let link = mount.root().strip_prefix("/").ok()?.join(folder.strip_prefix(mount.mount()).ok()?).join(at.file_name()?);
+        Some(LinkDrive::Sshfs(link, unescape_path(mount.source()).to_path_buf()))
+    };
+    sshfs().unwrap_or(LinkDrive::Unknown)
 }
 
 // A relative target is shown as it is, and transform_symlinks can show an absolute one just the same. The length tells them apart

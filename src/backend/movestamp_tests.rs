@@ -300,3 +300,28 @@ fn a_plain_copy_and_a_failed_move_leave_no_notes() {
         "an empty note set vouches for nothing"
     );
 }
+
+#[test]
+fn source_discovery_stops_at_the_first_excess_entry_or_cancel() {
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+    let d = TestDir::new("source-discovery");
+    let root = d.dir("source");
+    begin();
+    super::note(&root, &root.symlink_metadata().unwrap());
+    let stamps = take().unwrap();
+    for index in 0..100 {
+        std::fs::create_dir(root.join(index.to_string())).unwrap();
+    }
+    for stop in [false, true] {
+        let seen = Arc::new(AtomicUsize::new(0));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (count, flag) = (seen.clone(), cancel.clone());
+        let result = super::deep::count_discovery(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            flag.store(stop, Ordering::Relaxed);
+        }, || stamps.unchanged(&root, &cancel));
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        let error = result.unwrap_err();
+        assert_eq!(error.to_string() == "cancelled", stop);
+    }
+}

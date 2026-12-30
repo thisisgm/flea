@@ -4,7 +4,7 @@ use crate::backend::copymanifest::{drive_type, own_times, Tree, Writer};
 use crate::backend::copystage::Folder;
 use crate::backend::fsinfo::magic_of;
 use crate::backend::renamecompat::rename_noreplace;
-use crate::backend::undo::ItemIdentity;
+use crate::backend::undo::{ItemIdentity, leafclaim};
 use crate::error::{io_message, FleaError};
 use std::ffi::OsString;
 use std::fs::{File, Metadata};
@@ -38,8 +38,7 @@ pub(super) fn remember_published(p: &mut Progress, (into, to): (&File, &Path), s
 }
 
 // A rename leaves the date alone, and an entry that comes or goes moves it. A date put back shows in the entries, which are
-// all older than the settled root and as many as the copy made. Whole records do not excuse the look: the history's size cap
-// can take them, and the root is then all that Undo has to go by.
+// all older than the settled root and as many as the copy made. Per-item records are still required for deletion.
 fn only_renamed(p: &mut Progress, (into, to): (&File, &Path), (before, mode): (&ItemIdentity, u32), now: &ItemIdentity) -> bool {
     if !before.unedited(now) {
         return false;
@@ -105,14 +104,25 @@ fn rename_kept(at: &Path, kept: &Path) -> std::io::Result<()> {
 }
 
 // Takes back what this copy made in a folder that will not be finished, by its records. Without them only an empty folder goes.
-pub(super) fn clear_folder(p: &mut Progress, named: &Path, at: &Path) -> bool {
-    p.manifest.as_mut().is_some_and(|writer| writer.clear(named, at)) || std::fs::remove_dir(at).is_ok()
+pub(super) fn clear_folder(p: &mut Progress, named: &Path, at: &Path, into: &File, staged: bool) -> bool {
+    let Ok(meta) = into.metadata() else { return false };
+    let owned = ItemIdentity::record(&meta);
+    leafclaim::remove_with(at, |private| {
+        let at = private.item();
+        if !owned.same_item(&ItemIdentity::record(&at.symlink_metadata()?)) {
+            return Ok(false);
+        }
+        if let Some(writer) = p.manifest.as_mut() && writer.usable() {
+            return Ok(writer.clear(named, &at, staged));
+        }
+        std::fs::remove_dir(at).map(|()| true)
+    }).is_ok()
 }
 
 // A staged folder that failed goes, so its name never holds part of a tree. Another program's item in it keeps the folder,
 // which is journaled. One that holds an item nobody could tell from the copy's is not touched at all.
 pub(super) fn drop_folder(p: &mut Progress, dst: At, folder: &Folder, into: &std::fs::File, mut e: FleaError) -> FleaError {
-    let removed = !p.unverified_remnant() && !stuck() && clear_folder(p, dst.named, folder.at());
+    let removed = !p.unverified_remnant() && !stuck() && clear_folder(p, dst.named, folder.at(), into, true);
     p.partial = None;
     if !removed {
         let (leaf, failed) = set_aside(folder.at());
@@ -237,3 +247,7 @@ mod tests;
 #[cfg(test)]
 #[path = "copyroot_owned_tests.rs"]
 mod owned_tests;
+
+#[cfg(test)]
+#[path = "copyroot_r14_tests.rs"]
+mod r14_tests;

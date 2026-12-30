@@ -116,18 +116,11 @@ pub(super) fn copy_dir_at(
     }
     let into = open_dir(folder.at()).map_err(|e| {
         let error = from_io("copy", &dst.named.to_string_lossy(), &e);
-        if folder.staged() {
-            if let Err(e) = std::fs::remove_dir(folder.at())
-                && e.kind() != io::ErrorKind::NotFound
-                && let Some(leaf) = folder.at().file_name()
-            {
-                return super::left_partial(p, &dst.named.with_file_name(leaf), error);
-            }
-        } else {
-            // The destination can belong to another writer by the time the open fails.
-            p.note_unverified_remnant();
+        p.note_unverified_remnant();
+        match folder.staged().then(|| folder.at().file_name()).flatten() {
+            Some(leaf) => super::left_partial(p, &dst.named.with_file_name(leaf), error),
+            None => error,
         }
-        error
     })?;
     super::super::tags::copy_tags(src.at, folder.at());
     record_folder(p, dst.named, &into);
@@ -174,7 +167,7 @@ pub(super) fn copy_dir_at(
         if cancelled(p) && !p.unverified_remnant() {
             // A half-copied tree goes with the cancel, gated on the flag not the message. One that holds an item which can be
             // another program's stays, and only its records say what Undo takes.
-            p.partial = (!clear_folder(p, dst.named, dst.at)).then(|| dst.named.to_path_buf());
+            p.partial = (!clear_folder(p, dst.named, dst.at, &into, false)).then(|| dst.named.to_path_buf());
             if p.partial.is_some() {
                 // Still there, so the journal is told which folder it is and where.
                 super::remember_root(p, &into);

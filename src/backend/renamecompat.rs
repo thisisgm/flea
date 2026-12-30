@@ -1,5 +1,4 @@
 // Linux's atomic no-clobber rename, plus the measured mounts that need a safe caller-owned copy fallback.
-use crate::backend::copymanifest::Handle;
 use crate::backend::mountinfo::mount_type_in;
 use crate::backend::undo::ItemIdentity;
 use crate::error::{from_io, FleaError};
@@ -241,12 +240,10 @@ pub(crate) fn rename_path(from: &Path, to: &Path) -> Result<(), FleaError> {
     rename_inner(from, to, None, &mut true).map(|_| ())
 }
 
-// What a copy to another drive published, which a later look at the name cannot tell from another program's item, and the records
-// of a folder that nobody changed since it landed where the copy read it.
+// The non-folder item a copy published, captured before a later lookup could see a replacement.
 #[derive(Debug)]
 pub(crate) struct Landed {
     pub(crate) item: ItemIdentity,
-    pub(crate) records: Option<Handle>,
 }
 
 // Carry cleanup failures to Undo without changing the error kind sent to callers. `expected` is the item the caller checked, and a

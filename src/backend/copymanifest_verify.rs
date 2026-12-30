@@ -84,10 +84,10 @@ fn first_changed(records: &Records, root: &Path, (share, times): (Share, bool), 
 pub(crate) enum Verdict {
     // Every recorded item is as the copy left it. Some is the root's identity after its mode was lent and put back.
     Verified(Option<ItemIdentity>),
-    // No usable records: past the caps, no store, or a store that ran out of room. The whole tree has to be checked.
+    // No usable records: past the caps, no store, or a store that ran out of room. Nothing can be removed.
     Fallback,
     // An item differs, or the records or the tree could not be read.
-    Rejected(io::Error),
+    Rejected(io::Error, Option<ItemIdentity>),
 }
 
 impl Writer {
@@ -125,10 +125,19 @@ impl Writer {
         if !usable {
             return Verdict::Fallback;
         }
-        self.compare(root, cancel).map_or_else(Verdict::Rejected, Verdict::Verified)
+        let mut root_mode = None;
+        let checked = self.compare(root, cancel, &mut root_mode);
+        match root_mode.map(|mode| mode.restore(root)).transpose() {
+            Ok(restored) => match checked {
+                Ok(()) => Verdict::Verified(restored.flatten()),
+                Err(error) if crate::backend::copyfile::deep::is_changed(&error) => Verdict::Rejected(error, None),
+                Err(error) => Verdict::Rejected(error, restored.flatten()),
+            },
+            Err(error) => Verdict::Rejected(checked.err().unwrap_or(error), None),
+        }
     }
 
-    fn compare(&self, root: &Path, cancel: &AtomicBool) -> io::Result<Option<ItemIdentity>> {
+    fn compare(&self, root: &Path, cancel: &AtomicBool, root_mode: &mut Option<SearchMode>) -> io::Result<()> {
         let times = times_hold(root, &self.root, cancel).ok_or_else(|| io::Error::other(UNKNOWN_DRIVE))?;
         let records = {
             let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -137,7 +146,6 @@ impl Writer {
                 .map_err(io::Error::other)?
         };
         let mut offset = records.start();
-        let mut root_mode = None;
         while let Some(bytes) = records.next(&mut offset).map_err(io::Error::other)? {
             if cancel.load(Ordering::Relaxed) {
                 return Err(io::Error::other("cancelled"));
@@ -149,10 +157,14 @@ impl Writer {
                 return Err(changed_since());
             }
             if record.rel.as_os_str().is_empty() && self.count > 1 && meta.mode() & 0o100 == 0 {
-                root_mode = Some(SearchMode::lend(root, &record.identity())?);
+                *root_mode = Some(SearchMode::lend(root, &record.identity())?);
+                #[cfg(test)]
+                if let Some(hook) = tests::AFTER_LEND.with(|slot| slot.take()) {
+                    hook();
+                }
             }
         }
-        root_mode.map(SearchMode::restore).transpose()
+        Ok(())
     }
 }
 
@@ -178,16 +190,21 @@ impl SearchMode {
         Ok(Self { dir, mode })
     }
 
-    fn restore(self) -> io::Result<ItemIdentity> {
-        self.restore_mode()?;
-        Ok(ItemIdentity::record(&self.dir.metadata()?))
+    fn restore(self, root: &Path) -> io::Result<Option<ItemIdentity>> {
+        if !self.restore_mode()? {
+            return Ok(None);
+        }
+        let restored = ItemIdentity::record(&self.dir.metadata()?);
+        let named = ItemIdentity::record(&root.symlink_metadata()?);
+        Ok(restored.unchanged_for_move(&named).then_some(restored))
     }
 
-    fn restore_mode(&self) -> io::Result<()> {
-        if self.dir.metadata()?.mode() & 0o7777 == (self.mode | 0o100) {
-            std::fs::set_permissions(held_path(&self.dir), Permissions::from_mode(self.mode))?;
+    fn restore_mode(&self) -> io::Result<bool> {
+        if self.dir.metadata()?.mode() & 0o7777 != (self.mode | 0o100) {
+            return Ok(false);
         }
-        Ok(())
+        std::fs::set_permissions(held_path(&self.dir), Permissions::from_mode(self.mode))?;
+        Ok(true)
     }
 }
 
@@ -196,3 +213,7 @@ impl Drop for SearchMode {
         let _ = self.restore_mode();
     }
 }
+
+#[cfg(test)]
+#[path = "copymanifest_verify_tests.rs"]
+mod tests;

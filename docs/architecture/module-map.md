@@ -162,7 +162,7 @@
   Local sources read directly, as do FUSE sources when the worker cap is full or a spawn fails.
   A cancel still unlinks the partial destination synchronously, so a destination on a device that stops answering waits for it, as in 0.3.10.
 - `backend/copystage.rs` where a copy's bytes wait until whole: a new folder under one hidden sibling renamed once, a file as an `O_TMPFILE` inode named by `linkat` or, where that is refused, under a hidden sibling.
-- `backend/copysweep.rs` the sweep of dead copies' hidden files and folders before a transfer lands in a folder.
+- `backend/copysweep.rs` reclaims empty staging directories from dead copies before the next transfer.
 - `backend/undoshare.rs` the one undo history every backend in the session shares, under
   `$XDG_RUNTIME_DIR/flea/` with an flocked lock file and predictable-path writes; a take is one
   locked read-modify-write, so two windows pressing Ctrl+Z undo two different operations.
@@ -172,8 +172,8 @@
   is a join. `backend/undorebase.rs` is `RebaseMap`, one walk of the document for a whole batch of moves.
 - `backend/undopass.rs` is one undo or redo of the newest entry, sharing one mount table read across its steps;
   `backend/undoreverse.rs` puts one step back, `backend/undopair.rs` returns the item a link replaced to the held folder the link was taken from, `backend/undoidentity.rs` is what a step remembers of its item, and
-  `backend/undofiling.rs` joins an entry to the journal. `backend/undopassredo.rs` is the redo half and `backend/undorecords.rs` hands
-  the new records of a folder that came back from another drive to its older steps.
+  `backend/undofiling.rs` joins an entry to the journal. `backend/undopassredo.rs` is the redo half. Older copied-folder steps
+  retain their original ownership records when Undo copies a move back from another drive.
 - `backend/undolist.rs` a many-file copy's undo records in one file beside the history: its folder, locks and sweep;
   `backend/undolistrecord.rs` writes and reads the records, `backend/undolistrun.rs` gathers them while the copy runs.
 - `backend/trashentries.rs` tells the entry a trash call added from the ones already there, `backend/trashstep.rs` is

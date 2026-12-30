@@ -265,7 +265,7 @@ fn undo_keeps_what_replaced_a_copied_file_before_it_was_looked_at() {
 #[test]
 fn undo_keeps_what_was_written_in_a_copied_file_before_it_was_looked_at() {
     use crate::backend::undo::{copied_as, Entry, ItemIdentity, Journal};
-    for (unknown, put_back) in [(false, false), (true, false), (false, true)] {
+    for (unknown, put_back) in [(false, false), (true, false), (false, true), (true, true)] {
         let dir = TestDir::new("landed-rewritten");
         let (src, dst) = (dir.file("source", "ours"), dir.join("destination"));
         let (cancel, mut sink, mut durability) = (AtomicBool::new(false), |_, _| {}, Durability::begin(dir.path()));

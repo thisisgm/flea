@@ -48,7 +48,7 @@ fn copy(source: &Path, landed: &Path) -> Entry {
     let mut durability = Durability::begin(landed.parent().unwrap());
     let mut p = Progress { cancel: &cancel, on_bytes: &mut |_, _| {}, partial: None, tree: None, manifest: None, durability: Some(&mut durability), for_move: false, copied_entries: 0 };
     copy_any(source, landed, &mut p).unwrap();
-    let made = crate::backend::copymanifest::finish_complete(None, landed, p.copied_entries);
+    let made = crate::backend::copymanifest::finish_complete(p.manifest.take(), landed, p.copied_entries);
     let created = durability.landed.take().unwrap();
     let mut step = undo::copied_as(source, landed, input, created);
     if let Step::Copied { manifest, .. } = &mut step { *manifest = made; }
@@ -310,7 +310,7 @@ fn undo_of_a_move_between_drives_keeps_what_replaced_the_moved_link() {
         let replies = [journal.undo().map_err(|e| e.msg), journal.undo().map_err(|e| e.msg)];
         let theirs = if file { fs::read_to_string(&landed).ok() } else { fs::read_link(&landed).ok().map(|to| to.display().to_string()) };
         assert_eq!(theirs.as_deref(), Some("new!"), "file {file}: {replies:?}");
-        assert!(replies.iter().all(Result::is_err) && !copied.exists(), "file {file}: {replies:?}");
+        assert!(replies.iter().all(Result::is_err) && copied.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound), "file {file}: {replies:?}");
         assert!(replies[0].as_ref().unwrap_err().contains("replaced"), "file {file}: {replies:?}");
     }
 }
@@ -328,4 +328,45 @@ fn date_link(at: &Path, (seconds, nanos): (i64, i64)) {
     // SAFETY: the path is a live NUL-terminated string and the call reads exactly the two times of the array.
     let set = unsafe { libc::utimensat(libc::AT_FDCWD, path.as_ptr(), [time; 2].as_ptr(), libc::AT_SYMLINK_NOFOLLOW) };
     assert_eq!(set, 0);
+}
+
+#[test]
+fn cross_device_undo_on_sshfs_refuses_a_same_size_same_date_swap() {
+    use crate::backend::iomount::test_hold_body;
+    use crate::backend::mountinfo::dev_majmin;
+    use crate::backend::renamecompat::test_before_copy;
+    use std::os::unix::fs::{MetadataExt, symlink};
+    for file in [false, true] {
+        let d = TestDir::new("sshfs-undo-swap");
+        let other = TestDir::new_in("sshfs-undo-swap", second_drive(&d));
+        let (source, copied, moved) = (d.join("item"), d.join("copy"), other.join("copy"));
+        if file { fs::write(&source, "ours").unwrap(); } else { symlink("ours", &source).unwrap(); }
+        let first = copy(&source, &copied);
+        let before = ItemIdentity::inspect(&copied).unwrap();
+        crate::backend::renamecompat::copy_then_remove(&copied, &moved).unwrap();
+        let mut journal = Journal::new();
+        journal.push(first);
+        journal.push(Entry { op: "move".into(), steps: vec![undo::moved(&copied, &moved, before).unwrap()] });
+        let body = crate::backend::iomount::mount_body();
+        let dev = dev_majmin(moved.symlink_metadata().unwrap().dev());
+        let _mount = test_hold_body(format!("99 1 {dev} / {} rw - fuse.sshfs nas:/srv rw\n{body}", other.path().display()));
+        let (at, saved) = (moved.clone(), other.join("aside"));
+        test_before_copy(move || {
+            let meta = at.symlink_metadata().unwrap();
+            fs::rename(&at, &saved).unwrap();
+            if file {
+                fs::write(&at, "new!").unwrap();
+                fs::File::options().write(true).open(&at).unwrap().set_modified(meta.modified().unwrap()).unwrap();
+            } else {
+                symlink("new!", &at).unwrap();
+                date_link(&at, (meta.mtime(), meta.mtime_nsec()));
+            }
+        });
+        let first = journal.undo();
+        let second = journal.undo();
+        let theirs = if file { fs::read_to_string(&moved).ok() } else { fs::read_link(&moved).ok().map(|to| to.display().to_string()) };
+        assert_eq!(theirs.as_deref(), Some("new!"), "file {file}: {first:?}, {second:?}");
+        assert!(first.is_err() && second.is_err());
+        assert!(copied.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound));
+    }
 }

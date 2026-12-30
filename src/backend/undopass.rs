@@ -3,15 +3,13 @@ use super::list::ListHold;
 use super::pair::Freed;
 use super::reversal::{reverse_in, Reversed};
 use super::{err, is_barrier, Entry, ItemIdentity, Journal, Reached, Step, UndoToken};
-use crate::backend::copymanifest::Handle;
 use crate::backend::movebatch::undo_batch::UndoBatch;
 use crate::error::FleaError;
 
 #[path = "undoagain.rs"]
 mod again;
+pub(super) use again::RetryList;
 pub(crate) use again::UndoFailure;
-#[path = "undorecords.rs"]
-mod records;
 #[path = "undopassredo.rs"]
 mod redone;
 #[path = "undo_staged.rs"]
@@ -78,7 +76,6 @@ struct PassOut {
     unsaved: bool,
     rest: Option<Step>,
     retry_safe: bool,
-    fresh: Vec<(ItemIdentity, Handle)>,
     result: Result<(), FleaError>,
 }
 
@@ -100,7 +97,6 @@ fn run_undo_pass(
         unsaved: false,
         rest: None,
         retry_safe: true,
-        fresh: Vec::new(),
         result: Ok(()),
     };
     // Declared before the syncs, so a folder it holds is still open when they run.
@@ -149,7 +145,6 @@ fn run_undo_pass(
     .map_err(|error| if ready { staged::name_hidden(entry, done, error) } else { error });
     out.landed = out.landed.map(|_| batch.landed);
     out.retry_safe = batch.retry_safe;
-    out.fresh = batch.fresh;
     out.folder = freed.left.take();
     out.returned = freed.returned.take();
     out.unsaved = freed.unsaved;
@@ -266,29 +261,25 @@ impl Journal {
         let ClaimedUndo {
             mut entry,
             shared,
-            _lists,
+            _lists: lists,
         } = claimed;
         let tried = again::take_mark(&mut entry);
         self.last_touched = Reached::of(&entry.steps);
         if let Some((shared, order)) = shared {
             let op = entry.op.clone();
             let mut pass = run_undo_pass(self, &entry, &mounts, false);
-            let fresh = std::mem::take(&mut pass.fresh);
             if let Err(error) = std::mem::replace(&mut pass.result, Ok(())) {
-                let error = self.refused(&entry, tried, pass, Some((&shared, order)), &mounts, error);
-                self.refresh_records(fresh);
+                let error = self.refused(&entry, tried, pass, Some((&shared, order, lists)), &mounts, error);
                 self.prune();
                 return Err(error);
             }
             // Half an operation is never offered to Redo.
             let undone = (!tried).then_some((entry, pass.folders));
             let _ = crate::backend::undoshare::finish_undone(&shared, undone, &pass.changes, order.generation);
-            self.refresh_records(fresh);
             self.prune();
             return Ok(op);
         }
         let mut pass = run_undo_pass(self, &entry, &mounts, true);
-        self.refresh_records(std::mem::take(&mut pass.fresh));
         if let Err(error) = std::mem::replace(&mut pass.result, Ok(())) {
             return Err(self.refused(&entry, tried, pass, None, &mounts, error));
         }

@@ -71,11 +71,11 @@ def full_store_move_keeps_source_of_missing_child(fixture, other):
             assert (done["ok"], done["failed"]) == (0, 1), done
             assert reply["msg"] == "there is nothing to undo", reply
             assert tree(target) == {name: data for name, data in before.items() if name != "one"}
-            # Untouched, the same folder goes through on the same drive, and comes back.
+            # Even an untouched cross-device landing lacks the records needed to remove the source.
             target.rename(dest / "first")
             done, reply = stopped(fixture, "move", source, dest, "undo-claim", lambda _: time.sleep(LATE))
-            assert (done["ok"], done["failed"]) == (1, 0), done
-            assert reply["t"] == "undone" and tree(source) == before and not target.exists(), reply
+            assert (done["ok"], done["failed"]) == (0, 1), done
+            assert reply["t"] == "error" and tree(source) == tree(target) == before, reply
 
 
 def replaced(fixture, drive, op, source, dest, whole=True):
@@ -186,11 +186,11 @@ def evicted(fixture, at, away, index=0, drive=None, look=None):
         return
     if look:
         return
-    # Untouched, the folder still goes without its records.
+    # An untouched folder also stays when its records were evicted.
     target.rename(dest / "kept")
     stopped(fixture, "copy", source, dest, "undo-claim", lambda _: time.sleep(LATE), undo=False)
     reply = evict(fixture, second, dest)
-    assert reply["t"] == "undone" and not target.exists(), (at, reply)
+    assert reply["t"] == "error" and tree(target) == before, (at, reply)
 
 
 def evicted_record_undo_keeps_hidden_replacement(fixture, other):
@@ -248,11 +248,16 @@ def evicted_record_undo_keeps_replacement_of_unread_folder(fixture, other):
     evicted_after_failed_look(fixture, other, f"open64 {errno.EACCES}")
 
 
-def mounted(fixture, dest, drive="nfs4 server:/export"):
+def mounted(fixture, dest, drive="nfs4 server:/export", *, match_device=False):
     """A mount table in which `dest` is a remote drive. The kernel writes these four characters in a path in octal."""
     point = "".join(f"\\{ord(char):03o}" if char in " \t\n\\" else char for char in str(dest))
     table = fixture.root / "mounts"
-    table.write_text(f"{Path('/proc/self/mountinfo').read_text()}9999 1 0:9999 / {point} rw - {drive} rw\n")
+    body = Path("/proc/self/mountinfo").read_text()
+    if match_device:
+        dev = dest.stat().st_dev
+        table.write_text(f"9999 1 {os.major(dev)}:{os.minor(dev)} / {point} rw - {drive} rw\n{body}")
+    else:
+        table.write_text(f"{body}9999 1 0:9999 / {point} rw - {drive} rw\n")
     return str(table)
 
 

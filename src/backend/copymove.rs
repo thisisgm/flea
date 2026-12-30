@@ -5,7 +5,7 @@ use super::{copy_any, deep, landed, sync, touch, Progress};
 mod takeback;
 pub(crate) use takeback::{take_back_copy, Made};
 use crate::backend::{
-    copymanifest::{times_hold, Verdict, UNKNOWN_DRIVE},
+    copymanifest::Verdict,
     durable,
     renamecompat::{RenameFail, try_rename_noreplace},
     undo::{ItemIdentity, leafclaim},
@@ -100,7 +100,7 @@ pub(crate) fn move_cross_device_checked(src: &Path, dst: &Path, p: &mut Progress
         let copy_to_undo = retain_copy(p, dst, published);
         return Err(Unmoved { error, copy_to_undo, retry_safe: false });
     }
-    let made = Made { records: p.manifest.as_mut(), entries: p.copied_entries };
+    let made = Made { records: p.manifest.as_mut() };
     if let Err(e) = remove_published_move(src, dst, seen.as_ref(), p.durability.as_deref_mut(), (published.as_ref(), made)) {
         if e.copy_to_undo {
             retain_copy(p, dst, published);
@@ -140,28 +140,19 @@ pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut O
             }
             Ok(())
         }
-        Verdict::Fallback => unrecorded_tree(dst, published.as_ref(), p.copied_entries, cancel),
-        Verdict::Rejected(error) => Err(error),
+        Verdict::Fallback => Err(std::io::Error::other(takeback::MISSING_RECORDS)),
+        Verdict::Rejected(error, restored) => {
+            if restored.is_some() {
+                *published = restored;
+            }
+            Err(error)
+        }
     };
     checked.map_err(|error| {
         let mut reported = from_io("move", &flea::bytename::path_text(dst), &error);
         reported.msg.push_str("; both kept");
         reported
     })
-}
-
-// Without usable records the root has to be the one published, as new as all it holds, and hold as many items as the copy
-// made. A folder that cannot be walked proves nothing, so its error keeps the source. Nor does a FUSE, SMB or unknown
-// drive, whose change times say nothing.
-fn unrecorded_tree(dst: &Path, published: Option<&ItemIdentity>, entries: usize, cancel: &AtomicBool) -> std::io::Result<()> {
-    if times_hold(dst, dst, cancel) != Some(true) {
-        return Err(std::io::Error::other(UNKNOWN_DRIVE));
-    }
-    let now = ItemIdentity::record(&dst.symlink_metadata()?);
-    if published.is_some_and(|was| !was.unchanged_for_move(&now)) || super::changed_below(dst, &now, entries, cancel)? {
-        return Err(deep::changed_since());
-    }
-    Ok(())
 }
 
 fn retain_copy(p: &mut Progress, dst: &Path, published: Option<ItemIdentity>) -> bool {
@@ -199,13 +190,7 @@ pub(crate) fn finish_move(
     durability: Option<&mut durable::Durability>,
 ) -> Result<(), Unmoved> {
     check_source(src, seen, &AtomicBool::new(false))?;
-    // The tests hand over a landed copy, so what is there is what was made.
-    let mut entries = 0;
-    let _ = deep::walk(dst, &mut |_, _, _| {
-        entries += 1;
-        Ok(())
-    });
-    remove_published_move(src, dst, seen, durability, (None, Made { records: None, entries }))
+    remove_published_move(src, dst, seen, durability, (None, Made::default()))
 }
 
 // One file: a folder comes with what its copy made, and goes through move_cross_device_checked.

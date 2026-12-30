@@ -163,8 +163,18 @@ fn redo_of_a_copy_writes_the_names_the_copy_was_made_with() {
     let to = d.dir("to");
     let trip = trip_with_bad_names(&d);
     let _fat = RefusesFatNames::arm(&["clip: x.mp4", "sub: a", "b?.txt"]);
-    let (ok, failed, _, errors, entry) = transfer(false, &[&trip], &to, fat_policy(Choice::Rename, true));
-    assert_eq!((ok, failed), (1, 0), "{errors:?}");
+    let history = d.dir("history");
+    std::fs::set_permissions(&history, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    crate::backend::opsreq::run_transfer_listed(
+        1, false, super::owned(&[&trip]), to.clone(), Default::default(), tx,
+        crate::backend::opsreq::TransferChecks { selection: None, destination: None, collision: fat_policy(Choice::Rename, true) },
+        Some(history),
+    );
+    let entry = rx.iter().find_map(|msg| match msg {
+        crate::backend::opsreq::OpMsg::TransferDone { ok: 1, failed: 0, entry, .. } => Some(entry),
+        _ => None,
+    }).expect("the folder copy landed and saved its records");
     // The journal file is the other window's redo source, so the entry goes through its codec first.
     let doc = crate::backend::undoshare::Doc {
         undo: vec![entry],

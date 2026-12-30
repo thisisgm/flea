@@ -226,7 +226,7 @@ fn saved_records_need_a_range_that_can_hold_them() {
     }
     // A finished copy without records keeps how many items it made.
     let counted = read("[0,0,3,1]");
-    assert_eq!((counted.count, counted.complete(), counted.gone()), (3, true, true));
+    assert_eq!((counted.count, counted.complete(), !counted.has_records()), (3, true, true));
 }
 
 #[test]

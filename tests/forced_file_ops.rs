@@ -105,8 +105,8 @@ cases! {
     full_store_undo_keeps_hidden_replacement
     full_store_move_keeps_nested_replacement
     full_store_undo_keeps_nested_replacement
-    full_store_move_accepts_late_publish
-    full_store_undo_accepts_late_publish
+    full_store_move_keeps_source_after_late_publish
+    full_store_undo_refuses_late_publish
     recovery_workers_stay_bounded
     undo_recovery_silent_records_folder
     undo_recovery_silent_record
@@ -155,4 +155,11 @@ cases! {
     sweep_keeps_replaced_link
     copy_undone_after_move_between_drives
     undo_list_goes_on_after_unsaved_claim
+    r14_list_checkpoint
+    r14_move_back_preserves_old_folder_edits
+    r14_duplicate_and_move_back
+    r14_named_file_stage_survives_abandonment
+    r14_late_swap_during_file_discard
+    r14_late_swap_during_public_tree_cancel
+    r14_unknown_link_mount_preserves_the_replacement
 }
