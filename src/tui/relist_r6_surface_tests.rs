@@ -45,7 +45,7 @@ fn loop4_r6_tui_small_window_notice_never_certifies_unseen_replacement() {
     assert!(!m.held);
     let normal = draw_frame(&mut screen, &m, 80, 24);
     assert!(normal.contains("a.txt"), "initial 80x24 frame must show A");
-    m.note_painted();
+    m.note_painted_surface(screen.drawn_surface());
     drain(&mut wire);
 
     // Resize to 80x4, land B on listing 2, settle peek and missing A anchor.
@@ -68,7 +68,7 @@ fn loop4_r6_tui_small_window_notice_never_certifies_unseen_replacement() {
     assert!(!m.held);
     let small = draw_frame(&mut screen, &m, 80, 4);
     assert!(!small.contains("b.txt"), "80x4 resize notice must not draw B");
-    m.note_painted();
+    m.note_painted_surface(screen.drawn_surface());
     drain(&mut wire);
 
     // Direct dd must be refused while at 80x4 (no file row drawn).
@@ -116,7 +116,7 @@ fn loop4_r6_tui_small_window_notice_never_certifies_unseen_replacement() {
     m.columns = 80;
     let restored = draw_frame(&mut screen, &m, 80, 24);
     assert!(restored.contains("b.txt"), "restored 80x24 frame must draw B");
-    m.note_painted();
+    m.note_painted_surface(screen.drawn_surface());
     drain(&mut wire);
 
     send(&mut m, &mut wire, [Key::character('d', ""), Key::character('d', "")]);

@@ -45,8 +45,6 @@ impl Model {
             cursor: 0,
             top: 0,
             height: 20,
-            #[cfg(test)]
-            body_cells: 20,
             hidden: flag(settings, "hidden"),
             sort: settings
                 .get("sort")

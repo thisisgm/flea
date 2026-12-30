@@ -1,4 +1,4 @@
-use super::{CHROME_ROWS, TerminalSize, cells, layout, render_rows};
+use super::{CHROME_ROWS, DrawnSurface, TerminalSize, cells, layout, render_rows};
 use crate::tui::{keymap::Map, model::Model, prompts::write_caret, theme::Theme};
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
@@ -33,14 +33,6 @@ impl DrawState for String {
         *self = out;
         Ok(true)
     }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum DrawnSurface {
-    #[default]
-    Hidden,
-    Listing,
-    Rows,
 }
 
 // Reusable per-row frame buffer that emits only changed terminal rows between frames.
@@ -138,12 +130,8 @@ impl Screen {
 
         prepare_rows(&mut self.curr_rows, lines);
         self.overlay_buf.clear();
-        let (caret, drew_rows) = render_rows(&input, true, &mut self.curr_rows, &mut self.overlay_buf);
-        self.surface = if drew_rows {
-            DrawnSurface::Rows
-        } else {
-            DrawnSurface::Listing
-        };
+        let (caret, surface) = render_rows(&input, true, &mut self.curr_rows, &mut self.overlay_buf);
+        self.surface = surface;
         let routed = self.overlay_buf.is_empty()
             || route_overlay_rows(&self.overlay_buf, &mut self.curr_rows);
         self.out_buf.clear();

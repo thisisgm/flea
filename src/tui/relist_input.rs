@@ -108,7 +108,7 @@ fn is_plain_text_key(key: &Key) -> bool {
         )
 }
 
-fn handles_directly(model: &Model, key: &Key, map: &Map, action: &str) -> bool {
+fn modal_or_focus_open(model: &Model) -> bool {
     model.choose_pending
         || model.combining.card.is_some()
         || model.converting.card.is_some()
@@ -123,6 +123,10 @@ fn handles_directly(model: &Model, key: &Key, map: &Map, action: &str) -> bool {
         || model.editor.is_some()
         || model.preview_focus
         || model.quicklook
+}
+
+fn handles_directly(model: &Model, key: &Key, map: &Map, action: &str) -> bool {
+    modal_or_focus_open(model)
         || matches!(action, "keymapSheet" | "suspend")
         || (!model.fuzzy_jump.holds()
             && fuzzy_jump::cycle_when(model, key, map, &model.key_arm, fuzzy_jump::standing(model))
@@ -145,18 +149,20 @@ pub(in crate::tui) fn buffer_key(model: &mut Model, key: &Key, map: &Map) -> boo
     }
     let at = (model.relist.clock)();
     let target = seen_target(model);
-    if model.editor.is_none()
+    if !modal_or_focus_open(model)
         && model.fuzzy_jump.holds()
         && model.relist.input.jump_wait == JumpWait::AwaitingReply
         && (key.name == "Escape"
             || resolve_listing_action(model, key, map, "", fuzzy_jump::standing(model))
                 == "escape")
     {
+        fuzzy_jump::close(model);
+        model.clear_key_arm();
         model.relist.input.clear_keys();
         if model.pending.is_none() && !model.held && !model.name_filter.waiting {
             model.relist.input.start(false);
         }
-        return false;
+        return true;
     }
     let queued_editor = model.relist.input.queued_editor;
     if let Some(kind) = queued_editor {

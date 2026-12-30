@@ -205,3 +205,5 @@ mod r5;
 mod r6;
 #[path = "relist_r6_surface_tests.rs"]
 mod r6_surface;
+#[path = "relist_r7_tests.rs"]
+mod r7;

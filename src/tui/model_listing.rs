@@ -77,10 +77,6 @@ impl Model {
         format!("{}{}", if partial { ">" } else { "" }, self.i18n.locale().format_size(bytes as u64))
     }
     pub(in crate::tui) fn resize_body(&mut self, cells: usize) {
-        #[cfg(test)]
-        {
-            self.body_cells = cells;
-        }
         self.height = cells.max(1);
         tui::places::resize(self);
     }
@@ -271,6 +267,7 @@ impl Model {
     pub fn remember_selection(&mut self) {
         self.selected_rows.retain(|i, _| self.selected.contains(i));
         self.find.marks.retain(|i, _| self.selected.contains(i));
+        self.relist.input.sync_marks(&self.selected);
         self.remember_visible_selection();
     }
     pub(in crate::tui) fn clear_key_arm(&mut self) {
@@ -320,6 +317,7 @@ impl Model {
         self.size_view.0.clear();
         self.selected.clear();
         self.selected_rows.clear();
+        self.relist.input.clear_marks_paint();
         self.find.marks.clear();
         self.preview_path.clear();
         self.retract_preview_errors(true);
@@ -342,35 +340,31 @@ impl Model {
         if self.total == 0 || self.pending.is_some() {
             return Ok(());
         }
+        let old = self.cursor;
+        let old_painted = extend && self.relist.input.cursor_is_painted(self);
         if !self.filter.is_empty() {
             let shown = self.shown();
             if shown.is_empty() {
                 return Ok(());
             }
             let index = shown.iter().position(|i| *i == self.cursor).unwrap_or(0);
-            if extend {
-                self.selected.insert(self.cursor);
-            }
             let next = (index as isize + delta)
                 .max(0)
                 .min(shown.len() as isize - 1) as usize;
             self.cursor = shown[next];
-            if extend {
-                self.selected.insert(self.cursor);
-            }
-            return self.window(wire);
-        }
-        if extend {
-            self.selected.insert(self.cursor);
-        }
-        let next = self.cursor as isize + delta;
-        self.cursor = if self.wrap {
-            next.rem_euclid(self.total as isize) as usize
         } else {
-            next.max(0).min(self.total as isize - 1) as usize
-        };
+            let next = self.cursor as isize + delta;
+            self.cursor = if self.wrap {
+                next.rem_euclid(self.total as isize) as usize
+            } else {
+                next.max(0).min(self.total as isize - 1) as usize
+            };
+        }
         if extend {
+            self.selected.insert(old);
+            self.relist.input.mark_row(old, old_painted);
             self.selected.insert(self.cursor);
+            self.relist.input.mark_row(self.cursor, self.cursor == old && old_painted);
         }
         self.window(wire)
     }

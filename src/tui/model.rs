@@ -124,8 +124,6 @@ pub struct Model {
     pub cursor: usize,
     pub top: usize,
     pub height: usize,
-    #[cfg(test)]
-    pub(in crate::tui) body_cells: usize,
     pub hidden: bool,
     pub sort: String,
     pub detail: super::detail::Detail,

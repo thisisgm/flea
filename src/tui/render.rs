@@ -15,7 +15,59 @@ pub(super) mod menu_layout;
 pub(super) mod menu_run;
 #[path = "render_diff.rs"]
 mod diff;
-pub(crate) use diff::{DrawInput, DrawState, DrawnSurface, Screen};
+pub(crate) use diff::{DrawInput, DrawState, Screen};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DrawnSurface {
+    #[default]
+    Hidden,
+    Visible {
+        cursor: bool,
+        marked: bool,
+        uncovered_slots: usize,
+        delete: Option<(usize, usize)>,
+        question: Option<usize>,
+    },
+}
+
+impl DrawnSurface {
+    pub(crate) fn cursor_drawn(self) -> bool {
+        matches!(self, Self::Visible { cursor: true, .. })
+    }
+
+    pub(crate) fn marked_drawn(self) -> bool {
+        matches!(self, Self::Visible { marked: true, .. })
+    }
+
+    pub(crate) fn uncovered_slots(self) -> usize {
+        match self {
+            Self::Hidden => 0,
+            Self::Visible {
+                uncovered_slots, ..
+            } => uncovered_slots,
+        }
+    }
+
+    pub(crate) fn delete_painted(self, action_id: usize, token: usize) -> bool {
+        matches!(
+            self,
+            Self::Visible {
+                delete: Some((id, tok)),
+                ..
+            } if id == action_id && tok == token
+        )
+    }
+
+    pub(crate) fn question_painted(self, question_id: usize) -> bool {
+        matches!(
+            self,
+            Self::Visible {
+                question: Some(id),
+                ..
+            } if id == question_id
+        )
+    }
+}
 
 #[cfg(test)]
 pub fn bytes(n: usize) -> String { crate::i18n::Locale::default().format_size(n as u64) }
@@ -58,7 +110,7 @@ pub(super) fn render_rows(
     include_quicklook: bool,
     rows: &mut [String],
     overlay: &mut String,
-) -> (Option<usize>, bool) {
+) -> (Option<usize>, DrawnSurface) {
     let DrawInput { m, theme, map, size: TerminalSize { columns, lines }, elapsed, now } = *input;
     // A card or the keys sheet is the one lit surface: everything behind it draws in the scrim's inks.
     let quicklook = include_quicklook && m.quicklook;
@@ -90,8 +142,9 @@ pub(super) fn render_rows(
     let blank_left = " ".repeat(left);
     let error = m.error_rows(columns.saturating_sub(2), body);
     let visible_body = body.saturating_sub(error.len());
-    let mut drew_any = false;
+    let uncovered_slots = (body / row_height).min(visible_body.div_ceil(row_height));
     let mut drew_cursor = false;
+    let mut drew_marked = false;
 
     rows[0].push_str("\x1b[H");
     rows[0].push_str(&layout::header(m, base_theme, columns));
@@ -111,14 +164,17 @@ pub(super) fn render_rows(
         }
         let _ = write!(line, "\x1b[{term_row};{left_sep_col}H{}\u{2502}{base}\x1b[{term_row};{middle_col}H", base_theme.border);
         if let Some((index, entry)) = visible.get(y / row_height).filter(|_| y / row_height < body / row_height).and_then(|index| m.rows.get(index).map(|entry| (*index, entry))) {
+            let marked = m.selected.contains(&index);
             if y % row_height == 0 && y < visible_body {
-                drew_any = true;
                 if index == m.cursor {
                     drew_cursor = true;
                 }
+                if marked {
+                    drew_marked = true;
+                }
             }
             let fuzzy = m.fuzzy_jump.matches(index);
-            let style = RowStyle { cursor: index == m.cursor, focused, marked: m.selected.contains(&index), dimmed: entry.mode == 0, rtl, fuzzy, ..Default::default() };
+            let style = RowStyle { cursor: index == m.cursor, focused, marked, dimmed: entry.mode == 0, rtl, fuzzy, ..Default::default() };
             if row_height == 2 && y % 2 == 1 {
                 line.push_str(&contents_line(m, index, middle, style, base_theme));
             } else {
@@ -179,7 +235,16 @@ pub(super) fn render_rows(
         // The error goes away by itself, so its rows are drawn once more, over the card.
         overlay.extend(rows[body + 2 - error.len()..body + 2].iter().map(String::as_str));
     }
-    (caret, drew_cursor || (!m.selected.is_empty() && drew_any))
+    let surface = DrawnSurface::Visible {
+        cursor: drew_cursor,
+        marked: drew_marked,
+        uncovered_slots,
+        delete: (!quicklook)
+            .then(|| m.deletion.as_ref().map(|d| (m.action_id, d.token)))
+            .flatten(),
+        question: m.prompts.question.as_ref().map(|q| q.id),
+    };
+    (caret, surface)
 }
 fn contents_gutter(m: &Model) -> usize {
     m.find.matches.values().map(|hit| text_width(&m.prompts.i18n.locale().format_count(hit.line_no as i64)) + 1).max().unwrap_or(3).max(3)

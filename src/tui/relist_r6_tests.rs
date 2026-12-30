@@ -122,7 +122,7 @@ fn setup_filter_wait_with_painted_report_a(
     assert_eq!(m.filter, "rep");
     let frame1 = draw_frame(&mut screen, &m, 80, 24);
     assert!(frame1.contains("report-z"), "initial frame must paint report-z");
-    m.note_painted();
+    m.note_painted_surface(screen.drawn_surface());
     drain(wire);
 
     // Refresh after 50 earlier names arrive: deliver listed, initial window with report-a,
@@ -151,7 +151,7 @@ fn setup_filter_wait_with_painted_report_a(
     let frame2 = draw_frame(&mut screen, &m, 80, 24);
     assert!(frame2.contains("report-a"), "filter wait frame must highlight report-a");
     assert!(!frame2.contains("report-z"), "report-z is absent from the initial window");
-    m.note_painted();
+    m.note_painted_surface(screen.drawn_surface());
 
     (m, hold, screen, count(&ask2, "id"))
 }
@@ -264,7 +264,7 @@ fn loop4_r6_tui_filter_wait_reads_latest_painted_row_and_clear_drops_fallback() 
     hold.mark_painted();
     m.held = hold.hold(&m, clock(), started);
     let _ = draw_frame(&mut screen, &m, 80, 24);
-    m.note_painted();
+    m.note_painted_surface(screen.drawn_surface());
     drain(&mut wire);
 
     m.refresh(&mut wire).unwrap();

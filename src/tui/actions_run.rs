@@ -113,7 +113,7 @@ pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Resu
     {
         return Ok(());
     }
-    if !m.relist.input.can_act_on_rows(action) {
+    if !m.relist.input.can_act_on_rows(m, action) {
         return Ok(());
     }
     // A cursor move spends a re-sort's anchor, so neither its late reply nor a gap press pulls the cursor back.
@@ -195,17 +195,32 @@ pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Resu
             }
         }
         "toggleSelect" => {
-            if m.rows.contains_key(&m.cursor) && !m.selected.remove(&m.cursor) {
-                m.selected.insert(m.cursor);
+            if m.rows.contains_key(&m.cursor) {
+                if m.selected.remove(&m.cursor) {
+                    m.relist.input.unmark_row(m.cursor, m.selected.is_empty());
+                } else {
+                    let painted = m.relist.input.cursor_is_painted(m);
+                    m.selected.insert(m.cursor);
+                    m.relist.input.mark_row(m.cursor, painted);
+                }
             }
         }
         "selectNext" => {
-            if m.rows.contains_key(&m.cursor) && !m.selected.remove(&m.cursor) {
-                m.selected.insert(m.cursor);
+            if m.rows.contains_key(&m.cursor) {
+                if m.selected.remove(&m.cursor) {
+                    m.relist.input.unmark_row(m.cursor, m.selected.is_empty());
+                } else {
+                    let painted = m.relist.input.cursor_is_painted(m);
+                    m.selected.insert(m.cursor);
+                    m.relist.input.mark_row(m.cursor, painted);
+                }
             }
             m.move_by(1, false, w)?;
         }
-        "clearSelection" => m.selected.clear(),
+        "clearSelection" => {
+            m.selected.clear();
+            m.relist.input.clear_marks_paint();
+        }
         "invertSelection" => {
             let rows = if m.filter.is_empty() {
                 (0..m.total).collect()
@@ -216,6 +231,7 @@ pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Resu
                 .into_iter()
                 .filter(|i| !m.selected.contains(i))
                 .collect();
+            m.relist.input.clear_marks_paint();
         }
         "selectAll" => {
             m.selected = if m.filter.is_empty() {
@@ -223,6 +239,7 @@ pub(in crate::tui) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Resu
             } else {
                 m.shown().into_iter().collect()
             };
+            m.relist.input.clear_marks_paint();
         }
         "toggleHidden" => {
             m.hidden = !m.hidden;

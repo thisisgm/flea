@@ -144,6 +144,15 @@ pub fn answer(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
         || (m.preset == "yazi"
             && key.mods == "ctrl"
             && matches!(key.name.as_str(), "C" | "BracketLeft"));
+    if !cancel
+        && !m
+            .prompts
+            .question
+            .as_ref()
+            .is_some_and(|paste| m.relist.input.paste_question_painted(paste.id))
+    {
+        return Ok(());
+    }
     let choice = match (key.name.as_str(), key.text.as_str(), key.mods.as_str()) {
         _ if cancel => "",
         ("Return" | "Enter", _, "") | (_, "b", "") => "keep",
