@@ -317,7 +317,15 @@ jobs:
           fi
           bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
 
+      - name: Install lld for aarch64 workspace tests
+        if: matrix.arch == 'aarch64'
+        run: >-
+          sudo apt-get update -o Acquire::Retries=3 &&
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 lld
+
       - name: Workspace tests
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
         run: |
           umask 022
           packaging/flea-release-build test
