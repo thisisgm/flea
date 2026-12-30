@@ -63,7 +63,7 @@ pub(super) fn copy_file_with(
         }
     };
     let gvfs_route = super::gvfs::route_for(src.named, dst.named, src_meta.len());
-    if let Some(result) = mtp::try_copy(src, &r, &src_meta, dst, p) {
+    if let Some(result) = mtp::try_copy(src, &r, (&src_meta, dest_magic), dst, p) {
         learned.space.charge(src_meta.len());
         return result;
     }
@@ -107,7 +107,10 @@ pub(super) fn copy_file_with(
         .map_err(|e| unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at)))?;
     #[cfg(test)]
     crate::backend::durable::test_log("open-dest");
-    let mut prefix = (stage.settles_on_close() || stage.needs_sibling_proof()).then(stream::Prefix::new);
+    let holes_kept = dest_magic.is_some_and(|magic| magic != FUSE_MAGIC);
+    let mut prefix = (stage.settles_on_close() || stage.needs_named_proof()
+        || stage.own_times() && p.manifest.is_some())
+        .then(|| stream::Prefix::new(stream::sparse(&src_meta)));
     let fast = prefix.is_none()
         && !durable
         && src_meta.len() > 0
@@ -120,7 +123,7 @@ pub(super) fn copy_file_with(
         total,
         durable,
         fast,
-        holes_kept: dest_magic.is_some_and(|magic| magic != FUSE_MAGIC),
+        holes_kept,
         prefix: prefix.as_mut(),
     };
     let result = transfer.run(&mut r, &mut w, buffer, p);
@@ -210,7 +213,6 @@ pub(super) struct Commit<'a> {
 pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Result<(), FleaError> {
     // A batch_syncfs stick confirms 64 files with one syncfs, so a small file skips its own fsync.
     let batch = commit.durable && !commit.stage.settles_on_close()
-        && !commit.stage.needs_sibling_proof()
         && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
     let synced = if commit.durable && (!batch || commit.inflight) {
         crate::backend::durable::fsync_file(&w)
@@ -220,12 +222,21 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
     let checked = commit.proof.as_ref().and_then(|proof| {
         if commit.stage.private_folder() {
             Some(proof.verify(Some(&w), commit.stage.at(), p.cancel))
-        } else if commit.stage.needs_sibling_proof() {
+        } else if commit.stage.needs_named_proof() {
             Some(proof.verify_stream(&w, commit.stage.at(), p.cancel, false))
         } else {
             None
         }
     });
+    let interrupted = checked.as_ref().is_some_and(|result| {
+        result.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::Interrupted)
+    });
+    if interrupted && commit.stage.needs_named_proof() && !p.for_move && cancelled(p) {
+        if synced.is_err() {
+            note_file_failed(p);
+        }
+        return Err(unfinished(p, commit.dst, commit.stage, &w, commit.proof.as_ref(), cancel_err(commit.dst.named), true));
+    }
     if let Err(error) = synced {
         note_file_failed(p);
         let e = from_io("copy", &commit.dst.named.to_string_lossy(), &error);
@@ -261,7 +272,10 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
         // A held file closes in a wave after its batch's syncfs, so only its fresh size is checked here.
         let checked = landed::await_landed(commit.dst.at, commit.len, p.cancel)
             .and_then(|meta| landed::matches_written(written, meta))
-            .and_then(|meta| landed::proved(commit.proof.as_ref(), commit.dst.at, w.as_ref(), meta, p.cancel));
+            .and_then(|meta| {
+                let reader = w.as_ref().filter(|_| commit.stage.private_folder());
+                landed::proved(commit.proof.as_ref(), commit.dst.at, reader, meta, p.cancel)
+            });
         match checked {
             Ok(meta) => {
                 super::remember_landed(p, &meta);
@@ -273,7 +287,7 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
                     return Err(landed::unverified(p, commit.dst, e));
                 }
                 let error = landed::land_failed(p, commit.dst, written, e);
-                record_landed(p, commit.dst, written, None);
+                record_landed(p, commit.dst, written, None, None);
                 return Err(error);
             }
         }
@@ -291,7 +305,8 @@ pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Re
         (w, _) => landed::confirm(p, commit.len, commit.dst, w, written, commit.proof.as_ref()).map(Some),
     };
     if result.is_ok() || commit.proof.is_none() {
-        record_landed(p, commit.dst, written, result.as_ref().ok().and_then(Option::as_ref));
+        let proof = commit.proof.filter(|_| commit.stage.own_times());
+        record_landed(p, commit.dst, written, result.as_ref().ok().and_then(Option::as_ref), proof);
     }
     result?;
     if let Some(carried) = p.tree.as_mut() {
@@ -351,7 +366,7 @@ fn publish(p: &mut Progress, commit: &Commit, seen: &std::io::Result<Metadata>) 
 // A close or rename can fail after another writer has changed the sibling.
 fn discard_after_close(p: &mut Progress, commit: &Commit, seen: Option<&Metadata>, error: FleaError) -> FleaError {
     let Commit { dst, stage, .. } = *commit;
-    if stage.needs_sibling_proof() {
+    if stage.needs_named_proof() {
         let checked = seen.zip(commit.proof.as_ref()).is_some_and(|(meta, proof)| {
             landed::proved(Some(proof), stage.at(), None, meta.clone(), p.cancel).is_ok()
         });
@@ -363,11 +378,13 @@ fn discard_after_close(p: &mut Progress, commit: &Commit, seen: Option<&Metadata
 }
 
 // Taking its name moves a file's change time, so the record holds the file as it landed and not as it was open.
-fn record_landed(p: &mut Progress, dst: At, written: landed::Written<'_>, landed: Option<&Metadata>) {
+fn record_landed(
+    p: &mut Progress, dst: At, written: landed::Written<'_>, landed: Option<&Metadata>, proof: Option<Proof>,
+) {
     // A name another writer has by now is not recorded, so nothing here ever removes it.
     if let Some(writer) = p.manifest.as_mut()
         && let Some(meta) = landed.cloned().or_else(|| landed::still_written(written, dst.at))
     {
-        writer.record(dst.named, &meta);
+        writer.record_proved(dst.named, &meta, proof);
     }
 }

@@ -176,24 +176,41 @@ fn finish_upload(
         }
         Err(msg) => Some((copy_err(req.dst.named, &msg), FailureKind::Error)),
     };
+    enum Location {
+        Stage,
+        Final(Metadata),
+        Missing,
+    }
     let meta = if let Some((error, kind)) = error {
         let (stage_at, dst_at) = (stage.stage_at.to_owned(), req.dst.at.to_owned());
-        let landed = gio::call_bounded(stage.stage_named, move || {
+        let checked_parts = checked.parts();
+        let where_landed = gio::call_bounded(stage.stage_named, move || {
             match stage_at.symlink_metadata() {
-                Ok(_) => Ok(None),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => match dst_at.symlink_metadata() {
-                    Ok(meta) => Ok(Some(meta)),
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-                    Err(e) => Err(e),
-                },
+                Ok(meta) if (meta.dev(), meta.ino()) == (checked_parts.0, checked_parts.1) => return Ok(Location::Stage),
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            match dst_at.symlink_metadata() {
+                Ok(meta) => Ok(Location::Final(meta)),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Location::Missing),
                 Err(e) => Err(e),
             }
         });
-        match landed {
-            None | Some(Err(_) | Ok(Some(_))) if cancelled(p) => {
+        match where_landed {
+            None | Some(Err(_)) if cancelled(p) => {
+                let error = cancel_err(req.dst.named);
+                let mut error = retain_unverified(p, Some(stage.stage_named.to_path_buf()), error);
+                error.msg.push_str(&format!(" Possible final name: {:?}.", flea::bytename::path_text(stage.dst_named)));
+                return Err(error);
+            }
+            Some(Ok(Location::Final(_))) if cancelled(p) => {
                 return Err(retain_unverified(p, Some(stage.dst_named.to_path_buf()), cancel_err(req.dst.named)));
             }
-            Some(Ok(Some(meta))) if checked.unedited(&ItemIdentity::record(&meta)) => meta,
+            Some(Ok(Location::Stage)) if cancelled(p) => {
+                return Err(retain_stage(p, req.dst.named, stage_ref, cancel_err(req.dst.named), FailureKind::Cancel));
+            }
+            Some(Ok(Location::Final(meta))) if checked.unedited(&ItemIdentity::record(&meta)) => meta,
             _ => return Err(discard_stage(p, req.dst.named, stage_ref, error, kind)),
         }
     } else {

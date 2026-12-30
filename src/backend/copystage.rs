@@ -105,9 +105,9 @@ impl Stage {
         std::fs::read_link(crate::backend::copyfile::held_path(held)).ok()
     }
 
-    // A visible sibling on a share or FAT cannot supply a reliable content baseline.
-    pub(super) fn needs_sibling_proof(&self) -> bool {
-        matches!(self.held, Held::Sibling)
+    // A visible stage on a share or FAT cannot supply a reliable content baseline.
+    pub(super) fn needs_named_proof(&self) -> bool {
+        matches!(self.held, Held::Sibling | Held::InPlace)
             && self.magic.is_some_and(|magic| magic_is_network(magic) || fat_magic_is_durable(magic))
     }
 
@@ -136,7 +136,7 @@ impl Stage {
         match &self.held {
             Held::InPlace => Ok(None),
             Held::Unnamed => failed_publish().map_or_else(|| link(&self.at, dst), Err).map(|()| None).map_err(RenameFail::Hard),
-            Held::Sibling if self.needs_sibling_proof() && !self.still_written(made) => {
+            Held::Sibling if self.needs_named_proof() && !self.still_written(made) => {
                 Err(RenameFail::Hard(io::Error::other("the copy changed before it could be published")))
             }
             Held::Sibling => rename().map(|()| None),
@@ -155,9 +155,13 @@ impl Stage {
             ItemIdentity::record(made).unchanged_for_move(&ItemIdentity::record(&now))))
     }
 
+    pub(super) fn is_unnamed(&self) -> bool {
+        matches!(self.held, Held::Unnamed)
+    }
+
     // An unnamed inode goes when its descriptor closes. A named file needs proof from its open descriptor.
     pub(crate) fn discard(&self, made: Option<&Metadata>) -> Result<(), Refused> {
-        if matches!(self.held, Held::Unnamed) {
+        if self.is_unnamed() {
             return Ok(());
         }
         #[cfg(test)]

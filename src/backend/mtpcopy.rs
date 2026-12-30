@@ -15,7 +15,7 @@ pub(super) use uri::{gvfs_copy_route, gvfs_route, uses_gio, GvfsRoute};
 pub(super) fn try_copy(
     src: At<'_>,
     source: &crate::backend::regfile::RegularFile,
-    meta: &Metadata,
+    (meta, dest_magic): (&Metadata, Option<i64>),
     dst: At<'_>,
     progress: &mut Progress<'_>,
 ) -> Option<Result<(), FleaError>> {
@@ -32,7 +32,8 @@ pub(super) fn try_copy(
     {
         return None;
     }
-    Some(copy(source, meta, dst, parent, held, progress))
+    let needs_proof = progress.manifest.is_some() && dest_magic.is_some_and(crate::backend::copymanifest::own_times);
+    Some(copy(source, meta, dst, parent, (held, needs_proof), progress))
 }
 
 pub(super) fn parent_error(path: &Path, error: &io::Error) -> FleaError {
@@ -76,7 +77,7 @@ fn copy(
     before: &Metadata,
     dst: At<'_>,
     parent: &Path,
-    held: io::Result<Metadata>,
+    (held, needs_proof): (io::Result<Metadata>, bool),
     progress: &mut Progress<'_>,
 ) -> Result<(), FleaError> {
     if cancelled(progress) {
@@ -122,9 +123,22 @@ fn copy(
     let len = before.len();
     let meta = landed::await_landed(dst.at, len, progress.cancel)
         .map_err(|e| with_leftover(progress, e.error("copy", dst.named)))?;
+    let mut proof = None;
+    if needs_proof {
+        let checked = super::proof::Proof::compare(source, dst.at, len, progress.cancel)
+            .ok().filter(|(_, checked)| {
+                use crate::backend::undo::ItemIdentity;
+                ItemIdentity::record(&meta).unchanged_for_move(&ItemIdentity::record(checked))
+                    && source.metadata().is_ok_and(|now| shape(before) == shape(&now))
+            });
+        let Some((verified, _)) = checked else {
+            return Err(landed::unverified(progress, dst, landed::Unlanded::Replaced));
+        };
+        proof = Some(verified);
+    }
     super::remember_landed(progress, &meta);
     if let Some(writer) = progress.manifest.as_mut() {
-        writer.record_stat(dst.at, dst.named);
+        writer.record_proved(dst.named, &meta, proof);
     }
     report_landed(progress, dst, len, len);
     if let Some(carried) = progress.tree.as_mut() {

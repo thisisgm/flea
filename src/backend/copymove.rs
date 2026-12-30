@@ -141,6 +141,11 @@ pub(crate) fn verify_copied_tree(p: &mut Progress, dst: &Path, published: &mut O
             Ok(())
         }
         Verdict::Fallback => Err(std::io::Error::other(takeback::MISSING_RECORDS)),
+        Verdict::ContentUnverified => {
+            p.note_unverified_remnant();
+            *published = None;
+            Err(super::deep::changed_since())
+        }
         Verdict::Rejected(error, restored) => {
             if restored.is_some() {
                 *published = restored;

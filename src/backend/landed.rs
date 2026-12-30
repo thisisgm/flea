@@ -152,8 +152,21 @@ pub(super) fn still_written(written: Written<'_>, at: &Path) -> Option<Metadata>
     written.is(&meta).then_some(meta)
 }
 
+// A tree's held parent can still be under a hidden name, so spell it without probing the share.
+pub(super) fn reported_path(dst: super::At<'_>) -> std::path::PathBuf {
+    if let Ok(tail) = dst.at.strip_prefix("/proc/self/fd")
+        && let Some(fd) = tail.iter().next()
+        && let Ok(parent) = std::fs::read_link(Path::new("/proc/self/fd").join(fd))
+        && let Ok(rel) = tail.strip_prefix(fd)
+        && !rel.as_os_str().is_empty()
+    {
+        return parent.join(rel);
+    }
+    crate::backend::opsreq::destdir::spelled(dst.named).into_owned()
+}
+
 pub(super) fn unverified(p: &mut super::Progress, dst: super::At, error: Unlanded) -> FleaError {
-    let path = crate::backend::opsreq::destdir::spelled(dst.named).into_owned();
+    let path = reported_path(dst);
     super::regular::retain_unverified(p, Some(path), error.error("copy", dst.named))
 }
 

@@ -71,9 +71,12 @@ fn first_changed(records: &Records, root: &Path, (share, times): (Share, bool), 
         let Some(record) = decode(&bytes) else {
             return Tree::Unreadable;
         };
-        let same = held_entry(root, &record.rel)
-            .and_then(|(path, _parent)| share.look(&path, record.identity().is_dir()))
-            .is_ok_and(|(meta, ino)| record.untouched(&ItemIdentity::looked(&meta, ino), times));
+        let same = held_entry(root, &record.rel).is_ok_and(|(path, _parent)| {
+            share.look(&path, record.identity().is_dir()).is_ok_and(|(meta, ino)| {
+                let now = ItemIdentity::looked(&meta, ino);
+                record.untouched(&now, times) && record.content_matches(&path, &now, times, cancel)
+            })
+        });
         if !same {
             return Tree::Changed(record.rel);
         }
@@ -88,6 +91,8 @@ pub(crate) enum Verdict {
     Fallback,
     // An item differs, or the records or the tree could not be read.
     Rejected(io::Error, Option<ItemIdentity>),
+    // The output contains bytes we could not prove, so even partial Undo has no authority.
+    ContentUnverified,
 }
 
 impl Writer {
@@ -127,9 +132,13 @@ impl Writer {
         }
         let mut root_mode = None;
         let checked = self.compare(root, cancel, &mut root_mode);
-        match root_mode.map(|mode| mode.restore(root)).transpose() {
+        let restored = root_mode.map(|mode| mode.restore(root)).transpose();
+        if matches!(checked, Ok(false)) {
+            return Verdict::ContentUnverified;
+        }
+        match restored {
             Ok(restored) => match checked {
-                Ok(()) => Verdict::Verified(restored.flatten()),
+                Ok(_) => Verdict::Verified(restored.flatten()),
                 Err(error) if crate::backend::copyfile::deep::is_changed(&error) => Verdict::Rejected(error, None),
                 Err(error) => Verdict::Rejected(error, restored.flatten()),
             },
@@ -137,7 +146,7 @@ impl Writer {
         }
     }
 
-    fn compare(&self, root: &Path, cancel: &AtomicBool, root_mode: &mut Option<SearchMode>) -> io::Result<()> {
+    fn compare(&self, root: &Path, cancel: &AtomicBool, root_mode: &mut Option<SearchMode>) -> io::Result<bool> {
         let times = times_hold(root, &self.root, cancel).ok_or_else(|| io::Error::other(UNKNOWN_DRIVE))?;
         let records = {
             let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -153,8 +162,12 @@ impl Writer {
             let record = decode(&bytes).ok_or_else(changed_since)?;
             let (path, _parent) = held_entry(root, &record.rel)?;
             let meta = path.symlink_metadata()?;
-            if !record.untouched(&ItemIdentity::record(&meta), times) {
+            let now = ItemIdentity::record(&meta);
+            if !record.untouched(&now, times) {
                 return Err(changed_since());
+            }
+            if !record.content_matches(&path, &now, times, cancel) {
+                return Ok(false);
             }
             if record.rel.as_os_str().is_empty() && self.count > 1 && meta.mode() & 0o100 == 0 {
                 *root_mode = Some(SearchMode::lend(root, &record.identity())?);
@@ -164,7 +177,7 @@ impl Writer {
                 }
             }
         }
-        Ok(())
+        Ok(true)
     }
 }
 

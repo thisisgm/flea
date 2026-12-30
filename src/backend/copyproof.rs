@@ -10,6 +10,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+#[path = "copysparse.rs"]
+mod sparse;
+pub(super) use sparse::Sparse;
+
 const CHUNK: usize = 64 * 1024;
 const STALLED: Duration = Duration::from_secs(2);
 
@@ -17,17 +21,37 @@ pub(super) fn hasher() -> Context {
     Context::new(&SHA512_256)
 }
 
-pub(super) struct Proof {
+#[derive(Clone, Copy)]
+pub(crate) struct Proof {
     len: u64,
-    digest: Digest,
+    digest: [u8; 32],
+    sparse: bool,
 }
 
 impl Proof {
     pub(super) fn new(len: u64, digest: Context) -> Self {
-        Self { len, digest: digest.finish() }
+        Self::from_digest(len, digest.finish(), false)
     }
 
-    pub(super) fn verify(
+    pub(super) fn sparse(len: u64, sparse: Sparse) -> Self {
+        Self::from_digest(len, sparse.finish(len), true)
+    }
+
+    fn from_digest(len: u64, digest: Digest, sparse: bool) -> Self {
+        let mut bytes = [0; 32];
+        bytes.copy_from_slice(digest.as_ref());
+        Self { len, digest: bytes, sparse }
+    }
+
+    pub(crate) fn recorded(self) -> (bool, [u8; 32]) {
+        (self.sparse, self.digest)
+    }
+
+    pub(crate) fn from_record(len: u64, sparse: bool, digest: [u8; 32]) -> Self {
+        Self { len, sparse, digest }
+    }
+
+    pub(crate) fn verify(
         &self,
         file: Option<&File>,
         at: &Path,
@@ -54,7 +78,8 @@ impl Proof {
         checked: impl FnOnce(Metadata) -> io::Result<Metadata> + Send + 'static,
     ) -> io::Result<Metadata> {
         let file = file.map(File::try_clone).transpose()?;
-        let (at, len, expected) = (at.to_path_buf(), self.len, self.digest);
+        let at = at.to_path_buf();
+        let Self { len, digest: expected, sparse } = *self;
         bounded(cancel, discarding_cancelled_copy, move |check| {
             let (file, before) = match file {
                 Some(file) => {
@@ -66,8 +91,11 @@ impl Proof {
                     (file.into_inner(), before)
                 }
             };
-            let digest = digest_file(&file, len, check)?.finish();
-            if digest.as_ref() != expected.as_ref() {
+            if before.len() != len {
+                return Err(changed());
+            }
+            let digest = if sparse { sparse::read(&file, len, check)? } else { digest_file(&file, len, check)?.finish() };
+            if digest.as_ref() != expected {
                 return Err(changed());
             }
             checked(verified_meta(&file, &at, before, len)?)
@@ -178,18 +206,30 @@ fn bounded<T: Send + 'static>(
     let check = Arc::new(Check::default());
     let worker = Arc::clone(&check);
     let (send, recv) = mpsc::channel();
+    let mut deadline = Instant::now() + STALLED;
     copyread::spawn_reader(move || {
         let _slot = slot;
         let result = worker.running().and_then(|()| verify(&worker));
         let _ = send.send(result);
     })?;
     let mut last = 0;
-    let mut deadline = Instant::now() + STALLED;
     let result = loop {
         if stopped() {
             break Err(io::ErrorKind::Interrupted.into());
         }
-        match recv.recv_timeout(copyread::CANCEL_POLL) {
+        let wait = if discarding_cancelled_copy {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                break Err(io::ErrorKind::TimedOut.into());
+            }
+            copyread::CANCEL_POLL.min(remaining)
+        } else {
+            copyread::CANCEL_POLL
+        };
+        match recv.recv_timeout(wait) {
+            Ok(_) if discarding_cancelled_copy && Instant::now() >= deadline => {
+                break Err(io::ErrorKind::TimedOut.into());
+            }
             Ok(result) if !stopped() => break result,
             Ok(_) => break Err(io::ErrorKind::Interrupted.into()),
             Err(RecvTimeoutError::Disconnected) => break Err(io::ErrorKind::BrokenPipe.into()),

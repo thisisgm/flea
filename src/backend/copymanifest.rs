@@ -1,8 +1,8 @@
 // Tree-copy creation manifest in a private folder outside the copy, never in the journal entry.
+use crate::backend::copyfile::proof::Proof;
 use crate::backend::trashmanifest::{Manifest, Records};
 use crate::error::{path_in_message, FleaError};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -20,8 +20,11 @@ pub(crate) use store::test_room;
 const MAX_ENTRIES: usize = 200_000;
 // About 32 bytes of header plus short names times the entry cap, rounded up.
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
-// Device, inode, kind, length, mtime, optional birth time, and ctime.
-const HEADER: usize = 73;
+#[path = "copymanifest_record.rs"]
+mod record;
+use record::{Decoded, HEADER, decode, encode_into};
+#[cfg(test)]
+use record::encode;
 // The two length words Manifest::append writes around each record.
 const FRAMING: u64 = 16;
 
@@ -179,6 +182,10 @@ impl Writer {
 
     // Identity arrives with the path from the caller's own descriptor (fstat, no lookup), so a rename between create and record cannot substitute another file.
     pub fn record(&mut self, named: &Path, meta: &std::fs::Metadata) {
+        self.record_proved(named, meta, None);
+    }
+
+    pub(crate) fn record_proved(&mut self, named: &Path, meta: &std::fs::Metadata, proof: Option<Proof>) {
         if self.failed.is_some() || self.overflow || self.count >= store::max_entries() {
             self.overflow = true;
             return;
@@ -192,7 +199,7 @@ impl Writer {
         };
         let rel = rel.as_os_str().as_bytes();
         // Encoded straight into the batch buffer, so a warm batch allocates nothing of its own.
-        let need = HEADER + rel.len();
+        let need = HEADER + rel.len() + if proof.is_some() { 32 } else { 0 };
         // The buffer holds unframed records, so every buffered record's framing counts, not only the new one's.
         let framed = (self.ends.len() as u64 + 1) * FRAMING;
         let added = self.buf.len() as u64 + need as u64 + framed;
@@ -200,24 +207,11 @@ impl Writer {
             self.overflow = true;
             return;
         }
-        encode_into(&mut self.buf, meta, rel);
+        encode_into(&mut self.buf, meta, rel, proof);
         self.ends.push(self.buf.len() as u32);
         self.count += 1;
         if self.buf.len() >= FLUSH_AT {
             self.flush();
-        }
-    }
-
-    // No descriptor to fstat for symlinks and nodes, so the at-path pins every parent and only the final name resolves, the way copyfile.rs holds them.
-    pub fn record_stat(&mut self, at: &Path, named: &Path) {
-        if self.failed.is_some() {
-            return;
-        }
-        match at.symlink_metadata() {
-            Ok(meta) => self.record(named, &meta),
-            Err(_) => {
-                self.overflow = true;
-            }
         }
     }
 
@@ -269,77 +263,6 @@ impl Writer {
         let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let records = inner.range(self.start, self.end)?;
         Ok(Some(Handle { records: Some(records), saved: None, root: self.root, count: self.count, coverage: Coverage::Partial }))
-    }
-}
-
-#[cfg(test)]
-fn encode(meta: &std::fs::Metadata, rel: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(HEADER + rel.len());
-    encode_into(&mut out, meta, rel);
-    out
-}
-
-// The record bytes appended to a caller-held buffer, so the hot path encodes with no per-record Vec.
-fn encode_into(out: &mut Vec<u8>, meta: &std::fs::Metadata, rel: &[u8]) {
-    out.extend_from_slice(&meta.dev().to_le_bytes());
-    out.extend_from_slice(&meta.ino().to_le_bytes());
-    out.extend_from_slice(&(meta.mode() & 0o170000).to_le_bytes());
-    out.extend_from_slice(&meta.len().to_le_bytes());
-    out.extend_from_slice(&meta.mtime().to_le_bytes());
-    out.extend_from_slice(&meta.mtime_nsec().to_le_bytes());
-    let born = crate::backend::permissions::born_of(meta);
-    out.push(u8::from(born.is_some()));
-    let (seconds, nanos) = born.unwrap_or_default();
-    out.extend_from_slice(&seconds.to_le_bytes());
-    out.extend_from_slice(&nanos.to_le_bytes());
-    out.extend_from_slice(&meta.ctime().to_le_bytes());
-    out.extend_from_slice(&meta.ctime_nsec().to_le_bytes());
-    out.extend_from_slice(rel);
-}
-
-struct Decoded {
-    dev: u64,
-    ino: u64,
-    kind: u32,
-    len: u64,
-    mtime: (i64, i64),
-    born: Option<(u64, u32)>,
-    changed: (i64, i64),
-    rel: PathBuf,
-}
-
-fn decode(bytes: &[u8]) -> Option<Decoded> {
-    if bytes.len() < HEADER {
-        return None;
-    }
-    let num = |range: std::ops::Range<usize>| -> Option<[u8; 8]> { bytes.get(range)?.try_into().ok() };
-    let rel = std::ffi::OsStr::from_bytes(bytes.get(HEADER..)?);
-    Some(Decoded {
-        dev: u64::from_le_bytes(num(0..8)?),
-        ino: u64::from_le_bytes(num(8..16)?),
-        kind: u32::from_le_bytes(bytes.get(16..20)?.try_into().ok()?),
-        len: u64::from_le_bytes(num(20..28)?),
-        mtime: (i64::from_le_bytes(num(28..36)?), i64::from_le_bytes(num(36..44)?)),
-        born: (bytes[44] == 1).then_some((
-            u64::from_le_bytes(num(45..53)?),
-            u32::from_le_bytes(bytes[53..57].try_into().ok()?),
-        )),
-        changed: (i64::from_le_bytes(num(57..65)?), i64::from_le_bytes(num(65..73)?)),
-        rel: PathBuf::from(rel),
-    })
-}
-
-impl Decoded {
-    fn identity(&self) -> crate::backend::undo::ItemIdentity {
-        crate::backend::undo::ItemIdentity::from_parts(
-            self.dev, self.ino, self.kind, self.len, self.mtime, self.changed, self.born,
-        )
-    }
-
-    // The item the copy left, with its bytes. A later ctime is an edit, even where the old mtime was put back.
-    fn untouched(&self, now: &crate::backend::undo::ItemIdentity, times: bool) -> bool {
-        let was = self.identity();
-        was.same_item(now) && (was.is_dir() || was.unedited(now) && !(times && now.changed_after(&was)))
     }
 }
 

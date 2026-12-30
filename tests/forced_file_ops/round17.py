@@ -21,6 +21,12 @@ cmd = sys.argv[1]
 src = Path(sys.argv[sys.argv.index("--") + 1])
 mode = os.environ["GIO_R17_MODE"]
 report = Path(os.environ["GIO_R17_REPORT"])
+
+def ready(stage):
+    pending = report.with_suffix(".pending")
+    pending.write_text(str(stage))
+    pending.rename(report)
+
 if cmd == "cat":
     if mode == "flood":
         os.write(2, b"FLEA_R17_STDERR")
@@ -47,7 +53,15 @@ elif cmd == "move":
         assert src.stat().st_ino == before.st_ino
         report.write_text("edited before rename, mtime restored")
     target = Path(sys.argv[-1])
+    if mode == "cancel-pre-rename":
+        ready(src)
+        time.sleep(30)
     src.rename(target)
+    if mode == "cancel-recreated-stage":
+        src.write_bytes(b"other writer")
+        assert src.stat().st_ino != target.stat().st_ino
+        ready(src)
+        time.sleep(30)
     if mode == "edit-cancel":
         before = target.stat()
         target.write_bytes(b"r" * before.st_size)

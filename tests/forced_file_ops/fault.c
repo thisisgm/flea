@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/file.h>
 #include <sys/inotify.h>
@@ -286,6 +287,60 @@ ssize_t pwrite64(int fd, const void *buf, size_t len, off64_t offset) {
     return -1;
 }
 
+static int below_env(const char *key, const char *path) {
+    const char *prefix = getenv(key);
+    return prefix && !strncmp(path, prefix, strlen(prefix));
+}
+
+// Deliver a progressing readback whose last chunk reaches the caller after its deadline.
+static void proof_delay(int fd, const char *path, off64_t offset, ssize_t len) {
+    const char *delay = getenv("FLEA_FAULT_PROOF_DELAY_MS");
+    if (!delay || len <= 0 || !matches("write", path))
+        return;
+    static struct timespec start;
+    if (!offset && clock_gettime(CLOCK_MONOTONIC, &start))
+        _exit(125);
+    struct stat out;
+    if (fstat(fd, &out))
+        _exit(125);
+    if (offset + len < out.st_size) {
+        usleep(30000);
+        dprintf(STDERR_FILENO, "cutoff-progress %zd\n", len);
+        return;
+    }
+    long nanos = atol(delay) * 1000000;
+    struct timespec limit = {start.tv_sec + nanos / 1000000000,
+                             start.tv_nsec + nanos % 1000000000};
+    if (limit.tv_nsec >= 1000000000) {
+        ++limit.tv_sec;
+        limit.tv_nsec -= 1000000000;
+    }
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &limit, NULL) == EINTR) {}
+    dprintf(STDERR_FILENO, "cutoff-complete %zd\n", len);
+}
+
+static int extent_fault(int fd, int whence) {
+    char path[PATH_MAX];
+    if ((whence != SEEK_DATA && whence != SEEK_HOLE) || !getenv("FLEA_FAULT_PROOF_READS")
+            || !fd_path(fd, path) || !below_env("FLEA_FAULT_PROOF_READS", path))
+        return 0;
+    dprintf(STDERR_FILENO, "proof-seek %d\n", whence);
+    if (!getenv("FLEA_FAULT_NO_EXTENTS"))
+        return 0;
+    errno = EINVAL;
+    return 1;
+}
+
+off_t lseek(int fd, off_t offset, int whence) {
+    off_t (*next)(int, off_t, int) = dlsym(RTLD_NEXT, "lseek");
+    return extent_fault(fd, whence) ? -1 : next(fd, offset, whence);
+}
+
+off64_t lseek64(int fd, off64_t offset, int whence) {
+    off64_t (*next)(int, off64_t, int) = dlsym(RTLD_NEXT, "lseek64");
+    return extent_fault(fd, whence) ? -1 : next(fd, offset, whence);
+}
+
 ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
     ssize_t (*next)(int, void *, size_t, off64_t) = dlsym(RTLD_NEXT, "pread64");
     char path[PATH_MAX];
@@ -293,6 +348,9 @@ ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
         if (matches("pread", path) && fault("pread", 0))
             return -1;
         if (matches("verify-read", path) && getenv("FLEA_FAULT_FORBID_READ"))
+            _exit(125);
+        const char *renaming = getenv("FLEA_FAULT_RENAME_READY");
+        if (renaming && below_env("FLEA_FAULT_RENAME_PATH", path) && !access(renaming, F_OK))
             _exit(125);
         if (matches("verify-read", path) && strstr(path, "/.flea-part-")) {
             const char *ready = getenv("FLEA_FAULT_VERIFY_READY");
@@ -303,7 +361,14 @@ ssize_t pread64(int fd, void *buf, size_t len, off64_t offset) {
             }
         }
     }
-    return next(fd, buf, len, offset);
+    ssize_t result = next(fd, buf, len, offset);
+    if (result > 0 && (getenv("FLEA_FAULT_PROOF_READS") || getenv("FLEA_FAULT_PROOF_DELAY_MS"))
+            && fd_path(fd, path)) {
+        if (below_env("FLEA_FAULT_PROOF_READS", path))
+            dprintf(STDERR_FILENO, "proof-read %zd\n", result);
+        proof_delay(fd, path, offset, result);
+    }
+    return result;
 }
 
 ssize_t read(int fd, void *buf, size_t len) {
@@ -557,6 +622,11 @@ int close(int fd) {
     const char *kind = getenv("FLEA_FAULT_CALL");
     int found = kind && !strcmp(kind, "closed") && fd_path(fd, path) && matches("closed", path)
         && (fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDONLY;
+    const char *leaf = getenv("FLEA_FAULT_CLOSE_LEAF");
+    if (found && leaf) {
+        const char *base = strrchr(path, '/');
+        found = base && !strcmp(base + 1, leaf);
+    }
     int result = next(fd);
     return found ? fault("closed", 0) : result;
 }
@@ -606,11 +676,26 @@ int fchmod(int fd, mode_t mode) {
 int fsync(int fd) {
     int (*next)(int) = dlsym(RTLD_NEXT, "fsync");
     char path[PATH_MAX];
-    if (fd_path(fd, path) && matches("file-sync", path) && fault("file-sync", 0))
-        return -1;
+    if (fd_path(fd, path)) {
+        if (below_env("FLEA_FAULT_BATCH_LOG", path)) {
+            struct stat out;
+            if (!fstat(fd, &out) && S_ISREG(out.st_mode))
+                dprintf(STDERR_FILENO, "batch-fsync\n");
+        }
+        if (matches("file-sync", path) && fault("file-sync", 0))
+            return -1;
+    }
     if (getenv("FLEA_FAULT_DOWNLOAD_SYNC") && fd_path(fd, path) && strstr(path, "/.flea-part-")
             && injected_errno("FLEA_FAULT_DOWNLOAD_SYNC"))
         return -1;
+    return next(fd);
+}
+
+int syncfs(int fd) {
+    int (*next)(int) = dlsym(RTLD_NEXT, "syncfs");
+    char path[PATH_MAX];
+    if (getenv("FLEA_FAULT_BATCH_LOG") && fd_path(fd, path) && below_env("FLEA_FAULT_BATCH_LOG", path))
+        dprintf(STDERR_FILENO, "batch-syncfs\n");
     return next(fd);
 }
 

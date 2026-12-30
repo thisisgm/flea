@@ -224,4 +224,23 @@ cases! {
     r19_smb_sparse_stage
     r19_nfs_undo_refuses_whole_copy
     r19_sshfs_undo_refuses_whole_copy
+    r20_smb_nested_stage
+    r20_smb_nested_stage_sync_error
+    r20_fat_nested_stage
+    r20_fuse_manifest_move
+    r20_fuse_manifest_copy_undo
+    r20_smb_manifest_move
+    r20_smb_manifest_copy_undo
+    r20_smb_manifest_sparse_hole_edit
+    r20_cancel_upload_stage_eio
+    r20_cancel_upload_recreated_stage
+    r20_smb_sparse_verification_reads
+    r20_smb_all_hole_verification
+    r20_smb_sparse_verification_fallback
+    r20_cancel_prefix_cutoff
+    r20_cancel_during_sibling_proof
+    r20_cancel_sibling_proof_after_sync_error
+    r20_cancel_edited_sibling_proof
+    r20_fat_loose_batch_syncfs
+    r20_fat_loose_edited_stage
 }

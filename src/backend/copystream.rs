@@ -1,4 +1,4 @@
-use super::proof::{hasher, Proof};
+use super::proof::{hasher, Proof, Sparse};
 use super::regular::report_landed;
 use super::{cancelled, kernel, At, Progress};
 use crate::backend::{copyread::Reader, durable};
@@ -6,7 +6,8 @@ use ring::digest::Context;
 use std::fs::{File, Metadata};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::os::unix::fs::MetadataExt;
-use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(test)]
+use std::sync::atomic::Ordering;
 
 // 8 MiB is 32 chunks, so one range sync per 32 writes keeps the card live without a syscall per chunk.
 pub(crate) const CONFIRM_BYTES: u64 = 8 * 1024 * 1024;
@@ -49,7 +50,7 @@ pub(crate) fn test_cancel_after_write(on: bool) {
 
 // Production writes every byte; tests can refuse after a partial write without a sick drive.
 fn write_chunk(
-    file: &mut File, bytes: &[u8], offset: u64, prefix: Option<&mut Prefix>, cancel: &AtomicBool,
+    file: &mut File, bytes: &[u8], offset: u64, prefix: Option<&mut Prefix>,
 ) -> io::Result<()> {
     #[cfg(test)]
     if let Some(errno) = TEST_WRITE_FAILURE.with(|v| {
@@ -64,32 +65,26 @@ fn write_chunk(
         }
     }) {
         const PARTIAL_DIVISOR: usize = 2;
-        write_bytes(file, &bytes[..bytes.len() / PARTIAL_DIVISOR], offset, prefix, cancel)?;
+        write_bytes(file, &bytes[..bytes.len() / PARTIAL_DIVISOR], offset, prefix)?;
         return Err(if errno == 0 {
             std::io::ErrorKind::WriteZero.into()
         } else {
             std::io::Error::from_raw_os_error(errno)
         });
     }
-    write_bytes(file, bytes, offset, prefix, cancel)
+    write_bytes(file, bytes, offset, prefix)
 }
 
 fn write_bytes(
-    file: &mut File, mut bytes: &[u8], mut offset: u64, prefix: Option<&mut Prefix>, cancel: &AtomicBool,
+    file: &mut File, mut bytes: &[u8], mut offset: u64, prefix: Option<&mut Prefix>,
 ) -> io::Result<()> {
     let Some(prefix) = prefix else { return file.write_all(bytes) };
     while !bytes.is_empty() {
         match file.write(bytes) {
             Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
             Ok(n) => {
-                // Seeking alone does not create a hole. Count it once the write extends the file.
-                prefix.zeros_to(offset, cancel);
-                if prefix.len != offset {
-                    return Ok(());
-                }
-                prefix.digest.update(&bytes[..n]);
+                prefix.update(offset, &bytes[..n]);
                 offset += n as u64;
-                prefix.len = offset;
                 bytes = &bytes[n..];
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -100,26 +95,34 @@ fn write_bytes(
 }
 
 pub(super) struct Prefix {
-    digest: Context,
+    digest: WrittenBytes,
     len: u64,
 }
 
+enum WrittenBytes {
+    Dense(Context),
+    Sparse(Sparse),
+}
+
 impl Prefix {
-    pub(super) fn new() -> Self {
-        Self { digest: hasher(), len: 0 }
+    pub(super) fn new(sparse: bool) -> Self {
+        let digest = if sparse { WrittenBytes::Sparse(Sparse::new()) } else { WrittenBytes::Dense(hasher()) };
+        Self { digest, len: 0 }
     }
 
-    fn zeros_to(&mut self, end: u64, cancel: &AtomicBool) {
-        static ZEROS: [u8; 64 * 1024] = [0; 64 * 1024];
-        while self.len < end && !cancel.load(Ordering::Relaxed) {
-            let chunk = (end - self.len).min(ZEROS.len() as u64) as usize;
-            self.digest.update(&ZEROS[..chunk]);
-            self.len += chunk as u64;
+    fn update(&mut self, offset: u64, bytes: &[u8]) {
+        match &mut self.digest {
+            WrittenBytes::Dense(digest) => digest.update(bytes),
+            WrittenBytes::Sparse(digest) => digest.update(offset, bytes),
         }
+        self.len = offset + bytes.len() as u64;
     }
 
     pub(super) fn finish(self) -> Proof {
-        Proof::new(self.len, self.digest)
+        match self.digest {
+            WrittenBytes::Dense(digest) => Proof::new(self.len, digest),
+            WrittenBytes::Sparse(digest) => Proof::sparse(self.len, digest),
+        }
     }
 }
 
@@ -142,6 +145,10 @@ pub(crate) fn test_fail_write(fault: Option<(usize, i32)>) {
 
 // st_blocks counts 512-byte units whatever the filesystem block size.
 const BLOCK_BYTES: u64 = 512;
+
+pub(super) fn sparse(meta: &Metadata) -> bool {
+    meta.blocks().saturating_mul(BLOCK_BYTES) < meta.len()
+}
 
 pub(super) struct Transfer<'a> {
     pub dst: At<'a>,
@@ -186,7 +193,7 @@ impl Transfer<'_> {
         // Offset of the slice whose writeback started but whose wait is still owed, with its length.
         let mut inflight: Option<(u64, u64)> = None;
         // A file with fewer blocks than its length has holes, which the copy seeks over; a FUSE daemon, or a drive statfs cannot name, may refuse a write past its end, so it takes zeros.
-        let sparse = holes_kept && src_meta.blocks().saturating_mul(BLOCK_BYTES) < src_meta.len();
+        let sparse = holes_kept && sparse(src_meta);
         // The end of the data extent the copy is in; a dense file is one extent and never asks.
         let mut extent_end = if sparse { 0 } else { u64::MAX };
         loop {
@@ -194,7 +201,10 @@ impl Transfer<'_> {
                 break;
             }
             if done >= extent_end {
-                match r.extent(done) {
+                if done >= src_meta.len() {
+                    break;
+                }
+                match r.extent(done, src_meta.len()) {
                     Ok(Some((start, end))) => {
                         if start > done {
                             if let Err(e) = w.seek(SeekFrom::Start(start)) {
@@ -230,7 +240,7 @@ impl Transfer<'_> {
                 if n == 0 {
                     break;
                 }
-                write_chunk(w, &buffer[..n], done, prefix.as_deref_mut(), p.cancel).map_err(Failure::Write)?;
+                write_chunk(w, &buffer[..n], done, prefix.as_deref_mut()).map_err(Failure::Write)?;
                 n
             };
             #[cfg(test)]
@@ -277,7 +287,7 @@ impl Transfer<'_> {
             }
             done = src_meta.len();
             if let Some(prefix) = prefix {
-                prefix.zeros_to(done, p.cancel);
+                prefix.len = done;
             }
             if !durable {
                 report_landed(p, dst, done, total);

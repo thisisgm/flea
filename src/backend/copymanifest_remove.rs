@@ -185,7 +185,12 @@ pub(super) fn remove_one(
                     &shown,
                     &current,
                     claimed || share != Share::Other,
-                    |path, _| std::fs::remove_file(path).map(|()| true),
+                    |path, _| {
+                        if !record.content_matches(path, &current, times, &AtomicBool::new(false)) {
+                            return Err(crate::backend::copyfile::deep::changed_since());
+                        }
+                        std::fs::remove_file(path).map(|()| true)
+                    },
                 )
             })
     };

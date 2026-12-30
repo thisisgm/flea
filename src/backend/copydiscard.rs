@@ -1,8 +1,7 @@
 // How a copied file that did not finish goes: only the file this copy wrote, never another item that has its name by now.
 use super::{At, FleaError, Progress, Stage};
 use crate::backend::copyfile::{cancelled, proof::Proof};
-use crate::backend::opsreq::destdir;
-use crate::backend::copyfile::{left_partial, remember_landed, root::set_aside};
+use crate::backend::copyfile::{landed, left_partial, remember_landed, root::set_aside};
 use crate::backend::undo::leafclaim::Refused;
 use crate::backend::unheld;
 use std::fs::{File, Metadata};
@@ -13,13 +12,14 @@ pub(super) fn left_half_written(
     dst: At,
     stage: &Stage,
     seen: std::io::Result<Metadata>,
+    proof: Option<Proof>,
     e: FleaError,
 ) -> FleaError {
     let seen = seen.as_ref().ok();
     if stage.staged() {
         return discard_copy(p, dst, stage, seen, e);
     }
-    record_partial(p, dst, stage, seen, e)
+    record_partial(p, dst, stage, seen, proof, e)
 }
 
 // The metadata comes from the open file or from the verified return to its old name.
@@ -37,9 +37,9 @@ pub(in crate::backend::copyfile) fn discard_copy(
             super::super::cleanup_error(&mut e, &error);
             match error {
                 Refused::Kept(..) => super::super::kept_cleanup(p, error, e),
-                Refused::Returned(_, meta) => record_partial(p, dst, stage, Some(&meta), e),
+                Refused::Returned(_, meta) => record_partial(p, dst, stage, Some(&meta), None, e),
                 _ if stage.private_folder() => leave_theirs(p, dst, stage, e),
-                _ if stage.still_written(seen) => record_partial(p, dst, stage, seen, e),
+                _ if stage.still_written(seen) => record_partial(p, dst, stage, seen, None, e),
                 _ => leave_theirs(p, dst, stage, e),
             }
         }
@@ -48,7 +48,7 @@ pub(in crate::backend::copyfile) fn discard_copy(
 
 // The name holds an item this copy did not write, so nothing here or in the journal names it for removal.
 fn leave_theirs(p: &mut Progress, dst: At, stage: &Stage, mut e: FleaError) -> FleaError {
-    if stage.needs_sibling_proof() {
+    if stage.needs_named_proof() {
         return retain_stage(p, dst, stage, e);
     }
     p.note_unverified_remnant();
@@ -72,6 +72,7 @@ fn record_partial(
     dst: At,
     stage: &Stage,
     seen: Option<&Metadata>,
+    proof: Option<Proof>,
     e: FleaError,
 ) -> FleaError {
     if stage.private_folder() {
@@ -86,7 +87,7 @@ fn record_partial(
     }
     if let Some(writer) = p.manifest.as_mut() {
         match seen {
-            Some(meta) => writer.record(&named, meta),
+            Some(meta) => writer.record_proved(&named, meta, proof.filter(|_| stage.own_times())),
             None => writer.overflow(),
         }
     }
@@ -110,11 +111,8 @@ pub(super) fn retain_stage(p: &mut Progress, dst: At, stage: &Stage, e: FleaErro
     let path = if stage.private_folder() {
         stage.reported_folder()
     } else {
-        let named = destdir::spelled(dst.named);
-        Some(match stage.sibling_leaf() {
-            Some(leaf) => named.with_file_name(leaf),
-            None => named.into_owned(),
-        })
+        let named = stage.sibling_leaf().map_or_else(|| dst.named.to_path_buf(), |leaf| dst.named.with_file_name(leaf));
+        Some(landed::reported_path(At { at: stage.at(), named: &named }))
     };
     retain_unverified(p, path, e)
 }
@@ -129,6 +127,9 @@ pub(super) fn unfinished(
     e: FleaError,
     discard: bool,
 ) -> FleaError {
+    if stage.is_unnamed() {
+        return e;
+    }
     let seen = if let Some(proof) = proof {
         let discarding_cancelled_copy = discard && !p.for_move && cancelled(p);
         match proof.verify_stream(w, stage.at(), p.cancel, discarding_cancelled_copy) {
@@ -141,7 +142,7 @@ pub(super) fn unfinished(
     if discard {
         discard_copy(p, dst, stage, seen.as_ref().ok(), e)
     } else {
-        left_half_written(p, dst, stage, seen, e)
+        left_half_written(p, dst, stage, seen, proof.copied(), e)
     }
 }
 

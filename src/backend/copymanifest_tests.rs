@@ -1,4 +1,5 @@
 use super::*;
+use std::os::unix::fs::MetadataExt;
 use crate::backend::testdir::TestDir;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -34,8 +35,9 @@ fn records_encode_and_decode_with_their_identity() {
         let meta = std::fs::symlink_metadata(path).unwrap();
         let bytes = encode(&meta, path.as_os_str().as_bytes());
         let back = decode(&bytes).expect("decodes");
-        assert_eq!((back.dev, back.ino, back.kind), (meta.dev(), meta.ino(), meta.mode() & 0o170000));
-        assert_eq!((back.len, back.mtime), (meta.len(), (meta.mtime(), meta.mtime_nsec())));
+        let (dev, ino, kind, len, mtime, _, _) = back.identity().to_parts();
+        assert_eq!((dev, ino, kind), (meta.dev(), meta.ino(), meta.mode() & 0o170000));
+        assert_eq!((len, mtime), (meta.len(), (meta.mtime(), meta.mtime_nsec())));
         assert_eq!(back.rel, PathBuf::from(path.as_os_str()));
     }
     assert!(decode(&[0u8; 10]).is_none(), "a short frame is not a record");
