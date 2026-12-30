@@ -23,11 +23,15 @@ impl Model {
                 wire.listing = value.get("listing").map(|_| count(&value, "listing"));
                 let mut same_folder = true;
                 if let Some(path) = self.pending.take() {
+                    let tab_change = self
+                        .navigation_before
+                        .as_ref()
+                        .is_some_and(|before| before.tab_change);
                     self.empty_at = std::time::Instant::now();
                     let same_path = path == self.path;
                     self.path = path;
-                    self.relist.landed(same_path);
-                    let same = self.prompts.trash.take().is_none() && same_path;
+                    self.relist.landed(same_path && !tab_change);
+                    let same = self.prompts.trash.take().is_none() && same_path && !tab_change;
                     same_folder = same;
                     self.last_directory = Some(self.path.clone());
                     self.cursor = self.restore_cursor.take().unwrap_or(0);
@@ -83,6 +87,7 @@ impl Model {
                 self.fs_requested = None;
                 self.window(wire)?;
                 if let Some(path) = self.restore_path.as_ref().filter(|_| !self.searching) {
+                    self.relist.input.set_locate_pending(true);
                     wire.send(vec![
                         ("c", word("locate")),
                         ("path", word(&path.exact_text())),
@@ -107,9 +112,45 @@ impl Model {
                 {
                     let index = value.get("index").and_then(Json::as_f64).unwrap_or(-1.0);
                     if index >= 0.0 && index < self.total as f64 {
-                        self.cursor = index as usize;
-                        self.window(wire)?;
+                        let index = index as usize;
+                        let filter_state = tui::filter::answered(self).map(|matches| {
+                            (
+                                matches.binary_search(&index).is_ok(),
+                                matches.binary_search(&self.cursor).is_ok(),
+                                matches.first().copied(),
+                            )
+                        });
+                        if let Some((in_filter, cursor_in_filter, first_match)) = filter_state {
+                            let before_cursor = self.cursor;
+                            if in_filter {
+                                self.cursor = index;
+                                if let Some(path) = &self.restore_path
+                                    && self.rows.get(&index).is_some_and(|r| self.row_path(r) == *path)
+                                {
+                                    self.restore_path = None;
+                                }
+                            } else {
+                                self.restore_path = None;
+                                if !cursor_in_filter {
+                                    self.cursor = first_match.unwrap_or(self.top);
+                                }
+                            }
+                            if self.cursor != before_cursor {
+                                self.clear_key_arm();
+                            }
+                            self.window(wire)?;
+                        } else {
+                            if self.cursor != index {
+                                self.clear_key_arm();
+                            }
+                            self.cursor = index;
+                            if !self.filter.is_empty() {
+                                self.name_filter.located_restore = Some(index);
+                            }
+                            self.window(wire)?;
+                        }
                     } else {
+                        self.name_filter.located_restore = None;
                         if !self.search.is_empty() {
                             if let Some(parent) = self.restore_path.as_ref().and_then(|path| path.parent()).map(flea::bytename::exact) {
                                 self.open(parent, wire)?;
@@ -139,6 +180,9 @@ impl Model {
                 if let Some(path) = &self.restore_path
                     && let Some((&i, _)) = self.rows.iter().find(|(_, r)| self.row_path(r) == *path)
                     {
+                        if self.cursor != i {
+                            self.clear_key_arm();
+                        }
                         self.cursor = i;
                         self.restore_path = None;
                         if self.cursor < self.top || self.cursor >= self.top + self.file_capacity() {

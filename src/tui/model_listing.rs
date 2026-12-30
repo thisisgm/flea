@@ -34,7 +34,10 @@ impl Model {
             && self.navigation_before.is_none()
             && self.prompts.trash.is_none()
             && self.search.is_empty();
-        self.relist.input.start(same_folder);
+        let before_target = same_folder
+            .then(|| tui::relist::row_identity(self))
+            .flatten();
+        self.relist.input.start_with(same_folder, before_target);
         self.pending = Some(path.clone());
         let result = wire.send(vec![
             ("c", word("list")),
@@ -100,10 +103,13 @@ impl Model {
         else { tui::filter::visible(self) }
     }
     pub fn restore_navigation(&mut self) {
-        if let Some((back, forward, tab)) = self.navigation_before.take() {
-            self.back = back;
-            self.forward = forward;
-            self.tab = tab;
+        if let Some(before) = self.navigation_before.take() {
+            self.back = before.back;
+            self.forward = before.forward;
+            self.tab = before.tab;
+            if let Some(tabs) = before.tabs {
+                self.tabs = tabs;
+            }
         }
         self.restore_cursor = None;
         self.restore_path = None;
@@ -199,6 +205,7 @@ impl Model {
                 if let Some(row) = self.restore_marks.remove(&path) { self.selected_rows.insert(index as usize, row); }
             }
             if let Some(index) = self.selected.first() { self.cursor = *index; }
+            self.clear_key_arm();
         } else { self.fail_text(tui::words::args("tui.model.restore_deletion", vec![text(value, "error").into()])); }
         self.restore_selection.clear();
         self.restore_marks.clear();
@@ -256,9 +263,15 @@ impl Model {
         self.find.marks.retain(|i, _| self.selected.contains(i));
         self.remember_visible_selection();
     }
+    pub(in crate::tui) fn clear_key_arm(&mut self) {
+        self.key_arm.clear();
+        self.trash_armed_at = None;
+        self.key_arm_targets = None;
+    }
     pub fn invalidate_rows(&mut self) {
         self.parity17.follow = None;
         self.name_filter.reset();
+        self.clear_key_arm();
         self.cancel_taildrop();
         self.rows.clear();
         self.detail.invalidate();

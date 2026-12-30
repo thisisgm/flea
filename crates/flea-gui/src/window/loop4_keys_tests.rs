@@ -373,3 +373,6 @@ mod focus;
 
 #[path = "loop4_refresh_tests.rs"]
 mod refresh;
+
+#[path = "loop4_refresh_r3_tests.rs"]
+mod refresh_r3;

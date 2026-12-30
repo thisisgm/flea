@@ -173,6 +173,7 @@ impl Model {
             drag_anchor: None,
             key_arm: String::new(),
             trash_armed_at: None,
+            key_arm_targets: None,
             preview_generation: 0,
             preview_requested: 0,
             preview_children: None,

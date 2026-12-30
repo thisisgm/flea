@@ -63,6 +63,13 @@ pub struct Tab {
     pub back: Vec<PathBuf>,
     pub forward: Vec<PathBuf>,
 }
+pub struct NavigationBefore {
+    pub back: Vec<PathBuf>,
+    pub forward: Vec<PathBuf>,
+    pub tab: usize,
+    pub tabs: Option<Vec<Tab>>,
+    pub tab_change: bool,
+}
 #[derive(Default)]
 pub struct Deletion {
     pub token: usize,
@@ -208,7 +215,7 @@ pub struct Model {
     pub back: Vec<PathBuf>,
     pub forward: Vec<PathBuf>,
     pub wrap: bool,
-    pub navigation_before: Option<(Vec<PathBuf>, Vec<PathBuf>, usize)>,
+    pub navigation_before: Option<NavigationBefore>,
     pub columns: usize,
     pub completion: String,
     pub completer: super::completion::Completion,
@@ -223,6 +230,7 @@ pub struct Model {
     pub drag_anchor: Option<usize>,
     pub key_arm: String,
     pub trash_armed_at: Option<std::time::Instant>,
+    pub(in crate::tui) key_arm_targets: Option<super::relist::ArmTargets>,
     pub preview_generation: usize,
     pub preview_requested: usize,
     pub preview_children: Option<PathBuf>,

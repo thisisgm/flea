@@ -38,6 +38,115 @@ fn loop4_refresh_trash_confirmation_follows_the_same_file_to_its_new_row(cx: &mu
 }
 
 #[gpui::test]
+fn loop4_r2_dd_does_not_fall_back_from_vanished_marks_to_unmarked_cursor(cx: &mut TestAppContext) {
+    let (shell, mut cx) = ready(cx, "default");
+    shell.update(&mut cx, |shell, _| {
+        let host = shell.panes[0].as_mut().unwrap();
+        let clock = &mut host.pane.clock;
+        clock.use_manual();
+        clock.advance_manual(std::time::Duration::from_millis(100));
+        // Mark alpha (0) and beta (1), keeping cursor on unmarked notes.txt (2).
+        *host.selected = vec![0, 1];
+        host.input.selection.sync(&host.selected);
+    });
+    cx.simulate_keystrokes("d");
+    shell.update_in(&mut cx, |shell, window, cx| {
+        shell.transfer_refresh(0, window, cx)
+    });
+    land(&shell, &mut cx, "/files", vec![row("notes.txt", false)], 2);
+    let locate_id = shell.read_with(&cx, |shell, _| {
+        shell.panes[0]
+            .as_ref()
+            .unwrap()
+            .nav
+            .anchor
+            .as_ref()
+            .and_then(|anchor| anchor.locate)
+    });
+    if let Some(id) = locate_id {
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.receive(
+                    0,
+                    crate::backend::Event::Located(crate::backend::Located {
+                        directory: "/files".into(),
+                        path: String::new(),
+                        index: -1,
+                        id: Some(id),
+                        transfer: 0,
+                        ok: true,
+                        matches: Vec::new(),
+                    }),
+                    window,
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked_with_frame();
+    }
+    shell.read_with(&cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(host.selected.is_empty());
+        assert_eq!(host.pane.cursor, 0);
+    });
+    let _ = sent();
+    cx.simulate_keystrokes("d");
+    assert!(
+        sent().iter().all(|line| !line.contains(r#""c":"trash""#)),
+        "dd must not fall back to unmarked notes.txt after marked files vanish"
+    );
+}
+
+#[gpui::test]
+fn loop4_r2_dd_does_not_carry_across_missing_source_or_kind_change(cx: &mut TestAppContext) {
+    for (before, after) in [
+        (
+            flea::protocol::RowFacts {
+                name: "notes.txt".into(),
+                dir: false,
+                source: None,
+                ..Default::default()
+            },
+            flea::protocol::RowFacts {
+                name: "notes.txt".into(),
+                dir: true,
+                source: Some("1:99:16384".into()),
+                ..Default::default()
+            },
+        ),
+        (
+            row("notes.txt", false),
+            flea::protocol::RowFacts {
+                name: "notes.txt".into(),
+                dir: false,
+                source: None,
+                ..Default::default()
+            },
+        ),
+    ] {
+        let (shell, mut cx) = open_root(cx, "default");
+        land(&shell, &mut cx, "/files", vec![before], 1);
+        shell.update(&mut cx, |shell, _| {
+            let clock = &mut shell.panes[0].as_mut().unwrap().pane.clock;
+            clock.use_manual();
+            clock.advance_manual(std::time::Duration::from_millis(100));
+        });
+        let _ = sent();
+        cx.simulate_keystrokes("d");
+        shell.update_in(&mut cx, |shell, window, cx| {
+            shell.transfer_refresh(0, window, cx)
+        });
+        land(&shell, &mut cx, "/files", vec![after], 2);
+        let _ = sent();
+        cx.simulate_keystrokes("d");
+        assert!(
+            sent().iter().all(|line| !line.contains(r#""c":"trash""#)),
+            "dd must not carry across missing source or replaced entry kind"
+        );
+    }
+}
+
+#[gpui::test]
 fn loop4_refresh_vim_pair_follows_the_same_file_to_its_new_row(cx: &mut TestAppContext) {
     let (shell, cx) = refreshed_pair(cx, "vim", "g");
     assert_eq!(

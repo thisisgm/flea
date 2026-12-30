@@ -138,11 +138,13 @@ pub(super) fn run(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
             if m.tabs.len() == 1 {
                 m.quit = true;
             } else {
-                tui::fuzzy_jump::close(m);
-                m.filter.clear();
-                if m.editor.as_ref().is_some_and(|editor| editor.kind == "filter") {
-                    m.editor = None;
-                }
+                m.navigation_before = Some(super::NavigationBefore {
+                    back: m.back.clone(),
+                    forward: m.forward.clone(),
+                    tab: m.tab,
+                    tabs: Some(m.tabs.clone()),
+                    tab_change: true,
+                });
                 m.tabs.remove(m.tab);
                 m.tab = m.tab.min(m.tabs.len() - 1);
                 m.restore_cursor = Some(m.tabs[m.tab].cursor);
@@ -150,7 +152,6 @@ pub(super) fn run(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
                 m.forward = m.tabs[m.tab].forward.clone();
                 let p = m.tabs[m.tab].path.clone();
                 m.open(p, w)?;
-                m.relist.input.start(false);
             }
         }
         "preview" => {

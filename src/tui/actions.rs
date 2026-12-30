@@ -3,7 +3,7 @@ use super::{
     editor::Editor,
     input::Key,
     keymap::Map,
-    model::{Model, Tab},
+    model::{Model, NavigationBefore, Tab},
     wire::{word, Wire},
 };
 use crate::jsondoc::Json;
@@ -35,18 +35,29 @@ pub(super) fn dispatch_key(
     map: &Map,
     wire: &mut Wire,
 ) -> io::Result<()> {
+    let at = (model.relist.clock)();
+    dispatch_key_at(model, key, at, map, wire)
+}
+
+pub(super) fn dispatch_key_at(
+    model: &mut Model,
+    key: &Key,
+    at: std::time::Instant,
+    map: &Map,
+    wire: &mut Wire,
+) -> io::Result<()> {
+    let raw_key = key;
     let action_key = if model.editor.is_none() {
         key.for_action()
     } else {
         std::borrow::Cow::Borrowed(key)
     };
     let key = action_key.as_ref();
-    let line_feed = key.name == "LineFeed";
-    let legacy_ctrl_h = key.name == "LegacyCtrlH";
-    let legacy_return = line_feed.then(|| Key::named("Return", ""));
-    let legacy_backspace = legacy_ctrl_h.then(|| Key::named("Backspace", ""));
+    let legacy_return = (key.name == "LineFeed").then(|| Key::named("Return", ""));
+    let legacy_backspace = (key.name == "LegacyCtrlH").then(|| Key::named("Backspace", ""));
     let key = legacy_return.as_ref().or(legacy_backspace.as_ref()).unwrap_or(key);
     let armed = std::mem::take(&mut model.key_arm);
+    let armed_targets = model.key_arm_targets.take();
     super::editor_input::enter_once::cancel(model, key);
     if model.choose_pending {
         if matches!(
@@ -203,34 +214,21 @@ pub(super) fn dispatch_key(
         }
         return Ok(());
     }
-    let legacy_jump = (line_feed && !model.choosing).then(|| Key::named("J", "ctrl"));
-    // Legacy byte 8 keeps Backspace unless the terminal preset actually binds Ctrl+H here.
-    let legacy_hidden = (legacy_ctrl_h && !armed.starts_with("prefix:"))
-        .then(|| Key::character('H', "ctrl"))
-        .filter(|ctrl_h| !map.action(ctrl_h, &model.preset).is_empty());
-    let key = legacy_jump.as_ref().or(legacy_hidden.as_ref()).unwrap_or(key);
-    if key.name == "Paste" {
+    if raw_key.name == "Paste" {
         return Ok(());
     }
-    let mut action =
-        if model.choosing && key.mods.is_empty() && matches!(key.name.as_str(), "Return" | "Enter")
-        {
-            "open".into()
-        } else {
-            super::fuzzy_jump::cycle(model, key, map, &armed)
-                .unwrap_or_else(|| map.action(key, &model.preset))
-        };
-    if action.is_empty() && key.text == "F" && matches!(key.mods.as_str(), "" | "shift") {
-        action = "convert".into();
-    }
-    if let Some(prefix) = armed.strip_prefix("prefix:") {
-        action = map.sequence(prefix, key, &model.preset, "listing");
-        if action.is_empty() {
-            if key.name != "Escape" {
-                model.fail_key("tui.actions.no_action_for_that_key_sequence");
-            }
-            return Ok(());
+    let mut action = super::relist::resolve_listing_action(
+        model,
+        raw_key,
+        map,
+        &armed,
+        super::fuzzy_jump::standing(model),
+    );
+    if armed.starts_with("prefix:") && action.is_empty() {
+        if key.name != "Escape" {
+            model.fail_key("tui.actions.no_action_for_that_key_sequence");
         }
+        return Ok(());
     }
     if action.starts_with("prefix:") {
         model.key_arm = action;
@@ -251,14 +249,19 @@ pub(super) fn dispatch_key(
         action.as_str(),
         "copyArm" | "cutArm" | "pasteArm" | "cursorFirstArm" | "trashArm"
     ) {
-        const TRASH_ARM: std::time::Duration = std::time::Duration::from_millis(1500);
-        let expired = action == "trashArm"
-            && model
-                .trash_armed_at
-                .is_none_or(|at| at.elapsed() >= TRASH_ARM);
-        if armed != action || expired {
+        const ARM_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500);
+        let current_targets = (action != "cursorFirstArm")
+            .then(|| super::relist::arm_targets(model, &action))
+            .flatten();
+        let targets_match = action == "cursorFirstArm"
+            || (armed_targets.is_some() && armed_targets == current_targets);
+        let expired = model
+            .trash_armed_at
+            .is_none_or(|armed_at| at.saturating_duration_since(armed_at) >= ARM_TIMEOUT);
+        if armed != action || expired || !targets_match {
+            model.trash_armed_at = Some(at);
+            model.key_arm_targets = current_targets;
             if action == "trashArm" {
-                model.trash_armed_at = Some(std::time::Instant::now());
                 let arm = if key.text.is_empty() {
                     key.name.as_str()
                 } else {

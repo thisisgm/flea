@@ -13,14 +13,17 @@ impl Held {
             .map_or(0, |_| self.arm.stamp)
     }
 
-    pub(crate) fn refresh_arm(&mut self, seat: Seat, same_file: bool) {
+    pub(crate) fn refresh_arm(&mut self, seat: Seat, same_scope: bool, same_targets: bool) {
         let Some(previous) = self.seat else { return };
-        if same_file
-            && previous.listing != seat.listing
-            && let Some(next) = previous.refreshed(seat)
-        {
-            self.seat = Some(next);
-        } else if !same_file || previous != seat {
+        if !same_scope {
+            self.disarm();
+        } else if previous.listing != seat.listing {
+            if same_targets && let Some(next) = previous.refreshed(seat) {
+                self.seat = Some(next);
+            } else {
+                self.disarm();
+            }
+        } else if previous != seat {
             self.disarm();
         }
     }
@@ -42,7 +45,6 @@ impl Shell {
             return self.fileops_no_trash(side, cx);
         }
         let now = host.pane.now();
-        self.keyboard.capture_sequence_row(&host.pane);
         let held = &mut self.operations.fileops;
         // A pair belongs to one listing, cursor, view and pane; a press anywhere else arms again.
         if held.seat != Some(seat) {
@@ -51,10 +53,14 @@ impl Shell {
         held.seat = Some(seat);
         if held.arm.press(now) == trash::Press::Act {
             held.seat = None;
+            self.keyboard.clear_sequence_row();
             self.status_messages(cx, |messages, now| messages.owner_stamp(0, now));
             return self.fileops_trash(side, None, cx);
         }
         let stamp = held.arm.stamp;
+        if let Some(host) = self.panes[side].as_ref() {
+            self.keyboard.capture_sequence_row(host);
+        }
         let rows = self.fileops_targets(side).map_or(0, |(_, rows)| rows.len());
         let prompt = trash::trash_prompt(&self.locale.catalog, &self.fileops_preset(), rows);
         if let Some(host) = self.panes[side].as_mut() {

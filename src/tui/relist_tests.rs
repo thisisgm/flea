@@ -189,3 +189,7 @@ fn a_failed_navigation_preserves_the_current_folders_owed_relist() {
 
 #[path = "relist_input_tests.rs"]
 mod input;
+#[path = "relist_r2_tests.rs"]
+mod r2;
+#[path = "relist_r3_tests.rs"]
+mod r3;

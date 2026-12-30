@@ -1,11 +1,16 @@
 use super::*;
-use crate::tui;
 
 pub(in crate::tui) fn navigate(m: &mut Model, path: PathBuf, w: &mut Wire) -> io::Result<()> {
     if m.pending.is_some() {
         return Ok(());
     }
-    m.navigation_before = Some((m.back.clone(), m.forward.clone(), m.tab));
+    m.navigation_before = Some(super::NavigationBefore {
+        back: m.back.clone(),
+        forward: m.forward.clone(),
+        tab: m.tab,
+        tabs: None,
+        tab_change: false,
+    });
     m.back.push(m.path.clone());
     m.forward.clear();
     m.open(path, w)
@@ -14,7 +19,13 @@ pub(super) fn history(m: &mut Model, forward: bool, w: &mut Wire) -> io::Result<
     if m.pending.is_some() {
         return Ok(());
     }
-    m.navigation_before = Some((m.back.clone(), m.forward.clone(), m.tab));
+    m.navigation_before = Some(super::NavigationBefore {
+        back: m.back.clone(),
+        forward: m.forward.clone(),
+        tab: m.tab,
+        tabs: None,
+        tab_change: false,
+    });
     let next = if forward {
         m.forward.pop()
     } else {
@@ -40,6 +51,7 @@ pub(super) fn tab_full(m: &mut Model) -> bool {
 }
 // Both arms push a fresh tab on the given path and switch to it.
 pub(super) fn push_tab(m: &mut Model, path: std::path::PathBuf, w: &mut Wire) -> io::Result<()> {
+    let tabs = m.tabs.clone();
     m.tabs.push(Tab {
         path,
         cursor: 0,
@@ -47,7 +59,7 @@ pub(super) fn push_tab(m: &mut Model, path: std::path::PathBuf, w: &mut Wire) ->
         forward: Vec::new(),
     });
     let index = m.tabs.len() - 1;
-    tab(m, index, w)
+    tab_with_rollback(m, index, Some(tabs), w)
 }
 // The folders the other tabs show, so the backend keeps their settled sizes across this listing.
 pub(in crate::tui) fn other_tabs(m: &Model) -> Json {
@@ -55,15 +67,24 @@ pub(in crate::tui) fn other_tabs(m: &Model) -> Json {
     Json::Arr(paths.map(|(_, tab)| word(&tab.path.exact_text())).collect())
 }
 pub(super) fn tab(m: &mut Model, index: usize, w: &mut Wire) -> io::Result<()> {
+    tab_with_rollback(m, index, None, w)
+}
+fn tab_with_rollback(
+    m: &mut Model,
+    index: usize,
+    tabs: Option<Vec<Tab>>,
+    w: &mut Wire,
+) -> io::Result<()> {
     if m.pending.is_some() || index >= m.tabs.len() || index == m.tab {
         return Ok(());
     }
-    tui::fuzzy_jump::close(m);
-    m.filter.clear();
-    if m.editor.as_ref().is_some_and(|editor| editor.kind == "filter") {
-        m.editor = None;
-    }
-    m.navigation_before = Some((m.back.clone(), m.forward.clone(), m.tab));
+    m.navigation_before = Some(super::NavigationBefore {
+        back: m.back.clone(),
+        forward: m.forward.clone(),
+        tab: m.tab,
+        tabs: tabs.or_else(|| Some(m.tabs.clone())),
+        tab_change: true,
+    });
     m.tabs[m.tab] = Tab {
         path: m.path.clone(),
         cursor: m.cursor,
