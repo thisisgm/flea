@@ -64,7 +64,7 @@ fn listed(entry: &Entry) -> Result<Entry, FleaError> {
         )));
     };
     // Only the item trashed at this step's own time is this step's; a later item from the same place is refused.
-    if !matches_time(&entry.trashed_at, one) {
+    if !matches_time(&entry.trashed_at, deletion_date(&one.uri).as_deref()) {
         return Err(err(&format!("that item was trashed at {} but the Trash holds no item from that time, so it cannot be restored", shown(&entry.trashed_at))));
     }
     Ok((*one).clone())
@@ -119,15 +119,17 @@ const DELETION_SKEW_SECS: i64 = 5;
 // A chunk's stamp is taken as its gio call begins, and that call ends within TRASH_TIMEOUT plus TRASH_KILL_AFTER.
 pub(super) const CHUNK_SECS: i64 = 11;
 
-// True when the candidate's own deletion date falls in this step's chunk; an unreadable date is not evidence of another item.
-fn matches_time(trashed_at: &str, candidate: &Entry) -> bool {
-    let Some(date) = deletion_date(&candidate.uri) else {
-        return true;
+// A valid journal stamp allows the fallback only when the provider has no deletion date.
+fn matches_time(trashed_at: &str, date: Option<&str>) -> bool {
+    let Some(was) = stamp_secs(trashed_at) else {
+        return false;
     };
-    let (Some(was), Some(now)) = (stamp_secs(trashed_at), stamp_secs(&date)) else {
-        return true;
-    };
-    (-DELETION_SKEW_SECS..=CHUNK_SECS + DELETION_SKEW_SECS).contains(&(now - was))
+    match date {
+        None | Some("") => true,
+        Some(date) => stamp_secs(date).is_some_and(|now| {
+            (-DELETION_SKEW_SECS..=CHUNK_SECS + DELETION_SKEW_SECS).contains(&(now - was))
+        }),
+    }
 }
 
 // The Trash's own deletion date for one listed URI, in DeletionDate form.
@@ -177,7 +179,12 @@ pub(super) fn stamp_secs(stamp: &str) -> Option<i64> {
     {
         return None;
     }
-    let num = |from: usize, to: usize| stamp[from..to].parse::<i64>().ok();
+    let num = |from: usize, to: usize| {
+        if !bytes[from..to].iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        stamp[from..to].parse::<i64>().ok()
+    };
     let date = days_from_civil(num(0, 4)?, num(5, 7)?, num(8, 10)?);
     Some(
         date * SECS_PER_DAY
@@ -210,3 +217,27 @@ pub(crate) fn err(msg: &str) -> FleaError {
         msg: msg.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{stamp_secs, SECS_PER_DAY};
+
+    #[test]
+    fn trash_stamp_requires_ascii_digits() {
+        for malformed in [
+            "2026-01-01T00:00:+5",
+            "+026-01-01T00:00:05",
+            "2026--1-01T00:00:05",
+            "2026-01-01T00:00:\u{ff15}",
+        ] {
+            assert_eq!(stamp_secs(malformed), None, "{malformed}");
+        }
+        assert_eq!(stamp_secs("1969-12-31T23:59:59"), Some(-1));
+        assert_eq!(stamp_secs("1970-01-01T00:00:00"), Some(0));
+        assert_eq!(stamp_secs("1970-01-01T23:59:59"), Some(SECS_PER_DAY - 1));
+    }
+}
+
+#[cfg(kani)]
+#[path = "trashrestore_proofs.rs"]
+mod proofs;

@@ -209,7 +209,6 @@ impl Policy {
     pub fn place(&self, src: &Path, dst: PathBuf, here: bool, moving: bool) -> Place {
         self.place_with(src, dst, here, moving, None)
     }
-
     pub(crate) fn place_in(&self, src: &Path, dst: PathBuf, here: bool, moving: bool, table: &Table, dir_remote: bool) -> Place {
         self.place_with(src, dst, here, moving, Some((table, dir_remote)))
     }
@@ -375,7 +374,8 @@ pub(crate) fn landed(ops: &mut Ops, turn: usize, question: Question) -> bool {
     }
     latest
 }
-
+#[cfg(kani)]
+mod proofs;
 #[path = "collide_ask.rs"]
 mod ask;
 #[cfg(test)]

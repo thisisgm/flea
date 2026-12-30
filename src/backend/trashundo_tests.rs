@@ -126,6 +126,21 @@ fn undo_takes_an_item_deleted_anywhere_inside_the_chunk_that_began_at_the_stamp(
 }
 
 #[test]
+fn trash_undo_refuses_a_malformed_journal_stamp() {
+    assert!(!restores_at("2026-01-01T00:00:+5", "2026-01-01T01:00:05"));
+}
+
+#[test]
+fn trash_undo_refuses_a_malformed_provider_date() {
+    assert!(!restores_at("2026-01-01T00:00:05", "2026-01-01T01:00:+5"));
+}
+
+#[test]
+fn trash_undo_accepts_an_unavailable_provider_date() {
+    assert!(restores_at("2026-01-01T00:00:05", ""));
+}
+
+#[test]
 fn a_chunk_is_stamped_before_gio_starts_trashing_it() {
     let d = crate::backend::testdir::TestDir::new("trash-undo-stamp");
     let (can, file) = (d.dir("can"), d.file("s.txt", "stamp bytes"));

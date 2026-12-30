@@ -384,3 +384,7 @@ fn recover_entries(root: &Path, entries: impl IntoIterator<Item = std::io::Resul
 #[cfg(test)]
 #[path = "recovery_tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "recovery_proofs.rs"]
+mod proofs;

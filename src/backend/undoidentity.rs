@@ -191,3 +191,7 @@ pub(crate) fn born_differs(was: Option<(u64, u32)>, now: Option<(u64, u32)>) -> 
 #[cfg(test)]
 #[path = "undo_sshfs_tests.rs"]
 mod sshfs_tests;
+
+#[cfg(kani)]
+#[path = "undoidentity_proofs.rs"]
+mod proofs;

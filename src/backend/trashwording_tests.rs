@@ -8,6 +8,8 @@ fn live(source: &'static str) -> &'static str {
 fn assert_shown(cases: &[(Outcome, &str)], retired: &[&str]) {
     for (file, source) in [
         ("trashbrowse.rs", live(include_str!("trashbrowse.rs"))),
+        ("trashbrowse/listing.rs", include_str!("trashbrowse/listing.rs")),
+        ("trashbrowse/session.rs", include_str!("trashbrowse/session.rs")),
         ("trashdelete.rs", live(include_str!("trashdelete.rs"))),
         ("trashdelete/recovery.rs", live(include_str!("trashdelete/recovery.rs"))),
     ] {

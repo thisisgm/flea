@@ -3,7 +3,8 @@ use super::*;
 #[path = "inode_marks.rs"]
 mod marks;
 pub(super) use marks::InodeMarks;
-
+#[cfg(kani)]
+mod proofs;
 const O_PATH: i32 = 0o10000000;
 const MAX_REVIEW_HANDLES: usize = 256;
 static HELD_REVIEW_HANDLES: AtomicUsize = AtomicUsize::new(0);
@@ -393,7 +394,6 @@ fn staged_identity(path: &Path) -> std::io::Result<Identity> {
 fn location(file: &File) -> Result<PathBuf, Refusal> {
     proc_link(file).map_err(|_| changed())
 }
-
 fn proc_link(file: &File) -> std::io::Result<PathBuf> {
     std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
 }

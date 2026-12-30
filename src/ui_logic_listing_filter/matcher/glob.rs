@@ -148,3 +148,7 @@ mod tests {
 #[cfg(test)]
 #[path = "glob_tests.rs"]
 mod wide_tests;
+
+#[cfg(kani)]
+#[path = "glob_proofs.rs"]
+mod proofs;

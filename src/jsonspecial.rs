@@ -112,3 +112,7 @@ unsafe fn neon(bytes: &[u8]) -> Option<usize> {
 #[cfg(test)]
 #[path = "jsonspecial_tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "jsonspecial_proofs.rs"]
+mod proofs;

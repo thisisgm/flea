@@ -100,7 +100,11 @@ fn find_short(hay: &[u8], needle: &[u8]) -> Option<usize> {
     };
     let starts = &hay[..=hay.len() - needle.len()];
     let mut scanned = 0;
-    for at in memchr::memchr2_iter(first, first.to_ascii_uppercase(), starts) {
+    #[cfg(kani)]
+    let candidates = proofs::candidate_offsets(starts, first);
+    #[cfg(not(kani))]
+    let candidates = memchr::memchr2_iter(first, first.to_ascii_uppercase(), starts);
+    for at in candidates {
         steps(at + 1 - scanned);
         scanned = at + 1;
         if same_ascii(&hay[at + 1..at + needle.len()], rest) {
@@ -187,3 +191,7 @@ fn glob_prefix_ascii(mut hay: &[u8], parts: &[Part], scratch: &mut [u128]) -> Op
     }
     Some(len - hay.len())
 }
+
+#[cfg(kani)]
+#[path = "glob_ascii_proofs.rs"]
+mod proofs;
