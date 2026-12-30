@@ -236,3 +236,39 @@ fn tagged_destination_already_shown_stays_quiet_on_late_moved_to() {
     assert_eq!(h.st.generation, stamp);
     h.close();
 }
+
+#[test]
+fn hidden_stage_rename_back_refreshes_equal_facts_only_for_nonempty_destination() {
+    use crate::backend::windowreq;
+
+    for (before_bytes, after_bytes) in [("", ""), ("old", "new")] {
+        let dir = TestDir::new("hidden-stage-rename-back");
+        let needle = dir.file("needle", before_bytes);
+        let stage = dir.join(".stage");
+        let mut h = R2NoopHarness::open(&dir, "needle", 10, false);
+        let stamp = h.st.generation;
+        let (mut shown, _) = windowreq::window_metas(&mut h.st, 0, 1).unwrap();
+
+        std::fs::rename(&needle, &stage).unwrap();
+        if before_bytes != after_bytes {
+            std::fs::write(&stage, after_bytes).unwrap();
+        }
+        std::fs::rename(&stage, &needle).unwrap();
+        assert_eq!(std::fs::read(&needle).unwrap(), after_bytes.as_bytes());
+
+        // Model a filesystem timestamp tie while still checking the actual inode and size.
+        let (current, _) = windowreq::window_metas(&mut h.st, 0, 1).unwrap();
+        shown[0].mtime = current[0].mtime;
+        shown[0].watch.as_mut().unwrap().ctime = current[0].watch.unwrap().ctime;
+        assert!(shown == current, "staging preserves all other published facts");
+        h.st.search_remap.window.record(stamp, 0, &shown);
+
+        h.watch_core().wait_touched(Path::new("needle"));
+        let wire = h.drain_worker_delta();
+        let expected = usize::from(before_bytes != after_bytes);
+        assert_eq!(h.st.generation, stamp + expected as u64, "destination {before_bytes:?}: {wire}");
+        assert_eq!(wire.matches(r#""t":"listed""#).count(), expected, "{wire}");
+        assert!(h.drain_worker_delta().is_empty(), "one batch can only refresh once");
+        h.close();
+    }
+}

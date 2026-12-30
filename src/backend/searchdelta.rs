@@ -1,6 +1,6 @@
 // Recursive events are reconciled into the index before the loop publishes a standing-query answer.
 use super::searchsession::{AnswerDebt, Session};
-use super::searchwatch::{Delta, RowTouch};
+use super::searchwatch::{Delta, RowTouch, TOUCHED_CAP};
 use super::state::Held;
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::ffi::OsStrExt;
@@ -12,6 +12,7 @@ mod noop;
 #[path = "searchwatchmeta.rs"]
 mod watch_meta;
 pub(super) use watch_meta::ShownWindow;
+use watch_meta::WindowChange;
 pub(crate) use noop::{publish_answer, PatchImpact, Shown, StructuralDelta};
 #[cfg(test)]
 use noop::publish_delta_answer;
@@ -188,18 +189,33 @@ impl Session {
 
 impl StructuralDelta {
     fn merge_touches(&mut self, paths: BTreeSet<PathBuf>, mut row_touches: BTreeMap<PathBuf, RowTouch>, all: bool) {
+        let may_drop_detail = self.touched_all || all || self.touched.len() + paths.len() > TOUCHED_CAP;
+        let own_write = may_drop_detail
+            && self.row_touches.values().chain(row_touches.values()).any(|kind| *kind == RowTouch::OwnWrite);
+        self.update_touches(all, |delta| {
+            for path in paths {
+                if let Some(kind) = row_touches.remove(&path) {
+                    delta.record_row_touch(path, kind);
+                } else {
+                    delta.record_touched(path);
+                }
+                if delta.touched_all {
+                    break;
+                }
+            }
+        });
+        self.force_emit |= self.touched_all && own_write;
+    }
+
+    pub(super) fn update_touches(&mut self, all: bool, update: impl FnOnce(&mut Delta)) {
         let mut delta = Delta {
             touched: std::mem::take(&mut self.touched),
             row_touches: std::mem::take(&mut self.row_touches),
             touched_all: self.touched_all || all,
             ..Delta::default()
         };
-        for path in paths {
-            if let Some(kind) = row_touches.remove(&path) {
-                delta.record_row_touch(path, kind);
-            } else {
-                delta.record_touched(path);
-            }
+        if !delta.touched_all {
+            update(&mut delta);
         }
         self.touched_all = delta.touched_all;
         if !delta.touched_all {
@@ -207,33 +223,6 @@ impl StructuralDelta {
             self.row_touches = delta.row_touches;
         }
     }
-}
-
-pub(super) fn displayed_touch_changed(
-    st: &super::state::State,
-    count: usize,
-    touched: &BTreeSet<PathBuf>,
-    row_touches: &BTreeMap<PathBuf, RowTouch>,
-) -> bool {
-    let head_end = count.min(st.listing.len());
-    if touched.is_empty() {
-        return false;
-    }
-    let mut mounts = None;
-    // A trailing CLOSE_WRITE or MOVED_TO can describe a row the preceding answer already read.
-    let mut hit = |row: usize| {
-        let rel = flea::bytename::text_path(st.listing.name(row));
-        touched.contains(rel.as_ref())
-            && st.search_remap.window.touched_row_changed(
-                st, row, &rel, row_touches.get(rel.as_ref()).copied(), &mut mounts,
-            )
-    };
-    (0..head_end).any(&mut hit)
-        || st
-            .window_meta
-            .keys()
-            .copied()
-            .any(|row| row >= head_end && row < st.listing.len() && hit(row))
 }
 
 // Handles metadata-only or empty deltas inline so off-screen writes never freeze, hop threads, or re-rank.
@@ -297,21 +286,23 @@ pub(crate) fn apply_meta_delta(
     if query.is_empty() || st.held != Held::Walk || st.base != session.scope {
         return;
     }
-    let row_hit = displayed_touch_changed(st, count, &delta.touched, &delta.row_touches);
     let size_hit = super::answersizes::affects_displayed(
         &st.listing,
         &st.dirsizes,
         &delta.touched,
         delta.touched_all,
     );
-    let indirect = !row_hit && !size_hit
-        && st.search_remap.window.changed(st, delta.touched_all);
-    if !row_hit && !size_hit && !indirect {
+    let changed = if size_hit {
+        WindowChange::Indirect
+    } else {
+        st.search_remap.window.changed(st, count, &delta.touched, &delta.row_touches, delta.touched_all)
+    };
+    if changed == WindowChange::Unchanged {
         return;
     }
     super::searchremap::unfreeze_if_current(st);
     super::searchremap::freeze_refresh(st);
-    let touched = (!delta.touched_all && !size_hit && !indirect).then_some(&delta.touched);
+    let touched = (!delta.touched_all && changed == WindowChange::Touched).then_some(&delta.touched);
     super::searchreq::emit_session_refresh(out, st, tb, pool, r#gen, count, touched);
 }
 

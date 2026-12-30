@@ -63,6 +63,10 @@ impl Drop for PatchGuards {
     }
 }
 
+thread_local! {
+    pub(super) static DEADLINE_ROWS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
 #[test]
 fn bounded_gvfs_uses_call_deadline_and_bounds_hung_and_slow_streams() {
     assert_eq!(gvfs_budget(), iomount::CALL_DEADLINE);
@@ -75,6 +79,7 @@ fn bounded_gvfs_uses_call_deadline_and_bounds_hung_and_slow_streams() {
     let mount1 = iomount::mount_key(&root1, &body1);
     let hung = script(&d1, "hung-gio", "#!/bin/sh\nexec sleep 10\n");
     // The parent knows the PID even when the deadline expires before the script runs.
+    let _ = gvfslist::take_test_gio_pid();
     let start = Instant::now();
     let err = bounded_with(
         &root1,
@@ -120,22 +125,24 @@ while [ "$i" -lt 80 ]; do
 done
 "#,
     );
+    DEADLINE_ROWS.set(None);
     let start2 = Instant::now();
     let err2 = bounded_with(
         &root2,
         &body2,
         ReadOptions { follow: true },
         &slow,
-        Duration::from_millis(250),
+        Duration::from_secs(1),
     )
     .err()
     .expect("slow endless stream must trip total deadline");
     assert!(
-        start2.elapsed() < Duration::from_secs(1),
+        start2.elapsed() < Duration::from_secs(2),
         "slow stream ran for {:?} past total bound",
         start2.elapsed()
     );
     assert!(err2.msg.contains("is not responding"), "got {}", err2.msg);
+    assert!(DEADLINE_ROWS.take().is_some_and(|rows| rows > 0), "total deadline must cut an active stream");
     assert_pid_dead(gvfslist::take_test_gio_pid().expect("slow gio was spawned"));
     iomount::clear_stuck(&mount2);
 }

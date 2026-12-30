@@ -1,4 +1,6 @@
 // Suppresses wire re-emission when a structural watch delta leaves the standing search answer unchanged.
+use super::super::searchwatch::RowTouch;
+use super::WindowChange;
 use crate::backend::answersizes;
 use crate::backend::listing::Listing;
 use crate::backend::searchindex::GioRow;
@@ -9,7 +11,6 @@ use crate::backend::searchtags::Tags;
 use crate::backend::state::{Held, State, Tables};
 use crate::backend::thumbs::Pool;
 use std::collections::{BTreeMap, BTreeSet};
-use super::super::searchwatch::RowTouch;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -159,15 +160,10 @@ fn try_suppress_delta(
     {
         return false;
     }
-    if super::displayed_touch_changed(st, answer.count, &delta.touched, &delta.row_touches)
-        || answersizes::affects_displayed(
-            &st.listing,
-            &st.dirsizes,
-            &delta.touched,
-            delta.touched_all,
-        )
+    if answersizes::affects_displayed(&st.listing, &st.dirsizes, &delta.touched, delta.touched_all)
         || (delta.touched_all || !delta.touched.is_empty())
-            && st.search_remap.window.changed(st, true)
+            && st.search_remap.window.changed(st, answer.count, &delta.touched, &delta.row_touches, true)
+                != WindowChange::Unchanged
     {
         return false;
     }

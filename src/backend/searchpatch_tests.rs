@@ -270,3 +270,31 @@ fn an_unwatched_own_write_checks_the_standing_answer_without_a_membership_change
     assert_eq!((updated.r#gen, updated.total), (7, 1));
     assert!(updated.watch_delta.unwrap().touched.contains(Path::new("hit.txt")));
 }
+
+#[test]
+fn unwatched_own_writes_drop_detail_at_the_cap_and_force_an_answer() {
+    let d = TestDir::new("patch-unwatched-cap");
+    let paths: Vec<_> = (0..=4096).map(|i| d.file(&format!("hit-{i:04}.txt"), "")).collect();
+    let scope = scope_of(&d);
+    let mut session = Session::open_sync(&scope, &scope, false);
+    session.watch = None;
+    assert_eq!(session.query(7, "hit", 1).unwrap().total, paths.len());
+
+    assert!(session.patch_after_writes(&paths[..4096]));
+    assert!(session.patch_after_writes(&paths[..1]));
+    let pending = session.pending_delta.as_ref().unwrap();
+    assert_eq!((pending.touched.len(), pending.row_touches.len()), (4096, 4096));
+    assert!(!pending.touched_all && !pending.force_emit);
+
+    assert!(session.patch_after_writes(&paths[4096..]));
+    let answer = session.answer_watch_delta(Default::default()).unwrap();
+    assert_eq!((answer.r#gen, answer.total), (7, paths.len()));
+    let delta = answer.watch_delta.unwrap();
+    assert!(delta.touched_all && delta.force_emit);
+    assert!(delta.touched.is_empty() && delta.row_touches.is_empty());
+
+    assert!(session.patch_after_writes(&paths[..1]));
+    let watch = crate::backend::searchdelta::StructuralDelta { touched_all: true, ..Default::default() };
+    let merged = session.answer_watch_delta(watch).unwrap().watch_delta.unwrap();
+    assert!(merged.touched_all && merged.force_emit, "watch overflow also loses own-write detail");
+}

@@ -25,7 +25,7 @@ const STRUCTURAL: u32 = CREATE | DELETE | MOVED_FROM | MOVED_TO;
 const ISDIR: u32 = 0x4000_0000;
 const MASK: u32 =
     STRUCTURAL | ATTRIB | CLOSE_WRITE | DELETE_SELF | MOVE_SELF | UNMOUNT;
-const TOUCHED_CAP: usize = 4096;
+pub(super) const TOUCHED_CAP: usize = 4096;
 #[path = "searchwatch_events.rs"]
 mod events;
 
@@ -41,17 +41,19 @@ unsafe extern "C" {
     fn write(fd: c_int, bytes: *const c_void, count: usize) -> isize;
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum RowTouch {
+    Destination,
     Close,
     Changed,
+    OwnWrite,
 }
 
 #[derive(Default)]
 pub(crate) struct Delta {
     pub dirs: BTreeSet<PathBuf>,
     pub resets: BTreeSet<PathBuf>,
-    // Non-structural content/attribute writes; bounded so a recursive chmod cannot bloat memory.
+    // Paths needing a row or directory-size check, bounded for large batches.
     pub touched: BTreeSet<PathBuf>,
     pub(super) row_touches: BTreeMap<PathBuf, RowTouch>,
     pub touched_all: bool,
@@ -77,7 +79,7 @@ impl Delta {
         if self.touched_all {
             return;
         }
-        if self.touched.len() >= TOUCHED_CAP {
+        if self.touched.len() >= TOUCHED_CAP && !self.touched.contains(&path) {
             self.touched.clear();
             self.row_touches.clear();
             self.touched_all = true;
@@ -87,15 +89,15 @@ impl Delta {
     }
 
     pub(super) fn record_row_touch(&mut self, path: PathBuf, kind: RowTouch) {
-        if self.touched_all || self.touched.len() >= TOUCHED_CAP {
-            self.record_touched(path);
+        if self.touched_all {
             return;
         }
-        self.touched.insert(path.clone());
-        let recorded = self.row_touches.entry(path).or_insert(kind);
-        if matches!(kind, RowTouch::Changed) {
-            *recorded = kind;
+        self.record_touched(path.clone());
+        if self.touched_all {
+            return;
         }
+        let recorded = self.row_touches.entry(path).or_insert(kind);
+        *recorded = (*recorded).max(kind);
     }
 }
 

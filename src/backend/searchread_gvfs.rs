@@ -165,6 +165,8 @@ pub(in crate::backend) fn read_gvfs_rows(
             }
             Err(gvfslist::GioListError::Cancelled) => {
                 if !cancel(rows.get()) && expired() {
+                    #[cfg(test)]
+                    tests::DEADLINE_ROWS.set(Some(rows.get()));
                     iomount::mark_stuck(&mount);
                     return GvfsRead::TimedOut(timeout_err());
                 }

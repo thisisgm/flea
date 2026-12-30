@@ -1,6 +1,15 @@
 // Compare the rows actually sent to the last viewport after a recursive watch batch.
 use super::super::{iomount, meta, mountinfo::MountTable, searchwatch::RowTouch, state::State, statx, windowreq};
-use std::{path::Path, sync::Arc};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+#[derive(PartialEq, Eq)]
+pub(super) enum WindowChange {
+    Unchanged,
+    Touched,
+    Indirect,
+}
 
 #[derive(Default)]
 pub(in crate::backend) struct ShownWindow {
@@ -22,51 +31,66 @@ impl ShownWindow {
         self.rows.extend_from_slice(rows);
     }
 
-    pub(super) fn touched_row_changed(
+    pub(super) fn changed(
         &self,
         st: &State,
-        row: usize,
-        rel: &Path,
-        touch: Option<RowTouch>,
-        mounts: &mut Option<Option<Arc<MountTable>>>,
-    ) -> bool {
-        if self.generation != st.generation {
-            return true;
+        count: usize,
+        touched: &BTreeSet<PathBuf>,
+        row_touches: &BTreeMap<PathBuf, RowTouch>,
+        all: bool,
+    ) -> WindowChange {
+        let len = st.listing.len();
+        if len == 0 {
+            return WindowChange::Unchanged;
         }
-        let Some(shown) = row.checked_sub(self.start).and_then(|offset| self.rows.get(offset)) else {
-            return true;
-        };
-        match touch {
-            Some(RowTouch::Changed) => true,
-            // Even the finest timestamps can coincide on consecutive writes.
-            Some(RowTouch::Close) if shown.size != 0 || shown.mode & meta::S_IFMT != libc::S_IFREG => true,
-            _ => entry_changed(shown, &st.base.join(rel), mounts),
-        }
-    }
-
-    pub(super) fn changed(&self, st: &State, all: bool) -> bool {
         if self.generation != st.generation {
-            return st.listing.len() != 0;
+            return WindowChange::Indirect;
+        }
+        let window = self.start..self.start + self.rows.len();
+        // The initial answer may include a touched row outside the latest snapshot.
+        let head = count.min(len);
+        let mut changed = WindowChange::Unchanged;
+        let head_outside = (0..head.min(window.start)).chain(window.end.min(head)..head);
+        let missing = st.window_meta.keys().copied().filter(|row| *row >= head && *row < len && !window.contains(row));
+        if !touched.is_empty()
+            && head_outside.chain(missing).any(|row| {
+                touched.contains(flea::bytename::text_path(st.listing.name(row)).as_ref())
+            })
+        {
+            changed = WindowChange::Touched;
         }
         let link = |m: &meta::Meta| m.mode & meta::S_IFMT == meta::S_IFLNK;
         let mut mounts = None;
-        for (offset, shown) in self.rows.iter().enumerate() {
-            let row = self.start + offset;
+        for (row, shown) in window.zip(&self.rows) {
+            if row >= len {
+                break;
+            }
+            let rel = flea::bytename::text_path(st.listing.name(row));
+            if touched.contains(rel.as_ref()) {
+                if changed == WindowChange::Unchanged
+                    && (touch_requires_refresh(shown, row_touches.get(rel.as_ref()).copied())
+                        || entry_changed(shown, &st.base.join(rel), &mut mounts))
+                {
+                    changed = WindowChange::Touched;
+                }
+                continue;
+            }
             let Some(watch) = shown.watch else {
                 // Cached remote rows are compared against the refreshed index.
                 if all && shown.mode == 0 {
-                    return true;
+                    return WindowChange::Indirect;
                 }
                 continue;
             };
             let hard_link = !st.listing.is_dir(row) && watch.links > 1;
-            if !all && !link(shown) && !hard_link {
-                continue;
+            if (all || link(shown) || hard_link)
+                && entry_changed(shown, &st.base.join(rel), &mut mounts)
+            {
+                return WindowChange::Indirect;
             }
-            let path = st.listing.path(&st.base, row);
-            if entry_changed(shown, &path, &mut mounts) {
-                return true;
-            }
+        }
+        if changed == WindowChange::Touched {
+            return changed;
         }
         if self.rows.iter().any(link) {
             let mut current = self.rows.clone();
@@ -78,12 +102,25 @@ impl ShownWindow {
                 }
             }
             windowreq::search_links::resolve(&st.base, &st.listing, self.start, &mut current);
-            return self.rows.iter().zip(&current).any(|(old, new)| {
+            if self.rows.iter().zip(&current).any(|(old, new)| {
                 old.target_is_dir != new.target_is_dir
                     || old.watch.and_then(|watch| watch.target) != new.watch.and_then(|watch| watch.target)
-            });
+            }) {
+                return WindowChange::Indirect;
+            }
         }
-        false
+        changed
+    }
+}
+
+fn touch_requires_refresh(shown: &meta::Meta, touch: Option<RowTouch>) -> bool {
+    let regular = shown.mode & meta::S_IFMT == libc::S_IFREG;
+    // The same inode, size and timestamps can describe different bytes after a write or rename.
+    match touch {
+        Some(RowTouch::Changed | RowTouch::OwnWrite) => true,
+        Some(RowTouch::Close) => !regular || shown.size != 0,
+        Some(RowTouch::Destination) => regular && shown.size != 0,
+        None => false,
     }
 }
 

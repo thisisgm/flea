@@ -233,7 +233,7 @@ impl Core {
                 if mask & (MOVED_TO | CREATE) != 0 && !name.is_empty() {
                     state
                         .delta
-                        .record_touched(rel.join(std::ffi::OsStr::from_bytes(name)));
+                        .record_row_touch(rel.join(std::ffi::OsStr::from_bytes(name)), RowTouch::Destination);
                 }
                 if mask & ISDIR != 0 && mask & STRUCTURAL != 0 {
                     state

@@ -2,6 +2,7 @@
 use crate::backend::searchdelta::PatchImpact;
 use crate::backend::searchindex::Patch;
 use crate::backend::searchsession::{AnswerDebt, Session};
+use crate::backend::searchwatch::RowTouch;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -31,13 +32,19 @@ impl Session {
         }
         if !unwatched.is_empty() {
             // A watch added during the patch missed the write, and nested remote directories stay unwatched.
-            let delta = self.pending_delta.get_or_insert_with(Default::default);
-            for rel in paths.iter().filter_map(|path| path.strip_prefix(&self.scope).ok()) {
-                if unwatched.contains(rel.parent().unwrap_or(Path::new(""))) {
-                    delta.touched.insert(rel.to_path_buf());
-                    delta.row_touches.insert(rel.to_path_buf(), super::searchwatch::RowTouch::Changed);
+            let pending = self.pending_delta.get_or_insert_with(Default::default);
+            pending.update_touches(false, |touches| {
+                for rel in paths.iter().filter_map(|path| path.strip_prefix(&self.scope).ok()) {
+                    if unwatched.contains(rel.parent().unwrap_or(Path::new(""))) {
+                        touches.record_row_touch(rel.to_path_buf(), RowTouch::OwnWrite);
+                        if touches.touched_all {
+                            break;
+                        }
+                    }
                 }
-            }
+            });
+            // Dropped own-write intent cannot be recovered from the snapshot alone.
+            pending.force_emit |= pending.touched_all;
             if self.answer_debt == AnswerDebt::Clean {
                 self.answer_debt = AnswerDebt::Owed(false);
             }
