@@ -119,4 +119,5 @@ fn versioned_create_and_replace_detect_conflicts_and_track_published_version() {
     let mode_err = replace_file_versioned(&path, &v2, "stale2\n", Some(0o600)).expect_err("mode changed");
     assert!(mode_err.is_conflict());
     assert_eq!(fs::metadata(&path).expect("meta2").permissions().mode() & 0o777, 0o640);
+    assert!(matches!(read_text_versioned(&path, 3), Err(ReadTextError::TooLarge(3))));
 }

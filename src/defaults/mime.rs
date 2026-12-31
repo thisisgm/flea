@@ -1,6 +1,6 @@
 // Coordinated two-MIME default claiming and release over xdg-mime and ~/.config/mimeapps.list.
 use super::drop::{drop_default, user_handlers};
-use super::rollback::{PriorMimeapps, rollback_published, snapshot_mimeapps};
+use super::rollback::{PriorMimeapps, prior_matches_live, rollback_published, snapshot_mimeapps};
 use super::shadow::{override_mimeapps_for, shadowing_mimeapps_for};
 use super::stage::{publish_claim, stage_claim, validate_prior_keys};
 use super::{DESKTOP_ID, EXIT_XDG_MIME, MIME, Refusal};
@@ -17,6 +17,17 @@ pub(super) fn claim_mimes() -> Vec<Result<String, Refusal>> {
         Ok(p) => p,
         Err(e) => return vec![Err(e.into())],
     };
+    // Snapshot and validate mimeapps.list before either initial query so oversized, dangling, or
+    // malformed files refuse upfront and any swap during initial queries is detected.
+    let prior = match snapshot_mimeapps(&path) {
+        Ok(prior) => prior,
+        Err(refusal) => return vec![Err(refusal)],
+    };
+    if let PriorMimeapps::Present { content, .. } = &prior
+        && let Err(refusal) = validate_prior_keys(&path, content)
+    {
+        return vec![Err(refusal)];
+    }
     let mut was = Vec::with_capacity(CLAIMED_MIMES.len());
     for mime in CLAIMED_MIMES {
         match query_default_for(mime) {
@@ -24,21 +35,18 @@ pub(super) fn claim_mimes() -> Vec<Result<String, Refusal>> {
             Err(refusal) => return vec![Err(refusal)],
         }
     }
-    // Validate mimeapps.list (dangling symlink, 1 MiB bound, non-regular file) even when already Flea.
-    let prior = match snapshot_mimeapps(&path) {
-        Ok(prior) => prior,
-        Err(refusal) => return vec![Err(refusal)],
-    };
     if was.iter().all(|id| id == DESKTOP_ID) {
+        if !prior_matches_live(&path, &prior) {
+            return vec![Err(format!(
+                "{} was replaced or modified concurrently; left untouched",
+                path.display()
+            )
+            .into())];
+        }
         return CLAIMED_MIMES
             .iter()
             .map(|mime| Ok(format!("{mime}: already {DESKTOP_ID}")))
             .collect();
-    }
-    if let PriorMimeapps::Present { content, .. } = &prior
-        && let Err(refusal) = validate_prior_keys(&path, content)
-    {
-        return vec![Err(refusal)];
     }
     let tails: [Vec<String>; 2] = std::array::from_fn(|i| {
         if was[i] == DESKTOP_ID {

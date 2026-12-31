@@ -1,5 +1,8 @@
 // Snapshot and single-stage, concurrent-edit-safe post-publish rollback for ~/.config/mimeapps.list.
-use super::drop::{all_handlers, has_meaningful_content, rewrite_mime_handlers};
+use super::drop::{
+    all_handlers, has_indented_mime_entry, has_meaningful_content, mime_entry_count,
+    rewrite_mime_handlers,
+};
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
 use crate::error::io_message;
 use crate::userfile::{
@@ -28,14 +31,14 @@ pub(super) struct PublishedMimeapps {
     pub skipped_keys: Vec<(&'static str, Vec<String>)>,
 }
 
-fn read_err(path: &Path, e: &std::io::Error) -> String {
-    format!("{} could not be read: {}", path.display(), io_message(e))
+fn read_err(path: &Path, msg: &str) -> String {
+    format!("{} could not be read: {}", path.display(), msg)
 }
 
 pub(super) fn snapshot_mimeapps(path: &Path) -> Result<PriorMimeapps, Refusal> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(PriorMimeapps::Absent),
-        Err(e) => Err(read_err(path, &e).into()),
+        Err(e) => Err(read_err(path, &io_message(&e)).into()),
         Ok(lmeta) => {
             if lmeta.file_type().is_symlink()
                 && let Err(e) = fs::metadata(path)
@@ -47,16 +50,35 @@ pub(super) fn snapshot_mimeapps(path: &Path) -> Result<PriorMimeapps, Refusal> {
                     )
                     .into());
                 }
-                return Err(read_err(path, &e).into());
+                return Err(read_err(path, &io_message(&e)).into());
             }
             let (content, mode, version) =
-                read_text_versioned(path, MIMEAPPS_MAX).map_err(|e| read_err(path, &e))?;
+                read_text_versioned(path, MIMEAPPS_MAX).map_err(|e| read_err(path, &e.message()))?;
             Ok(PriorMimeapps::Present {
                 content,
                 mode,
                 version,
             })
         }
+    }
+}
+
+pub(super) fn prior_matches_live(path: &Path, prior: &PriorMimeapps) -> bool {
+    match (prior, snapshot_mimeapps(path)) {
+        (PriorMimeapps::Absent, Ok(PriorMimeapps::Absent)) => true,
+        (
+            PriorMimeapps::Present {
+                content: prior_text,
+                mode: prior_mode,
+                version: prior_ver,
+            },
+            Ok(PriorMimeapps::Present {
+                content: now_text,
+                mode: now_mode,
+                version: now_ver,
+            }),
+        ) => now_ver == *prior_ver && now_mode == *prior_mode && now_text == *prior_text,
+        _ => false,
     }
 }
 
@@ -87,9 +109,69 @@ pub(super) fn rollback_published(
 }
 
 fn skipped_keys_intact(current: &str, skipped: &[(&'static str, Vec<String>)]) -> bool {
-    skipped
-        .iter()
-        .all(|(mime, prior_all)| all_handlers(current, mime) == *prior_all)
+    skipped.iter().all(|(mime, prior_all)| {
+        !has_indented_mime_entry(current, mime) && all_handlers(current, mime) == *prior_all
+    })
+}
+
+fn surgical_plan_absent(
+    current: &str,
+    published: &PublishedMimeapps,
+) -> Option<Vec<(&'static str, Vec<String>)>> {
+    if published.expected_keys.is_empty() || !skipped_keys_intact(current, &published.skipped_keys)
+    {
+        return None;
+    }
+    let mut plan = Vec::with_capacity(published.expected_keys.len());
+    for (mime, expected_list) in &published.expected_keys {
+        if has_indented_mime_entry(current, mime) || mime_entry_count(current, mime) != 1 {
+            return None;
+        }
+        let curr = all_handlers(current, mime);
+        if !curr.starts_with(expected_list) {
+            return None;
+        }
+        plan.push((*mime, curr[expected_list.len()..].to_vec()));
+    }
+    Some(plan)
+}
+
+fn surgical_plan_present(
+    current: &str,
+    prior_text: &str,
+    published: &PublishedMimeapps,
+) -> Option<Vec<(&'static str, Vec<String>)>> {
+    if published.expected_keys.is_empty() || !skipped_keys_intact(current, &published.skipped_keys)
+    {
+        return None;
+    }
+    let mut plan = Vec::with_capacity(published.expected_keys.len());
+    for (mime, expected_list) in &published.expected_keys {
+        if has_indented_mime_entry(current, mime) || mime_entry_count(current, mime) != 1 {
+            return None;
+        }
+        let curr = all_handlers(current, mime);
+        let prior_all = all_handlers(prior_text, mime);
+        if curr.starts_with(expected_list) {
+            let mut restored = prior_all;
+            restored.extend_from_slice(&curr[expected_list.len()..]);
+            plan.push((*mime, restored));
+            continue;
+        }
+        let prior_tail = &expected_list[1..];
+        if !prior_tail.is_empty()
+            && prior_all.first().map(String::as_str) != Some(DESKTOP_ID)
+            && curr.first().map(String::as_str) == Some(DESKTOP_ID)
+            && curr.len() > 1
+            && !curr[1..].iter().any(|h| h == DESKTOP_ID)
+            && curr[1..].iter().any(|h| prior_tail.contains(h))
+        {
+            plan.push((*mime, curr[1..].to_vec()));
+            continue;
+        }
+        return None;
+    }
+    Some(plan)
 }
 
 fn rollback_absent(path: &Path, published: &PublishedMimeapps) -> Result<(), String> {
@@ -105,7 +187,7 @@ fn rollback_absent(path: &Path, published: &PublishedMimeapps) -> Result<(), Str
         read_text_versioned(path, MIMEAPPS_MAX + ROLLBACK_HEADROOM).map_err(|e| {
             format!(
                 "could not verify current contents ({}); left untouched",
-                io_message(&e)
+                e.message()
             )
         })?;
     if current_version.was_symlink {
@@ -115,28 +197,14 @@ fn rollback_absent(path: &Path, published: &PublishedMimeapps) -> Result<(), Str
         return remove_file_versioned(path, &published.version)
             .map_err(VersionError::into_message);
     }
-    if !skipped_keys_intact(&current, &published.skipped_keys) {
+    let Some(plan) = surgical_plan_absent(&current, published) else {
         return Err("file was replaced or modified concurrently; left untouched".to_string());
-    }
+    };
     let mut updated = current;
-    let mut removed_any = false;
-    let mut unverified = Vec::new();
-    for (mime, _) in &published.expected_keys {
-        let curr = all_handlers(&updated, mime);
-        if curr.first().map(String::as_str) == Some(DESKTOP_ID) {
-            updated = rewrite_mime_handlers(&updated, mime, &curr[1..]);
-            removed_any = true;
-        } else {
-            unverified.push(*mime);
-        }
+    for (mime, handlers) in &plan {
+        updated = rewrite_mime_handlers(&updated, mime, handlers);
     }
-    if !removed_any {
-        return Err(
-            "file was created or modified concurrently and does not carry Flea's entries; left untouched"
-                .to_string(),
-        );
-    }
-    if !has_meaningful_content(&updated) && unverified.is_empty() {
+    if !has_meaningful_content(&updated) {
         return remove_file_versioned(path, &current_version).map_err(VersionError::into_message);
     }
     if updated.len() as u64 > MIMEAPPS_MAX {
@@ -144,14 +212,7 @@ fn rollback_absent(path: &Path, published: &PublishedMimeapps) -> Result<(), Str
     }
     replace_file_versioned(path, &current_version, &updated, Some(current_mode))
         .map(|_| ())
-        .map_err(VersionError::into_message)?;
-    if !unverified.is_empty() {
-        return Err(format!(
-            "concurrent edits to {} left untouched",
-            unverified.join(", ")
-        ));
-    }
-    Ok(())
+        .map_err(VersionError::into_message)
 }
 
 fn rollback_present(
@@ -185,7 +246,7 @@ fn rollback_present(
         read_text_versioned(path, MIMEAPPS_MAX + ROLLBACK_HEADROOM).map_err(|e| {
             format!(
                 "could not verify current contents ({}); left untouched",
-                io_message(&e)
+                e.message()
             )
         })?;
     if prior_version.was_symlink && current_version.real_path != prior_version.real_path {
@@ -199,55 +260,24 @@ fn rollback_present(
     if current == prior_text {
         return Ok(());
     }
-    if !skipped_keys_intact(&current, &published.skipped_keys) {
+    let Some(plan) = surgical_plan_present(&current, prior_text, published) else {
         return Err("file was replaced or modified concurrently; left untouched".to_string());
-    }
+    };
     let mut updated = current;
-    let mut changed = false;
-    let mut unverified = Vec::new();
-    for (mime, expected_list) in &published.expected_keys {
-        let prior_all = all_handlers(prior_text, mime);
-        let curr = all_handlers(&updated, mime);
-        if curr == prior_all {
-            if curr.is_empty() {
-                unverified.push(*mime);
-            }
-            continue;
-        }
-        if curr == *expected_list {
-            updated = rewrite_mime_handlers(&updated, mime, &prior_all);
-            changed = true;
-            continue;
-        }
-        if prior_all.first().map(String::as_str) != Some(DESKTOP_ID)
-            && curr.first().map(String::as_str) == Some(DESKTOP_ID)
-        {
-            updated = rewrite_mime_handlers(&updated, mime, &curr[1..]);
-            changed = true;
-            continue;
-        }
-        unverified.push(*mime);
+    for (mime, handlers) in &plan {
+        updated = rewrite_mime_handlers(&updated, mime, handlers);
     }
-    if changed {
-        if updated.len() as u64 > MIMEAPPS_MAX {
-            return Err("surgical rollback would exceed 1 MiB; left untouched".to_string());
-        }
-        replace_file_versioned(
-            path,
-            &current_version,
-            &updated,
-            Some(current_mode & prior_mode),
-        )
-        .map(|_| ())
-        .map_err(VersionError::into_message)?;
+    if updated.len() as u64 > MIMEAPPS_MAX {
+        return Err("surgical rollback would exceed 1 MiB; left untouched".to_string());
     }
-    if !unverified.is_empty() {
-        return Err(format!(
-            "concurrent edits to {} left untouched",
-            unverified.join(", ")
-        ));
-    }
-    Ok(())
+    replace_file_versioned(
+        path,
+        &current_version,
+        &updated,
+        Some(current_mode & prior_mode),
+    )
+    .map(|_| ())
+    .map_err(VersionError::into_message)
 }
 
 #[cfg(test)]

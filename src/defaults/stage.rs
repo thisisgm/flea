@@ -5,12 +5,13 @@ use super::drop::{
 };
 use super::mime::{CLAIMED_MIMES, TRASH_MIME, xdg_mime_in};
 use super::rollback::{
-    PriorMimeapps, PublishedMimeapps, post_setter_has_expected, snapshot_mimeapps,
+    PriorMimeapps, PublishedMimeapps, post_setter_has_expected, prior_matches_live,
 };
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
 use crate::error::io_message;
 use crate::userfile::{
-    VersionError, create_file_versioned, read_text_versioned, replace_file_versioned,
+    ReadTextError, VersionError, create_file_versioned, read_text_versioned,
+    replace_file_versioned,
 };
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -26,7 +27,14 @@ struct StageDir(PathBuf);
 
 impl StageDir {
     fn new() -> Result<Self, String> {
-        let base = std::env::temp_dir();
+        let raw_base = std::env::temp_dir();
+        let base = if raw_base.is_relative() {
+            std::env::current_dir()
+                .map_err(|e| format!("current directory could not be read: {}", io_message(&e)))?
+                .join(raw_base)
+        } else {
+            raw_base
+        };
         let pid = std::process::id();
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -131,20 +139,17 @@ pub(super) fn stage_claim(
         }
     }
     let staged_path = stage.mimeapps();
-    let (mut staged_text, _, staged_ver) =
-        read_text_versioned(&staged_path, MIMEAPPS_MAX).map_err(|e| {
-            if e.kind() == ErrorKind::InvalidData && e.to_string().contains("larger than") {
-                format!(
-                    "{} would exceed {} bytes after claiming defaults",
-                    live_path.display(),
-                    MIMEAPPS_MAX
-                )
-            } else {
-                format!(
-                    "xdg-mime default did not produce a valid staged mimeapps.list: {}",
-                    io_message(&e)
-                )
-            }
+    let (staged_text, _, staged_ver) =
+        read_text_versioned(&staged_path, MIMEAPPS_MAX).map_err(|e| match e {
+            ReadTextError::TooLarge(limit) => format!(
+                "{} would exceed {} bytes after claiming defaults",
+                live_path.display(),
+                limit
+            ),
+            ReadTextError::Io(err) => format!(
+                "xdg-mime default did not produce a valid staged mimeapps.list: {}",
+                io_message(&err)
+            ),
         })?;
     if staged_ver.was_symlink {
         return Err(format!(
@@ -154,12 +159,14 @@ pub(super) fn stage_claim(
         .into());
     }
     validate_staged(live_path, prior_text, &staged_text, was, &claimed_now, tails)?;
-    for (i, &mime) in CLAIMED_MIMES.iter().enumerate() {
-        if !tails[i].is_empty() {
-            staged_text = prepend_default(&staged_text, mime, DESKTOP_ID, &tails[i]);
-        }
+    // Compose the published file directly from prior_text so desktop-specific staging side effects
+    // such as KDE's [Added Associations] edits never leak into live mimeapps.list.
+    let mut final_text = prior_text.unwrap_or("").to_string();
+    for &mime in &claimed_now {
+        let idx = usize::from(mime == TRASH_MIME);
+        final_text = prepend_default(&final_text, mime, DESKTOP_ID, &tails[idx]);
     }
-    if staged_text.len() as u64 > MIMEAPPS_MAX {
+    if final_text.len() as u64 > MIMEAPPS_MAX {
         return Err(format!(
             "{} would exceed {} bytes after claiming defaults",
             live_path.display(),
@@ -167,13 +174,14 @@ pub(super) fn stage_claim(
         )
         .into());
     }
-    Ok((staged_text, claimed_now))
+    validate_claimed_and_skipped(live_path, prior_text, &final_text, was, &claimed_now, tails)?;
+    Ok((final_text, claimed_now))
 }
 
-fn validate_staged(
+fn validate_claimed_and_skipped(
     live_path: &Path,
     prior_text: Option<&str>,
-    staged_text: &str,
+    candidate: &str,
     was: &[String],
     claimed_now: &[&'static str],
     tails: &[Vec<String>; 2],
@@ -183,9 +191,9 @@ fn validate_staged(
         .copied()
         .filter(|&mime| {
             let idx = usize::from(mime == TRASH_MIME);
-            has_indented_mime_entry(staged_text, mime)
-                || mime_entry_count(staged_text, mime) != 1
-                || !post_setter_has_expected(staged_text, mime, &tails[idx])
+            has_indented_mime_entry(candidate, mime)
+                || mime_entry_count(candidate, mime) != 1
+                || !post_setter_has_expected(candidate, mime, &tails[idx])
         })
         .collect();
     if !bad_claimed.is_empty() {
@@ -200,8 +208,8 @@ fn validate_staged(
         if was[i] == DESKTOP_ID {
             let prior_all = prior_text.map(|t| all_handlers(t, mime)).unwrap_or_default();
             let prior_count = prior_text.map(|t| mime_entry_count(t, mime)).unwrap_or(0);
-            if all_handlers(staged_text, mime) != prior_all
-                || mime_entry_count(staged_text, mime) != prior_count
+            if all_handlers(candidate, mime) != prior_all
+                || mime_entry_count(candidate, mime) != prior_count
             {
                 return Err(format!(
                     "xdg-mime default altered untouched default for {}; {} left untouched",
@@ -212,6 +220,18 @@ fn validate_staged(
             }
         }
     }
+    Ok(())
+}
+
+fn validate_staged(
+    live_path: &Path,
+    prior_text: Option<&str>,
+    staged_text: &str,
+    was: &[String],
+    claimed_now: &[&'static str],
+    tails: &[Vec<String>; 2],
+) -> Result<(), Refusal> {
+    validate_claimed_and_skipped(live_path, prior_text, staged_text, was, claimed_now, tails)?;
     if !outside_claimed_matches_prior(prior_text.unwrap_or(""), staged_text, claimed_now) {
         return Err(format!(
             "xdg-mime default altered unrelated entries in staged mimeapps.list; {} left untouched",
@@ -263,15 +283,7 @@ pub(super) fn publish_claim(
             mode: prior_mode,
             version: prior_version,
         } => {
-            let unchanged = matches!(
-                snapshot_mimeapps(path),
-                Ok(PriorMimeapps::Present {
-                    content: now_text,
-                    mode: now_mode,
-                    version: now_ver,
-                }) if now_ver == *prior_version && now_mode == *prior_mode && now_text == *prior_text
-            );
-            if !unchanged {
+            if !prior_matches_live(path, prior) {
                 return Err(format!(
                     "{} was replaced or modified concurrently; left untouched",
                     path.display()

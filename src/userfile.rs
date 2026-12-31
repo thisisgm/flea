@@ -152,28 +152,46 @@ fn version_from_meta(real_path: PathBuf, meta: &fs::Metadata, was_symlink: bool)
     }
 }
 
-pub fn read_text_versioned(path: &Path, limit: u64) -> std::io::Result<(String, u32, FileVersion)> {
+#[derive(Debug)]
+pub enum ReadTextError {
+    TooLarge(u64),
+    Io(std::io::Error),
+}
+
+impl ReadTextError {
+    pub fn message(&self) -> String {
+        match self {
+            Self::TooLarge(limit) => format!("larger than {limit} bytes"),
+            Self::Io(e) => crate::error::io_message(e),
+        }
+    }
+}
+
+pub fn read_text_versioned(path: &Path, limit: u64) -> Result<(String, u32, FileVersion), ReadTextError> {
     use std::io::{Error, ErrorKind};
-    let read = || {
-        let lmeta = fs::symlink_metadata(path)?;
-        let was_symlink = lmeta.file_type().is_symlink();
-        if !fs::metadata(path)?.is_file() {
-            return Err(Error::new(ErrorKind::InvalidInput, "not a regular file"));
-        }
-        let real_path = fs::canonicalize(path)?;
-        let (file, meta) = crate::backend::regfile::open_if_regular_with_meta(path, 0)?;
-        let mut text = String::new();
-        if meta.len() > limit || file.take(limit + 1).read_to_string(&mut text)? as u64 > limit {
-            return Err(Error::new(ErrorKind::InvalidData, format!("larger than {limit} bytes")));
-        }
-        let real_meta = fs::metadata(&real_path)?;
-        if real_meta.dev() != meta.dev() || real_meta.ino() != meta.ino() {
-            return Err(Error::other("file was replaced while reading"));
-        }
-        let ver = version_from_meta(real_path, &meta, was_symlink);
-        Ok((text, ver.mode, ver))
-    };
-    read().map_err(|e| Error::new(e.kind(), format!("{}: {e}", path.display())))
+    let lmeta = fs::symlink_metadata(path).map_err(ReadTextError::Io)?;
+    let was_symlink = lmeta.file_type().is_symlink();
+    if !fs::metadata(path).map_err(ReadTextError::Io)?.is_file() {
+        return Err(ReadTextError::Io(Error::new(
+            ErrorKind::InvalidInput,
+            "not a regular file",
+        )));
+    }
+    let real_path = fs::canonicalize(path).map_err(ReadTextError::Io)?;
+    let (file, meta) =
+        crate::backend::regfile::open_if_regular_with_meta(path, 0).map_err(ReadTextError::Io)?;
+    let mut text = String::new();
+    if meta.len() > limit
+        || file.take(limit + 1).read_to_string(&mut text).map_err(ReadTextError::Io)? as u64 > limit
+    {
+        return Err(ReadTextError::TooLarge(limit));
+    }
+    let real_meta = fs::metadata(&real_path).map_err(ReadTextError::Io)?;
+    if real_meta.dev() != meta.dev() || real_meta.ino() != meta.ino() {
+        return Err(ReadTextError::Io(Error::other("file was replaced while reading")));
+    }
+    let ver = version_from_meta(real_path, &meta, was_symlink);
+    Ok((text, ver.mode, ver))
 }
 
 fn verify_version(path: &Path, expected: &FileVersion) -> Result<(PathBuf, u32), VersionError> {

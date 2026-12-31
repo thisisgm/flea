@@ -196,20 +196,24 @@ pub fn has_meaningful_content(text: &str) -> bool {
     })
 }
 
-fn has_defaults_section(text: &str) -> bool {
-    text.lines().any(|line| line.trim() == "[Default Applications]")
+fn has_section(text: &str, header: &str) -> bool {
+    text.lines().any(|line| line.trim() == header)
 }
 
-fn strip_claimed(text: &str, claimed: &[&str]) -> String {
+fn strip_claimed_in_sections(text: &str, claimed: &[&str]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut in_defaults = false;
+    let mut in_added = false;
     for line in text.split_inclusive('\n') {
         let body = line.trim_end_matches(['\n', '\r']);
-        if section_is_defaults(body, &mut in_defaults) {
+        let trimmed = body.trim();
+        if trimmed.starts_with('[') {
+            in_defaults = trimmed == "[Default Applications]";
+            in_added = trimmed == "[Added Associations]";
             out.push_str(line);
             continue;
         }
-        if in_defaults && claimed.iter().any(|mime| mime_value(body, mime).is_some()) {
+        if (in_defaults || in_added) && claimed.iter().any(|mime| mime_value(body, mime).is_some()) {
             continue;
         }
         out.push_str(line);
@@ -226,16 +230,13 @@ fn text_matches_norm(prior: &str, candidate: &str) -> bool {
             && candidate.ends_with('\n'))
 }
 
-fn matches_without_appended_defaults(prior: &str, curr: &str) -> bool {
+fn without_trailing_empty_section(curr: &str, header: &str) -> Vec<String> {
     let lines: Vec<&str> = curr.split_inclusive('\n').collect();
-    let Some(idx) = lines
-        .iter()
-        .position(|line| line.trim() == "[Default Applications]")
-    else {
-        return false;
+    let Some(idx) = lines.iter().rposition(|line| line.trim() == header) else {
+        return Vec::new();
     };
     if lines[idx + 1..].iter().any(|line| !line.trim().is_empty()) {
-        return false;
+        return Vec::new();
     }
     let without = |skip_from: usize| -> String {
         let mut out = String::with_capacity(curr.len());
@@ -246,26 +247,36 @@ fn matches_without_appended_defaults(prior: &str, curr: &str) -> bool {
         }
         out
     };
-    if idx > 0
-        && lines[idx - 1].trim().is_empty()
-        && text_matches_norm(prior, &without(idx - 1))
-    {
-        return true;
+    let mut out = vec![without(idx)];
+    if idx > 0 && lines[idx - 1].trim().is_empty() {
+        out.push(without(idx - 1));
     }
-    text_matches_norm(prior, &without(idx))
+    out
 }
 
-// True only when every line outside `claimed` matches `prior` (allowing an empty
-// [Default Applications] section appended by xdg-mime when `prior` had none).
+// True only when every line outside `claimed` in [Default Applications] (and desktop-specific
+// [Added Associations] entries for `claimed`) matches `prior`, allowing newly-appended empty
+// [Default Applications] and [Added Associations] sections when `prior` had none.
 pub fn outside_claimed_matches_prior(prior: &str, current: &str, claimed: &[&str]) -> bool {
-    let prior_rest = strip_claimed(prior, claimed);
-    let curr_rest = strip_claimed(current, claimed);
-    if has_defaults_section(prior) {
-        text_matches_norm(&prior_rest, &curr_rest)
-    } else {
-        text_matches_norm(&prior_rest, &curr_rest)
-            || matches_without_appended_defaults(&prior_rest, &curr_rest)
-    }
+    let prior_rest = strip_claimed_in_sections(prior, claimed);
+    let curr_rest = strip_claimed_in_sections(current, claimed);
+    let allow_defaults = !has_section(prior, "[Default Applications]");
+    let allow_added = !has_section(prior, "[Added Associations]");
+    let mut candidates = vec![curr_rest];
+    let strip_if = |list: &mut Vec<String>, allow: bool, header: &str| {
+        if !allow {
+            return;
+        }
+        let mut next = Vec::new();
+        for c in list.iter() {
+            next.extend(without_trailing_empty_section(c, header));
+        }
+        list.extend(next);
+    };
+    strip_if(&mut candidates, allow_defaults, "[Default Applications]");
+    strip_if(&mut candidates, allow_added, "[Added Associations]");
+    strip_if(&mut candidates, allow_defaults, "[Default Applications]");
+    candidates.iter().any(|c| text_matches_norm(&prior_rest, c))
 }
 
 // Rewrites `mime` in [Default Applications] to the exact ordered `handlers` list,
