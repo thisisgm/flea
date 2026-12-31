@@ -327,6 +327,11 @@ impl PdfView {
         cx.notify();
     }
 
+    /// Whether cursor Up/Down scrolls this PDF surface (column stack or zoomed Quick Look page).
+    pub(crate) fn scrolls_on_cursor(&self) -> bool {
+        self.surface.continuous || self.viewer.as_ref().is_some_and(viewer::Viewer::is_zoomed)
+    }
+
     /// One key action from the host's key table, routed through the column's or Quick Look's rules.
     pub fn action(&mut self, action: viewer::Action, cx: &mut Context<Self>) -> viewer::Effect {
         let (page, count) = (self.surface.page, self.surface.page_count());

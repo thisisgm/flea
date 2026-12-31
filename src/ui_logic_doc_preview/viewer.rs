@@ -139,6 +139,11 @@ impl Viewer {
         self.control = None;
     }
 
+    /// Whether the page is zoomed past its fitted view.
+    pub fn is_zoomed(&self) -> bool {
+        self.zoom > ZOOM_MIN
+    }
+
     /// Whether a control is drawn: the pager only with pages, and its chevrons only past one page.
     pub fn visible(control: Control, count: usize) -> bool {
         match control {
@@ -152,7 +157,7 @@ impl Viewer {
         match control {
             Control::Previous => page > 0,
             Control::Next => page + 1 < count,
-            Control::ZoomOut => count > 0 && self.zoom > ZOOM_MIN,
+            Control::ZoomOut => count > 0 && self.is_zoomed(),
             Control::ZoomIn => count > 0 && self.zoom < ZOOM_MAX,
             Control::Expand | Control::Close => true,
         }

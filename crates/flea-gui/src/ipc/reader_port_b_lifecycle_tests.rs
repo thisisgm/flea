@@ -250,7 +250,7 @@ fn focus_owner_pdf_controls_keep_focus_until_close(cx: &mut TestAppContext) {
     });
 }
 
-// EY-438: PdfViewer.qml at v0.3.12 keeps the cursor keys from the listing and closes on focusPreview.
+// Fitted Quick Look PDFs follow the listing on Up/Down; zoomed PDFs keep cursor keys and Ctrl+Tab closes the card.
 #[gpui::test]
 fn quick_look_pdf_takes_cursor_keys_and_closes_on_focus_preview(cx: &mut TestAppContext) {
     crate::g2::doc_preview::render::without_threads(|| {
@@ -299,8 +299,38 @@ fn quick_look_pdf_takes_cursor_keys_and_closes_on_focus_preview(cx: &mut TestApp
         edit(cx, handle, |shell, _, _| {
             assert_eq!(
                 shell.panes[0].as_ref().unwrap().pane.cursor,
+                1,
+                "Down steps past a fitted PDF to the next file"
+            )
+        });
+        press(cx, handle, "up", false);
+        assert_eq!(value(cx, handle, "previewOpen"), "true");
+        edit(cx, handle, |shell, _, cx| {
+            assert_eq!(shell.panes[0].as_ref().unwrap().pane.cursor, 0);
+            let pdf = {
+                let look = shell.quick_look.as_ref().unwrap().view.read(cx);
+                let Some(crate::g2::quick_look_overlay::Body::Doc(doc)) =
+                    look.subject().map(|s| &s.body)
+                else {
+                    panic!("PDF mounted");
+                };
+                let crate::g2::quick_look_overlay::doc::View::Pdf(pdf) = &doc.view else {
+                    panic!("PDF view");
+                };
+                pdf.clone()
+            };
+            pdf.update(cx, |pdf, cx| {
+                pdf.viewer.as_mut().unwrap().zoom = 1.25;
+                cx.notify();
+            });
+        });
+        press(cx, handle, "down", false);
+        assert_eq!(value(cx, handle, "previewOpen"), "true");
+        edit(cx, handle, |shell, _, _| {
+            assert_eq!(
+                shell.panes[0].as_ref().unwrap().pane.cursor,
                 0,
-                "Down stays in the PDF card and leaves the listing cursor"
+                "Down stays in a zoomed PDF card and leaves the listing cursor"
             )
         });
         press(cx, handle, "tab", true);

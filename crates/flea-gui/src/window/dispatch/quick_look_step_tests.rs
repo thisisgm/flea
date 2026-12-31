@@ -228,3 +228,6 @@ fn a_cached_picture_reveals_on_the_second_key_of_a_burst(cx: &mut TestAppContext
     });
     close(&shell, &mut cx);
 }
+
+#[path = "quick_look_pdf_cursor_tests.rs"]
+mod pdf_cursor;
