@@ -16,6 +16,10 @@ fn proc_state(pid: i32) -> Option<u8> {
     stat.rsplit_once(") ").and_then(|(_, rest)| rest.bytes().next())
 }
 
+fn proc_is_alive(state: Option<u8>) -> bool {
+    matches!(state, Some(b) if !matches!(b, b'Z' | b'X' | b'x'))
+}
+
 #[test]
 fn a_udiskie_that_does_not_come_back_fails_after_the_rule_is_written() {
     let home = TestDir::new("udiskierule-unreturned");
@@ -79,13 +83,14 @@ fn restart_before_bounds_hung_helper_expired_deadline_and_poll_wait() {
     .unwrap_err();
     assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed());
     assert!(err.contains("timed out"), "{err}");
-    let pid = fs::read_to_string(&pid_file).unwrap();
-    let proc_path = Path::new("/proc").join(pid.trim());
+    let pid: i32 = fs::read_to_string(&pid_file).unwrap().trim().parse().expect("hung descendant pid");
     let wait = Instant::now();
-    while proc_path.exists() && wait.elapsed() < Duration::from_secs(1) {
+    let mut state = proc_state(pid);
+    while proc_is_alive(state) && wait.elapsed() < Duration::from_secs(1) {
         std::thread::sleep(Duration::from_millis(10));
+        state = proc_state(pid);
     }
-    assert!(!proc_path.exists(), "hung udiskie restarter descendant survived kill");
+    assert!(!proc_is_alive(state), "hung udiskie restarter descendant survived kill (state={state:?})");
 
     // Poll loop stops at a tight deadline well inside RESTART_WAIT (5 s).
     let fast = helper(&home);
@@ -127,7 +132,7 @@ fn restart_before_succeeds_promptly_when_helper_spawns_background_daemon() {
         .parse()
         .expect("daemon pid recorded");
     let state = proc_state(pid);
-    let alive = matches!(state, Some(b) if b != b'Z' && b != b'X' && b != b'x');
+    let alive = proc_is_alive(state);
     let _ = crate::procsignal::signal_process(pid, crate::forkjail::SIGKILL);
     assert_eq!(res, Ok(", and udiskie restarted".to_string()));
     assert_eq!(reads.get(), 2);
