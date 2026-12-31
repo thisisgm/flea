@@ -27,6 +27,16 @@ impl PluginsPane {
             .child(SharedString::from(text.to_string()))
     }
 
+    pub(super) fn wrapped_value(&self, text: &str, ink: gpui::Hsla) -> Div {
+        div()
+            .w_full()
+            .text_size(self.input_typeface.caption)
+            .whitespace_normal()
+            .line_height(px(self.scale().line(m::WRAP_LINE)))
+            .text_color(ink)
+            .child(SharedString::from(text.to_string()))
+    }
+
     pub(super) fn row(
         &self,
         index: usize,
@@ -210,18 +220,20 @@ impl PluginsPane {
                 self.interactive(line, index, cursor, *available, cx)
             }
             Row::Fact { text, value } => {
-                if !value.is_empty() && self.stacked_rows.contains(&index) {
-                    let col =
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(self.wrapped_label(text, t.muted))
-                            .child(self.probe.attach(
-                                self.wrapped_label(value, t.muted),
+                if self.stacked_rows.contains(&index) {
+                    let col = div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .when(!value.is_empty(), |col| col.gap(self.px(m::STACK_GAP)))
+                        .child(self.wrapped_label(text, t.muted))
+                        .when(!value.is_empty(), |col| {
+                            col.child(self.probe.attach(
+                                self.wrapped_value(value, t.muted),
                                 format!("value:{index}"),
-                            ));
+                            ))
+                        });
                     self.stacked_line(index)
                         .children(self.slot("", m::ROW_GLYPH))
                         .child(col)
@@ -267,22 +279,27 @@ impl PluginsPane {
                 } else {
                     t.controls.disabled_ink
                 };
-                let line = if !value.is_empty() && self.stacked_rows.contains(&index) {
+                let line = if self.stacked_rows.contains(&index) {
                     let col = div()
                         .flex_1()
                         .min_w_0()
                         .flex()
                         .flex_col()
+                        .when(!value.is_empty(), |col| col.gap(self.px(m::STACK_GAP)))
                         .child(self.wrapped_label(label, label_ink))
-                        .child(
-                            self.probe.attach(
-                                row_value(value, value_ink)
-                                    .w_full()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis_middle(),
-                                format!("value:{index}"),
-                            ),
-                        );
+                        .when(!value.is_empty(), |col| {
+                            col.child(
+                                self.probe.attach(
+                                    row_value(value, value_ink)
+                                        .w_full()
+                                        .text_size(self.input_typeface.caption)
+                                        .line_height(px(self.scale().line(m::WRAP_LINE)))
+                                        .whitespace_nowrap()
+                                        .text_ellipsis_middle(),
+                                    format!("value:{index}"),
+                                ),
+                            )
+                        });
                     crate::accessibility::button(
                         self.stacked_line(index),
                         a11y_label,
@@ -298,7 +315,9 @@ impl PluginsPane {
                         .child(
                             self.label(label, label_ink)
                                 .when(!value.is_empty(), |label| {
-                                    label.flex_none().max_w(gpui::relative(0.6))
+                                    label
+                                        .flex_none()
+                                        .max_w(gpui::relative(super::fit::ACTION_LABEL_SHARE))
                                 }),
                         )
                         .when(!value.is_empty(), |line| {

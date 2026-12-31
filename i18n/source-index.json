@@ -810,9 +810,19 @@
     {
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
+      "expression": "if *on {\n                            \"plugins.switch.on\"\n                        } else {\n                            \"plugins.switch.off\"\n                        }",
+      "line": 90,
+      "path": "crates/flea-gui/src/g2/plugin_settings/view/fit.rs",
+      "pattern": null,
+      "possible_keys": [],
+      "surface": "gui"
+    },
+    {
+      "blocks_removals": true,
+      "coverage": "unresolved-key-expression",
       "expression": "if on {\n                \"plugins.switch.on\"\n            } else {\n                \"plugins.switch.off\"\n            }",
-      "line": 229,
-      "path": "crates/flea-gui/src/g2/plugin_settings/view/parts.rs",
+      "line": 70,
+      "path": "crates/flea-gui/src/g2/plugin_settings/view/heading.rs",
       "pattern": null,
       "possible_keys": [],
       "surface": "gui"
@@ -821,7 +831,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 381,
+      "line": 248,
       "path": "crates/flea-gui/src/g2/plugin_settings/view/parts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -120752,7 +120762,7 @@
       "call_sites": [
         {
           "excerpt": "self.view.panel.catalog.tr(\"places.tag.reset_name\")",
-          "line": 116,
+          "line": 120,
           "path": "crates/flea-gui/src/g2/settings_pages/draw/tag_name.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -125003,7 +125013,7 @@
       "call_sites": [
         {
           "excerpt": "\"plugins.step.decrease\"",
-          "line": 379,
+          "line": 246,
           "path": "crates/flea-gui/src/g2/plugin_settings/view/parts.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125027,7 +125037,7 @@
       "call_sites": [
         {
           "excerpt": "\"plugins.step.increase\"",
-          "line": 377,
+          "line": 244,
           "path": "crates/flea-gui/src/g2/plugin_settings/view/parts.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125051,8 +125061,15 @@
       "call_sites": [
         {
           "excerpt": "\"plugins.switch.off\"",
-          "line": 232,
-          "path": "crates/flea-gui/src/g2/plugin_settings/view/parts.rs",
+          "line": 93,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/fit.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "\"plugins.switch.off\"",
+          "line": 73,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/heading.rs",
           "surface": "gui",
           "usage": "translated-call"
         }
@@ -125073,8 +125090,15 @@
       "call_sites": [
         {
           "excerpt": "\"plugins.switch.on\"",
-          "line": 230,
-          "path": "crates/flea-gui/src/g2/plugin_settings/view/parts.rs",
+          "line": 91,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/fit.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "\"plugins.switch.on\"",
+          "line": 71,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/heading.rs",
           "surface": "gui",
           "usage": "translated-call"
         }
@@ -125368,7 +125392,7 @@
       "call_sites": [
         {
           "excerpt": "(self.page.catalog().tr(\"plugins.value.none\"), t.muted)",
-          "line": 180,
+          "line": 190,
           "path": "crates/flea-gui/src/g2/plugin_settings/view/rows.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -125390,7 +125414,7 @@
       "call_sites": [
         {
           "excerpt": ".tr_args(\"plugins.value.unit\", &[&count, unit])",
-          "line": 146,
+          "line": 156,
           "path": "crates/flea-gui/src/g2/plugin_settings/view/rows.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -135356,7 +135380,7 @@
         },
         {
           "excerpt": "return Err(Text::Key(\"settings.error.not_saved\"));",
-          "line": 190,
+          "line": 197,
           "path": "crates/flea-gui/src/g2/settings_pages/seams.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -136666,7 +136690,7 @@
       "call_sites": [
         {
           "excerpt": "let separator = catalog.tr(\"settings.list.separator\");",
-          "line": 127,
+          "line": 137,
           "path": "crates/flea-gui/src/g2/settings_pages/wrap.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -163298,6 +163322,114 @@
       "surface": "gui"
     },
     {
+      "excerpt": "r#\"\"label\": \"Icon set\"\"#,",
+      "line": 17,
+      "literal": "\"label\": \"Icon set\"",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "assert_ne!(text, EXAMPLE, \"preset field label was replaced\");",
+      "line": 20,
+      "literal": "preset field label was replaced",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"keyboard cursor landed on Preset row\"",
+      "line": 70,
+      "literal": "keyboard cursor landed on Preset row",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "let frame = drawn(pane, cx, \"pane\").expect(\"pane bounds\");",
+      "line": 75,
+      "literal": "pane bounds",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "let val = drawn(pane, cx, &format!(\"value:{preset}\")).expect(\"menu value bounds\");",
+      "line": 76,
+      "literal": "menu value bounds",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "let trig = drawn(pane, cx, &format!(\"trigger:{preset}\")).expect(\"menu trigger bounds\");",
+      "line": 77,
+      "literal": "menu trigger bounds",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"{step}: selected value {val:?} left viewport {frame:?}\"",
+      "line": 80,
+      "literal": "{step}: selected value {val:?} left viewport {frame:?}",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"{step}: menu chevron {trig:?} left viewport {frame:?}\"",
+      "line": 84,
+      "literal": "{step}: menu chevron {trig:?} left viewport {frame:?}",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"{step}: value/chevron overflowed horizontally ({val:?}, {trig:?} in {frame:?})\"",
+      "line": 88,
+      "literal": "{step}: value/chevron overflowed horizontally ({val:?}, {trig:?} in {frame:?})",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "assert_visible(&pane, &mut cx, \"initial focus\");",
+      "line": 92,
+      "literal": "initial focus",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "assert_visible(&pane, &mut cx, \"after right step\");",
+      "line": 97,
+      "literal": "after right step",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "assert_visible(&pane, &mut cx, \"after left step\");",
+      "line": 101,
+      "literal": "after left step",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
       "excerpt": "preset: \"default\",",
       "line": 61,
       "literal": "default",
@@ -169599,7 +169731,7 @@
     },
     {
       "excerpt": "\"flea-gui: Settings row {} label did not shape at {room}px: {error}\",",
-      "line": 136,
+      "line": 151,
       "literal": "flea-gui: Settings row {} label did not shape at {room}px: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/wrap/label.rs",
@@ -169608,7 +169740,7 @@
     },
     {
       "excerpt": "(\"rememberPerFolder\", \"Remember\"),",
-      "line": 277,
+      "line": 357,
       "literal": "Remember",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/wrap/label.rs",
@@ -169617,7 +169749,7 @@
     },
     {
       "excerpt": "(\"columnsLimit\", \"Columns\"),",
-      "line": 278,
+      "line": 358,
       "literal": "Columns",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/wrap/label.rs",
@@ -169626,7 +169758,7 @@
     },
     {
       "excerpt": "(\"columns\", \"Columns\"),",
-      "line": 279,
+      "line": 359,
       "literal": "Columns",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/wrap/label.rs",
@@ -169635,7 +169767,7 @@
     },
     {
       "excerpt": "assert_eq!(lines, 2, \"{id} should use 2 lines, got {lines} ({shown:?})\");",
-      "line": 285,
+      "line": 365,
       "literal": "{id} should use 2 lines, got {lines} ({shown:?})",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/wrap/label.rs",
@@ -169644,7 +169776,7 @@
     },
     {
       "excerpt": "\"{id} lost distinguishing word {word:?} in {shown:?}\"",
-      "line": 288,
+      "line": 368,
       "literal": "{id} lost distinguishing word {word:?} in {shown:?}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/wrap/label.rs",
@@ -316655,6 +316787,7 @@
     "crates/flea-gui/src/g2/plugin_settings/airdrop.rs": "7b457833b4317c2d7fbec296af39da1521a9f5ddcf4718c993dc104714fbc31c",
     "crates/flea-gui/src/g2/plugin_settings/card.rs": "2aca6396f23a99cab979814b8dc79837b8b7a05f4ac37d920330bd614734c6b1",
     "crates/flea-gui/src/g2/plugin_settings/choice_tests/labels.rs": "484b75358018abae2fce57328675c12e6c96ebeaafa01133b4a61c53ab960a5b",
+    "crates/flea-gui/src/g2/plugin_settings/choice_tests/narrow.rs": "7e2a42455f786b539b4b230ba8a3c624a800c953d258cdd9f7b423a85545ddf4",
     "crates/flea-gui/src/g2/plugin_settings/dropdown.rs": "04119a7221104556c4ba088f6c0ffc862b2ad2016455cea8e9654e6f330be185",
     "crates/flea-gui/src/g2/plugin_settings/dropdown/overlay.rs": "789b95ffe19d392ddbd3e607dfb44a2e316821b90bf0dca1a48b588ef78db2fe",
     "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs": "0f1082003d93776d9d4bddc081cd78812bf34b5e48ba085ca88f35da7b8a9e7c",
@@ -316663,19 +316796,20 @@
     "crates/flea-gui/src/g2/plugin_settings/glyphs.rs": "3dbdb3988c9b63134011d1cf7f236055b38b7ae3e1f642669f0b9ee7f3d4a0b7",
     "crates/flea-gui/src/g2/plugin_settings/input.rs": "4b8b7f136a6f7077a245a76d268bac1a080c6f254ec4a10f793f39a0313655a1",
     "crates/flea-gui/src/g2/plugin_settings/load.rs": "39e106d365df0faa74b7ab46deafb3dc0a20b3bfdc5c353120d00bc1fdabdee9",
-    "crates/flea-gui/src/g2/plugin_settings/mark.rs": "63eccaecb8e1e63d2ab34ef9655a17974b96ed0eccbaef93fafc6dff98edb643",
+    "crates/flea-gui/src/g2/plugin_settings/mark.rs": "7dea2ce9f721c98245452370d93c96f8fb0c91d5a1b7b04fea98489a0092d1db",
     "crates/flea-gui/src/g2/plugin_settings/mod.rs": "df98cb18bd3df00338581746dce2ad72d32028616b9cc595484df3b9792a3a96",
     "crates/flea-gui/src/g2/plugin_settings/page.rs": "8db463313093b711e6e21dbe0dbd5d6daf80d54b48d58ae850634d562b918169",
     "crates/flea-gui/src/g2/plugin_settings/recipe.rs": "81683353b3bec332fba77e4abfd45c8f2120c80eb28dba3db1af4c035d48ceb3",
-    "crates/flea-gui/src/g2/plugin_settings/scroll.rs": "0f737fdcdb767a3fc28b339d74745a030e674f549d00d68503ac97cae6abf876",
+    "crates/flea-gui/src/g2/plugin_settings/scroll.rs": "85efb9a2bb64a06914c6d8a7ac9c1ac386c1b96d3907ce98465bbc2e4b0e2cb3",
     "crates/flea-gui/src/g2/plugin_settings/seam.rs": "776f84d2a2243758896edd2a61f97f615a6a0fbfbfa05a2670d65420882eb625",
     "crates/flea-gui/src/g2/plugin_settings/search.rs": "2f36a4b3a296bde41de7604123f6b938c80c0e22e6e6359006c48f7c6c11ec8d",
-    "crates/flea-gui/src/g2/plugin_settings/view.rs": "7cbe1bd1a49e6d142d080a62b12dce73504b4ea3235317d48e3fab6947a4c714",
-    "crates/flea-gui/src/g2/plugin_settings/view/choice.rs": "0d540a13b2b44d0b2e5e5a69354cddbc04724b6edb26d16ba82ce447f330dea5",
-    "crates/flea-gui/src/g2/plugin_settings/view/fit.rs": "5a091c1a0af41f47481b3fa65b85b263c55399025c18b6dd5f4381ff8b700018",
-    "crates/flea-gui/src/g2/plugin_settings/view/parts.rs": "686d808a9f17c80c49f0283e776c7b6de460c34eb1675114562a041bd3d6b629",
+    "crates/flea-gui/src/g2/plugin_settings/view.rs": "4c29e5e15eed472e6628b7d42f3c9379fc1ac92c782ce204928cef6c01a59798",
+    "crates/flea-gui/src/g2/plugin_settings/view/choice.rs": "a57f2e668f11433cbbf0908f10481e3331d78b01ac1584a8214e942039bd031e",
+    "crates/flea-gui/src/g2/plugin_settings/view/fit.rs": "587bb37a0cd1bb02976ea4374e6acb611ea7324cf2128f446711fb4d43918363",
+    "crates/flea-gui/src/g2/plugin_settings/view/heading.rs": "c701a9ed5d2975deb00a3f6397dc15be2bd7bb8805e6fcc4f73bf694831a53f0",
+    "crates/flea-gui/src/g2/plugin_settings/view/parts.rs": "6415917eac08653581165a632923a9aca0f471a1f423157c58cbee39e0c4516c",
     "crates/flea-gui/src/g2/plugin_settings/view/preview.rs": "a08f148037ef99ad7740ae34d102974777fcc247f06da835ba3f84f8afa91359",
-    "crates/flea-gui/src/g2/plugin_settings/view/rows.rs": "1b2b1d68c31777dfd27a5e2332ed7017aabb53d3dbfd508b328b9d22d6b84c81",
+    "crates/flea-gui/src/g2/plugin_settings/view/rows.rs": "2460cc665d93a7240ae009445c755af4845df360bc37e143c951e6f61171ec1d",
     "crates/flea-gui/src/g2/plugins/custom_icons.rs": "8d9df1e8cf75c3f0ba9b0ae06f8274a3b293d705b9f5ca7c0073ae254dd582f4",
     "crates/flea-gui/src/g2/plugins/custom_icons/fixture.rs": "2f67c226d2fc413c39297279a867651756a1d420db0b8f6a4bee0263e7299b61",
     "crates/flea-gui/src/g2/plugins/custom_icons/folders.rs": "c4501e827cc8a993b2f65c14ba1021eefcddf03cb0353446a9dcfa65e54f29c4",
@@ -316851,16 +316985,16 @@
     "crates/flea-gui/src/g2/settings_pages/choice_menu.rs": "ff14e17b199b5b119d88e33966b1b13fc6c378fa2f88830a552ec64b8be86d3b",
     "crates/flea-gui/src/g2/settings_pages/claim.rs": "708323ce8b79e0719dffcff2b202b2a130368e7a38bf9bc16fa8d25a7c4b4ba7",
     "crates/flea-gui/src/g2/settings_pages/cover.rs": "53aa45c58294aa33bc4c3886e6974f9d1b61685a471f1e5b8ee3f9ea2f15fbc7",
-    "crates/flea-gui/src/g2/settings_pages/draw.rs": "c149523fb1eb1a185169724ae46a764e3c93f1a80023b4068d392650be9d8679",
+    "crates/flea-gui/src/g2/settings_pages/draw.rs": "dea82559cdb86177784fcd69589b5677e742fa9c8e8da1e17b5fcaeb159c3e31",
     "crates/flea-gui/src/g2/settings_pages/draw/checkbox.rs": "9012707ba0142040fc984632a3d566e1ebd387430403eb150e4f588a8bfc96de",
     "crates/flea-gui/src/g2/settings_pages/draw/controls.rs": "6a99e5eee19309b8b48f3237e2937e2f724f44de40baae25abcbe6af5e9535db",
     "crates/flea-gui/src/g2/settings_pages/draw/favourite.rs": "a64e148a91008e6370db64add3d082f98decfcd40a6f38a5d4b22aabc4ccbf8d",
     "crates/flea-gui/src/g2/settings_pages/draw/hint.rs": "6cb9c925582185c11648d5da9cd46ca8bf971bbe7e744867520a690a5c1e9365",
     "crates/flea-gui/src/g2/settings_pages/draw/ruler.rs": "b2d8e3065d6b05c17fa077f90fbf265324d402c1f92cb4a2a781c01439c1ea3c",
-    "crates/flea-gui/src/g2/settings_pages/draw/tag_name.rs": "02846f14d3ac21d7cee531292a1fab683f5831c45b2ba414219669b9e8a0c209",
+    "crates/flea-gui/src/g2/settings_pages/draw/tag_name.rs": "79fbfb16352f1d2b29a44e6bdcd655217737ddd64d875667647457664fe5c822",
     "crates/flea-gui/src/g2/settings_pages/draw/user_keys.rs": "4aa30a6d7a486c0e308c63743374e974b2f21359c5488b99b622cd352180ddd5",
-    "crates/flea-gui/src/g2/settings_pages/geometry.rs": "6e905b4f1f1e22f32dbca395deee646e398cae7591a0c347f5c87354591e1fb5",
-    "crates/flea-gui/src/g2/settings_pages/geometry/room.rs": "2461d444fd29207512039def896e01b48ab5f41a409d69952959e69cf47b1fe6",
+    "crates/flea-gui/src/g2/settings_pages/geometry.rs": "49ef91e8c824c4c3e1549d0bc347048a2483f007970692a0f675e199175ce691",
+    "crates/flea-gui/src/g2/settings_pages/geometry/room.rs": "787b3f842aa51a8b0275b9cd989cb6974b3d2ca09de255a03b811069b081ece1",
     "crates/flea-gui/src/g2/settings_pages/glyphs.rs": "8cf579500c4dd5431d7e2307b38e823b129acdddf18ae29ede2f9a9be8e84291",
     "crates/flea-gui/src/g2/settings_pages/head_marks.rs": "2ceea8e2dab641bb4ceb8307b61802e055aa3eae313864eba3d68fcff5f7a04a",
     "crates/flea-gui/src/g2/settings_pages/hint_bidi.rs": "5094de323fa837f9111a27a5340befe1806fac8b877213c1edf0c36aa0201846",
@@ -316872,8 +317006,9 @@
     "crates/flea-gui/src/g2/settings_pages/input/session.rs": "0d8da1a8f868903637f7d31dc8c5b8d70127ff398c598ab498ab48c9e581d320",
     "crates/flea-gui/src/g2/settings_pages/input_host.rs": "46278f2d6160e06996b8258b7d722b2823c2177b1b47a606939f5601b18c7c38",
     "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs": "9dc27218c553e07f8bff59d256ea0467494813f002361c90fe01e047df05600d",
-    "crates/flea-gui/src/g2/settings_pages/marks.rs": "bd343335699836ea1e943cefc02559eeee06bf8381ba9043ebc3f6ef9d953209",
-    "crates/flea-gui/src/g2/settings_pages/mod.rs": "6e1ce20e6b34c4305105867fc5d744dbe2f24c00517bda5f11000d5e37b5ec9a",
+    "crates/flea-gui/src/g2/settings_pages/marks.rs": "12120814709a508f74409ec8e78fa061937944efb1620a8160ba323ce57b7aa5",
+    "crates/flea-gui/src/g2/settings_pages/marks/tracked.rs": "0fadd0059597d24c4688ffbb97c9f9929a3b33f126375d9efa3fa3df83f591e3",
+    "crates/flea-gui/src/g2/settings_pages/mod.rs": "533f528618686444ac16ae3084499de46855176c26ba979f4952fcd69afb2cb7",
     "crates/flea-gui/src/g2/settings_pages/option_icons.rs": "fe42abe3c7c9f8dec5ec1bf0bc9a61502cc88a77d6788c98e403f2d0714f7b13",
     "crates/flea-gui/src/g2/settings_pages/panel.rs": "2bb612158b6e6d1a39704274f03dffbbf7ad841f843a6647a94747eb4c587602",
     "crates/flea-gui/src/g2/settings_pages/panel/icons.rs": "8b914323d20b0a27f8058a8e47e5ad3ea528993a5bf1aaa04767f88f5534c29f",
@@ -316886,7 +317021,7 @@
     "crates/flea-gui/src/g2/settings_pages/probe.rs": "9a00c717b4a05ae60080740e1cd18920a7ed1fb36335e4c994c17412b994dcf5",
     "crates/flea-gui/src/g2/settings_pages/probe_pointer.rs": "f7ce66662cf9bbc101d028af5ec96264ab9798c5a12ee0b8dc7fb8cbe16a3a3d",
     "crates/flea-gui/src/g2/settings_pages/scroll_tests_key_reveal.rs": "a5e988068c7764449621ebf11f7ab50e775c2c5a111b2be8d538adad6cd702f7",
-    "crates/flea-gui/src/g2/settings_pages/seams.rs": "2935cc390ff14e0b61675f68b1d91bd1a4eba83503eba275a0e7c859f7c1abef",
+    "crates/flea-gui/src/g2/settings_pages/seams.rs": "508a3f301e71807616bbd0e2822fa2d208a62cbd0f78a73f6329850db981d9c9",
     "crates/flea-gui/src/g2/settings_pages/search_input_tests/hit_targets.rs": "103c2bc21865907d5844345a8b8a0981b3d4d362011d0f66e8b795c413d5503b",
     "crates/flea-gui/src/g2/settings_pages/sections.rs": "47c835e9464823bd2cc61604babdb3194e40f588b7d80780781009706465a524",
     "crates/flea-gui/src/g2/settings_pages/sheet.rs": "136138893a4fc898f61de478682fbb0a9f2dce2e55b40a6bedac575c741959a0",
@@ -316913,10 +317048,11 @@
     "crates/flea-gui/src/g2/settings_pages/sheet_view/results.rs": "943aed2f0420084566acf3c66180461a69f950896aeb573bf047d1efbebdda0a",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/scroll.rs": "e96c2633dec76a8447277c50d7e25dbd1346e1d40061ad07a4f42c00acc09b7d",
     "crates/flea-gui/src/g2/settings_pages/view.rs": "080c2bdbf97a86366a3b2fba5505ccf9adc91c436d7a5df9a010aa7b3b36a2f9",
-    "crates/flea-gui/src/g2/settings_pages/view_head.rs": "71044a1bc08e349b823cdf2cf8bb85587f805d09772bbd1ca71b6337f57acd8f",
+    "crates/flea-gui/src/g2/settings_pages/view_head.rs": "982fe456db40572ae5e281ae0f4e13875c3737546174d6d4caf236838b1e3a9d",
+    "crates/flea-gui/src/g2/settings_pages/view_head/heading.rs": "e4499df84ac703b4545405d74633020524ff1b9ff82bfcfc593f2e7faaeef161",
     "crates/flea-gui/src/g2/settings_pages/wheel.rs": "8f8fe24920adb74be9e5d859e0728da90372a0432d3c11f54118d6ba8e221de5",
-    "crates/flea-gui/src/g2/settings_pages/wrap.rs": "420944628adffb4d2f2bb2b29e4b2192c7754c4188b2deccdd9f84a5637803bb",
-    "crates/flea-gui/src/g2/settings_pages/wrap/label.rs": "2ad80b8400564c09bb5b544fea531d75c634d19ec82aec2105fc3888979d49f2",
+    "crates/flea-gui/src/g2/settings_pages/wrap.rs": "8712acb136e712ec8df2a5011fb7e6aa16b9b5d383668639295631aea423cda3",
+    "crates/flea-gui/src/g2/settings_pages/wrap/label.rs": "712d42127700a545015be00f8fad755c9fb6b78a82e5ac6b0fd34886ed0da8d8",
     "crates/flea-gui/src/g2/status_feedback/brand.rs": "f6784c1af307f2b6dc492d471cabb27090a165d0ccc9ddd5fd8921a395d23fb7",
     "crates/flea-gui/src/g2/status_feedback/caption.rs": "c6c1125432df95d2568cb458b077b40d0544ca662d6e6cb81752b34a6ec7969e",
     "crates/flea-gui/src/g2/status_feedback/empty_omi.rs": "877db2391b754274f8a1d4b70c775b7ecc4dbb623062f978893b1267699c45ba",
@@ -319230,7 +319366,7 @@
     "src/ui_logic_send_share/taildrop.rs": "f58c04465b4bbe41d203ce7d1c8334a540b5e5dfebb02cf20b9c6f6e1e758234",
     "src/ui_logic_send_share/wire.rs": "64650f424f03ab7cf1c3524832bbeec4c994426e36c2a71ef8b17583d77730ec",
     "src/ui_logic_settings_pages.rs": "b7159cda808f864640db7756deb75c2f588a472e3bf559db443dc223a1764686",
-    "src/ui_logic_settings_pages/about.rs": "7faf7bdba885901f14cdb90c2bae61888fd5fb4774154398be99ae470dd001f9",
+    "src/ui_logic_settings_pages/about.rs": "ca5b45e0a54426c1e9387e9a0ebbbbe56dda508e7a104b7c429b109d601d23c2",
     "src/ui_logic_settings_pages/caps.rs": "54f200e440c6ce6aa50c297f9886a5f312232070a784f75b49b549de7805ebd9",
     "src/ui_logic_settings_pages/combined.rs": "2c24693b9f7f5d13ab79ef161d59dab38febfb69b7483a7ae7ca525eec429907",
     "src/ui_logic_settings_pages/edit.rs": "d42ce7eb19e08947c5c7361cc8d8ae0a63d52a4db9086dc107299b2797a5e9e3",
@@ -319918,8 +320054,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "b2aa8266633587c1a8e78615d8a916786c96b96d",
-  "source_sha": "b2aa8266633587c1a8e78615d8a916786c96b96d",
+  "source_ref_sha": "37bf16c4ebaffbff915c67993a65aeff83c77add",
+  "source_sha": "37bf16c4ebaffbff915c67993a65aeff83c77add",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1440,
@@ -319933,8 +320069,8 @@
     },
     "gui": {
       "keys_with_occurrences": 865,
-      "missing_literal_candidates": 3194,
-      "source_files": 1689
+      "missing_literal_candidates": 3206,
+      "source_files": 1693
     },
     "qml-reference": {
       "keys_with_occurrences": 0,

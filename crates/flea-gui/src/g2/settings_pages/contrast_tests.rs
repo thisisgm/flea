@@ -39,7 +39,26 @@ fn greyed_row_icons_stay_visible_and_dimmer_than_enabled_ones() {
 }
 
 #[test]
+fn focused_row_defers_tag_palette_lift_until_tag_row_paints() {
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap().as_object().unwrap();
+    for (name, palette) in palettes {
+        let theme = Theme::from_text(palette.as_str().unwrap());
+        let resting = Ink::inherited(&Default::default(), theme);
+        assert_eq!(
+            resting.focused_row().tags,
+            resting.tags,
+            "{name}: focused_row() must defer tag lifting until a focused tag row paints"
+        );
+    }
+}
+
+#[test]
 fn focused_tag_swatches_clear_three_to_one_and_stay_distinct_across_all_stock_themes() {
+    use super::seams::FOCUSED_TAG_CONTRAST;
     use flea::ui_logic_rail_places::tagtheme::{oklab_distance, DISTINCT_OKLAB, ROLES};
 
     let fixture = flea::jsondoc::parse(include_str!(
@@ -53,24 +72,28 @@ fn focused_tag_swatches_clear_three_to_one_and_stay_distinct_across_all_stock_th
     for (name, palette) in palettes {
         let theme = Theme::from_text(palette.as_str().unwrap());
         let resting = Ink::inherited(&Default::default(), theme);
-        let focused = resting.focused_row();
         assert_eq!(
             resting.tags, theme.tag_menu_inks,
             "{name}: resting tag inks must stay untouched"
         );
+        let focused_tags = resting.focused_tags();
         let ground = color(resting.foreground.opacity(crate::controls::ROW_FOCUS))
             .over(color(resting.surface))
             .quantized();
-        let hexes: Vec<String> = focused
+        let resting_hex: Vec<String> = resting
             .tags
+            .iter()
+            .map(|ink| color(*ink).quantized().hex())
+            .collect();
+        let lifted_hex: Vec<String> = focused_tags
             .iter()
             .enumerate()
             .map(|(slot, ink)| {
                 let c = color(*ink).quantized();
                 let cr = ratio(c, ground);
                 assert!(
-                    cr >= 3.0,
-                    "{name} {}: focused tag swatch {} on {} contrast {cr:.3} < 3.0",
+                    cr >= FOCUSED_TAG_CONTRAST,
+                    "{name} {}: focused tag swatch {} on {} contrast {cr:.3} < {FOCUSED_TAG_CONTRAST}",
                     ROLES[slot],
                     c.hex(),
                     ground.hex()
@@ -78,16 +101,30 @@ fn focused_tag_swatches_clear_three_to_one_and_stay_distinct_across_all_stock_th
                 c.hex()
             })
             .collect();
-        for i in 0..hexes.len() {
-            for j in (i + 1)..hexes.len() {
-                let apart = oklab_distance(&hexes[i], &hexes[j]);
+        for i in 0..lifted_hex.len() {
+            for j in (i + 1)..lifted_hex.len() {
+                let apart = oklab_distance(&lifted_hex[i], &lifted_hex[j]);
                 assert!(
                     apart >= DISTINCT_OKLAB,
                     "{name}: focused tags {} ({}) and {} ({}) sit only {apart:.4} apart",
                     ROLES[i],
-                    hexes[i],
+                    lifted_hex[i],
                     ROLES[j],
-                    hexes[j]
+                    lifted_hex[j]
+                );
+            }
+            for (j, resting_other) in resting_hex.iter().enumerate() {
+                if i == j {
+                    continue;
+                }
+                let apart = oklab_distance(&lifted_hex[i], resting_other);
+                assert!(
+                    apart >= DISTINCT_OKLAB,
+                    "{name}: lifted {} ({}) collides with resting {} ({}) at {apart:.4}",
+                    ROLES[i],
+                    lifted_hex[i],
+                    ROLES[j],
+                    resting_other
                 );
             }
         }

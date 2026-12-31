@@ -107,7 +107,7 @@ pub fn rows(
     out.push(Row::group("settings.about.group_this_computer"));
     out.push(Row {
         glyph: "folder",
-        elide_head: true,
+        elide_head: !facts.handler.is_empty(),
         ..Row::fact(
             "settings.about.file_manager",
             or_key(&facts.handler, "settings.about.not_reported"),

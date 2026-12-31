@@ -1,3 +1,8 @@
+#[path = "airdrop_narrow_tests.rs"]
+mod narrow;
+#[path = "airdrop_rtl_tests.rs"]
+mod rtl;
+
 // The AirDrop page (board 0401-airdrop-page) with the window's facts: Receiving and the folder ask the host, never the backend.
 use super::page::{Key, PluginsPage};
 use super::page_tests::{builtins, go, labels, opened, Recorder};

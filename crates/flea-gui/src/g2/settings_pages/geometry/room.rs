@@ -73,18 +73,40 @@ pub fn control_room(
     {
         room.value = (width * VALUE_SHARE).min((free - s.of(GAP) - word).max(0.));
         let value = body(&row.value);
+        let shortcut_cap = s.of(24.);
+        let inline_shortcut = row.kind == Kind::Action
+            && !row.value.is_empty()
+            && value > 0.
+            && value <= shortcut_cap
+            && free - s.of(GAP) - value >= s.of(60.);
+        if inline_shortcut && room.value < value {
+            room.value = value.ceil();
+        }
         let action_summary =
             row.kind == Kind::Action && matches!(row.value, Text::List(_)) && !row.value.is_empty();
+        let fact_overflow = row.kind == Kind::Fact
+            && !row.value.is_empty()
+            && !row.elide_head
+            && value > room.value;
+        let action_overflow = row.kind == Kind::Action
+            && !row.value.is_empty()
+            && !row.id.is_empty()
+            && row.id != "startFolder"
+            && !matches!(row.value, Text::List(_))
+            && !inline_shortcut
+            && value > room.value;
         let min_action_value = s.of(80.);
         // Use the longest choice so switching values does not move the label between layouts;
-        // stack action list summaries (such as Columns) when single-line room collapses.
+        // stack action summaries, overflowing non-path facts/actions when single-line room collapses.
         if row.caption.is_empty()
             && !row.elide_right
             && ((steps
                 && (value > room.value || row.labels.iter().any(|label| body(label) > room.value)))
                 || (action_summary
                     && free >= min_action_value
-                    && room.value < value.min(min_action_value)))
+                    && room.value < value.min(min_action_value))
+                || fact_overflow
+                || action_overflow)
         {
             room.stacked = true;
             room.value = (free - LAYOUT_SLACK).floor().max(1.);

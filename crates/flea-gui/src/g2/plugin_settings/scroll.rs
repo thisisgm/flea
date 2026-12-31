@@ -65,8 +65,22 @@ impl PluginsPane {
         self.probe.bounds(&format!("chip:{at}:{n}"))
     }
 
+    // The picked chip, or the stacked menu's selection and chevron area, as the latest frame laid it out.
+    fn picked_target(&self, at: usize) -> Option<Bounds<Pixels>> {
+        if let Some(chip) = self.picked_chip(at) {
+            return Some(chip);
+        }
+        let value = self.probe.bounds(&format!("value:{at}"));
+        let trigger = self.probe.bounds(&format!("trigger:{at}"));
+        match (value, trigger) {
+            (Some(v), Some(t)) => Some(v.union(&t)),
+            (Some(b), None) | (None, Some(b)) => Some(b),
+            (None, None) => None,
+        }
+    }
+
     /// The scroll after a key moves the cursor: up to its row, or down until the row clears the pane's foot.
-    /// A row taller than the pane keeps its picked chip in view instead, with the label line when both fit.
+    /// A row taller than the pane keeps its picked chip or menu trigger in view instead, with the label line when both fit.
     fn reveal(&mut self) {
         let at = self.page.cursor();
         let row = at.and_then(|at| self.page.rows().get(at));
@@ -81,8 +95,8 @@ impl PluginsPane {
                 .of(crate::g2::settings_pages::geometry::PANE_FOOT);
             let viewport = (f32::from(pane.size.height) - inset).max(0.);
             if bottom - top > viewport {
-                let chip = at.and_then(|at| self.picked_chip(at));
-                let (chip_top, chip_bottom) = chip.map_or((top, top + viewport), |chip| {
+                let target = at.and_then(|at| self.picked_target(at));
+                let (chip_top, chip_bottom) = target.map_or((top, top + viewport), |chip| {
                     let chip_top = f32::from(chip.top() - rows.top());
                     (chip_top, chip_top + f32::from(chip.size.height))
                 });

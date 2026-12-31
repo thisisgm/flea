@@ -139,11 +139,11 @@ impl Default for Scale {
 pub fn row_height(row: &Row, first: bool, lines: usize, s: Scale) -> f32 {
     let lines = if row.elide_right { 1 } else { lines.max(1) } as f32;
     let title = if row.master {
-        s.even(CHECK)
+        s.even(CHECK).max(s.line(GROUP_LINE) * lines)
     } else if !row.action.is_empty() {
-        s.segment_pill()
+        s.segment_pill().max(s.line(GROUP_LINE) * lines)
     } else {
-        s.line(GROUP_LINE)
+        s.line(GROUP_LINE) * lines
     };
     let heading = title + s.line(GROUP_BOTTOM);
     match row.kind {

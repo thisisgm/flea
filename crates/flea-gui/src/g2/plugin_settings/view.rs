@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 mod choice;
 mod fit;
+mod heading;
 mod parts;
 mod preview;
 mod rows;
@@ -40,6 +41,11 @@ pub struct PluginsPane {
     pub(super) menu: super::dropdown::ChoiceMenu,
     pub(super) overflow_choices: HashSet<usize>,
     pub(super) stacked_rows: HashSet<usize>,
+    pub(super) stacked_headings: HashSet<usize>,
+    pub(super) bounded_choice_text: HashMap<usize, (Option<String>, Option<String>)>,
+    pub(super) last_inner_w: f32,
+    pub(super) caption_space_w: f32,
+    pub(super) heading_space_w: f32,
     pub(crate) pane_width: Option<f32>,
     focus: FocusHandle,
     pub probe: crate::g2::settings_pages::probe::Probe,
@@ -77,6 +83,11 @@ impl PluginsPane {
             menu: Default::default(),
             overflow_choices: HashSet::new(),
             stacked_rows: HashSet::new(),
+            stacked_headings: HashSet::new(),
+            bounded_choice_text: HashMap::new(),
+            last_inner_w: 0.,
+            caption_space_w: 0.,
+            heading_space_w: 0.,
             pane_width: None,
             focus,
             probe: Default::default(),

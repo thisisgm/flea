@@ -7,7 +7,7 @@ use flea::ui_logic_settings_pages::{
 use gpui::{px, Font, FontWeight, TextRun, Window};
 use unicode_segmentation::UnicodeSegmentation;
 
-mod label;
+pub(in crate::g2) mod label;
 
 impl SettingsView {
     /// Populates shaped per-line layout measurements before painting rows.
@@ -31,6 +31,13 @@ impl SettingsView {
         }
         line.room = Some(room);
         super::draw::user_keys::measure(line, &self.typeface, &self.panel.catalog, window, width);
+        if line.row.kind == Kind::Group {
+            let lines = self.heading_lines(line.row, line.section.as_deref(), width, window);
+            if lines > 1 {
+                line.heading_room =
+                    Some(self.heading_room(line.row, line.section.as_deref(), width, window));
+            }
+        }
         if line.row.kind == Kind::Hint && !line.row.elide_right {
             line.units = self.hint_units(line.row, width, window);
         }
@@ -45,6 +52,9 @@ impl SettingsView {
     ) -> Vec<usize> {
         rows.into_iter()
             .map(|(row, bold)| {
+                if row.kind == Kind::Group {
+                    return self.heading_lines(row, None, width, window);
+                }
                 if row.kind == Kind::KeyPreview {
                     use super::draw::user_keys;
                     let catalog = &self.panel.catalog;

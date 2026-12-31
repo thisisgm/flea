@@ -84,17 +84,29 @@ impl PluginsPane {
                 } else {
                     t.controls.disabled_ink
                 };
+                let value_ink = if *available {
+                    t.muted
+                } else {
+                    t.controls.disabled_ink
+                };
                 let row = if self.stacked_rows.contains(&index) {
+                    let (shown_label, shown_value) = self
+                        .bounded_choice_text
+                        .get(&index)
+                        .map_or((label.as_str(), shown), |(l, v)| {
+                            (l.as_deref().unwrap_or(label), v.as_deref().unwrap_or(shown))
+                        });
                     let col = div()
                         .flex_1()
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .child(self.wrapped_label(label, ink))
-                        .child(
-                            self.probe
-                                .attach(self.wrapped_label(shown, ink), format!("value:{index}")),
-                        );
+                        .gap(self.px(m::STACK_GAP))
+                        .child(self.wrapped_label(shown_label, ink))
+                        .child(self.probe.attach(
+                            self.wrapped_value(shown_value, value_ink),
+                            format!("value:{index}"),
+                        ));
                     let chevron = self
                         .probe
                         .attach(div().flex_none(), format!("trigger:{index}"))
@@ -111,7 +123,7 @@ impl PluginsPane {
                     self.line(index)
                         .children(self.slot(glyph, m::ROW_GLYPH))
                         .child(self.label(label, ink))
-                        .child(self.trigger(index, shown))
+                        .child(self.trigger(index, shown, ink))
                 };
                 crate::accessibility::button(row, format!("{label}: {shown}"), None, *available)
                     .when(*available && cursor, |row| row.aria_active_descendant())
@@ -188,7 +200,7 @@ impl PluginsPane {
     }
 
     // A menu choice's pick and chevron end on the right rail; the row carries the focus wash.
-    fn trigger(&self, index: usize, shown: &str) -> Div {
+    fn trigger(&self, index: usize, shown: &str, ink: Hsla) -> Div {
         let t = self.tokens;
         self.probe
             .attach(div(), format!("trigger:{index}"))
@@ -198,7 +210,7 @@ impl PluginsPane {
             .flex_shrink(1.)
             .gap(self.px(m::TRIGGER_GAP))
             .py(self.px(m::WELL_INSET))
-            .child(row_value(shown, t.fg))
+            .child(row_value(shown, ink))
             .children(Mark::trailing_chevron(
                 "chevron-down",
                 self.scale().of(m::DROP_CHEVRON),

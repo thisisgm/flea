@@ -81,29 +81,36 @@ impl Ink {
             .over(color(self.surface))
             .quantized();
         let lift = |ink, floor| on_ground(ink, ground, floor);
+        Self {
+            // Small outlined glyphs lose coverage when rasterized between pixels.
+            muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
+            muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
+            ..self
+        }
+    }
+
+    /// Lift tag swatches against the keyboard-focused row ground lazily for focused tag rows only.
+    pub(crate) fn focused_tags(self) -> [Hsla; 7] {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.foreground.opacity(crate::controls::ROW_FOCUS))
+            .over(color(self.surface))
+            .quantized();
         let resting_hex = self.tags.map(|ink| color(ink).quantized().hex());
         let lifted_hex = flea::ui_logic_rail_places::tagtheme::lift_on_ground(
             &resting_hex,
             &ground.hex(),
             FOCUSED_TAG_CONTRAST,
         );
-        let tags = std::array::from_fn(|at| {
+        std::array::from_fn(|at| {
             if lifted_hex[at] == resting_hex[at] {
                 self.tags[at]
             } else {
                 u32::from_str_radix(lifted_hex[at].trim_start_matches('#'), 16).map_or_else(
-                    |_| lift(self.tags[at], FOCUSED_TAG_CONTRAST),
+                    |_| on_ground(self.tags[at], ground, FOCUSED_TAG_CONTRAST),
                     |v| gpui::rgb(v).into(),
                 )
             }
-        });
-        Self {
-            // Small outlined glyphs lose coverage when rasterized between pixels.
-            muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
-            muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
-            tags,
-            ..self
-        }
+        })
     }
 
     /// An unavailable row's inks: icons rest below labels, so a greyed icon dims from its own ink.
