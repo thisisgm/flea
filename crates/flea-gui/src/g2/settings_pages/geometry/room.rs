@@ -121,7 +121,7 @@ pub fn control_room(
             .round()
             .min((free - s.of(GAP) - word).max(0.));
         let cap_w = caption(&row.caption);
-        if !row.elide_right && !room.stacked && cap_w > inline {
+        if !row.elide_right && !room.stacked && cap_w > inline && free >= s.of(100.) {
             room.stacked_caption = true;
             room.caption = (free - LAYOUT_SLACK).floor().max(1.);
         } else {
