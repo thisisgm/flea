@@ -39,6 +39,7 @@ unsafe extern "C" {
     fn getpid() -> i32;
     fn gettid() -> i32;
     fn tgkill(pid: i32, tid: i32, signum: i32) -> i32;
+    fn waitid(kind: i32, id: u32, info: *mut std::ffi::c_void, options: i32) -> i32;
 }
 
 // Every live run's pidfd, for the signal handler, which may take no lock.
@@ -52,6 +53,8 @@ pub(crate) struct Run {
     // Only on a kernel without pidfd_open: the pid, until the run's thread reaps it.
     pid: Option<u32>,
     stopped: bool,
+    // Close grace already elapsed before this run finished spawning, so late startup escalates directly to SIGKILL.
+    escalated: bool,
     // Its thread has reaped it, or never got to spawn it.
     exited: bool,
 }
@@ -101,14 +104,15 @@ impl Pids {
 // The spawning thread records its child here before it can reap it; a run stopped before it started is terminated at once.
 pub(super) fn started(run: &Held, pid: u32) {
     let mut run = run.lock().unwrap_or_else(PoisonError::into_inner);
+    let signum = if run.escalated { SIGKILL } else { SIGTERM };
     // SAFETY: pidfd_open takes a pid and no flags and returns a new descriptor or -1.
     let fd = unsafe { syscall(SYS_PIDFD_OPEN, i64::from(pid), 0i64) };
     if fd < 0 {
         let error = std::io::Error::last_os_error();
         eprintln!("flea: AirDrop holds CLI process {pid} by its pid alone: {error}");
         run.pid = Some(pid);
-        if run.stopped {
-            terminate_pid(pid);
+        if run.stopped || run.escalated {
+            send_pid(pid, signum);
         }
         return;
     }
@@ -119,8 +123,8 @@ pub(super) fn started(run: &Held, pid: u32) {
         eprintln!("flea: AirDrop ends CLI process {pid}: {SLOTS} runs are already live");
     }
     arm();
-    if run.stopped || !tracked {
-        terminate(fd);
+    if run.stopped || run.escalated || !tracked {
+        send(fd, signum);
     }
 }
 
@@ -130,6 +134,44 @@ fn track(slots: &[AtomicI32], fd: i32) -> bool {
         slot.compare_exchange(-1, fd, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     })
+}
+
+// Reaps the child; in the non-pidfd fallback path, wait and clearing `pid` serialize under the run's lock so no reused pid can be signalled.
+pub(super) fn wait_and_reap(run: &Held, child: &mut std::process::Child) -> Option<i32> {
+    let fallback_pid = {
+        let guard = run.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.pidfd.is_none().then_some(guard.pid).flatten()
+    };
+    let Some(pid) = fallback_pid else {
+        let code = child.wait().ok().and_then(|status| status.code());
+        reaped(run);
+        return code;
+    };
+    loop {
+        let mut info = [0u64; 16];
+        // SAFETY: pid is this thread's unreaped child; info provides 128-byte aligned storage for Linux siginfo_t.
+        let rc = unsafe { waitid(1, pid, info.as_mut_ptr().cast(), 4 | 0x0100_0000) };
+        if rc != 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+            continue;
+        }
+        let mut guard = run.lock().unwrap_or_else(PoisonError::into_inner);
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                (guard.pid, guard.exited) = (None, true);
+                return status.code();
+            }
+            Ok(None) => {
+                drop(guard);
+                if rc != 0 {
+                    std::thread::sleep(REAP);
+                }
+            }
+            Err(_) => {
+                (guard.pid, guard.exited) = (None, true);
+                return None;
+            }
+        }
+    }
 }
 
 // The run's thread reaped its child; the pidfd closes under the lock, so no later Stop can reach anything.
@@ -289,7 +331,8 @@ fn gone(held: &Held) -> bool {
 
 // Escalates to SIGKILL through the run's pidfd (or pid fallback) if SIGTERM did not exit it within its close grace.
 fn force_kill(held: &Held) {
-    let run = held.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut run = held.lock().unwrap_or_else(PoisonError::into_inner);
+    run.escalated = true;
     if run.exited {
         return;
     }
@@ -354,4 +397,4 @@ impl Drop for Pids {
 
 #[cfg(test)]
 #[path = "airdrop_pids_tests.rs"]
-mod tests;
+pub(super) mod tests;

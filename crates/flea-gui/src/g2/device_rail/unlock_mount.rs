@@ -19,6 +19,10 @@ pub(super) enum MountAttempt {
 }
 
 impl Card {
+    pub(crate) fn rolling_back_mount(&self) -> bool {
+        matches!(self.mount_attempt, Some(MountAttempt::Release))
+    }
+
     pub(super) fn start_mount(&mut self, mapped: String) -> Effect {
         self.stage = Stage::Mount;
         let argv = ["udisksctl", "mount", "--block-device", &mapped].map(str::to_owned);

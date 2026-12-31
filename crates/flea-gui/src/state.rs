@@ -209,10 +209,14 @@ impl Shell {
             sidebar: Default::default(),
             dual_blur: None,
         };
-        // Drains queued folder and settings writes under one bound, then closes each backend's stdin without killing or waiting on it.
+        // Drains queued folder and settings writes under one bound, hands off any pending unlock rollback, then closes each backend's stdin.
         shell._app_quit = Some(cx.on_app_quit(|shell, cx| {
-            shell.quit(cx);
-            std::future::ready(())
+            let unlock = shell.quit_drain(cx);
+            async move {
+                if let Some(drain) = unlock {
+                    drain.run().await;
+                }
+            }
         }));
         shell.subscribe_activation(window, cx);
         shell.start_pane_with(0, work.take(0), window, cx);

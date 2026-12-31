@@ -8,12 +8,21 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 type Started = (Job, async_channel::Sender<Event>);
 
 #[derive(Default)]
-struct Devices(RefCell<Vec<Started>>);
+struct Devices(RefCell<Vec<Started>>, std::cell::Cell<bool>);
 
 impl Runner for Devices {
     fn start(&self, job: Job) -> Handle {
         let (handle, events) = Handle::detached();
         events.try_send(Event::Started).unwrap();
+        if self.1.get() && job.argv.get(1).map(String::as_str) == Some("lock") {
+            events
+                .try_send(Event::Exited(Outcome {
+                    code: 0,
+                    stdout: "Locked.\n".into(),
+                    stderr: String::new(),
+                }))
+                .unwrap();
+        }
         self.0.borrow_mut().push((job, events));
         handle
     }
@@ -226,4 +235,67 @@ fn atomicity_unlock_escape_returns_keyboard_focus_to_open_trash(cx: &mut TestApp
         assert!(shell.read(cx).trash_opened(cx));
         assert!(trash.is_focused(window));
     });
+}
+
+#[gpui::test]
+fn l8_quit_during_post_cancel_unmount_completes_luks_lock_rollback(cx: &mut TestAppContext) {
+    let (shell, devices, mut vcx) = open(
+        r#"{"view":"list","places":{"rail":"hidden"}}"#,
+        Some("/dev/sdb1"),
+        cx,
+    );
+    devices.answer(
+        "lsblk",
+        r#"{"blockdevices":[{"name":"sdb1","path":"/dev/sdb1","type":"part","label":"Backup","fstype":"crypto_LUKS","fsver":"2","size":2000000}]}"#,
+    );
+    frame(&mut vcx);
+    vcx.simulate_keystrokes("s e c r e t enter");
+    frame(&mut vcx);
+    devices.answer("udisksctl", "Unlocked /dev/sdb1 as /dev/dm-0.\n");
+    frame(&mut vcx);
+    assert_eq!(
+        devices.0.borrow().last().unwrap().0.argv,
+        ["udisksctl", "mount", "--block-device", "/dev/dm-0"]
+    );
+
+    // User cancels while udisksctl mount is running; mount exits killed and rollback unmount begins.
+    vcx.simulate_keystrokes("escape");
+    frame(&mut vcx);
+    devices
+        .0
+        .borrow()
+        .last()
+        .unwrap()
+        .1
+        .try_send(Event::Exited(Outcome::code(-1)))
+        .unwrap();
+    frame(&mut vcx);
+    assert_eq!(
+        devices.0.borrow().last().unwrap().0.argv,
+        ["udisksctl", "unmount", "--block-device", "/dev/dm-0"]
+    );
+
+    // App quits while the post-Cancel unmount leg is still in flight; unmount completes on a background turn.
+    devices.1.set(true);
+    let unmount_tx = devices.0.borrow().last().unwrap().1.clone();
+    cx.background_executor()
+        .spawn(async move {
+            futures_lite::future::yield_now().await;
+            let _ = unmount_tx.try_send(Event::Exited(Outcome {
+                code: 0,
+                stdout: "Unmounted /dev/dm-0.\n".into(),
+                stderr: String::new(),
+            }));
+        })
+        .detach();
+
+    drop(shell);
+    drop(vcx);
+    cx.shutdown();
+
+    assert_eq!(
+        devices.0.borrow().last().unwrap().0.argv,
+        ["udisksctl", "lock", "--block-device", "/dev/sdb1"],
+        "quitting during post-Cancel unmount must wait for and complete udisksctl lock instead of abandoning the unlocked container"
+    );
 }

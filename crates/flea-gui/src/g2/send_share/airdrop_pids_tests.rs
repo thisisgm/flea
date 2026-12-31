@@ -283,3 +283,53 @@ fn a_stop_after_the_reap_never_signals_the_pids_next_owner() {
         "the reap leaves nothing a later Stop could signal"
     );
 }
+
+#[test]
+fn l8_late_spawn_after_close_grace_escalates_to_sigkill() {
+    let mut pids = Pids::default();
+    let run = pids.claim(Proc::Radio, 1);
+    let (send, let_go) = std::sync::mpsc::channel();
+    pids.close_within(Duration::from_millis(100), move || {
+        Lease(send, "/nonexistent".into())
+    });
+
+    // Let the close grace elapse while the child has not yet finished spawning.
+    std::thread::sleep(Duration::from_millis(200));
+
+    let mut child = Command::new("sh")
+        .args([
+            "-c",
+            "trap '' TERM; echo ready; while :; do sleep 0.05; done",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("sh starts");
+    let mut ready = [0u8; 6];
+    std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut ready).unwrap();
+
+    // Recording the late spawn after close grace must escalate directly to SIGKILL.
+    started(&run, child.id());
+    assert!(
+        let_go.recv_timeout(Duration::from_secs(3)).is_ok(),
+        "radio lock must be released after late-spawned child is SIGKILLed"
+    );
+    assert_eq!(ended_by(&mut child), Some(SIGKILL));
+}
+
+pub(in super::super) fn held_run(pids: &Pids, proc: Proc) -> Option<Held> {
+    pids.0[proc as usize].as_ref().map(|(_, run)| run.clone())
+}
+
+pub(in super::super) fn force_pid_fallback(run: &Held, pid: u32) {
+    let mut guard = run.lock().unwrap();
+    if let Some(fd) = guard.pidfd.take() {
+        forget(fd);
+    }
+    guard.pid = Some(pid);
+}
+
+pub(in super::super) fn is_exited(run: &Held) -> bool {
+    let guard = run.lock().unwrap();
+    guard.exited && guard.pid.is_none()
+}

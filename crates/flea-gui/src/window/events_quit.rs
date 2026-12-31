@@ -12,12 +12,25 @@ impl Shell {
     }
 
     /// A quit can end the process before any window drops, so the children a drop would end are signalled here first.
+    #[cfg(test)]
     pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
+        if let Some(drain) = self.quit_drain(cx) {
+            cx.spawn(async move |_, _| drain.run().await).detach();
+        }
+    }
+
+    /// Returns any bounded unlock-rollback drain so app quit polls pending unmount-and-lock cleanup directly before exiting.
+    pub(crate) fn quit_drain(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::g2::device_rail::view::RollbackDrain> {
         self.network_shutdown(cx);
+        let unlock = self.unlock_shutdown(cx);
         if let Some(rail) = &self.rail {
             rail.devices.update(cx, |source, _| source.stop());
         }
         self.stop_for_app_quit();
+        unlock
     }
 
     // Platform quit closes each backend's stdin and lets go of it, so its EOF cleanup outlives this process.

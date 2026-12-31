@@ -299,3 +299,71 @@ fn a_stop_never_written_holds_a_sigterm_only_until_the_bound() {
         "{took:?}"
     );
 }
+
+#[test]
+fn l8_let_go_waits_for_queued_state_writes_before_releasing_lock() {
+    let root = dir("l6-order");
+    let (mut owner, mut peer) = (Shared::queued(root.clone()), Shared::at(root.clone()));
+    owner.offer(owner.probe().claim());
+    assert!(owner.adopt("Old Card", "", None));
+    owner.publish(Radio::On, "Old Card", "", None);
+
+    // Move the first queued state write onto an in-flight writer thread chained through `owner.io`.
+    let (write_dir, queued_writes) = owner
+        .writes()
+        .expect("adopt and publish queued state writes");
+    let (io_done, io_next) = async_channel::bounded::<()>(1);
+    let (gate_tx, gate_rx) = std::sync::mpsc::channel::<()>();
+    let (wrote_tx, wrote_rx) = std::sync::mpsc::channel::<()>();
+    owner.io = Some(io_next);
+    let writer = std::thread::spawn(move || {
+        let _ = gate_rx.recv();
+        for write in queued_writes {
+            write.run(&write_dir);
+        }
+        let _ = wrote_tx.send(());
+        drop(io_done);
+    });
+
+    // Queue another unflushed state write directly on `owner`, then close via let_go + announced.
+    owner.publish(Radio::On, "Old Card Updated", "", None);
+    let radio = owner.let_go();
+    drop(owner);
+    let held = radio.announced();
+    drop(held);
+
+    // While the in-flight Write::State has not finished, the peer must NOT be able to acquire the lock.
+    assert!(
+        peer.probe().claim().is_none(),
+        "lock was released while a queued Write::State was still in flight"
+    );
+
+    // Unblock the in-flight Write::State; once it completes, the lock releases and the peer takes over cleanly.
+    drop(gate_tx);
+    wrote_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("in-flight writer finished");
+    writer.join().unwrap();
+
+    let started = Instant::now();
+    let mut claimed = false;
+    while started.elapsed() < Duration::from_secs(5) {
+        if peer.claim("New Card") {
+            claimed = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        claimed,
+        "peer must acquire lock once queued state writes finish"
+    );
+    let seen = Shared::at(root.clone()).probe().seen();
+    assert_eq!(
+        seen.card, "New Card",
+        "late owner state write overwrote peer"
+    );
+    peer.release();
+    assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
+    let _ = std::fs::remove_dir_all(&root);
+}
