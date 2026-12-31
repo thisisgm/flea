@@ -321,7 +321,10 @@ impl Jump {
             .asked
             .last()
             .is_some_and(|p| p.asked.query == self.query);
-        if pending_for_query && (self.typing() || self.drawn(pane.listing()).is_none()) {
+        let has_buffered_steps = self.pending_steps != PendingSteps::None;
+        if pending_for_query
+            && (self.typing() || self.drawn(pane.listing()).is_none() || has_buffered_steps)
+        {
             self.pending_steps.push(forward);
             return true;
         }
