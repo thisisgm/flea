@@ -288,6 +288,227 @@ class DeterminismTools(unittest.TestCase):
         self.write(NIX_PACKAGE, nix.replace(pin, ""))
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "name the gpui-omarchy commit beside its hash")
 
+    def assert_parity_clean_stderr(self, expected, diagnostic=""):
+        result = run_tool("flea-pkgbuild-parity", self.root)
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "")
+        if expected == 0:
+            self.assertEqual(result.stdout, "")
+        elif diagnostic:
+            self.assertIn(diagnostic, result.stdout)
+
+    def test_pkgbuild_parity_guards_duplicate_crate_sources_and_cargo_hash(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        pin = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})', (ROOT / "Cargo.lock").read_text())[1]
+        dup_lock = (
+            f'[[package]]\nname = "gpui"\nversion = "0.3.0"\n'
+            f'source = "git+https://github.com/thisisgm/gpui-omarchy?rev={pin}#{pin}"\n'
+            '[[package]]\nname = "async-task"\nversion = "4.8.0"\n'
+            'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+            '[[package]]\nname = "async-task"\nversion = "4.8.0"\n'
+            'source = "git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71#e91a66cfe9fbdbebe189d86a30d7957cececdc71"\n'
+        )
+        valid_hash = '"sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE="'
+        self.write("Cargo.lock", dup_lock)
+        self.write(
+            NIX_PACKAGE,
+            f"# gpui-omarchy {pin}\n\n  cargoLock = {{\n    lockFile = ../../Cargo.lock;\n  }};\n",
+        )
+        self.assert_parity_clean_stderr(
+            1,
+            f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 use cargoHash instead of cargoLock for duplicated crate source(s): async-task 4.8.0",
+        )
+        self.write(
+            NIX_PACKAGE,
+            f"# gpui-omarchy {pin}\n  cargoHash = {valid_hash};\n",
+        )
+        self.assert_parity_clean_stderr(0)
+        for placeholder in (
+            '""',
+            "''''",
+            "lib.fakeHash",
+            "pkgs.lib.fakeHash",
+            "lib.fakeSha256",
+            "lib.fakeSriHash",
+            '"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="',
+            '"sha256-AAAA..."',
+            "# update after pin bump\n  lib.fakeHash",
+            '/* TODO */ ""',
+            '/* ok */ "sha256-AAAA..."',
+            '( /* TODO */ "" )',
+        ):
+            with self.subTest(placeholder=placeholder):
+                self.write(NIX_PACKAGE, f"# gpui-omarchy {pin}\n\n  cargoHash = {placeholder};\n")
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 replace empty or placeholder cargoHash",
+                )
+
+    def test_pkgbuild_parity_handles_nix_comments_strings_and_dotted_cargo_lock(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        pin = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})', (ROOT / "Cargo.lock").read_text())[1]
+        valid_hash = '"sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE="'
+        single_lock = (
+            f'[[package]]\nname = "gpui"\nversion = "0.3.0"\n'
+            f'source = "git+https://github.com/thisisgm/gpui-omarchy?rev={pin}#{pin}"\n'
+            '[[package]]\nname = "async-task"\nversion = "4.8.0"\n'
+            'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+        )
+        dup_lock = (
+            single_lock
+            + '[[package]]\nname = "async-task"\nversion = "4.8.0"\n'
+            + 'source = "git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71#e91a66cfe9fbdbebe189d86a30d7957cececdc71"\n'
+        )
+        multi_dup_lock = (
+            dup_lock
+            + '[[package]]\nname = "alpha"\nversion = "1.0.0"\n'
+            + 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+            + '[[package]]\nname = "alpha"\nversion = "1.0.0"\n'
+            + 'source = "git+https://example.org/alpha?rev=1111111111111111111111111111111111111111#1111111111111111111111111111111111111111"\n'
+        )
+
+        # Single-source Cargo.lock permits cargoLock (direct or dotted).
+        self.write("Cargo.lock", single_lock)
+        self.write(
+            NIX_PACKAGE,
+            f"# gpui-omarchy {pin}\n  cargoLock.lockFile = ../../Cargo.lock;\n",
+        )
+        self.assert_parity_clean_stderr(0)
+
+        # Block-commented cargoLock and placeholder cargoHash beside valid cargoHash are ignored.
+        self.write("Cargo.lock", dup_lock)
+        self.write(
+            NIX_PACKAGE,
+            (
+                f"# gpui-omarchy {pin}\n"
+                "  /*\n"
+                "    cargoLock = {\n"
+                "      lockFile = ../../Cargo.lock;\n"
+                "    };\n"
+                "    cargoHash = lib.fakeHash;\n"
+                "  */\n"
+                f"  cargoHash = {valid_hash};\n"
+            ),
+        )
+        self.assert_parity_clean_stderr(0)
+
+        # Strings with escapes, comment-like tokens, and nested interpolation do not trigger false positives.
+        self.write(
+            NIX_PACKAGE,
+            (
+                f"# gpui-omarchy {pin}\n"
+                f"  cargoHash = {valid_hash};\n"
+                '  note = "escaped \\" /* not a comment */ cargoLock = {}; cargoHash = \\"\\";";\n'
+                "  postInstall = ''\n"
+                "    # shell comment with ''$HOME and ''' literal\n"
+                "    cargoLock = foo\n"
+                '    cargoHash = ""\n'
+                "    ${lib.optionalString true ''\n"
+                "      cargoLock.lockFile = ../../Cargo.lock;\n"
+                "    ''}\n"
+                "  '';\n"
+            ),
+        )
+        self.assert_parity_clean_stderr(0)
+
+        # Escaped backslashes and indented-string escapes close strings cleanly before active cargoHash.
+        self.write(
+            NIX_PACKAGE,
+            (
+                f"# gpui-omarchy {pin}\n"
+                '  escaped = "trailing backslash \\\\";\n'
+                "  indented = ''keep ''' and ''$ and ''\\n inside'';\n"
+                '  cargoHash = /* TODO */ "";\n'
+            ),
+        )
+        self.assert_parity_clean_stderr(
+            1,
+            f"FAIL pkgbuild-parity {NIX_PACKAGE}:4 replace empty or placeholder cargoHash",
+        )
+
+        # Dotted cargoLock attributes and tabs around '=' are rejected at exact line numbers.
+        for label, snippet, expected_line in (
+            (
+                "dotted-lockFile-and-outputHashes",
+                (
+                    f"# gpui-omarchy {pin}\n\n"
+                    "  cargoLock.lockFile = ../../Cargo.lock;\n"
+                    "  cargoLock.outputHashes = {\n"
+                    '    "gpui-0.3.0" = "sha256-0000000000000000000000000000000000000000000=";\n'
+                    "  };\n"
+                ),
+                3,
+            ),
+            (
+                "dotted-outputHashes-only",
+                (
+                    f"# gpui-omarchy {pin}\n"
+                    "  cargoLock.outputHashes = {\n"
+                    '    "gpui-0.3.0" = "sha256-0000000000000000000000000000000000000000000=";\n'
+                    "  };\n"
+                ),
+                2,
+            ),
+            (
+                "dotted-spaces-and-tabs",
+                f"# gpui-omarchy {pin}\n\n\tcargoLock\t.\tlockFile\t=\t../../Cargo.lock;\n",
+                3,
+            ),
+            (
+                "direct-tabs",
+                f"# gpui-omarchy {pin}\n\n\tcargoLock\t=\t{{ lockFile = ../../Cargo.lock; }};\n",
+                3,
+            ),
+        ):
+            with self.subTest(case=label):
+                self.write(NIX_PACKAGE, snippet)
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:{expected_line} use cargoHash instead of cargoLock for duplicated crate source(s): async-task 4.8.0",
+                )
+
+        # Multiple duplicate (name, version) groups are reported in deterministic sorted order.
+        self.write("Cargo.lock", multi_dup_lock)
+        self.write(
+            NIX_PACKAGE,
+            f"# gpui-omarchy {pin}\n\n  cargoLock.lockFile = ../../Cargo.lock;\n",
+        )
+        self.assert_parity_clean_stderr(
+            1,
+            f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 use cargoHash instead of cargoLock for duplicated crate source(s): alpha 1.0.0, async-task 4.8.0",
+        )
+
+    def test_pkgbuild_parity_rejects_malformed_cargo_lock_without_traceback(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        for broken in (
+            "[[package\nname = 'broken'\n",
+            '[[package]]\nname = "unterminated\n',
+        ):
+            with self.subTest(broken=broken):
+                self.write("Cargo.lock", broken)
+                self.assert_parity_clean_stderr(1, "FAIL pkgbuild-parity Cargo.lock:1 parse Cargo.lock")
+
+    def test_pkgbuild_parity_rejects_invalid_cargo_lock_entries_without_traceback(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        cases = (
+            'package = "not-a-list"\n',
+            'package = ["not-a-table"]\n',
+            '[[package]]\nversion = "1.0.0"\nsource = "registry+https://example.org/index"\n',
+            '[[package]]\nname = "demo"\nsource = "registry+https://example.org/index"\n',
+            '[[package]]\nname = 42\nversion = "1.0.0"\nsource = "registry+https://example.org/index"\n',
+            '[[package]]\nname = "demo"\nversion = 100\nsource = "registry+https://example.org/index"\n',
+            '[[package]]\nname = ""\nversion = "1.0.0"\nsource = "registry+https://example.org/index"\n',
+            '[[package]]\nname = "demo"\nversion = "1.0.0"\nsource = 99\n',
+        )
+        for contents in cases:
+            with self.subTest(contents=contents):
+                self.write("Cargo.lock", contents)
+                self.assert_parity_clean_stderr(1, "FAIL pkgbuild-parity Cargo.lock:1 parse Cargo.lock")
+
     def test_pkgbuild_parity_requires_the_makefile_catalog_guard(self):
         for path in PARITY_INPUTS:
             self.write(path, (ROOT / path).read_text())

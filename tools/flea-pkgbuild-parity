@@ -4,6 +4,7 @@ from difflib import unified_diff
 from pathlib import Path
 import re
 import sys
+import tomllib
 
 sys.dont_write_bytecode = True
 from determinism import BIN_PACKAGE, ROOT_PACKAGE, Input, InputError, line_at, package_array, read
@@ -93,6 +94,237 @@ def compare(section, expected, actual):
     return True
 
 
+NIX_IDENT_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_'-")
+CARGO_LOCK_ASSIGN = re.compile(
+    r"(?<![A-Za-z0-9_'.-])(?P<attr>cargoLock)"
+    r"(?:\s*\.\s*(?:[A-Za-z_][A-Za-z0-9_'-]*|\"[^\"]*\"|\$\{[^}]*\}))*"
+    r"\s*=(?!=)"
+)
+CARGO_HASH_ASSIGN = re.compile(r"(?<![A-Za-z0-9_'.-])(?P<attr>cargoHash)\s*=(?!=)")
+
+
+def _scan_nix(text):
+    """Return (no_comments, code_only) preserving exact offsets and newlines."""
+    no_comments = []
+    code_only = []
+    stack = []
+    i = 0
+    length = len(text)
+    while i < length:
+        state = stack[-1] if stack else None
+        if state is None or state[0] == "interp":
+            ch = text[i]
+            if ch == "#":
+                end = text.find("\n", i)
+                if end == -1:
+                    end = length
+                spaces = " " * (end - i)
+                no_comments.append(spaces)
+                code_only.append(spaces)
+                i = end
+            elif text.startswith("/*", i):
+                end = text.find("*/", i + 2)
+                end = length if end == -1 else end + 2
+                masked = "".join("\n" if c == "\n" else " " for c in text[i:end])
+                no_comments.append(masked)
+                code_only.append(masked)
+                i = end
+            elif ch == '"':
+                no_comments.append('"')
+                code_only.append('"')
+                stack.append(("dq",))
+                i += 1
+            elif text.startswith("''", i) and (i == 0 or text[i - 1] not in NIX_IDENT_CHARS):
+                no_comments.append("''")
+                code_only.append("''")
+                stack.append(("ind",))
+                i += 2
+            else:
+                if state is not None:
+                    if ch == "{":
+                        stack[-1] = ("interp", state[1] + 1)
+                    elif ch == "}":
+                        if state[1] == 0:
+                            stack.pop()
+                        else:
+                            stack[-1] = ("interp", state[1] - 1)
+                no_comments.append(ch)
+                code_only.append(ch)
+                i += 1
+        elif state[0] == "dq":
+            ch = text[i]
+            if ch == "\\":
+                chunk = text[i:i + 2]
+                no_comments.append(chunk)
+                code_only.append("".join("\n" if c == "\n" else " " for c in chunk))
+                i += len(chunk)
+            elif ch == '"':
+                no_comments.append('"')
+                code_only.append('"')
+                stack.pop()
+                i += 1
+            elif text.startswith("${", i):
+                no_comments.append("${")
+                code_only.append("${")
+                stack.append(("interp", 0))
+                i += 2
+            else:
+                no_comments.append(ch)
+                code_only.append("\n" if ch == "\n" else " ")
+                i += 1
+        else:
+            # Indented string ('' ... ''), where ''', ''$, and ''\. are escapes.
+            if text.startswith("'''", i) or text.startswith("''$", i):
+                no_comments.append(text[i:i + 3])
+                code_only.append("   ")
+                i += 3
+            elif text.startswith("''\\", i):
+                chunk = text[i:i + 4]
+                no_comments.append(chunk)
+                code_only.append("".join("\n" if c == "\n" else " " for c in chunk))
+                i += len(chunk)
+            elif text.startswith("''", i):
+                no_comments.append("''")
+                code_only.append("''")
+                stack.pop()
+                i += 2
+            elif text.startswith("${", i):
+                no_comments.append("${")
+                code_only.append("${")
+                stack.append(("interp", 0))
+                i += 2
+            else:
+                ch = text[i]
+                no_comments.append(ch)
+                code_only.append("\n" if ch == "\n" else " ")
+                i += 1
+    return "".join(no_comments), "".join(code_only)
+
+
+def strip_nix_comments(text):
+    """Replace Nix line and block comments outside strings with spaces, preserving newlines."""
+    return _scan_nix(text)[0]
+
+
+def _preceded_by_dot(code_only, pos):
+    index = pos - 1
+    while index >= 0 and code_only[index].isspace():
+        index -= 1
+    return index >= 0 and code_only[index] == "."
+
+
+def _find_nix_semicolon(code_only, start):
+    depth = 0
+    let_depth = 0
+    i = start
+    length = len(code_only)
+    while i < length:
+        ch = code_only[i]
+        if ch in "({[":
+            depth += 1
+            i += 1
+        elif ch in ")}]":
+            if depth > 0:
+                depth -= 1
+            i += 1
+        elif ch == ";" and depth == 0 and let_depth == 0:
+            return i
+        elif ch in NIX_IDENT_CHARS:
+            end = i + 1
+            while end < length and code_only[end] in NIX_IDENT_CHARS:
+                end += 1
+            if depth == 0 and not _preceded_by_dot(code_only, i):
+                word = code_only[i:end]
+                if word == "let":
+                    let_depth += 1
+                elif word == "in" and let_depth > 0:
+                    let_depth -= 1
+            i = end
+        else:
+            i += 1
+    return length
+
+
+def _is_placeholder_cargo_hash(expr):
+    value = expr.strip()
+    while len(value) >= 2 and value.startswith("(") and value.endswith(")"):
+        inner = value[1:-1].strip()
+        depth = 0
+        balanced = True
+        for ch in inner:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth < 0:
+                    balanced = False
+                    break
+        if not balanced or depth != 0:
+            break
+        value = inner
+    if not value:
+        return True
+    if re.search(r"\bfake(?:Hash|Sha256|SriHash)\b", value):
+        return True
+    if re.fullmatch(r'"\s*"|\'\'\s*\'\'', value):
+        return True
+    if re.fullmatch(r'"\s*sha256-(?:A{4,}(?:=+|\.{3})?|\.{3})?\s*"', value):
+        return True
+    if re.fullmatch(r"''\s*sha256-(?:A{4,}(?:=+|\.{3})?|\.{3})?\s*''", value):
+        return True
+    return False
+
+
+def nix_vendor_mode_differs():
+    try:
+        data = tomllib.loads(read(LOCK))
+    except tomllib.TOMLDecodeError as err:
+        raise InputError(Input(LOCK), f"parse Cargo.lock: {err}") from err
+    packages = data.get("package", [])
+    if not isinstance(packages, list):
+        raise InputError(Input(LOCK), "parse Cargo.lock: package must be a list")
+    sources_by_crate = {}
+    for entry in packages:
+        if not isinstance(entry, dict):
+            raise InputError(Input(LOCK), "parse Cargo.lock: package entry must be a table")
+        if "source" not in entry:
+            continue
+        source = entry["source"]
+        name = entry.get("name")
+        version = entry.get("version")
+        if not isinstance(source, str) or not source:
+            raise InputError(Input(LOCK), "parse Cargo.lock: package source must be a non-empty string")
+        if not isinstance(name, str) or not name or not isinstance(version, str) or not version:
+            raise InputError(Input(LOCK), "parse Cargo.lock: sourced package must have non-empty string name and version")
+        sources_by_crate.setdefault((name, version), set()).add(source)
+    duplicates = sorted(
+        f"{name} {version}" for (name, version), sources in sources_by_crate.items() if len(sources) > 1
+    )
+    text = read(NIX_PACKAGE)
+    no_comments, code_only = _scan_nix(text)
+    failed = False
+    if duplicates:
+        for match in CARGO_LOCK_ASSIGN.finditer(code_only):
+            if _preceded_by_dot(code_only, match.start("attr")):
+                continue
+            joined = ", ".join(duplicates)
+            print(Input(NIX_PACKAGE, line_at(text, match.start("attr"))).fail(
+                RULE, f"use cargoHash instead of cargoLock for duplicated crate source(s): {joined}"
+            ))
+            failed = True
+            break
+    for match in CARGO_HASH_ASSIGN.finditer(code_only):
+        if _preceded_by_dot(code_only, match.start("attr")):
+            continue
+        semi = _find_nix_semicolon(code_only, match.end())
+        if _is_placeholder_cargo_hash(no_comments[match.end():semi]):
+            print(Input(NIX_PACKAGE, line_at(text, match.start("attr"))).fail(
+                RULE, "replace empty or placeholder cargoHash with the verified Nix hash"
+            ))
+            failed = True
+    return failed
+
+
 def nix_pin_differs():
     # Sample input: source = "git+https://github.com/thisisgm/gpui-omarchy?rev=2b34...#2b34..."
     locked = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})"', read(LOCK))
@@ -112,6 +344,7 @@ def nix_pin_differs():
 def main():
     failed = False
     try:
+        failed |= nix_vendor_mode_differs()
         failed |= nix_pin_differs()
         source = read(ROOT_PACKAGE)
         make_recipe = make_install()
