@@ -8,14 +8,14 @@ use crate::tui::{
 };
 use std::{path::PathBuf, time::{Duration, Instant}};
 
-fn feed_batch(m: &mut Model, wire: &mut wire::Wire, bytes: &[u8]) {
+pub(super) fn feed_batch(m: &mut Model, wire: &mut wire::Wire, bytes: &[u8]) {
     let mut decoder = Decoder::default();
     let keys = decoder.feed(bytes, false);
     assert!(!keys.is_empty(), "decoded batch must produce keys");
     send(m, wire, keys);
 }
 
-fn tracked_model(
+pub(super) fn tracked_model(
     columns: usize, lines: usize, preview_visible: bool, listed_n: usize, rows_json: &str,
 ) -> (Model, wire::Wire, std::thread::JoinHandle<()>, Screen) {
     let (mut wire, reader) = wire::echo_wire();
@@ -34,13 +34,13 @@ fn tracked_model(
     (m, wire, reader, Screen::new())
 }
 
-fn paint(screen: &mut Screen, m: &mut Model, columns: usize, lines: usize) -> String {
+pub(super) fn paint(screen: &mut Screen, m: &mut Model, columns: usize, lines: usize) -> String {
     let out = draw_frame(screen, m, columns, lines);
     m.note_painted_surface(screen.drawn_surface());
     out
 }
 
-fn start_settled_contents(
+pub(super) fn start_settled_contents(
     columns: usize, lines: usize, total: usize, matches_json: &str, rows_json: &str,
 ) -> (Model, wire::Wire, std::thread::JoinHandle<()>, Screen, usize) {
     let (mut m, mut wire, reader, screen) = tracked_model(
@@ -238,9 +238,9 @@ fn loop4_r12_tui_pointer_hit_checks_physical_uncovered_lines_before_slot_divisio
     feed_batch(&mut m, &mut wire, b"\x1b[<0;18;6m\x1b[<2;18;6M\x1b[<2;18;6m");
     assert!(!m.menu && m.cursor == 0);
     feed_batch(&mut m, &mut wire, b"\x1b[<16;18;6M\x1b[<16;18;6mdd");
-    assert!(m.cursor == 0 && m.selected.is_empty() && m.drag_anchor.is_none() && !m.menu);
+    assert!(m.cursor == 0 && m.selected.is_empty() && m.drag_anchor.is_none() && !m.menu && m.key_arm.is_empty());
     let sent_trash: Vec<_> = drain(&mut wire).into_iter().filter(|l| text(l, "c") == "trash").collect();
-    assert!(sent_trash.iter().all(|l| l.get("rows") != Some(&jsondoc::parse("[1]").unwrap())));
+    assert!(sent_trash.is_empty(), "rejected click + dd must send zero Trash, got {sent_trash:?}");
 
     // Positive control 1: uncovered row 5 (B's filename line) hits B cleanly.
     feed_batch(&mut m, &mut wire, b"\x1b[<16;18;5M\x1b[<16;18;5m");

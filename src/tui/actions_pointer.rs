@@ -105,6 +105,7 @@ pub(super) fn pointer_key(
     }
     if scroll != 0 {
         m.preview_focus = false;
+        m.relist.input.clear_missed_pointer_target();
         return m.move_by(scroll, false, w);
     }
     if pointer.x <= left {
@@ -126,9 +127,17 @@ pub(super) fn pointer_key(
     }
     let body_y = pointer.y - super::super::render::BODY_ROW;
     let Some(index) = m.relist.input.painted_hit_row(m, pointer.x, body_y) else {
+        if !pointer.motion && matches!(pointer.button, 0 | 2) {
+            m.relist.input.note_rejected_pointer_press();
+            m.clear_key_arm();
+        }
         return Ok(());
     };
     if !super::super::contents::operable(m, index) {
+        if !pointer.motion && matches!(pointer.button, 0 | 2) {
+            m.relist.input.note_rejected_pointer_press();
+            m.clear_key_arm();
+        }
         return Ok(());
     }
     m.preview_focus = false;
@@ -136,6 +145,7 @@ pub(super) fn pointer_key(
     m.sort_anchor = None;
     if pointer.motion {
         if let Some(anchor) = m.drag_anchor {
+            m.relist.input.clear_missed_pointer_target();
             select_range(m, anchor, index);
             m.cursor = index;
             m.remember_selection();
@@ -143,6 +153,7 @@ pub(super) fn pointer_key(
         return Ok(());
     }
     if pointer.button == 2 {
+        m.relist.input.clear_missed_pointer_target();
         m.cursor = index;
         if !m.selected.contains(&index) {
             m.selected.clear();
@@ -153,6 +164,7 @@ pub(super) fn pointer_key(
     if pointer.button != 0 {
         return Ok(());
     }
+    m.relist.input.clear_missed_pointer_target();
     let old = m.cursor;
     let old_painted = m.relist.input.row_is_painted(m, old);
     m.cursor = index;

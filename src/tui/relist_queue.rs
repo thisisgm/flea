@@ -38,6 +38,13 @@ pub(super) enum JumpWait {
     AwaitingReply,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum PointerTarget {
+    #[default]
+    Clear,
+    Rejected,
+}
+
 #[derive(Default)]
 enum Painted {
     #[default]
@@ -54,6 +61,7 @@ pub(in crate::tui) struct Input {
     pub(super) queued_jump: QueuedJump,
     pub(super) jump_wait: JumpWait,
     painted: Painted,
+    pointer_target: PointerTarget,
     menu_target: Option<ArmTargets>,
     marks_paint: MarksPaint,
     unseen_marks: UnseenMarks,
@@ -84,6 +92,7 @@ impl Input {
         self.locate_pending = false;
         self.jump_wait = JumpWait::Idle;
         if !same_folder {
+            self.pointer_target = PointerTarget::Clear;
             self.clear_keys();
         }
     }
@@ -126,6 +135,20 @@ impl Input {
         self.menu_target = None;
     }
 
+    pub(in crate::tui) fn note_rejected_pointer_press(&mut self) {
+        if self.is_tracking_paint() {
+            self.pointer_target = PointerTarget::Rejected;
+        }
+    }
+
+    pub(in crate::tui) fn clear_missed_pointer_target(&mut self) {
+        self.pointer_target = PointerTarget::Clear;
+    }
+
+    pub(super) fn pointer_target_rejected(&self) -> bool {
+        self.pointer_target == PointerTarget::Rejected
+    }
+
     pub(in crate::tui) fn can_act_on_rows_with_proof(
         &self,
         model: &Model,
@@ -138,7 +161,7 @@ impl Input {
         let Some(proof) = menu_proof else {
             return false;
         };
-        if matches!(self.painted, Painted::Tracked(None)) {
+        if self.pointer_target_rejected() || matches!(self.painted, Painted::Tracked(None)) {
             return false;
         }
         if !model.selected.is_empty() && !self.marks_are_painted() {

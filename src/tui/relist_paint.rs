@@ -37,11 +37,13 @@ pub(super) struct PaintedFrame {
 
 impl Input {
     pub(in crate::tui) fn track_paint(&mut self) {
+        self.clear_missed_pointer_target();
         self.painted = Painted::Tracked(None);
         self.clear_marks_paint();
     }
 
     pub(super) fn note_painted_hidden(&mut self) {
+        self.clear_missed_pointer_target();
         self.before_target = None;
         self.menu_target = None;
         self.painted = Painted::Tracked(None);
@@ -169,6 +171,7 @@ impl Input {
     }
 
     pub(in crate::tui) fn clear_painted(&mut self) {
+        self.clear_missed_pointer_target();
         self.before_target = None;
         self.menu_target = None;
         if matches!(self.painted, Painted::Tracked(_)) {
@@ -177,6 +180,9 @@ impl Input {
     }
 
     pub(super) fn menu_target_is_painted(&self, model: &Model) -> bool {
+        if self.pointer_target_rejected() {
+            return false;
+        }
         let Painted::Tracked(Some(frame)) = &self.painted else {
             return false;
         };
@@ -228,7 +234,7 @@ impl Input {
                 if matches!(action, "pasteArm" | "cursorFirstArm") {
                     frame.path == model.path
                 } else {
-                    self.target_is_painted(model, frame)
+                    !self.pointer_target_rejected() && self.target_is_painted(model, frame)
                 }
             }
         }
@@ -254,9 +260,9 @@ impl Input {
                 if needs_listing {
                     frame.path == model.path
                 } else if needs_cursor {
-                    self.cursor_target_is_painted(model, frame)
+                    !self.pointer_target_rejected() && self.cursor_target_is_painted(model, frame)
                 } else {
-                    self.target_is_painted(model, frame)
+                    !self.pointer_target_rejected() && self.target_is_painted(model, frame)
                 }
             }
         }
@@ -293,6 +299,7 @@ impl Model {
             self.relist.input.note_painted_hidden();
             return;
         };
+        self.relist.input.clear_missed_pointer_target();
         if self.selected.is_empty() {
             self.relist.input.clear_marks_paint();
         }

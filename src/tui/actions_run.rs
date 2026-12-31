@@ -134,6 +134,9 @@ fn act_with_proof(
     if !m.relist.input.can_act_on_rows_with_proof(m, action, menu_proof) {
         return Ok(());
     }
+    if tui::relist::is_movement_or_selection(action) {
+        m.relist.input.clear_missed_pointer_target();
+    }
     // A cursor move spends a re-sort's anchor, so neither its late reply nor a gap press pulls the cursor back.
     if matches!(
         action,
