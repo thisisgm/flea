@@ -81,6 +81,7 @@ fn scratch_dir(tag: &str) -> PathBuf {
 
 #[gpui::test]
 fn l8_network_peek_runs_off_shared_background_executor(cx: &mut TestAppContext) {
+    cx.scheduler().allow_parking();
     let root = scratch_dir("off-bg");
     let target = root.join("share");
     std::fs::create_dir(&target).unwrap();

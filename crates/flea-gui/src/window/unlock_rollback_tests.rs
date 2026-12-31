@@ -365,28 +365,32 @@ fn l8_interactive_async_rollback_expiry_does_not_block_ui_thread(cx: &mut TestAp
 
     // Advance past the 5 s async deadline so drive_async wakes and drops RollbackDrain on the UI thread.
     sleep_until(closed_at + Duration::from_millis(5050));
-    let sentinel_at = Rc::new(RefCell::new(None::<Instant>));
-    let sentinel_slot = sentinel_at.clone();
+    let sentinel_ran = Rc::new(std::cell::Cell::new(false));
+    let sentinel_slot = sentinel_ran.clone();
     cx.spawn(async move |_| {
-        *sentinel_slot.borrow_mut() = Some(Instant::now());
+        sentinel_slot.set(true);
     })
     .detach();
 
-    let turn_started = Instant::now();
-    cx.run_until_parked();
-    let turn_elapsed = turn_started.elapsed();
-    let sentinel_latency = sentinel_at
+    let (release_locks, lock_holder) = devices
+        .locks
         .borrow()
-        .expect("foreground sentinel task must run")
-        .duration_since(turn_started);
-
+        .get("/dev/sdb1")
+        .and_then(|track| track.held_spawn.as_ref())
+        .expect("held spawn present")
+        .hold_locks_on_thread();
+    cx.run_until_parked();
     let killed = devices.lock_killed("/dev/sdb1");
+    let _ = release_locks.send(());
+    let completed_while_locked = lock_holder.join().unwrap();
     devices.release_held_spawns();
-    assert!(killed, "interactive async expiry must cancel lock handle");
+
     assert!(
-        sentinel_latency < Duration::from_millis(5) && turn_elapsed < Duration::from_millis(5),
-        "interactive async expiry blocked UI thread: sentinel={sentinel_latency:?}, turn={turn_elapsed:?}"
+        completed_while_locked,
+        "interactive async expiry blocked on held spawn or child lock"
     );
+    assert!(sentinel_ran.get(), "foreground sentinel task must run");
+    assert!(killed, "interactive async expiry must cancel lock handle");
     assert_eq!(cx.update(|cx| cx.windows().len()), 1);
 }
 

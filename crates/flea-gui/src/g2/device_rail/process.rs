@@ -20,7 +20,7 @@ use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 #[cfg(test)]
@@ -109,7 +109,6 @@ pub(super) struct Control {
     pub(super) bell: output::Bell,
     /// True while command.spawn() and initial pid publication are in flight on the worker thread.
     pub(super) spawning: Mutex<bool>,
-    pub(super) spawn_done: Condvar,
     /// The unreaped child's pid; its group is signalled only under this lock, so the id cannot be reused.
     pub(super) child: Mutex<Option<u32>>,
 }
@@ -135,11 +134,6 @@ impl Handle {
 
     pub fn kill(&self) {
         self.control.kill();
-    }
-
-    /// Shutdown-only kill that retries briefly across mid-spawn lock contention before process exit.
-    pub fn kill_for_shutdown(&self) {
-        self.control.kill_for_shutdown();
     }
 
     /// Nonblocking shutdown kill attempt: returns true once signalled or no spawn is in flight.

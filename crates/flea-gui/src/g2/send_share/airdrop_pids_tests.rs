@@ -332,6 +332,11 @@ pub(in super::super) fn held_run(pids: &Pids, proc: Proc) -> Option<Held> {
         .map(|(_, run)| run.clone())
 }
 
+pub(in super::super) fn is_started(run: &Held) -> bool {
+    let guard = run.lock().unwrap();
+    guard.pidfd.is_some() || guard.pid.is_some()
+}
+
 pub(in super::super) fn force_pid_fallback(run: &Held, pid: u32) {
     let mut guard = run.lock().unwrap();
     if let Some(fd) = guard.pidfd.take() {

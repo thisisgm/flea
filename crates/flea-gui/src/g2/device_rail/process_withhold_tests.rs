@@ -38,35 +38,33 @@ fn l8_kill_returns_immediately_even_when_child_lock_is_held() {
     let cancel = handle.cancel();
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     let killer = std::thread::spawn(move || {
-        let started = Instant::now();
         cancel.kill();
-        let _ = done_tx.send(started.elapsed());
+        let _ = done_tx.send(());
     });
-    let elapsed = done_rx
-        .recv_timeout(Duration::from_millis(250))
-        .expect("Control::kill must never hang when child lock is held");
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("Control::kill must complete while child lock is held");
     drop(_held);
     killer.join().unwrap();
-    assert!(
-        elapsed < Duration::from_millis(5),
-        "interactive Control::kill must be nonblocking while child lock is held: {elapsed:?}"
-    );
     assert!(handle.killed());
 }
 
 #[test]
 fn l8_interactive_kill_is_nonblocking_during_inflight_spawn() {
     let (handle, _send) = Handle::detached();
-    let spawn_guard = handle.control.begin_spawn();
-    let started = Instant::now();
-    handle.kill();
-    let elapsed = started.elapsed();
-    assert!(
-        elapsed < Duration::from_millis(5),
-        "interactive Control::kill must return immediately before spawn completes: {elapsed:?}"
-    );
-    assert!(handle.killed());
+    let control = handle.control.clone();
+    let spawn_guard = control.begin_spawn();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let killer = std::thread::spawn(move || {
+        handle.kill();
+        let _ = done_tx.send(handle);
+    });
+    let handle = done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("interactive Handle::kill must complete before spawn finishes");
     drop(spawn_guard);
+    killer.join().unwrap();
+    assert!(handle.killed());
 }
 
 #[test]
@@ -79,22 +77,42 @@ fn l8_kill_retries_shortly_when_child_lock_is_contended_mid_spawn() {
     let (handle, _send) = Handle::detached();
     let control = handle.control.clone();
     let (locked_tx, locked_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
     let publisher = std::thread::spawn(move || {
         let mut guard = control.child();
         let _ = locked_tx.send(());
-        std::thread::sleep(Duration::from_millis(15));
+        let _ = release_rx.recv_timeout(Duration::from_secs(2));
         *guard = Some(pid);
     });
     locked_rx
         .recv_timeout(Duration::from_secs(2))
         .expect("publisher acquired child lock");
 
-    handle.kill_for_shutdown();
+    assert!(
+        !handle.try_kill_nonblocking(),
+        "try_kill_nonblocking must report unsettled while child lock is contended"
+    );
+    assert!(handle.killed());
+
+    let _ = release_tx.send(());
+    let poll_started = Instant::now();
+    let mut settled = false;
+    while poll_started.elapsed() < Duration::from_secs(2) {
+        if handle.try_kill_nonblocking() {
+            settled = true;
+            break;
+        }
+        std::thread::sleep(KILL_RETRY_SLICE);
+    }
     publisher.join().unwrap();
+    assert!(
+        settled,
+        "cooperative try_kill_nonblocking polling must settle once child lock is released"
+    );
 
     let started = Instant::now();
     let mut exited = false;
-    while started.elapsed() < Duration::from_millis(500) {
+    while started.elapsed() < Duration::from_secs(2) {
         if child
             .0
             .as_mut()
@@ -110,7 +128,7 @@ fn l8_kill_retries_shortly_when_child_lock_is_contended_mid_spawn() {
     }
     assert!(
         exited,
-        "Control::kill_for_shutdown must retry briefly across mid-spawn lock contention so the child is not orphaned"
+        "cooperative try_kill_nonblocking polling must kill the child published after lock contention"
     );
 }
 
@@ -166,7 +184,8 @@ fn l8_worker_kills_child_immediately_when_cancelled_during_spawn() {
     let script = format!("echo $$ > \"{}\"; exec sleep 30", pid_file.display());
 
     let (handle, send) = Handle::detached();
-    let held = handle.control.child();
+    let held_control = handle.control.clone();
+    let held = held_control.child();
     let control = handle.control.clone();
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
@@ -194,13 +213,16 @@ fn l8_worker_kills_child_immediately_when_cancelled_during_spawn() {
         std::thread::sleep(Duration::from_millis(10));
     };
 
-    // Synchronize deterministically on the kill flag while PID publication is still held.
-    let kill_started = Instant::now();
-    handle.kill();
-    assert!(
-        kill_started.elapsed() < Duration::from_millis(5),
-        "interactive kill must not block while PID publication is held"
-    );
+    // Complete kill on a helper thread before releasing PID publication, proving nonblocking cancellation.
+    let (kill_tx, kill_rx) = std::sync::mpsc::channel();
+    let killer = std::thread::spawn(move || {
+        handle.kill();
+        let _ = kill_tx.send(handle);
+    });
+    let handle = kill_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("interactive kill must complete while PID publication is held");
+    killer.join().unwrap();
     assert!(
         handle.killed(),
         "kill flag must be set before releasing PID publication"

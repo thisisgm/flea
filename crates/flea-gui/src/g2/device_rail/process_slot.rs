@@ -1,9 +1,8 @@
 //! The slots that hold running jobs, and the outside means to end one.
 use super::sys::kill_group;
-use super::{Control, Handle, KILL_RETRY_BOUND, KILL_RETRY_SLICE};
+use super::{Control, Handle};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard, PoisonError, TryLockError};
-use std::time::Instant;
 
 pub(super) struct SpawnGuard<'a>(&'a Control);
 
@@ -15,7 +14,6 @@ impl Drop for SpawnGuard<'_> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         *active = false;
-        self.0.spawn_done.notify_all();
     }
 }
 
@@ -64,35 +62,6 @@ impl Control {
         };
         self.bell.ring();
         settled
-    }
-
-    /// Shutdown-only bounded retry across an in-flight spawn or contended child lock before process exit.
-    pub(super) fn kill_for_shutdown(&self) {
-        self.kill.store(true, Ordering::SeqCst);
-        let deadline = Instant::now() + KILL_RETRY_BOUND;
-        loop {
-            let wait = match self.try_kill_child() {
-                Some(true) => break,
-                Some(false) => {
-                    let left = deadline.saturating_duration_since(Instant::now());
-                    let active = self.spawning.lock().unwrap_or_else(PoisonError::into_inner);
-                    if left.is_zero() || !*active {
-                        break;
-                    }
-                    let _ = self.spawn_done.wait_timeout(active, left);
-                    continue;
-                }
-                None => deadline
-                    .saturating_duration_since(Instant::now())
-                    .min(KILL_RETRY_SLICE),
-            };
-            if wait.is_zero() {
-                break;
-            }
-            let active = self.spawning.lock().unwrap_or_else(PoisonError::into_inner);
-            let _ = self.spawn_done.wait_timeout(active, wait);
-        }
-        self.bell.ring();
     }
 }
 
@@ -184,6 +153,30 @@ impl HeldSpawn {
     pub fn finish_with_pid(self, pid: u32) {
         *self.0.child() = Some(pid);
     }
+
+    /// Holds both `spawning` and `child` mutexes on a helper thread until `release` fires (or 2 s watchdog).
+    pub fn hold_locks_on_thread(
+        &self,
+    ) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<bool>) {
+        let control = self.0.clone();
+        let (locked_tx, locked_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let holder = std::thread::spawn(move || {
+            let _spawning = control
+                .spawning
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let _child = control.child();
+            let _ = locked_tx.send(());
+            release_rx
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .is_ok()
+        });
+        locked_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("lock holder acquired spawning and child locks");
+        (release_tx, holder)
+    }
 }
 
 #[cfg(test)]
@@ -195,6 +188,5 @@ impl Drop for HeldSpawn {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         *active = false;
-        self.0.spawn_done.notify_all();
     }
 }

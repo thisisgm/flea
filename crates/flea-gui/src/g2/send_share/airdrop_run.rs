@@ -349,14 +349,15 @@ mod tests {
 
         let started = Instant::now();
         let pid: u32 = loop {
-            if let Ok(text) = std::fs::read_to_string(&pid_file)
+            if super::super::airdrop_pids::tests::is_started(&run)
+                && let Ok(text) = std::fs::read_to_string(&pid_file)
                 && let Ok(parsed) = text.trim().parse::<u32>()
             {
                 break parsed;
             }
             assert!(
                 started.elapsed() < Duration::from_secs(5),
-                "child never wrote pid"
+                "worker never recorded pid or pidfd"
             );
             std::thread::sleep(Duration::from_millis(10));
         };
