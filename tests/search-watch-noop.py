@@ -1,9 +1,9 @@
 """Exercise settled search change notifications through the production backend."""
-import atexit, contextlib, json, os, queue, shutil, signal, subprocess, sys, tempfile, threading, time
+import atexit, contextlib, json, os, queue, shutil, signal, stat, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 _TERM_SIGNALS = (signal.SIGTERM, signal.SIGINT)
-_ACTIVE_BACKENDS, _ACTIVE_SANDBOXES = set(), set()
+_ACTIVE_BACKENDS, _ACTIVE_SANDBOXES, _VERIFIED_DIRS = set(), set(), {}
 _DEFER_DEPTH, _PENDING_SIGNAL = 0, None
 
 
@@ -48,16 +48,37 @@ def _make_on_rm_error(root_abs):
     return _on_rm_error
 
 
+def _has_marker(root_abs):
+    marker = os.path.join(root_abs, ".flea-test-sandbox")
+    try:
+        return stat.S_ISREG(os.lstat(marker).st_mode)
+    except OSError:
+        return False
+
+
 def remove_sandbox(root):
-    root = Path(root)
-    if not os.path.lexists(root):
-        return
-    if os.path.islink(root) or not (root / ".flea-test-sandbox").is_file():
-        raise RuntimeError(f"refusing to remove unmarked sandbox: {root}")
     root_abs = os.path.abspath(str(root))
-    restore_tree_permissions(root)
+    try:
+        st = os.lstat(root_abs)
+    except FileNotFoundError:
+        _VERIFIED_DIRS.pop(root_abs, None)
+        return
+    if not stat.S_ISDIR(st.st_mode):
+        raise RuntimeError(f"refusing to remove unmarked sandbox: {root}")
+    identity = (st.st_dev, st.st_ino)
+    saved = _VERIFIED_DIRS.get(root_abs)
+    if saved is not None:
+        if saved != identity:
+            raise RuntimeError(f"refusing to remove unmarked sandbox: {root}")
+    elif _has_marker(root_abs):
+        _VERIFIED_DIRS[root_abs] = identity
+    else:
+        raise RuntimeError(f"refusing to remove unmarked sandbox: {root}")
+    restore_tree_permissions(root_abs)
     key = "onexc" if sys.version_info >= (3, 12) else "onerror"
-    shutil.rmtree(root, **{key: _make_on_rm_error(root_abs)})
+    shutil.rmtree(root_abs, **{key: _make_on_rm_error(root_abs)})
+    if not os.path.lexists(root_abs):
+        _VERIFIED_DIRS.pop(root_abs, None)
 
 
 @contextlib.contextmanager
@@ -88,6 +109,7 @@ def _cleanup_all():
             else:
                 if not os.path.lexists(root):
                     _ACTIVE_SANDBOXES.discard(root)
+                    _VERIFIED_DIRS.pop(os.path.abspath(str(root)), None)
         if errors:
             raise errors[0]
 
@@ -132,6 +154,7 @@ class Sandbox:
                 remove_sandbox(self.root)
                 if not os.path.lexists(self.root):
                     _ACTIVE_SANDBOXES.discard(self.root)
+                    _VERIFIED_DIRS.pop(os.path.abspath(str(self.root)), None)
         return False
 
 

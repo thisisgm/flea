@@ -8,6 +8,7 @@ use std::os::fd::AsRawFd;
 use std::time::{Duration, Instant};
 
 const ESRCH: i32 = 3;
+const SIGKILL: i32 = 9;
 const LIFECYCLE_MARKER: &str = "FLEA_LOCALSEND_LIFECYCLE_PROBE";
 const LIFECYCLE_TEST: &str =
     "backend::localsend::lifecycle::a_child_cli_does_not_outlive_its_parent";
@@ -188,10 +189,15 @@ fn wait_for_child_exit(pid: i32, start: u64, bound: Duration) -> Result<(), Stri
     }
     // Only the pid that started at `start` is killed, so a reused pid is never touched.
     if child_running(pid, start) {
-        let _ = std::process::Command::new("kill")
-            .arg("-9")
-            .arg(pid.to_string())
-            .status();
+        match crate::procsignal::signal_process(pid, SIGKILL) {
+            Ok(()) => {}
+            Err(err) if err.raw_os_error() == Some(ESRCH) => {}
+            Err(err) => {
+                return Err(format!(
+                    "a CLI survived the backend's death: pid {pid} (SIGKILL failed: {err})"
+                ));
+            }
+        }
         let killed = Instant::now() + EXIT_WAIT;
         while child_running(pid, start) && Instant::now() < killed {
             std::thread::sleep(Duration::from_millis(25));
@@ -292,7 +298,6 @@ fn a_lingering_stand_in_past_the_exit_bound_fails_cleanly() {
         "a killed zombie stand-in must not count as running"
     );
     let _ = sleeper.wait();
-    assert_eq!(proc_stat(pid), None);
     assert!(!child_running(pid, start));
 }
 

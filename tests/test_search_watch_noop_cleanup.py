@@ -582,6 +582,159 @@ class SearchWatchNoopCleanupTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 _proc_alive(4242, 9876543)
 
+    def test_partial_rmtree_failure_preserves_verified_inode_and_rejects_unmarked(self):
+        mod = load_module()
+        real_rmdir = os.rmdir
+
+        def enter_with_busy_root_rmdir():
+            holder = {}
+
+            def always_busy_on_root(path, *args, **kwargs):
+                if os.path.abspath(str(path)) == holder["abs"]:
+                    raise OSError(errno.EBUSY, "Device or resource busy", str(path))
+                return real_rmdir(path, *args, **kwargs)
+
+            with mock.patch.object(os, "rmdir", always_busy_on_root):
+                with self.assertRaises(OSError) as ctx:
+                    with mod.Sandbox(dir=self.base) as root:
+                        holder["path"] = root
+                        holder["abs"] = os.path.abspath(str(root))
+                        st = os.lstat(holder["abs"])
+                        holder["id"] = (st.st_dev, st.st_ino)
+                        (root / "payload").write_text("x", encoding="utf-8")
+            self.assertEqual(ctx.exception.errno, errno.EBUSY)
+            return holder["path"], holder["abs"], holder["id"]
+
+        # Case 1: direct retry via _cleanup_all() after partial rmtree removed the marker.
+        root1, root1_abs, _ = enter_with_busy_root_rmdir()
+        self.assertTrue(root1.exists())
+        self.assertFalse((root1 / ".flea-test-sandbox").exists())
+        self.assertIn(root1, mod._ACTIVE_SANDBOXES)
+        mod._cleanup_all()
+        self.assertFalse(os.path.lexists(root1_abs))
+        self.assertNotIn(root1, mod._ACTIVE_SANDBOXES)
+        self.assertNotIn(root1_abs, mod._VERIFIED_DIRS)
+
+        # Case 2: unrelated unmarked dir, different-inode replacement, and symlink are still rejected.
+        root2, root2_abs, orig_id = enter_with_busy_root_rmdir()
+        self.assertTrue(root2.exists())
+        self.assertFalse((root2 / ".flea-test-sandbox").exists())
+        self.assertIn(root2, mod._ACTIVE_SANDBOXES)
+        self.assertEqual(mod._VERIFIED_DIRS.get(root2_abs), orig_id)
+
+        unmarked = self.base / "unrelated-unmarked"
+        unmarked.mkdir()
+        (unmarked / "keep").write_text("data", encoding="utf-8")
+        with self.assertRaises(RuntimeError):
+            mod.remove_sandbox(unmarked)
+        self.assertTrue((unmarked / "keep").is_file())
+
+        saved = self.base / "saved-original"
+        os.rename(root2_abs, saved)
+        os.mkdir(root2_abs)
+        os.chmod(root2_abs, 0o750)
+        (root2 / "foreign").write_text("keep", encoding="utf-8")
+        (root2 / "foreign").chmod(0o750)
+        replaced_st = os.lstat(root2_abs)
+        self.assertNotEqual((replaced_st.st_dev, replaced_st.st_ino), orig_id)
+        with self.assertRaises(RuntimeError):
+            mod._cleanup_all()
+        self.assertTrue((root2 / "foreign").is_file())
+        self.assertEqual(stat.S_IMODE(os.lstat(root2_abs).st_mode), 0o750)
+        self.assertEqual(stat.S_IMODE((root2 / "foreign").stat().st_mode), 0o750)
+        self.assertIn(root2, mod._ACTIVE_SANDBOXES)
+        self.assertEqual(mod._VERIFIED_DIRS.get(root2_abs), orig_id)
+
+        (root2 / "foreign").unlink()
+        os.rmdir(root2_abs)
+        symlink_target = self.base / "symlink-target"
+        symlink_target.mkdir()
+        (symlink_target / ".flea-test-sandbox").touch()
+        (symlink_target / "keep").write_text("data", encoding="utf-8")
+        os.symlink(symlink_target, root2_abs)
+        with self.assertRaises(RuntimeError):
+            mod._cleanup_all()
+        self.assertTrue(os.path.islink(root2_abs))
+        self.assertTrue((symlink_target / "keep").is_file())
+        self.assertIn(root2, mod._ACTIVE_SANDBOXES)
+        self.assertEqual(mod._VERIFIED_DIRS.get(root2_abs), orig_id)
+
+        os.unlink(root2_abs)
+        os.rename(saved, root2_abs)
+        restored_st = os.lstat(root2_abs)
+        self.assertEqual((restored_st.st_dev, restored_st.st_ino), orig_id)
+        mod._cleanup_all()
+        self.assertFalse(os.path.lexists(root2_abs))
+        self.assertNotIn(root2, mod._ACTIVE_SANDBOXES)
+        self.assertNotIn(root2_abs, mod._VERIFIED_DIRS)
+
+    def test_partial_rmtree_retry_rejects_marked_different_inode_replacement(self):
+        mod = load_module()
+        real_rmdir = os.rmdir
+        holder = {}
+
+        def always_busy_on_root(path, *args, **kwargs):
+            if os.path.abspath(str(path)) == holder["abs"]:
+                raise OSError(errno.EBUSY, "Device or resource busy", str(path))
+            return real_rmdir(path, *args, **kwargs)
+
+        with mock.patch.object(os, "rmdir", always_busy_on_root):
+            with self.assertRaises(OSError) as ctx:
+                with mod.Sandbox(dir=self.base) as root:
+                    holder["path"] = root
+                    holder["abs"] = os.path.abspath(str(root))
+                    st = os.lstat(holder["abs"])
+                    holder["id"] = (st.st_dev, st.st_ino)
+                    (root / "payload").write_text("x", encoding="utf-8")
+        self.assertEqual(ctx.exception.errno, errno.EBUSY)
+
+        root_path, root_abs, orig_id = holder["path"], holder["abs"], holder["id"]
+        self.assertTrue(root_path.exists())
+        self.assertFalse((root_path / ".flea-test-sandbox").exists())
+        self.assertIn(root_path, mod._ACTIVE_SANDBOXES)
+        self.assertEqual(mod._VERIFIED_DIRS.get(root_abs), orig_id)
+
+        saved = self.base / "saved-original-marked"
+        os.rename(root_abs, saved)
+        os.mkdir(root_abs)
+        os.chmod(root_abs, 0o750)
+        (root_path / ".flea-test-sandbox").touch()
+        keep_file = root_path / "keep"
+        keep_file.write_text("preserve", encoding="utf-8")
+        keep_file.chmod(0o750)
+        replaced_st = os.lstat(root_abs)
+        self.assertNotEqual((replaced_st.st_dev, replaced_st.st_ino), orig_id)
+
+        with self.assertRaises(RuntimeError):
+            mod.remove_sandbox(root_path)
+        self.assertTrue(keep_file.is_file())
+        self.assertTrue((root_path / ".flea-test-sandbox").is_file())
+        self.assertEqual(stat.S_IMODE(os.lstat(root_abs).st_mode), 0o750)
+        self.assertEqual(stat.S_IMODE(keep_file.stat().st_mode), 0o750)
+        self.assertIn(root_path, mod._ACTIVE_SANDBOXES)
+        self.assertEqual(mod._VERIFIED_DIRS.get(root_abs), orig_id)
+
+        with self.assertRaises(RuntimeError):
+            mod._cleanup_all()
+        self.assertTrue(keep_file.is_file())
+        self.assertTrue((root_path / ".flea-test-sandbox").is_file())
+        self.assertEqual(stat.S_IMODE(os.lstat(root_abs).st_mode), 0o750)
+        self.assertEqual(stat.S_IMODE(keep_file.stat().st_mode), 0o750)
+        self.assertIn(root_path, mod._ACTIVE_SANDBOXES)
+        self.assertEqual(mod._VERIFIED_DIRS.get(root_abs), orig_id)
+
+        keep_file.unlink()
+        (root_path / ".flea-test-sandbox").unlink()
+        os.rmdir(root_abs)
+        os.rename(saved, root_abs)
+        restored_st = os.lstat(root_abs)
+        self.assertEqual((restored_st.st_dev, restored_st.st_ino), orig_id)
+
+        mod._cleanup_all()
+        self.assertFalse(os.path.lexists(root_abs))
+        self.assertNotIn(root_path, mod._ACTIVE_SANDBOXES)
+        self.assertNotIn(root_abs, mod._VERIFIED_DIRS)
+
 
 if __name__ == "__main__":
     unittest.main()
