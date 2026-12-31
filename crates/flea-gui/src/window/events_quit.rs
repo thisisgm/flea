@@ -44,12 +44,16 @@ impl Shell {
     pub(crate) fn quit_drain(&mut self, cx: &mut Context<Self>) {
         self.network_shutdown(cx);
         let unlock = self.unlock_shutdown(cx);
-        if let Some(rail) = &self.rail {
-            rail.devices
-                .update(cx, |source, _| source.stop_for_shutdown());
-        }
+        let rail_slots = self
+            .rail
+            .as_ref()
+            .map(|rail| {
+                rail.devices
+                    .update(cx, |source, _| source.take_for_shutdown())
+            })
+            .unwrap_or_default();
         let writes = self.stop_for_app_quit_without_wait();
-        teardown_rollbacks_with_writes(unlock, writes);
+        teardown_rollbacks_with_writes(unlock, writes, rail_slots);
         self.finish_folder_state_flush();
     }
 

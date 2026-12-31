@@ -136,18 +136,21 @@ async fn drive_async(shared: SharedDrain) {
     prune_rollbacks();
 }
 
-struct ExpiringRollback {
-    drain: RollbackDrain,
+struct ExpiringSlots {
+    slots: Vec<Slot>,
     retry_until: Instant,
 }
 
-impl ExpiringRollback {
+impl ExpiringSlots {
     fn poll(&mut self) -> bool {
-        let mut done = true;
-        for slot in &mut self.drain.handles {
-            done &= slot.try_kill_nonblocking();
-        }
-        done
+        self.slots.retain_mut(|slot| !slot.try_kill_nonblocking());
+        self.slots.is_empty()
+    }
+}
+
+impl Drop for ExpiringSlots {
+    fn drop(&mut self) {
+        self.slots.iter_mut().for_each(Slot::kill);
     }
 }
 
@@ -167,33 +170,34 @@ fn take_registered_rollbacks() -> Vec<RollbackDrain> {
 
 /// Synchronously drains every active unlock rollback within its 5 s bound, independent of GPUI's 200 ms quit timeout.
 pub fn teardown_rollbacks() {
-    teardown_rollbacks_with_writes(None, None);
+    teardown_rollbacks_with_writes(None, None, Vec::new());
 }
 
-/// Synchronously drains all registered rollbacks, an optional direct quit drain, and pending state writes in one loop.
+/// Synchronously drains registered rollbacks, an optional direct quit drain, pending state writes, and unsettled rail slots.
 pub(crate) fn teardown_rollbacks_with_writes(
     extra: Option<RollbackDrain>,
     writes: Option<PendingWrites>,
+    rail_slots: Vec<Slot>,
 ) {
     let mut drains = take_registered_rollbacks();
     if let Some(drain) = extra {
         drains.push(drain);
     }
-    if !drains.is_empty() || writes.is_some() {
-        let _ = RollbackDrain::drain_batch_blocking(drains, writes, false);
+    if !drains.is_empty() || writes.is_some() || !rail_slots.is_empty() {
+        let _ = RollbackDrain::drain_batch_blocking(drains, writes, rail_slots, false);
     }
 }
 
 /// Waits for pending closing state writes up to their shared deadline.
 #[cfg(test)]
 pub(crate) fn wait_writes_blocking(writes: PendingWrites) {
-    let _ = RollbackDrain::drain_batch_blocking(Vec::new(), Some(writes), false);
+    let _ = RollbackDrain::drain_batch_blocking(Vec::new(), Some(writes), Vec::new(), false);
 }
 
 /// Waits for closing state writes on interactive close while cooperatively servicing registered rollbacks.
 pub(crate) fn wait_writes_interactive(writes: PendingWrites, cx: &mut App) {
     let drains = take_registered_rollbacks();
-    let remaining = RollbackDrain::drain_batch_blocking(drains, Some(writes), true);
+    let remaining = RollbackDrain::drain_batch_blocking(drains, Some(writes), Vec::new(), true);
     for drain in remaining {
         drain.schedule(cx);
     }
@@ -234,9 +238,16 @@ impl RollbackDrain {
     fn drain_batch_blocking(
         mut drains: Vec<Self>,
         mut writes: Option<PendingWrites>,
+        rail_slots: Vec<Slot>,
         stop_on_writes_done: bool,
     ) -> Vec<Self> {
-        let mut expiring: Vec<ExpiringRollback> = Vec::new();
+        let mut expiring: Vec<ExpiringSlots> = (!rail_slots.is_empty())
+            .then(|| ExpiringSlots {
+                slots: rail_slots,
+                retry_until: Instant::now() + KILL_RETRY_BOUND,
+            })
+            .into_iter()
+            .collect();
         loop {
             let now = Instant::now();
             let writes_pending = writes.as_mut().is_some_and(|pending| pending.poll(now));
@@ -269,14 +280,18 @@ impl RollbackDrain {
                 }
                 let now = Instant::now();
                 if closed || now >= drains[idx].deadline {
-                    let expired = drains.swap_remove(idx);
-                    if stop_on_writes_done {
-                        drop(expired);
-                    } else {
-                        expiring.push(ExpiringRollback {
-                            drain: expired,
-                            retry_until: now + KILL_RETRY_BOUND,
-                        });
+                    let mut expired = drains.swap_remove(idx);
+                    if !stop_on_writes_done {
+                        let slots: Vec<Slot> = std::mem::take(&mut expired.handles)
+                            .into_iter()
+                            .filter(|slot| slot.handle().is_some())
+                            .collect();
+                        if !slots.is_empty() {
+                            expiring.push(ExpiringSlots {
+                                slots,
+                                retry_until: now + KILL_RETRY_BOUND,
+                            });
+                        }
                     }
                     continue;
                 }
@@ -333,9 +348,7 @@ impl RollbackDrain {
 
 impl Drop for RollbackDrain {
     fn drop(&mut self) {
-        for slot in &mut self.handles {
-            slot.kill();
-        }
+        self.handles.iter_mut().for_each(Slot::kill);
     }
 }
 

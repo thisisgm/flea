@@ -146,7 +146,7 @@ impl Runner for MultiDevices {
 }
 
 fn open_with_devices(
-    devices: Rc<MultiDevices>,
+    devices: Rc<dyn Runner>,
     device: Option<&str>,
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, VisualTestContext) {

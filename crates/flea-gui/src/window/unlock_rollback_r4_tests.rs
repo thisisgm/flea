@@ -233,3 +233,137 @@ fn l8_expired_held_spawn_retries_cooperatively_without_starving_live_rollback(
         "expired held-spawn A2 must still kill its child once released within its 50 ms retry window"
     );
 }
+
+#[derive(Default)]
+struct HeldProbeRunner {
+    held: RefCell<Vec<HeldSpawn>>,
+    events: RefCell<Vec<async_channel::Sender<Event>>>,
+    probes: RefCell<Vec<KillProbe>>,
+}
+
+impl HeldProbeRunner {
+    fn take_held(&self) -> HeldSpawn {
+        self.held.borrow_mut().remove(0)
+    }
+
+    fn release_held(&self) {
+        self.held.borrow_mut().clear();
+    }
+
+    fn all_killed(&self) -> bool {
+        let probes = self.probes.borrow();
+        !probes.is_empty() && probes.iter().all(KillProbe::killed)
+    }
+}
+
+impl Drop for HeldProbeRunner {
+    fn drop(&mut self) {
+        self.release_held();
+    }
+}
+
+impl Runner for HeldProbeRunner {
+    fn start(&self, job: Job) -> Handle {
+        if job.argv.first().map(String::as_str) == Some("lsblk") {
+            let (handle, events, held, probe) = Handle::with_held_spawn();
+            self.held.borrow_mut().push(held);
+            self.events.borrow_mut().push(events);
+            self.probes.borrow_mut().push(probe);
+            return handle;
+        }
+        let (handle, events) = Handle::detached();
+        let _ = events.try_send(Event::Started);
+        handle
+    }
+}
+
+#[gpui::test]
+fn l8_held_rail_probe_on_quit_retries_cooperatively_without_starving_rollback(
+    cx: &mut TestAppContext,
+) {
+    cx.scheduler().allow_parking();
+    let devices = Rc::new(MultiDevices::default());
+    devices.set_lock("/dev/sdc1", LockConfig::delayed(Duration::from_millis(65)));
+    let probes = Rc::new(HeldProbeRunner::default());
+
+    let (shell_b, vcx_b, unmount_b) =
+        begin_unmount_for(&devices, "sdc1", "/dev/sdc1", "/dev/dm-1", cx);
+    let (shell_a, mut vcx_a) = open_with_devices(probes.clone(), None, cx);
+
+    let t0 = Instant::now();
+    close_and_drain(shell_b, vcx_b, cx);
+    vcx_a.update(|_, cx| {
+        shell_a.update(cx, |shell, cx| {
+            shell
+                .rail
+                .as_ref()
+                .expect("rail mounted")
+                .devices
+                .update(cx, |source, cx| source.poll_now(cx));
+        });
+    });
+    assert_eq!(probes.held.borrow().len(), 1);
+
+    let b_unmount = unmount_at(unmount_b, "/dev/dm-1", t0 + Duration::from_millis(4905));
+    sleep_until(t0 + Duration::from_millis(4900));
+    vcx_a.update(|_, cx| shell_a.update(cx, |shell, cx| shell.quit(cx)));
+
+    probes.release_held();
+    let _ = b_unmount.join();
+    devices.join_workers();
+
+    assert!(
+        probes.all_killed(),
+        "held lsblk rail probe must be signalled during quit"
+    );
+    assert_eq!(
+        devices.lock_status("/dev/sdc1"),
+        (1, true),
+        "held lsblk rail probe must retry cooperatively without starving registered rollback B"
+    );
+}
+
+#[gpui::test]
+fn l8_late_rail_probe_pid_on_quit_is_killed_within_cooperative_retry_window(
+    cx: &mut TestAppContext,
+) {
+    cx.scheduler().allow_parking();
+    let mut probe_child = ChildGuard::spawn_sleep();
+    let probe_pid = probe_child.id();
+    let probes = Rc::new(HeldProbeRunner::default());
+    let (shell_a, mut vcx_a) = open_with_devices(probes.clone(), None, cx);
+
+    vcx_a.update(|_, cx| {
+        shell_a.update(cx, |shell, cx| {
+            shell
+                .rail
+                .as_ref()
+                .expect("rail mounted")
+                .devices
+                .update(cx, |source, cx| source.poll_now(cx));
+        });
+    });
+    let held = probes.take_held();
+    let publish_at = Instant::now() + Duration::from_millis(25);
+    let publisher = std::thread::spawn(move || {
+        sleep_until(publish_at);
+        held.finish_with_pid(probe_pid);
+    });
+
+    let quit_started = Instant::now();
+    vcx_a.update(|_, cx| shell_a.update(cx, |shell, cx| shell.quit(cx)));
+    let quit_elapsed = quit_started.elapsed();
+    let _ = publisher.join();
+
+    let signal = probe_child.wait_exit_signal(Duration::from_millis(500));
+    assert!(probes.all_killed(), "lsblk probe kill flag must be set");
+    assert_eq!(
+        signal,
+        Some(9),
+        "late-published lsblk PID at +25 ms must be killed within the 50 ms cooperative retry window"
+    );
+    assert!(
+        quit_elapsed < Duration::from_millis(200),
+        "quit with single late rail probe must stay bounded: {quit_elapsed:?}"
+    );
+}

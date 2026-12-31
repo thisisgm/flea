@@ -243,12 +243,18 @@ impl Source {
         self.usage.cancel();
     }
 
-    /// Ends every child with bounded mid-spawn retry during app quit.
-    pub(crate) fn stop_for_shutdown(&mut self) {
-        self.slots.iter_mut().for_each(Slot::kill_for_shutdown);
+    /// Signals every child without blocking and returns unsettled mid-spawn slots for cooperative shutdown retry.
+    pub(crate) fn take_for_shutdown(&mut self) -> Vec<Slot> {
+        let mut unsettled = Vec::new();
+        for slot in &mut self.slots {
+            if !slot.try_kill_nonblocking() {
+                unsettled.push(std::mem::take(slot));
+            }
+        }
         self.timer = None;
         self.late = None;
         self.usage.cancel();
+        unsettled
     }
 }
 

@@ -123,14 +123,6 @@ impl Slot {
         self.run += 1;
     }
 
-    /// Shutdown-only kill with bounded mid-spawn retry, retiring this slot's run number.
-    pub fn kill_for_shutdown(&mut self) {
-        if let Some(handle) = self.handle.take() {
-            handle.kill_for_shutdown();
-        }
-        self.run += 1;
-    }
-
     /// Nonblocking shutdown kill attempt: clears this slot once settled, returning false while retrying a spawn.
     pub fn try_kill_nonblocking(&mut self) -> bool {
         let Some(handle) = self.handle.as_ref() else {
