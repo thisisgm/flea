@@ -1,7 +1,7 @@
 // Snapshot and single-stage, concurrent-edit-safe post-publish rollback for ~/.config/mimeapps.list.
 use super::drop::{
-    all_handlers, has_meaningful_content, raw_default_entries, rewrite_mime_handlers,
-    strict_claimed_handlers,
+    all_handlers, has_indented_section_header, has_meaningful_content, raw_default_entries,
+    rewrite_mime_handlers, strict_claimed_handlers,
 };
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
 use crate::error::io_message;
@@ -143,7 +143,9 @@ fn surgical_plan_absent(
     current: &str,
     published: &PublishedMimeapps,
 ) -> Option<Vec<(&'static str, Vec<String>)>> {
-    if published.expected_keys.is_empty() || !skipped_keys_intact(current, &published.skipped_keys)
+    if published.expected_keys.is_empty()
+        || has_indented_section_header(current)
+        || !skipped_keys_intact(current, &published.skipped_keys)
     {
         return None;
     }
@@ -163,7 +165,9 @@ fn surgical_plan_present(
     prior_text: &str,
     published: &PublishedMimeapps,
 ) -> Option<Vec<(&'static str, Vec<String>)>> {
-    if published.expected_keys.is_empty() || !skipped_keys_intact(current, &published.skipped_keys)
+    if published.expected_keys.is_empty()
+        || has_indented_section_header(current)
+        || !skipped_keys_intact(current, &published.skipped_keys)
     {
         return None;
     }

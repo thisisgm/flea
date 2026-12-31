@@ -188,6 +188,23 @@ pub fn all_handlers(text: &str, mime: &str) -> Vec<String> {
     items
 }
 
+// True when any line starts with whitespace before `[`, which xdg-mime does not treat as a header.
+pub(super) fn has_indented_section_header(text: &str) -> bool {
+    text.split('\n').any(|line| {
+        let trimmed = line.trim_start();
+        trimmed.starts_with('[') && trimmed.len() != line.len()
+    })
+}
+
+// True when any section line starts with `[Default Applications]` beyond exact LF/CRLF forms.
+pub(super) fn has_malformed_defaults_header(text: &str) -> bool {
+    text.split('\n').any(|line| {
+        line.trim().starts_with("[Default Applications]")
+            && line != "[Default Applications]"
+            && line != "[Default Applications]\r"
+    })
+}
+
 // Every raw line in [Default Applications] whose trimmed key matches `mime`, preserving `\r`.
 pub(super) fn raw_default_entries(text: &str, mime: &str) -> Vec<String> {
     let mut in_defaults = false;
@@ -206,6 +223,9 @@ pub(super) fn raw_default_entries(text: &str, mime: &str) -> Vec<String> {
 // Strict unmodified handler tokens for a single `mime` entry in [Default Applications].
 // Rejects missing, duplicate, or padded keys, `\r`, empty tokens (`;;`), and token whitespace.
 pub(super) fn strict_claimed_handlers(text: &str, mime: &str) -> Option<Vec<String>> {
+    if has_indented_section_header(text) {
+        return None;
+    }
     let mut in_defaults = false;
     let mut found: Option<Vec<String>> = None;
     for line in text.split('\n') {
@@ -364,32 +384,5 @@ pub fn rewrite_mime_handlers(text: &str, mime: &str, handlers: &[String]) -> Str
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn raw_entries_preserve_cr_and_strict_claimed_rejects_malformed() {
-        let lf = "[Default Applications]\ninode/directory=a.desktop\n";
-        let cr = "[Default Applications]\r\ninode/directory=a.desktop\r\n";
-        assert_eq!(raw_default_entries(lf, "inode/directory"), ["inode/directory=a.desktop"]);
-        assert_eq!(raw_default_entries(cr, "inode/directory"), ["inode/directory=a.desktop\r"]);
-        assert_eq!(strict_claimed_handlers(lf, "inode/directory"), Some(vec!["a.desktop".into()]));
-        assert_eq!(
-            strict_claimed_handlers("[Default Applications]\ninode/directory=a.desktop;b.desktop;\n", "inode/directory"),
-            Some(vec!["a.desktop".into(), "b.desktop".into()])
-        );
-        let bad_lines = [
-            "inode/directory= a.desktop", "inode/directory=a.desktop; b.desktop;",
-            "inode/directory=a.desktop ;b.desktop;", "inode/directory=a.desktop;;b.desktop;",
-            "inode/directory=;a.desktop;", "inode/directory=a.desktop;;",
-            "inode/directory=a.desktop\r", "inode/directory=a.desktop;\r",
-            " inode/directory=a.desktop", "inode/directory =a.desktop",
-            "inode/directory=a.desktop\ninode/directory=b.desktop",
-        ];
-        for line in bad_lines {
-            let doc = format!("[Default Applications]\n{line}\n");
-            assert_eq!(strict_claimed_handlers(&doc, "inode/directory"), None, "{line:?}");
-        }
-        assert_eq!(strict_claimed_handlers(" [Default Applications]\ninode/directory=a.desktop\n", "inode/directory"), None);
-    }
-}
+#[path = "drop_tests.rs"]
+mod tests;

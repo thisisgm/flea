@@ -1,7 +1,8 @@
 // Private 0700 XDG_CONFIG_HOME staging and single version-checked publish for mimeapps.list.
 use super::drop::{
-    has_indented_mime_entry, mime_entry_count, outside_claimed_matches_prior, prepend_default,
-    raw_default_entries,
+    has_indented_mime_entry, has_indented_section_header, has_malformed_defaults_header,
+    mime_entry_count, outside_claimed_matches_prior, prepend_default, raw_default_entries,
+    strict_claimed_handlers,
 };
 use super::mime::{CLAIMED_MIMES, TRASH_MIME, xdg_mime_in};
 use super::rollback::{
@@ -88,10 +89,24 @@ impl Drop for StageDir {
 }
 
 pub(super) fn validate_prior_keys(path: &Path, content: &str) -> Result<(), Refusal> {
+    if has_indented_section_header(content) {
+        return Err(format!(
+            "{} has an indented section header; align section headers at column 1 before running flea --default",
+            path.display()
+        )
+        .into());
+    }
+    if has_malformed_defaults_header(content) {
+        return Err(format!(
+            "{} has a malformed [Default Applications] header; use an exact [Default Applications] line before running flea --default",
+            path.display()
+        )
+        .into());
+    }
     let duplicated: Vec<&str> = CLAIMED_MIMES
         .iter()
         .copied()
-        .filter(|&mime| mime_entry_count(content, mime) > 1)
+        .filter(|&mime| raw_default_entries(content, mime).len() > 1)
         .collect();
     if !duplicated.is_empty() {
         return Err(format!(
@@ -111,6 +126,22 @@ pub(super) fn validate_prior_keys(path: &Path, content: &str) -> Result<(), Refu
             "{} has indented or padded {} entry in [Default Applications]; align it at column 1 before running flea --default",
             path.display(),
             indented.join(", ")
+        )
+        .into());
+    }
+    let malformed: Vec<&str> = CLAIMED_MIMES
+        .iter()
+        .copied()
+        .filter(|&mime| {
+            raw_default_entries(content, mime).len() == 1
+                && strict_claimed_handlers(content, mime).is_none()
+        })
+        .collect();
+    if !malformed.is_empty() {
+        return Err(format!(
+            "{} has malformed or padded {} value in [Default Applications]; fix the entry before running flea --default",
+            path.display(),
+            malformed.join(", ")
         )
         .into());
     }
@@ -186,6 +217,13 @@ fn validate_claimed_and_skipped(
     claimed_now: &[&'static str],
     tails: &[Vec<String>; 2],
 ) -> Result<(), Refusal> {
+    if has_indented_section_header(candidate) || has_malformed_defaults_header(candidate) {
+        return Err(format!(
+            "xdg-mime default produced an indented or malformed section header in staged mimeapps.list; {} left untouched",
+            live_path.display()
+        )
+        .into());
+    }
     let bad_claimed: Vec<&str> = claimed_now
         .iter()
         .copied()
