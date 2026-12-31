@@ -219,3 +219,22 @@ fn unsupported_noreplace_falls_back_to_an_exclusive_link() {
     );
     assert!(!denied.exists());
 }
+
+#[test]
+fn named_and_writer_stderr_bound_long_paths_and_preserve_cause() {
+    let huge = PathBuf::from(format!("/{}state/flea/default-dock.txt", "/".repeat(4080)));
+    let err = named(&huge, io::Error::from_raw_os_error(libc::ENAMETOOLONG));
+    let text = err.to_string();
+    assert!(text.len() < 320, "len={}", text.len());
+    assert!(text.contains("...: "), "{text}");
+    assert!(text.contains("File name too long"), "{text}");
+
+    let long_sh = format!(
+        "/bin/sh: 1: cannot create /{}body: Permission denied",
+        "a".repeat(4096)
+    );
+    let bounded = bound_writer_stderr(&long_sh);
+    assert!(bounded.len() <= 512, "len={}", bounded.len());
+    assert!(bounded.starts_with("..."), "{bounded}");
+    assert!(bounded.ends_with("Permission denied"), "{bounded}");
+}

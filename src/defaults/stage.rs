@@ -4,11 +4,12 @@ use super::drop::{
     mime_entry_count, outside_claimed_matches_prior, prepend_default, raw_default_entries,
     strict_claimed_handlers,
 };
-use super::mime::{CLAIMED_MIMES, TRASH_MIME, xdg_mime_in};
+use super::mime::{CLAIMED_MIMES, ResolverBudget, TRASH_MIME, xdg_mime_in};
 use super::rollback::{
     PriorMimeapps, PublishedMimeapps, post_setter_has_expected, prior_matches_live,
 };
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
+use crate::claims::shown_path;
 use crate::error::io_message;
 use crate::userfile::{
     ReadTextError, VersionError, create_file_versioned, read_text_versioned,
@@ -52,7 +53,7 @@ impl StageDir {
                 Err(e) => {
                     return Err(format!(
                         "{} could not be created: {}",
-                        dir.display(),
+                        shown_path(&dir),
                         io_message(&e)
                     ));
                 }
@@ -76,9 +77,9 @@ impl StageDir {
             .create_new(true)
             .mode(0o600)
             .open(&target)
-            .map_err(|e| format!("{} could not be created: {}", target.display(), io_message(&e)))?;
+            .map_err(|e| format!("{} could not be created: {}", shown_path(&target), io_message(&e)))?;
         file.write_all(content.as_bytes())
-            .map_err(|e| format!("{} could not be written: {}", target.display(), io_message(&e)))
+            .map_err(|e| format!("{} could not be written: {}", shown_path(&target), io_message(&e)))
     }
 }
 
@@ -92,14 +93,14 @@ pub(super) fn validate_prior_keys(path: &Path, content: &str) -> Result<(), Refu
     if has_indented_section_header(content) {
         return Err(format!(
             "{} has an indented section header; align section headers at column 1 before running flea --default",
-            path.display()
+            shown_path(path)
         )
         .into());
     }
     if has_malformed_defaults_header(content) {
         return Err(format!(
             "{} has a malformed [Default Applications] header; use an exact [Default Applications] line before running flea --default",
-            path.display()
+            shown_path(path)
         )
         .into());
     }
@@ -111,7 +112,7 @@ pub(super) fn validate_prior_keys(path: &Path, content: &str) -> Result<(), Refu
     if !duplicated.is_empty() {
         return Err(format!(
             "{} lists {} more than once in [Default Applications]; combine duplicate entries into one line before running flea --default",
-            path.display(),
+            shown_path(path),
             duplicated.join(", ")
         )
         .into());
@@ -124,7 +125,7 @@ pub(super) fn validate_prior_keys(path: &Path, content: &str) -> Result<(), Refu
     if !indented.is_empty() {
         return Err(format!(
             "{} has indented or padded {} entry in [Default Applications]; align it at column 1 before running flea --default",
-            path.display(),
+            shown_path(path),
             indented.join(", ")
         )
         .into());
@@ -140,7 +141,7 @@ pub(super) fn validate_prior_keys(path: &Path, content: &str) -> Result<(), Refu
     if !malformed.is_empty() {
         return Err(format!(
             "{} has malformed, padded, or escaped {} value in [Default Applications]; fix the entry before running flea --default",
-            path.display(),
+            shown_path(path),
             malformed.join(", ")
         )
         .into());
@@ -153,6 +154,7 @@ pub(super) fn stage_claim(
     was: &[String],
     tails: &[Vec<String>; 2],
     prior: &PriorMimeapps,
+    budget: &mut ResolverBudget,
 ) -> Result<(String, Vec<&'static str>), Refusal> {
     let stage = StageDir::new()?;
     let prior_text = match prior {
@@ -165,7 +167,7 @@ pub(super) fn stage_claim(
     let mut claimed_now = Vec::with_capacity(CLAIMED_MIMES.len());
     for (i, &mime) in CLAIMED_MIMES.iter().enumerate() {
         if was[i] != DESKTOP_ID {
-            xdg_mime_in(&["default", DESKTOP_ID, mime], Some(stage.path()))?;
+            xdg_mime_in(&["default", DESKTOP_ID, mime], Some(stage.path()), budget)?;
             claimed_now.push(mime);
         }
     }
@@ -174,7 +176,7 @@ pub(super) fn stage_claim(
         read_text_versioned(&staged_path, MIMEAPPS_MAX).map_err(|e| match e {
             ReadTextError::TooLarge(limit) => format!(
                 "{} would exceed {} bytes after claiming defaults",
-                live_path.display(),
+                shown_path(live_path),
                 limit
             ),
             ReadTextError::Io(err) => format!(
@@ -185,7 +187,7 @@ pub(super) fn stage_claim(
     if staged_ver.was_symlink {
         return Err(format!(
             "xdg-mime default produced a symlink instead of a regular file; {} left untouched",
-            live_path.display()
+            shown_path(live_path)
         )
         .into());
     }
@@ -200,7 +202,7 @@ pub(super) fn stage_claim(
     if final_text.len() as u64 > MIMEAPPS_MAX {
         return Err(format!(
             "{} would exceed {} bytes after claiming defaults",
-            live_path.display(),
+            shown_path(live_path),
             MIMEAPPS_MAX
         )
         .into());
@@ -220,7 +222,7 @@ fn validate_claimed_and_skipped(
     if has_indented_section_header(candidate) || has_malformed_defaults_header(candidate) {
         return Err(format!(
             "xdg-mime default produced an indented or malformed section header in staged mimeapps.list; {} left untouched",
-            live_path.display()
+            shown_path(live_path)
         )
         .into());
     }
@@ -238,7 +240,7 @@ fn validate_claimed_and_skipped(
         return Err(format!(
             "xdg-mime default produced unexpected or incomplete entries for {}; {} left untouched",
             bad_claimed.join(", "),
-            live_path.display()
+            shown_path(live_path)
         )
         .into());
     }
@@ -251,7 +253,7 @@ fn validate_claimed_and_skipped(
                 return Err(format!(
                     "xdg-mime default altered untouched default for {}; {} left untouched",
                     mime,
-                    live_path.display()
+                    shown_path(live_path)
                 )
                 .into());
             }
@@ -272,7 +274,7 @@ fn validate_staged(
     if !outside_claimed_matches_prior(prior_text.unwrap_or(""), staged_text, claimed_now) {
         return Err(format!(
             "xdg-mime default altered unrelated entries in staged mimeapps.list; {} left untouched",
-            live_path.display()
+            shown_path(live_path)
         )
         .into());
     }
@@ -315,7 +317,7 @@ pub(super) fn publish_claim(
         .collect();
     let map_err = |err: VersionError| -> Refusal {
         if err.is_conflict() {
-            format!("{}: {}", path.display(), err.into_message()).into()
+            format!("{}: {}", shown_path(path), err.into_message()).into()
         } else {
             err.into_message().into()
         }
@@ -330,7 +332,7 @@ pub(super) fn publish_claim(
             if !prior_matches_live(path, prior) {
                 return Err(format!(
                     "{} was replaced or modified concurrently; left untouched",
-                    path.display()
+                    shown_path(path)
                 )
                 .into());
             }

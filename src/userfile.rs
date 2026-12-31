@@ -198,12 +198,21 @@ pub fn read_text_versioned(path: &Path, limit: u64) -> Result<(String, u32, File
     Ok((text, ver.mode, ver))
 }
 
+pub fn shown(path: &Path) -> std::borrow::Cow<'_, str> {
+    if let Some(t) = path.to_str() && t.len() <= 256 { return std::borrow::Cow::Borrowed(t); }
+    let text = path.display().to_string();
+    if text.len() <= 256 { return std::borrow::Cow::Owned(text); }
+    let mut end = 253;
+    while !text.is_char_boundary(end) { end -= 1; }
+    std::borrow::Cow::Owned(format!("{}...", &text[..end]))
+}
+
 fn verify_version(path: &Path, expected: &FileVersion) -> Result<(PathBuf, u32), VersionError> {
     let not_found_conflict = |msg: &str, p: &Path, verb: &str, e: std::io::Error| {
         if e.kind() == std::io::ErrorKind::NotFound {
             VersionError::Conflict(msg.to_string())
         } else {
-            VersionError::Io(format!("{} could not be {verb} ({:?})", p.display(), e.kind()))
+            VersionError::Io(format!("{} could not be {verb} ({:?})", shown(p), e.kind()))
         }
     };
     let lmeta = fs::symlink_metadata(path)
@@ -228,9 +237,9 @@ fn verify_version(path: &Path, expected: &FileVersion) -> Result<(PathBuf, u32),
 // The write AGENTS.md "Predictable path writes" describes: exclusive temp file at the original's own mode, then a rename.
 pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
     // Through the symlink a dotfiles manager may have put here, so the link survives and its target is what changes.
-    let real = fs::canonicalize(path).map_err(|e| format!("{} could not be resolved ({:?})", path.display(), e.kind()))?;
+    let real = fs::canonicalize(path).map_err(|e| format!("{} could not be resolved ({:?})", shown(path), e.kind()))?;
     let mode = fs::metadata(&real)
-        .map_err(|e| format!("{} could not be read ({:?})", real.display(), e.kind()))?
+        .map_err(|e| format!("{} could not be read ({:?})", shown(&real), e.kind()))?
         .permissions()
         .mode()
         & 0o7777;
@@ -264,10 +273,10 @@ fn sibling_temp(target: &Path, seq: u64) -> PathBuf {
 fn finish_new(file: &mut fs::File, path: &Path, mode: u32, exact_mode: bool, text: &str) -> Result<fs::Metadata, String> {
     if exact_mode {
         file.set_permissions(fs::Permissions::from_mode(mode))
-            .map_err(|e| format!("{} mode could not be set ({:?})", path.display(), e.kind()))?;
+            .map_err(|e| format!("{} mode could not be set ({:?})", shown(path), e.kind()))?;
     }
-    file.write_all(text.as_bytes()).map_err(|e| format!("{} could not be written ({:?})", path.display(), e.kind()))?;
-    file.metadata().map_err(|e| format!("{} could not be read ({:?})", path.display(), e.kind()))
+    file.write_all(text.as_bytes()).map_err(|e| format!("{} could not be written ({:?})", shown(path), e.kind()))?;
+    file.metadata().map_err(|e| format!("{} could not be read ({:?})", shown(path), e.kind()))
 }
 
 fn create_sibling_temp(target: &Path, mode: u32, exact_mode: bool, text: &str) -> Result<(TempGuard, fs::Metadata), VersionError> {
@@ -275,7 +284,7 @@ fn create_sibling_temp(target: &Path, mode: u32, exact_mode: bool, text: &str) -
         let tmp = sibling_temp(target, TEMP_SEQ.fetch_add(1, Ordering::Relaxed));
         match fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp) {
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(VersionError::Io(format!("{} could not be created ({:?})", tmp.display(), e.kind()))),
+            Err(e) => return Err(VersionError::Io(format!("{} could not be created ({:?})", shown(&tmp), e.kind()))),
             Ok(mut file) => {
                 let guard = TempGuard(Some(tmp));
                 let meta = finish_new(&mut file, guard.as_path(), mode, exact_mode, text).map_err(VersionError::Io)?;
@@ -284,25 +293,25 @@ fn create_sibling_temp(target: &Path, mode: u32, exact_mode: bool, text: &str) -
             }
         }
     }
-    Err(VersionError::Io(format!("{} could not allocate a unique temporary file", target.display())))
+    Err(VersionError::Io(format!("{} could not allocate a unique temporary file", shown(target))))
 }
 
-/// Atomically publishes an absent `path` via an exclusive sibling temporary file and
-/// `hard_link` (falling back to Linux `RENAME_NOREPLACE`, then direct `O_CREAT|O_EXCL`
-/// only when neither is supported by the filesystem), returning `Conflict` if `path` exists.
+/// Publishes an absent `path` atomically from an exclusive sibling temporary file via `hard_link`
+/// or Linux `RENAME_NOREPLACE`, falling back to exclusive direct creation (`O_CREAT|O_EXCL`, which
+/// prevents overwrites without atomic rename) only when neither is supported; returns `Conflict` if `path` exists.
 pub fn create_file_versioned(path: &Path, text: &str) -> Result<FileVersion, VersionError> {
-    let name = path.file_name().ok_or_else(|| VersionError::Io(format!("{} has no file name", path.display())))?;
+    let name = path.file_name().ok_or_else(|| VersionError::Io(format!("{} has no file name", shown(path))))?;
     let parent_dir = match path.parent().filter(|p| !p.as_os_str().is_empty()) {
         Some(parent) => {
-            fs::create_dir_all(parent).map_err(|e| VersionError::Io(format!("{} could not be created ({:?})", parent.display(), e.kind())))?;
-            fs::canonicalize(parent).map_err(|e| VersionError::Io(format!("{} could not be resolved ({:?})", parent.display(), e.kind())))?
+            fs::create_dir_all(parent).map_err(|e| VersionError::Io(format!("{} could not be created ({:?})", shown(parent), e.kind())))?;
+            fs::canonicalize(parent).map_err(|e| VersionError::Io(format!("{} could not be resolved ({:?})", shown(parent), e.kind())))?
         }
         None => fs::canonicalize(".").map_err(|e| VersionError::Io(format!("current directory could not be resolved ({:?})", e.kind())))?,
     };
     let real = parent_dir.join(name);
     let (mut guard, meta) = create_sibling_temp(&real, 0o644, false, text)?;
     let conflict = || VersionError::Conflict("file was created concurrently; left untouched".to_string());
-    let io_create = |kind| VersionError::Io(format!("{} could not be created ({kind:?})", path.display()));
+    let io_create = |kind| VersionError::Io(format!("{} could not be created ({kind:?})", shown(path)));
     match fs::hard_link(guard.as_path(), &real) {
         Ok(()) => return Ok(version_from_meta(real, &meta, false)),
         Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(conflict()),
@@ -335,7 +344,7 @@ pub fn remove_file_versioned(path: &Path, expected: &FileVersion) -> Result<(), 
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(VersionError::Io(format!("{} could not be removed ({:?})", path.display(), e.kind()))),
+        Err(e) => Err(VersionError::Io(format!("{} could not be removed ({:?})", shown(path), e.kind()))),
     }
 }
 
@@ -343,7 +352,7 @@ fn replace_resolved(real: &Path, text: &str, mode: u32, check: Option<(&Path, &F
     let (mut guard, meta) = create_sibling_temp(real, mode, true, text)?;
     if let Some((p, v)) = check { verify_version(p, v)?; }
     fs::rename(guard.as_path(), real)
-        .map_err(|e| VersionError::Io(format!("{} could not replace {} ({:?})", guard.as_path().display(), real.display(), e.kind())))?;
+        .map_err(|e| VersionError::Io(format!("{} could not replace {} ({:?})", shown(guard.as_path()), shown(real), e.kind())))?;
     guard.disarm();
     Ok(version_from_meta(real.to_path_buf(), &meta, check.is_some_and(|(_, v)| v.was_symlink)))
 }
@@ -379,7 +388,7 @@ pub fn desktop_spellings(id: &str) -> Vec<String> {
 // refused rather than followed, and an existing file is a failure and not a silent overwrite.
 pub fn create_file(path: &Path, text: &str) -> Result<(), String> {
     let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o644).open(path)
-        .map_err(|e| format!("{} could not be created ({:?})", path.display(), e.kind()))?;
+        .map_err(|e| format!("{} could not be created ({:?})", shown(path), e.kind()))?;
     finish_new(&mut file, path, 0o644, false, text).map(|_| ())
 }
 

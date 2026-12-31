@@ -47,7 +47,22 @@ pub fn copy_new(path: &Path, from: &mut impl Read, length: u64, mode: u32) -> io
 }
 
 fn named(path: &Path, error: io::Error) -> io::Error {
-    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+    io::Error::new(
+        error.kind(),
+        format!("{}: {error}", crate::userfile::shown(path)),
+    )
+}
+
+fn bound_writer_stderr(text: &str) -> std::borrow::Cow<'_, str> {
+    const MAX: usize = 512;
+    if text.len() <= MAX {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut start = text.len() - (MAX - 3);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    std::borrow::Cow::Owned(format!("...{}", &text[start..]))
 }
 
 struct Temporary(PathBuf);
@@ -118,7 +133,7 @@ fn publish(
             .read_to_end(&mut errors)?;
         return Err(io::Error::other(format!(
             "executable writer exited with {status}: {}",
-            String::from_utf8_lossy(&errors).trim()
+            bound_writer_stderr(String::from_utf8_lossy(&errors).trim())
         )));
     }
     let copied = copied?;

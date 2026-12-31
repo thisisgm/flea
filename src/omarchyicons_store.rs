@@ -4,6 +4,7 @@ use super::templates::{write_new, Scratch};
 use super::{FILE_MODE, HELPER, ICON_FILE, LOGO_FILE, MARK, RECORD_MAX, SETS};
 use crate::backend::locale::command;
 use crate::backend::regfile::open_if_regular_with_meta;
+use crate::claims::shown_path;
 use crate::error::io_message;
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
 use std::collections::BTreeMap;
@@ -11,13 +12,38 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::{Duration, Instant};
+
+pub(super) const ICONS_DEFAULT_BUDGET: Duration = Duration::from_secs(10);
+const ICONS_CLEANUP_MARGIN: Duration = Duration::from_secs(1);
+const MIN_REVERSIBLE_WINDOW: Duration = Duration::from_millis(1500);
+const ICONS_STDOUT_MAX: usize = 64 * 1024;
+const ICONS_STDERR_CAPTURE_MAX: usize = 16 * 1024;
+const ICONS_STDERR_FORWARD_MAX: usize = 4 * 1024;
+
+pub(super) fn ensure_reversible_window(deadline: Instant) -> Result<(), String> {
+    if deadline.saturating_duration_since(Instant::now()) < MIN_REVERSIBLE_WINDOW {
+        return Err(
+            "icons: templates were not changed because too little time remained to redraw and roll back."
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn helper_deadline(deadline: Instant) -> Instant {
+    deadline
+        .checked_sub(ICONS_CLEANUP_MARGIN)
+        .unwrap_or(deadline)
+}
 
 pub(super) fn check_existing_dir(dir: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(dir) {
         Ok(meta) if meta.file_type().is_dir() => Ok(true),
-        Ok(_) => Err(format!("icons: {} is not a directory", dir.display())),
+        Ok(_) => Err(format!("icons: {} is not a directory", shown_path(dir))),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
         Err(e) => Err(icon_err(dir, "inspected", &e)),
     }
@@ -40,7 +66,7 @@ pub(super) fn read_record(record: &StatePath) -> Result<Option<BTreeMap<String, 
     match read_entries(record, MARK)? {
         Some(entries) if entries.is_empty() => Err(format!(
             "icons: {} contains no recorded templates",
-            record.shown.display()
+            shown_path(&record.shown)
         )),
         entries => Ok(entries),
     }
@@ -59,7 +85,7 @@ fn read_entries(
     mark: &str,
 ) -> Result<Option<BTreeMap<String, String>>, String> {
     let shown = &record.shown;
-    let invalid = |reason| format!("icons: {} {reason}", shown.display());
+    let invalid = |reason| format!("icons: {} {reason}", shown_path(shown));
     match record.anchored.symlink_metadata() {
         Ok(meta) if meta.is_file() => {}
         Ok(_) => return Err(invalid("is not a regular file")),
@@ -132,7 +158,7 @@ fn store_entries(
     }
     let (path, shown) = (&record.anchored, &record.shown);
     let Some((dir, shown_dir)) = path.parent().zip(shown.parent()) else {
-        return Err(format!("icons: no parent for {}", shown.display()));
+        return Err(format!("icons: no parent for {}", shown_path(shown)));
     };
     let scratch = Scratch::new(dir, shown_dir)?;
     let staged = scratch.0.join("replacement");
@@ -205,27 +231,70 @@ pub(super) fn program_exists(program: &Path) -> bool {
         .any(|dir| is_exec(&dir.join(program)))
 }
 
+#[cfg(test)]
 pub(super) fn run_helper(program: &Path, omarchy_root: &Path) -> Result<Option<()>, String> {
-    let output = command(program)
+    run_helper_before(
+        program,
+        omarchy_root,
+        Instant::now() + ICONS_DEFAULT_BUDGET,
+    )
+}
+
+pub(super) fn run_helper_before(
+    program: &Path,
+    omarchy_root: &Path,
+    deadline: Instant,
+) -> Result<Option<()>, String> {
+    if Instant::now() >= deadline {
+        return Err(format!("icons: {HELPER} timed out"));
+    }
+    let child = match command(program)
         .env("OMARCHY_PATH", omarchy_root)
         .stdin(Stdio::null())
-        .stderr(Stdio::inherit())
-        .output();
-    match output {
-        Ok(out) if out.status.success() => Ok(Some(())),
-        Ok(out) => Err(format!("icons: {HELPER} could not finish ({})", out.status)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("icons: {HELPER} could not run: {}", io_message(&e))),
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("icons: {HELPER} could not run: {}", io_message(&e))),
+    };
+    let out = match flea::child_output::capture_output(
+        child,
+        deadline,
+        [ICONS_STDOUT_MAX, ICONS_STDERR_CAPTURE_MAX],
+    ) {
+        Ok(out) => out,
+        Err(e) if e.kind() == ErrorKind::TimedOut => {
+            return Err(format!("icons: {HELPER} timed out"));
+        }
+        Err(e) if e.kind() == ErrorKind::InvalidData => {
+            return Err(format!("icons: {HELPER} output exceeded limit"));
+        }
+        Err(e) => {
+            return Err(format!(
+                "icons: {HELPER} could not finish: {}",
+                io_message(&e)
+            ));
+        }
+    };
+    let mut rem = ICONS_STDERR_FORWARD_MAX;
+    super::super::mime::forward_stderr_bounded(&out.stderr, &mut rem, &mut std::io::stderr());
+    if out.status.success() {
+        Ok(Some(()))
+    } else {
+        Err(format!("icons: {HELPER} could not finish ({})", out.status))
     }
 }
 
-pub(super) fn lock_state(dir: &Path) -> Result<File, String> {
-    lock_state_dir(dir, true)?
+pub(super) fn lock_state(dir: &Path, deadline: Instant) -> Result<File, String> {
+    lock_state_dir(dir, true, deadline)?
         .ok_or_else(|| icon_err(dir, "locked", &io::Error::from(ErrorKind::NotFound)))
 }
 
-pub(super) fn lock_state_if_present(dir: &Path) -> Result<Option<File>, String> {
-    lock_state_dir(dir, false)
+pub(super) fn lock_state_if_present(dir: &Path, deadline: Instant) -> Result<Option<File>, String> {
+    lock_state_dir(dir, false, deadline)
 }
 
 fn dir_fd_path(dir: &File) -> PathBuf {
@@ -239,14 +308,14 @@ pub(super) fn state_file(lock: &File, dir: &Path, name: &str) -> StatePath {
     }
 }
 
-fn lock_state_dir(dir: &Path, create: bool) -> Result<Option<File>, String> {
+fn lock_state_dir(dir: &Path, create: bool, deadline: Instant) -> Result<Option<File>, String> {
     let parent = dir
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let leaf = dir
         .file_name()
-        .ok_or_else(|| format!("icons: invalid state directory {}", dir.display()))?;
+        .ok_or_else(|| format!("icons: invalid state directory {}", shown_path(dir)))?;
     if create {
         fs::create_dir_all(parent).map_err(|e| icon_err(parent, "created", &e))?;
     }
@@ -270,7 +339,8 @@ fn lock_state_dir(dir: &Path, create: bool) -> Result<Option<File>, String> {
         .open(&state_path)
     {
         Ok(file) => {
-            file.lock().map_err(|e| icon_err(dir, "locked", &e))?;
+            super::super::lock_file_before(&file, deadline)
+                .map_err(|e| icon_err(dir, "locked", &e))?;
             Ok(Some(file))
         }
         Err(e) if e.kind() == ErrorKind::NotFound && !create => Ok(None),
@@ -281,7 +351,7 @@ fn lock_state_dir(dir: &Path, create: bool) -> Result<Option<File>, String> {
 pub(super) fn icon_err(path: &Path, action: &str, error: &io::Error) -> String {
     format!(
         "icons: {} could not be {action}: {}",
-        path.display(),
+        shown_path(path),
         io_message(error)
     )
 }

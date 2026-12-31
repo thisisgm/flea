@@ -313,6 +313,72 @@ fn refuses_foreign_or_corrupt_undo_records_without_side_effects() {
     }
 }
 
+#[test]
+fn short_deadline_refuses_writes_and_slow_redraw_kills_helper_and_rolls_back() {
+    use std::time::Duration;
+
+    let mut fx = Fixture::new(&["papercraft"]);
+    let short = Instant::now() + Duration::from_millis(500);
+    let err = claim_with_before(&fx.site(), Mode::Explicit, short).unwrap_err();
+    assert!(err.contains("too little time remained"), "{err}");
+    assert!(!fx.user().exists());
+    assert!(!fx.record().exists());
+
+    let pid_file = fx.root.join("helper.pid");
+    fx.program = fx.root.script(
+        "slow-icons",
+        &format!(
+            "#!/bin/sh\nsleep 30 >/dev/null 2>&1 & echo $! > '{}'\nwait\n",
+            pid_file.display()
+        ),
+    );
+    let dl = Instant::now() + Duration::from_millis(1800);
+    let err = claim_with_before(&fx.site(), Mode::Explicit, dl).unwrap_err();
+    assert!(err.contains("timed out"), "{err}");
+    assert!(!fx.user().exists(), "templates must roll back on slow redraw");
+    assert!(!fx.record().exists());
+    assert!(!fx.state().join(PENDING).exists());
+    let pid = fs::read_to_string(&pid_file).unwrap();
+    let proc_path = Path::new("/proc").join(pid.trim());
+    let wait = Instant::now();
+    while proc_path.exists() && wait.elapsed() < Duration::from_secs(1) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!proc_path.exists(), "slow icon helper descendant survived kill");
+}
+
+#[test]
+fn held_state_lock_fails_within_deadline_for_release_and_optional_opt_out() {
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::time::Duration;
+
+    let mut fx = Fixture::new(&["papercraft"]);
+    fx.root.dir("state/flea");
+    let held = fs::File::options()
+        .custom_flags(crate::oflags::O_DIRECTORY)
+        .read(true)
+        .open(fx.state())
+        .unwrap();
+    held.lock().unwrap();
+
+    let start = Instant::now();
+    let dl = start + Duration::from_millis(120);
+    let err = release_with_before(&fx.site(), dl).unwrap_err();
+    assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+    assert!(err.contains("could not be locked") && err.contains("state lock"), "{err}");
+    assert!(!fx.opt_out().exists(), "must not mutate state without lock");
+
+    // Optional lock path when helper is missing and opt-out file exists is also deadline-bounded.
+    fx.root.file(&format!("state/flea/{OPT_OUT}"), OPT_OUT_TEXT);
+    fx.program = fx.root.join("missing-helper");
+    let start2 = Instant::now();
+    let err2 = claim_with_before(&fx.site(), Mode::Explicit, start2 + Duration::from_millis(120)).unwrap_err();
+    assert!(start2.elapsed() < Duration::from_secs(1), "{:?}", start2.elapsed());
+    assert!(err2.contains("could not be locked") && err2.contains("state lock"), "{err2}");
+    assert!(fx.opt_out().exists(), "opt-out must stay intact without lock");
+    drop(held);
+}
+
 #[path = "omarchyicons_hardening_tests.rs"]
 mod hardening;
 #[path = "omarchyicons_recovery_tests.rs"]

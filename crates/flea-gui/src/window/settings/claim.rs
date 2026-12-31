@@ -5,11 +5,37 @@ use crate::{
 use flea::ui_logic_settings_pages::{about::handler_name, rows::Role, Text};
 use gpui::{Context, Window};
 use std::{
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     sync::Mutex,
+    time::{Duration, Instant},
 };
 
+#[cfg(test)]
+#[path = "claim_cli_r19_tests.rs"]
+mod cli_r19_tests;
+#[cfg(test)]
+#[path = "claim_cli_r20_tests.rs"]
+mod cli_r20_tests;
+#[cfg(test)]
+#[path = "claim_cli_r21_tests.rs"]
+mod cli_r21_tests;
+#[cfg(test)]
+#[path = "claim_cli_r22_tests.rs"]
+mod cli_r22_tests;
+#[cfg(test)]
+#[path = "claim_cli_r23_tests.rs"]
+mod cli_r23_tests;
+#[cfg(test)]
+#[path = "claim_cli_r24_tests.rs"]
+mod cli_r24_tests;
+#[cfg(test)]
+#[path = "claim_cli_r25_tests.rs"]
+mod cli_r25_tests;
+#[cfg(test)]
+#[path = "claim_cli_tests.rs"]
+mod cli_tests;
 #[cfg(test)]
 #[path = "claim_tests.rs"]
 mod tests;
@@ -22,14 +48,25 @@ mod udiskie_tests;
 
 // DefaultClaim.qml readBusy/readAgain: a claim's fresh read waits for the outstanding About read.
 static READ: Mutex<()> = Mutex::new(());
+const CLAIM_TIMEOUT: Duration = Duration::from_secs(15);
+const CLAIM_OUTPUT_MAX: usize = 64 * 1024;
 
 fn query_handler(mime: &str) -> String {
-    Command::new("xdg-mime")
+    let mut command = Command::new("xdg-mime");
+    command
         .args(["query", "default", mime])
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .process_group(0);
+    let Ok(child) = command.spawn() else {
+        return String::new();
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    flea::child_output::capture(child, deadline, 64 * 1024, &mut [0; 4096])
         .ok()
-        .filter(|out| out.status.success())
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().into())
+        .filter(|(_, status)| status.success())
+        .map(|(stdout, _)| String::from_utf8_lossy(&stdout).trim().into())
         .unwrap_or_default()
 }
 
@@ -85,36 +122,66 @@ pub(super) fn completed(mut claim: Claim, binary: PathBuf) -> Claim {
         command.arg("off");
     }
     // The drive switch owns udiskie on its own, so this switch never rewrites its config.
-    command.arg("--no-udiskie");
-    match command.output() {
+    command
+        .arg("--no-udiskie")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    match command.spawn() {
         Err(_) => claim.note = Some(unstarted(&binary)),
-        Ok(output) => {
-            let status = output.status.code().unwrap_or(1);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let read = std::thread::spawn(handlers);
-            let restart = output
-                .status
-                .success()
-                .then(|| std::thread::spawn(flea::chooser_startup::restart));
-            let (directory, trash) = read.join().unwrap_or_default();
-            claim.handler = directory;
-            claim.trash_handler = trash;
-            claim.name = handler_name(&claim.handler);
-            let restarted = restart.is_none_or(|job| job.join().unwrap_or(false));
-            claim.note = if status == 3 {
-                claim.packaged = false;
-                Some((Text::Key("settings.default.uninstalled"), Role::Foreground))
-            } else if status != 0 {
-                Some(failed(&stderr, status, "settings.default.exited"))
-            } else if stderr.contains(
-                "no file chooser service is installed, so Flea could not become the file chooser",
+        Ok(child) => {
+            let deadline = Instant::now() + CLAIM_TIMEOUT;
+            match flea::child_output::capture_output(
+                child,
+                deadline,
+                [CLAIM_OUTPUT_MAX, CLAIM_OUTPUT_MAX],
             ) {
-                Some((Text::Key("settings.default.partly"), Role::Foreground))
-            } else if !restarted {
-                Some((Text::Key("settings.default.portal"), Role::Foreground))
-            } else {
-                None
-            };
+                Err(err) => {
+                    let (directory, trash) = handlers();
+                    claim.handler = directory;
+                    claim.trash_handler = trash;
+                    claim.name = handler_name(&claim.handler);
+                    let msg = if err.kind() == std::io::ErrorKind::TimedOut {
+                        if claim.claiming {
+                            "flea --default timed out"
+                        } else {
+                            "flea --default off timed out"
+                        }
+                    } else {
+                        "flea --default output could not be read"
+                    };
+                    claim.note = Some((Text::data(msg), Role::Error));
+                }
+                Ok(output) => {
+                    let status = output.status.code().unwrap_or(1);
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    let read = std::thread::spawn(handlers);
+                    let restart = output
+                        .status
+                        .success()
+                        .then(|| std::thread::spawn(flea::chooser_startup::restart));
+                    let (directory, trash) = read.join().unwrap_or_default();
+                    claim.handler = directory;
+                    claim.trash_handler = trash;
+                    claim.name = handler_name(&claim.handler);
+                    let restarted = restart.is_none_or(|job| job.join().unwrap_or(false));
+                    claim.note = if status == 3 {
+                        claim.packaged = false;
+                        Some((Text::Key("settings.default.uninstalled"), Role::Foreground))
+                    } else if status != 0 {
+                        Some(failed(&stderr, status, "settings.default.exited"))
+                    } else if stderr.contains(
+                        "no file chooser service is installed, so Flea could not become the file chooser",
+                    ) {
+                        Some((Text::Key("settings.default.partly"), Role::Foreground))
+                    } else if !restarted {
+                        Some((Text::Key("settings.default.portal"), Role::Foreground))
+                    } else {
+                        None
+                    };
+                }
+            }
         }
     }
     claim.running = false;

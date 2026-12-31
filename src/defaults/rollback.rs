@@ -4,6 +4,7 @@ use super::drop::{
     rewrite_mime_handlers, strict_claimed_handlers,
 };
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
+use crate::claims::shown_path;
 use crate::error::io_message;
 use crate::userfile::{
     FileVersion, VersionError, read_text_versioned, remove_file_versioned, replace_file_versioned,
@@ -33,7 +34,7 @@ pub(super) struct PublishedMimeapps {
 }
 
 fn read_err(path: &Path, msg: &str) -> String {
-    format!("{} could not be read: {}", path.display(), msg)
+    format!("{} could not be read: {}", shown_path(path), msg)
 }
 
 pub(super) fn snapshot_mimeapps(path: &Path) -> Result<PriorMimeapps, Refusal> {
@@ -47,7 +48,7 @@ pub(super) fn snapshot_mimeapps(path: &Path) -> Result<PriorMimeapps, Refusal> {
                 if e.kind() == ErrorKind::NotFound {
                     return Err(format!(
                         "{} is a dangling symlink; fix or remove it before changing defaults",
-                        path.display()
+                        shown_path(path)
                     )
                     .into());
                 }

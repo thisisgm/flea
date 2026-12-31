@@ -48,3 +48,50 @@ fn another_udiskie_of_the_user_leaves_the_restart_to_them() {
     let handed = restart(&[started(1)], &helper, || vec![started(1), started(2)]).expect("no failure");
     assert!(handed.contains(RESTART_YOURSELF), "{handed}");
 }
+
+#[test]
+fn restart_before_bounds_hung_helper_expired_deadline_and_poll_wait() {
+    let home = TestDir::new("udiskierule-bounded");
+    let marker = home.join("ran");
+    let expired = home.script("expired", &format!("#!/bin/sh\n: > '{}'\n", marker.display()));
+    let expired_str = expired.to_str().unwrap();
+    let note = restart_before(&[started(1)], expired_str, || vec![started(1)], Instant::now()).unwrap();
+    assert!(note.contains(RESTART_YOURSELF), "{note}");
+    assert!(!marker.exists());
+
+    let pid_file = home.join("hung.pid");
+    let hung = home.script(
+        "hung",
+        &format!("#!/bin/sh\nsleep 30 & echo $! > '{}'\nwait\n", pid_file.display()),
+    );
+    let start = Instant::now();
+    let err = restart_before(
+        &[started(1)],
+        hung.to_str().unwrap(),
+        || vec![started(1)],
+        start + Duration::from_millis(200),
+    )
+    .unwrap_err();
+    assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed());
+    assert!(err.contains("timed out"), "{err}");
+    let pid = fs::read_to_string(&pid_file).unwrap();
+    let proc_path = Path::new("/proc").join(pid.trim());
+    let wait = Instant::now();
+    while proc_path.exists() && wait.elapsed() < Duration::from_secs(1) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!proc_path.exists(), "hung udiskie restarter descendant survived kill");
+
+    // Poll loop stops at a tight deadline well inside RESTART_WAIT (5 s).
+    let fast = helper(&home);
+    let poll_start = Instant::now();
+    let poll_err = restart_before(
+        &[started(1)],
+        &fast,
+        || vec![started(1)],
+        poll_start + Duration::from_millis(150),
+    )
+    .unwrap_err();
+    assert!(poll_start.elapsed() < Duration::from_secs(2), "{:?}", poll_start.elapsed());
+    assert!(poll_err.contains("did not come back"), "{poll_err}");
+}

@@ -3,6 +3,7 @@ use crate::userfile::{env_dir, home, state_home};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 #[path = "omarchyicons_plan.rs"]
 mod plan;
@@ -19,10 +20,13 @@ use plan::{
 };
 use state::{active_set, inside_home, opted_out, OPT_OUT, OPT_OUT_TEXT, PENDING};
 use store::{
-    check_existing_dir, combine_rollback, icon_err, lock_state, lock_state_if_present,
-    program_exists, prune_empty_dirs, read_intent, read_record, rollback_release, run_helper,
-    split_rel, state_file, store_intent, store_record, StatePath,
+    check_existing_dir, combine_rollback, ensure_reversible_window, helper_deadline, icon_err,
+    lock_state, lock_state_if_present, program_exists, prune_empty_dirs, read_intent, read_record,
+    rollback_release, run_helper_before, split_rel, state_file, store_intent, store_record,
+    StatePath, ICONS_DEFAULT_BUDGET,
 };
+#[cfg(test)]
+use store::run_helper;
 use templates::{change_owned, OwnedChange};
 
 const SETS: [&str; 2] = ["papercraft", "arcade"];
@@ -103,21 +107,19 @@ impl Site {
     }
 }
 
-pub(crate) fn claim() -> Result<String, String> {
+pub(crate) fn claim() -> Result<String, String> { claim_before(Instant::now() + ICONS_DEFAULT_BUDGET) }
+
+pub(crate) fn claim_before(deadline: Instant) -> Result<String, String> {
     match Site::user() {
-        Ok(site) => claim_with(&site, Mode::Explicit),
+        Ok(site) => claim_with_before(&site, Mode::Explicit, deadline),
         Err(_) if !program_exists(Path::new(HELPER)) => Ok(SKIPPED.to_string()),
         Err(error) => Err(error),
     }
 }
 
-pub(crate) fn release() -> Result<String, String> {
-    release_with(&Site::user()?)
-}
-
-pub(crate) fn sync() -> Result<String, String> {
-    sync_in_home(&Site::user()?, &home()?)
-}
+pub(crate) fn release() -> Result<String, String> { release_before(Instant::now() + ICONS_DEFAULT_BUDGET) }
+pub(crate) fn release_before(deadline: Instant) -> Result<String, String> { release_with_before(&Site::user()?, deadline) }
+pub(crate) fn sync() -> Result<String, String> { sync_in_home(&Site::user()?, &home()?) }
 
 fn sync_in_home(site: &Site, home: &Path) -> Result<String, String> {
     // A sandboxed run keeps its record elsewhere, so templates it wrote here would lose their owner.
@@ -147,7 +149,7 @@ fn sync_if_needed(site: &Site) -> Result<String, String> {
     if settled(site, &sets).unwrap_or(false) {
         return Ok(UP_TO_DATE.to_string());
     }
-    claim_with(site, Mode::Sync)
+    claim_with_before(site, Mode::Sync, Instant::now() + ICONS_DEFAULT_BUDGET)
 }
 
 // No cut-off run to finish and nothing to write, read without the icon lock.
@@ -161,7 +163,10 @@ fn settled(site: &Site, sets: &[&str]) -> Result<bool, String> {
     Ok(plans.iter().all(|plan| plan.settled(&recorded)))
 }
 
-fn claim_with(site: &Site, mode: Mode) -> Result<String, String> {
+#[cfg(test)]
+fn claim_with(site: &Site, mode: Mode) -> Result<String, String> { claim_with_before(site, mode, Instant::now() + ICONS_DEFAULT_BUDGET) }
+
+fn claim_with_before(site: &Site, mode: Mode, deadline: Instant) -> Result<String, String> {
     let explicit = mode == Mode::Explicit;
     let sets = site.built_in_sets();
     let skipped = if !program_exists(&site.program) {
@@ -173,13 +178,13 @@ fn claim_with(site: &Site, mode: Mode) -> Result<String, String> {
         // Asking for the icons still ends an opt-out, so a later Omarchy update can bring them.
         if explicit
             && opted_out(&site.state_dir)
-            && let Some(lock) = lock_state_if_present(&site.state_dir)?
+            && let Some(lock) = lock_state_if_present(&site.state_dir, deadline)?
         {
             state_file(&lock, &site.state_dir, OPT_OUT).clear()?;
         }
         return Ok(line.to_string());
     }
-    let lock = lock_state(&site.state_dir)?;
+    let lock = lock_state(&site.state_dir, deadline)?;
     let opt_out = state_file(&lock, &site.state_dir, OPT_OUT);
     if explicit {
         opt_out.clear()?;
@@ -204,7 +209,11 @@ fn claim_with(site: &Site, mode: Mode) -> Result<String, String> {
     }
     #[cfg(test)]
     tests::run_before_apply();
-    if plans.iter().any(ClaimPlan::writes) {
+    let has_writes = plans.iter().any(ClaimPlan::writes);
+    if has_writes || interrupted || (next_record != recorded && !next_record.is_empty()) {
+        ensure_reversible_window(deadline)?;
+    }
+    if has_writes {
         store_intent(&pending, &write_intent(&plans), interrupted)?;
     }
     let mut applied = Applied::default();
@@ -216,7 +225,7 @@ fn claim_with(site: &Site, mode: Mode) -> Result<String, String> {
             }
             // An unchanged record, or one that just emptied with no file touched, leaves nothing to redraw.
             if drew || (next_record != recorded && !next_record.is_empty()) {
-                run_helper(&site.program, &site.omarchy_root)?
+                run_helper_before(&site.program, &site.omarchy_root, helper_deadline(deadline))?
                     .ok_or_else(|| SKIPPED.to_string())?;
             }
             Ok(custom)
@@ -238,9 +247,12 @@ fn claim_with(site: &Site, mode: Mode) -> Result<String, String> {
     Ok(format_claim(&applied, &recorded, &next_record, custom))
 }
 
-fn release_with(site: &Site) -> Result<String, String> {
+#[cfg(test)]
+fn release_with(site: &Site) -> Result<String, String> { release_with_before(site, Instant::now() + ICONS_DEFAULT_BUDGET) }
+
+fn release_with_before(site: &Site, deadline: Instant) -> Result<String, String> {
     let (user_root, state_dir) = (&site.user_root, &site.state_dir);
-    let lock = lock_state(state_dir)?;
+    let lock = lock_state(state_dir, deadline)?;
     // First, so an off that cannot finish still stops the next window from installing them again.
     state_file(&lock, state_dir, OPT_OUT).mark(OPT_OUT_TEXT)?;
     let pending = state_file(&lock, state_dir, PENDING);
@@ -255,7 +267,7 @@ fn release_with(site: &Site) -> Result<String, String> {
         let Some((set, _)) = split_rel(rel) else {
             return Err(format!(
                 "icons: invalid entry {rel} in {}",
-                record_path.shown.display()
+                crate::claims::shown_path(&record_path.shown)
             ));
         };
         if !sets_touched.contains(&set) {
@@ -265,6 +277,12 @@ fn release_with(site: &Site) -> Result<String, String> {
     }
     #[cfg(test)]
     tests::run_before_apply();
+    if actions
+        .iter()
+        .any(|a| matches!(a, ReleasePlan::Remove(..) | ReleasePlan::Missing))
+    {
+        ensure_reversible_window(deadline)?;
+    }
     let mut removed = Vec::new();
     let (mut missing_n, mut custom_n) = (0usize, 0usize);
     for action in actions {
@@ -284,7 +302,7 @@ fn release_with(site: &Site) -> Result<String, String> {
     }
     prune_empty_dirs(user_root, &sets_touched);
     let helper_ran = if !removed.is_empty() || missing_n > 0 {
-        match run_helper(&site.program, &site.omarchy_root) {
+        match run_helper_before(&site.program, &site.omarchy_root, helper_deadline(deadline)) {
             Ok(ran) => ran.is_some(),
             Err(err) => {
                 let rb = rollback_release(&removed);
@@ -347,33 +365,16 @@ fn format_claim(
 }
 
 fn format_release_ok(removed: usize, custom: usize, helper_ran: bool) -> String {
-    let suffix = if helper_ran {
-        ""
-    } else {
-        " (omarchy-theme-set-icons is not installed)"
-    };
+    let suffix = if helper_ran { "" } else { " (omarchy-theme-set-icons is not installed)" };
     match (removed, custom) {
         (0, 0) => format!("icons: cleared record, templates were already absent{suffix}"),
-        (0, c) => format!(
-            "icons: left {c} user-modified template{} alone{suffix}",
-            plural(c)
-        ),
+        (0, c) => format!("icons: left {c} user-modified template{} alone{suffix}", plural(c)),
         (r, 0) => format!("icons: removed {r} template{}{suffix}", plural(r)),
-        (r, c) => format!(
-            "icons: removed {r} template{}, left {c} user-modified template{} alone{suffix}",
-            plural(r),
-            plural(c)
-        ),
+        (r, c) => format!("icons: removed {r} template{}, left {c} user-modified template{} alone{suffix}", plural(r), plural(c)),
     }
 }
 
-fn plural(n: usize) -> &'static str {
-    if n == 1 {
-        ""
-    } else {
-        "s"
-    }
-}
+fn plural(n: usize) -> &'static str { if n == 1 { "" } else { "s" } }
 
 #[cfg(test)]
 #[path = "omarchyicons_tests.rs"]

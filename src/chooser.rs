@@ -1,11 +1,14 @@
 // flea --picker: the per-user step that routes the desktop's file chooser here, see docs/install.md.
+use crate::claims::{bound_utf8, read_regular_text, shown_path, StreamBudget};
 use crate::error::io_message;
 use crate::hyprkeys;
-use crate::userfile::{config_home, create_file, data_file, read_text, replace_file};
+use crate::userfile::{config_home, create_file, data_file, replace_file};
 use flea::chooser_startup as startup;
+use std::borrow::Cow;
 use std::fs;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 #[path = "chooser_conf.rs"]
 mod conf;
@@ -21,6 +24,12 @@ const PREFERRED: &str = "flea;gtk";
 // What tools/flea-portal registers as; xdg-desktop-portal names a backend by this file's stem.
 const PORTAL_FILE: &str = "flea.portal";
 const TEMPLATE_LIMIT: u64 = 64 * 1024;
+const PORTAL_CONF_MAX: u64 = 1024 * 1024;
+const CHOOSER_DEFAULT_BUDGET: Duration = Duration::from_secs(10);
+const ROUTE_DISPLAY_MAX: usize = 256;
+const CHOOSER_REPORT_MAX: usize = 8 * 1024;
+const CHOOSER_SUMMARY_RESERVE: usize = 96;
+const UNKNOWN_PATHS_MAX: usize = 3;
 const RESTARTED: &str =
     "xdg-desktop-portal restarted if it was running, so file dialogs follow now";
 const AT_STARTUP: &str =
@@ -36,47 +45,74 @@ pub fn backend_installed() -> bool {
 
 // `command` is the one the user ran, so a refusal that asks for a rerun names the right one.
 pub fn claim(command: &str) -> i32 {
+    claim_before(command, Instant::now() + CHOOSER_DEFAULT_BUDGET, &mut StreamBudget::new())
+}
+
+pub(crate) fn claim_before(command: &str, deadline: Instant, budget: &mut StreamBudget) -> i32 {
     if installed_portal().is_none() {
-        eprintln!(
-            "flea: {} is not installed in any portal folder, so the file chooser was not changed. Install the package first.",
+        budget.refusal(&format!(
+            "{} is not installed in any portal folder, so the file chooser was not changed. Install the package first.",
             PORTAL_FILE
-        );
+        ));
         return 1;
     }
     // A portal file that cannot be named is refused before either half, so a refused claim writes nothing.
     let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    let target = match portal_dir()
-        .and_then(|dir| inherited::effective_conf(&dir, command, &desktops, inherited::resolve))
-    {
+    let target = match portal_dir().and_then(|dir| {
+        inherited::effective_conf(
+            &dir,
+            command,
+            &desktops,
+            Some(deadline),
+            inherited::resolve_before,
+        )
+    }) {
         Ok(target) => target,
         Err(why) => {
-            eprintln!("flea: {}", why);
+            budget.refusal(&why);
             return 1;
         }
     };
     report(
         claim_chooser(target, preferred_for(&desktops)),
-        hyprkeys::float_claim(),
+        hyprkeys::float_claim_before(deadline),
+        deadline,
+        budget,
     )
 }
 
 // flea --picker off
 pub fn release() -> i32 {
-    report(
-        portal_dir().and_then(|dir| release_chooser(&dir)),
-        hyprkeys::float_release(),
-    )
+    release_before(Instant::now() + CHOOSER_DEFAULT_BUDGET, &mut StreamBudget::new())
+}
+
+pub(crate) fn release_routing_before(deadline: Instant) -> Result<String, String> {
+    portal_dir().and_then(|dir| release_chooser_before(&dir, Some(deadline)))
+}
+
+pub(crate) fn finish_release_before(routing: Result<String, String>, deadline: Instant, budget: &mut StreamBudget) -> i32 {
+    report(routing, hyprkeys::float_release_before(deadline), deadline, budget)
+}
+
+pub(crate) fn release_before(deadline: Instant, budget: &mut StreamBudget) -> i32 {
+    let routing = release_routing_before(deadline);
+    finish_release_before(routing, deadline, budget)
 }
 
 // Each half stands on its own, so a failure in one still leaves the other's line on screen.
-fn report(routing: Result<String, String>, window: Result<String, String>) -> i32 {
+fn report(
+    routing: Result<String, String>,
+    window: Result<String, String>,
+    deadline: Instant,
+    budget: &mut StreamBudget,
+) -> i32 {
     let routed = routing.is_ok();
     let mut status = 0;
     for half in [routing, window] {
         match half {
-            Ok(line) => println!("{}", line),
+            Ok(line) => budget.println(&line),
             Err(why) => {
-                eprintln!("flea: {}", why);
+                budget.refusal(&why);
                 status = 1;
             }
         }
@@ -84,14 +120,18 @@ fn report(routing: Result<String, String>, window: Result<String, String>) -> i3
     // The portal reads its configuration once, at startup; a refused or failed routing left nothing for it to follow.
     if routed {
         let systemctl = startup::systemctl();
-        println!(
-            "{}",
-            follow_line(
-                std::io::stdout().is_terminal(),
-                systemctl.as_deref(),
-                startup::restart_with
-            )
+        let line = follow_line(
+            std::io::stdout().is_terminal(),
+            systemctl.as_deref(),
+            |bin| match startup::restart_with_before(bin, deadline) {
+                Ok(()) => true,
+                Err(warning) => {
+                    budget.portal_warning(warning);
+                    false
+                }
+            },
         );
+        budget.println(line);
     }
     status
 }
@@ -129,33 +169,29 @@ fn claim_chooser(
     (path, desktop_file, template): (PathBuf, bool, Option<PathBuf>),
     preferred: &str,
 ) -> Result<String, String> {
-    let text = match fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let dir = path
-                .parent()
-                .ok_or_else(|| format!("{} has no parent folder", path.display()))?;
-            fs::create_dir_all(dir).map_err(|e| {
-                format!("{} could not be created: {}", dir.display(), io_message(&e))
-            })?;
+    let text = match read_regular_text(&path, PORTAL_CONF_MAX)
+        .map_err(|e| format!("{} could not be read: {}", shown_path(&path), e))?
+    {
+        Some(t) => t,
+        None => {
             let initial = match template {
                 Some(template) => inherit_chooser(&template, preferred)?,
                 None => format!("{GROUP}\n{IFACE}={preferred}\n"),
             };
+            check_portal_size(&path, &initial)?;
+            let dir = path
+                .parent()
+                .ok_or_else(|| format!("{} has no parent folder", shown_path(&path)))?;
+            fs::create_dir_all(dir).map_err(|e| {
+                format!("{} could not be created: {}", shown_path(dir), io_message(&e))
+            })?;
             create_file(&path, &initial)?;
             return Ok(format!(
                 "{}: {}, written to {}",
                 IFACE,
                 preferred,
-                path.display()
+                shown_path(&path)
             ));
-        }
-        Err(e) => {
-            return Err(format!(
-                "{} could not be read: {}",
-                path.display(),
-                io_message(&e)
-            ))
         }
     };
     let before = preferred_value(&text, IFACE);
@@ -165,12 +201,13 @@ fn claim_chooser(
         && path.symlink_metadata().is_ok_and(|meta| meta.is_file())
         && let Some(template) = template {
             let next = inherit_chooser(&template, preferred)?;
+            check_portal_size(&path, &next)?;
             replace_file(&path, &next)?;
             return Ok(format!(
                 "{}: {}, written to {}",
                 IFACE,
                 preferred,
-                path.display()
+                shown_path(&path)
             ));
         }
     let Some(next) = set_preferred(&text, IFACE, preferred) else {
@@ -178,18 +215,19 @@ fn claim_chooser(
             "{}: already {} in {}",
             IFACE,
             preferred,
-            path.display()
+            shown_path(&path)
         ));
     };
+    check_portal_size(&path, &next)?;
     replace_file(&path, &next)?;
-    let mut line = format!("{}: {}, written to {}", IFACE, preferred, path.display());
+    let mut line = format!("{}: {}, written to {}", IFACE, preferred, shown_path(&path));
     if desktop_file {
         line.push_str(", the file xdg-desktop-portal reads on this desktop");
     }
     match before.filter(|had| !is_fleas(had)) {
         Some(had) => line.push_str(&format!(
             "; it named {} before, and the undo below puts that back",
-            had
+            bound_route(&had)
         )),
         None => line.push_str("; every other interface keeps the routing it had"),
     }
@@ -208,13 +246,9 @@ fn legacy_override(text: &str) -> bool {
 }
 
 fn inherit_chooser(template: &Path, preferred: &str) -> Result<String, String> {
-    let base = read_text(template, TEMPLATE_LIMIT).map_err(|error| {
-        format!(
-            "{} could not be read: {}",
-            template.display(),
-            io_message(&error)
-        )
-    })?;
+    let base = read_regular_text(template, TEMPLATE_LIMIT)
+        .and_then(|opt| opt.ok_or_else(|| "item not found".to_string()))
+        .map_err(|e| format!("{} could not be read: {}", shown_path(template), e))?;
     let claimed = set_preferred(&base, IFACE, preferred).unwrap_or(base);
     let restored = drop_preferred(&claimed, IFACE);
     Ok(inherited::mark(
@@ -223,35 +257,75 @@ fn inherit_chooser(template: &Path, preferred: &str) -> Result<String, String> {
     ))
 }
 
-// Every user portal file is cleaned: an older Flea wrote portals.conf even where a desktop file hid it.
-fn release_chooser(dir: &Path) -> Result<String, String> {
-    let plain = dir.join("portals.conf");
-    let mut lines = Vec::new();
-    for desktop in inherited::user_desktop_files(dir)? {
-        lines.extend(release_file(&desktop, false)?);
+fn check_portal_size(path: &Path, proposed: &str) -> Result<(), String> {
+    if proposed.len() as u64 > PORTAL_CONF_MAX {
+        return Err(format!(
+            "{} would exceed the 1 MiB ({PORTAL_CONF_MAX}-byte) portal configuration size limit, so nothing was changed",
+            shown_path(path)
+        ));
     }
-    lines.extend(release_file(&plain, true)?);
-    if lines.is_empty() {
+    Ok(())
+}
+
+// Every user portal file is cleaned: an older Flea wrote portals.conf even where a desktop file hid it.
+#[cfg(test)]
+fn release_chooser(dir: &Path) -> Result<String, String> {
+    release_chooser_before(dir, None)
+}
+
+fn release_chooser_before(dir: &Path, deadline: Option<Instant>) -> Result<String, String> {
+    let plain = dir.join("portals.conf");
+    let limit = CHOOSER_REPORT_MAX - CHOOSER_SUMMARY_RESERVE;
+    let mut out = String::new();
+    let mut count = 0usize;
+    let mut omitted = 0usize;
+    let mut record = |line: String| {
+        count += 1;
+        let sep = usize::from(!out.is_empty());
+        if omitted == 0 && out.len() + sep + line.len() <= limit {
+            if sep == 1 {
+                out.push('\n');
+            }
+            out.push_str(&line);
+        } else if out.is_empty() {
+            out.push_str(&bound_utf8(&line, limit));
+        } else {
+            omitted += 1;
+        }
+    };
+    for desktop in inherited::user_desktop_files_before(dir, deadline)? {
+        if deadline.is_some_and(|dl| Instant::now() >= dl) {
+            return Err("portal configuration cleanup timed out".to_string());
+        }
+        if let Some(line) = release_file(&desktop, false)? {
+            record(line);
+        }
+    }
+    if deadline.is_some_and(|dl| Instant::now() >= dl) {
+        return Err("portal configuration cleanup timed out".to_string());
+    }
+    if let Some(line) = release_file(&plain, true)? {
+        record(line);
+    }
+    if count == 0 {
         return Ok(format!(
             "{}: nothing to undo, no portal configuration names Flea",
             IFACE
         ));
     }
-    Ok(lines.join("\n"))
+    if omitted > 0 {
+        let plural = if omitted == 1 { "" } else { "s" };
+        out.push_str(&format!("\n... and {omitted} more portal file{plural} updated"));
+    }
+    Ok(out)
 }
 
 // One file's undo; `own_file` is portals.conf, which Flea may have created and so may remove.
 fn release_file(path: &Path, own_file: bool) -> Result<Option<String>, String> {
-    let text = match fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => {
-            return Err(format!(
-                "{} could not be read: {}",
-                path.display(),
-                io_message(&e)
-            ))
-        }
+    let Some(text) = read_regular_text(path, PORTAL_CONF_MAX)
+        .map_err(|e| format!("{} could not be read: {}", shown_path(path), e))?
+    else {
+        return Ok(None);
     };
     let Some(next) = drop_preferred(&text, IFACE) else {
         return Ok(None);
@@ -261,22 +335,27 @@ fn release_file(path: &Path, own_file: bool) -> Result<Option<String>, String> {
         fs::remove_file(path).map_err(|e| {
             format!(
                 "{} could not be removed: {}",
-                path.display(),
+                shown_path(path),
                 io_message(&e)
             )
         })?;
         return Ok(Some(format!(
             "{}: Flea's override in {} was removed",
             IFACE,
-            path.display()
+            shown_path(path)
         )));
     }
     let restored = preferred_value(&next, IFACE);
+    check_portal_size(path, &next)?;
     replace_file(path, &next)?;
     Ok(Some(match restored {
-        Some(had) => format!("{}: {} put back in {}", IFACE, had, path.display()),
-        None => format!("{}: Flea's line removed from {}", IFACE, path.display()),
+        Some(had) => format!("{}: {} put back in {}", IFACE, bound_route(&had), shown_path(path)),
+        None => format!("{}: Flea's line removed from {}", IFACE, shown_path(path)),
     }))
+}
+
+fn bound_route(route: &str) -> Cow<'_, str> {
+    bound_utf8(route, ROUTE_DISPLAY_MAX)
 }
 
 fn portal_dir() -> Result<PathBuf, String> {
@@ -284,10 +363,18 @@ fn portal_dir() -> Result<PathBuf, String> {
 }
 
 fn unknown_desktop(found: &[PathBuf], command: &str) -> String {
-    let names: Vec<String> = found.iter().map(|p| p.display().to_string()).collect();
+    let names: Vec<String> = found
+        .iter()
+        .take(UNKNOWN_PATHS_MAX)
+        .map(|p| shown_path(p).into_owned())
+        .collect();
+    let mut listed = names.join(" or ");
+    if found.len() > UNKNOWN_PATHS_MAX {
+        listed.push_str(&format!(" (and {} more)", found.len() - UNKNOWN_PATHS_MAX));
+    }
     format!(
         "The desktop is unknown, so Flea cannot tell whether this desktop reads {}. Run {} inside the desktop session.",
-        names.join(" or "), command
+        listed, command
     )
 }
 

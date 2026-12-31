@@ -2,6 +2,7 @@
 use crate::backend::regfile::open_if_regular;
 use crate::error::io_message;
 use crate::oflags::O_NOFOLLOW;
+use crate::userfile::shown;
 use std::ffi::{c_char, CString};
 use std::fs::{self, Metadata};
 use std::io::{self, Read};
@@ -38,7 +39,7 @@ pub(super) fn remove_owned(
     fs::DirBuilder::new()
         .mode(0o700)
         .create(&claim)
-        .map_err(|e| format!("{} could not be created: {}", claim.display(), io_message(&e)))?;
+        .map_err(|e| format!("{} could not be created: {}", shown(&claim), io_message(&e)))?;
     let held = claim.join(super::YAML);
     let removed = match fs::rename(path, &held) {
         Ok(()) => {
@@ -47,9 +48,9 @@ pub(super) fn remove_owned(
                 restore(&held, path).map_err(|e| {
                     format!(
                         "{} could not be restored ({}). The saved config is at {}",
-                        path.display(),
+                        shown(path),
                         io_message(&e),
-                        held.display()
+                        shown(&held)
                     )
                 })?;
             }
@@ -59,7 +60,7 @@ pub(super) fn remove_owned(
         Err(e) => Err(e),
     };
     let _ = fs::remove_dir(&claim);
-    removed.map_err(|e| format!("{} could not be removed: {}", path.display(), io_message(&e)))
+    removed.map_err(|e| format!("{} could not be removed: {}", shown(path), io_message(&e)))
 }
 
 fn remove_claimed(held: &Path, original: &Metadata, want: &str) -> io::Result<bool> {
@@ -111,5 +112,20 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(config).unwrap(), "second editor save");
         assert_eq!(fs::read_to_string(held).unwrap(), "first editor save");
+    }
+
+    #[test]
+    fn long_config_paths_stay_bounded_in_release_errors() {
+        let dir = TestDir::new("udiskierule-long-path");
+        let base = dir.path().to_str().unwrap();
+        let slashes = 4075usize.saturating_sub(base.len() + "config".len());
+        let cfg = std::path::PathBuf::from(format!("{base}{}config", "/".repeat(slashes)));
+        assert_eq!(cfg.to_str().unwrap().len(), 4075);
+        let udir = cfg.join("udiskie");
+        fs::create_dir_all(udir.join("config.yml")).unwrap();
+        let err = super::super::release_in(&udir).expect_err("directory config.yml must fail");
+        assert!(err.len() < 320, "len={}", err.len());
+        assert!(err.contains("could not be read"), "{err}");
+        assert!(err.contains("not a regular file"), "{err}");
     }
 }

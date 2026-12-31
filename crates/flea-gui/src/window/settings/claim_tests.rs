@@ -45,6 +45,11 @@ case "$GH123_CASE" in
     uninstalled) exit 3 ;;
     child_error) printf '%s\n' 'noise' 'flea: routing refused' >&2; exit 7 ;;
     child_status) exit 7 ;;
+    stderr_sleeper)
+        /bin/sleep 60 >/dev/null &
+        printf '%s\n' "$!" > "$GH123_ROOT/sleeper.pid"
+        exit 0
+        ;;
 esac"#,
     );
     script(
@@ -169,6 +174,7 @@ fn isolated_completed() {
             Text::args("settings.default.exited", vec![Text::data("7")]),
             Role::Error,
         )),
+        "stderr_sleeper" => Some((Text::data("flea --default timed out"), Role::Error)),
         "unstarted" => Some((
             Text::args("settings.default.unstarted", vec![Text::data("missing")]),
             Role::Error,
@@ -218,7 +224,7 @@ fn isolated_completed() {
     }
     let child_failed = matches!(
         case.as_str(),
-        "uninstalled" | "child_error" | "child_status"
+        "uninstalled" | "child_error" | "child_status" | "stderr_sleeper"
     );
     if child_failed {
         assert!(!root.join("systemctl.args").exists());
@@ -242,6 +248,17 @@ fn isolated_completed() {
             !Path::new("/proc").join(pid.trim()).exists(),
             "probe was not reaped"
         );
+    }
+    if case == "stderr_sleeper" {
+        assert!(start.elapsed() >= Duration::from_secs(14));
+        assert!(start.elapsed() < Duration::from_secs(22));
+        let pid = fs::read_to_string(root.join("sleeper.pid")).unwrap();
+        let proc_path = Path::new("/proc").join(pid.trim());
+        let reap_wait = Instant::now();
+        while proc_path.exists() && reap_wait.elapsed() < Duration::from_secs(1) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!proc_path.exists(), "stderr sleeper was not reaped");
     }
 }
 
@@ -318,5 +335,6 @@ cases! {
     uninstalled_child_has_precedence => "uninstalled",
     child_diagnostic_has_precedence => "child_error",
     child_exit_status_has_precedence => "child_status",
+    stderr_sleeper_child_is_bounded_and_reaped => "stderr_sleeper",
     unstarted_child_has_precedence => "unstarted",
 }

@@ -334,3 +334,54 @@ fn concurrent_claims_leave_one_undo_record() {
     dock.release().unwrap();
     assert_eq!(dock.pins(), STOCK);
 }
+
+#[test]
+fn expired_deadline_and_slow_or_noisy_dock_helper_are_bounded() {
+    let dir = TestDir::new("omarchy-dock-bounded");
+    let marker = dir.join("spawned");
+    let expired = dir.script("expired", &format!("#!/bin/sh\n: > '{}'\n", marker.display()));
+    let mut rem = DOCK_STDERR_FORWARD_MAX;
+    let err = run_before(&expired, "pinned", &[], Instant::now(), &mut rem).unwrap_err();
+    assert!(err.contains("timed out"), "{err}");
+    assert!(!marker.exists());
+
+    let pid_file = dir.join("child.pid");
+    let slow = dir.script(
+        "slow",
+        &format!("#!/bin/sh\nsleep 30 >/dev/null 2>&1 & echo $! > '{}'\nwait\n", pid_file.display()),
+    );
+    let err = run_before(&slow, "pinned", &[], Instant::now() + Duration::from_millis(250), &mut rem).unwrap_err();
+    assert!(err.contains("timed out"), "{err}");
+    let pid = fs::read_to_string(&pid_file).unwrap();
+    let proc_path = Path::new("/proc").join(pid.trim());
+    let wait = Instant::now();
+    while proc_path.exists() && wait.elapsed() < Duration::from_secs(1) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!proc_path.exists());
+
+    let noisy = dir.script("noisy", "#!/bin/sh\nhead -c 20000 /dev/zero | tr '\\0' 'D' >&2\nexit 1\n");
+    let err = run_before(&noisy, "pinned", &[], Instant::now() + Duration::from_secs(5), &mut rem).unwrap_err();
+    assert!(err.contains("exceeded limit"), "{err}");
+}
+
+#[test]
+fn held_state_lock_fails_within_deadline_without_mutating_state() {
+    let dock = Dock::new("com.thisisgm.flea\n");
+    let record = format!("{MARK}\nfolio\n");
+    dock.seed_record(&record);
+    let held = File::options()
+        .custom_flags(crate::oflags::O_DIRECTORY)
+        .read(true)
+        .open(dock.dir())
+        .unwrap();
+    held.lock().unwrap();
+    let start = Instant::now();
+    let dl = start + Duration::from_millis(120);
+    let err = release_with_before(&dock.program, &dock.dir(), dl).unwrap_err();
+    assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+    assert!(err.contains("could not be locked") && err.contains("state lock"), "{err}");
+    assert_eq!(fs::read_to_string(dock.record()).unwrap(), record);
+    assert!(dock.calls().is_empty());
+    drop(held);
+}

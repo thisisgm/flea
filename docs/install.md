@@ -278,11 +278,13 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
    com.thisisgm.flea.desktop inode/directory` and `xdg-mime default com.thisisgm.flea.desktop
    x-scheme-handler/trash` privately, validates the staged result, and publishes the updated
    `~/.config/mimeapps.list` via version-checked atomic replacement when present and atomic
-   temp-file publication (`hard_link`, falling back to `RENAME_NOREPLACE`) without clobbering a
-   concurrently created file when absent. Version-checked replacement and rollback unlink detect
-   observed concurrent edits before the rename or unlink syscall on a best-effort basis; POSIX does
-   not provide an atomic compare-and-rename or compare-and-unlink syscall against uncoordinated
-   external editors writing in the final check-to-syscall window.
+   temp-file publication (`hard_link` or Linux `RENAME_NOREPLACE`, falling back to exclusive direct
+   creation via `O_CREAT|O_EXCL`, which prevents overwrites without atomic rename, only when
+   neither operation is supported) without clobbering a concurrently created file when absent.
+   Version-checked replacement and rollback unlink detect observed concurrent edits before the
+   rename or unlink syscall on a best-effort basis; POSIX does not provide an atomic
+   compare-and-rename or compare-and-unlink syscall against uncoordinated external editors writing
+   in the final check-to-syscall window.
    Each line printed names the previous handler, `folio.desktop` on stock Omarchy 4.6, which comes
    from `/usr/share/omarchy/default/applications/mimeapps.list`. Only folders and `trash:///` URIs:
    a file manager that takes image or archive types is a bad citizen. Each answer is read back with

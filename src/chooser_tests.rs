@@ -271,8 +271,11 @@ fn an_unknown_desktop_asks_for_the_command_the_user_ran() {
         "the picker route names itself"
     );
     // One claim serves both default forms, and the pair above it holds the form the user ran with its own undo.
-    assert_eq!(claims.matches("chooser::claim(command)").count(), 1);
-    assert_eq!(claims.matches("chooser::claim(").count(), 2);
+    assert_eq!(claims.matches("chooser::claim_before(command, op_deadline, &mut budget)").count(), 1);
+    assert_eq!(
+        claims.matches("chooser::claim(").count() + claims.matches("chooser::claim_before(").count(),
+        2
+    );
     let (_, chosen) = claims
         .split_once("let (command, undo) = if udiskie {")
         .expect("the default route picks its command by the udiskie choice");
@@ -332,6 +335,55 @@ fn claim_refuses_an_oversized_portal_template_without_an_override() {
         .expect_err("oversized template should be refused");
     assert!(error.contains(&format!("larger than {TEMPLATE_LIMIT} bytes")));
     assert!(!target.exists());
+}
+
+#[test]
+fn oversized_portal_routes_are_bounded_in_output_but_preserved_on_disk() {
+    let exact = "r".repeat(ROUTE_DISPLAY_MAX);
+    assert_eq!(bound_route(&exact), Cow::Borrowed(exact.as_str()));
+    let mut utf8 = "a".repeat(ROUTE_DISPLAY_MAX - 4);
+    utf8.push('\u{20AC}');
+    utf8.push_str(";gtk");
+    let bounded = bound_route(&utf8);
+    assert!(bounded.len() <= ROUTE_DISPLAY_MAX);
+    assert!(bounded.ends_with("..."));
+    assert!(!bounded.contains('\u{20AC}'));
+
+    let long_route = format!("{};gtk", "x".repeat(4096));
+    let dir = TestDir::new("chooser-long-route");
+    let path = dir.file("portals.conf", &format!("{GROUP}\n{IFACE}={long_route}\n"));
+    let claim_line = claim_chooser((path.clone(), false, None), PREFERRED).expect("claim");
+    assert!(claim_line.len() < 1024, "len={}", claim_line.len());
+    assert!(claim_line.contains("... before"), "{claim_line}");
+    let release_line = release_chooser(dir.path()).expect("release");
+    assert!(release_line.len() < 1024, "len={}", release_line.len());
+    assert!(release_line.contains("... put back in "), "{release_line}");
+    assert_eq!(
+        fs::read_to_string(&path).expect("restored exact route"),
+        format!("{GROUP}\n{IFACE}={long_route}\n")
+    );
+}
+
+#[test]
+fn many_portal_files_summarize_output_while_restoring_every_file_and_bounding_unknown_desktop() {
+    let dir = TestDir::new("chooser-200-files");
+    let route = "r".repeat(300);
+    let claimed = format!("{GROUP}\n# flea replaced: {IFACE}={route}\n{IFACE}={PREFERRED}\n");
+    let expected = format!("{GROUP}\n{IFACE}={route}\n");
+    let mut paths = Vec::with_capacity(200);
+    for i in 0..200 {
+        paths.push(dir.file(&format!("d{i:03}-portals.conf"), &claimed));
+    }
+    let unknown = unknown_desktop(&paths, "flea --default");
+    assert!(unknown.len() < 1024, "len={}", unknown.len());
+    assert!(unknown.contains("(and 197 more)"), "{unknown}");
+
+    let report = release_chooser(dir.path()).expect("release 200 files");
+    assert!(report.len() <= CHOOSER_REPORT_MAX, "len={}", report.len());
+    assert!(report.contains("more portal files updated"), "{report}");
+    for path in &paths {
+        assert_eq!(fs::read_to_string(path).unwrap(), expected);
+    }
 }
 
 #[path = "chooser_inheritance_tests.rs"]
