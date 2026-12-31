@@ -19,6 +19,10 @@ pub(super) fn history(m: &mut Model, forward: bool, w: &mut Wire) -> io::Result<
     if m.pending.is_some() {
         return Ok(());
     }
+    let stack = if forward { &m.forward } else { &m.back };
+    if stack.is_empty() {
+        return Ok(());
+    }
     m.navigation_before = Some(super::NavigationBefore {
         back: m.back.clone(),
         forward: m.forward.clone(),

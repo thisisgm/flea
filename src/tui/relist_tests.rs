@@ -225,3 +225,5 @@ mod r10_menu;
 mod r12;
 #[path = "relist_r13_tests.rs"]
 mod r13;
+#[path = "relist_r18_tests.rs"]
+mod r18;

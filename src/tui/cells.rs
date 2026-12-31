@@ -266,7 +266,8 @@ fn fitted_exposed(text: &str, limit: usize, strip_folder: bool) -> bool {
     if limit == 0 {
         return false;
     }
-    let fit_limit = if text_width(text) <= limit { limit } else { limit - 1 };
+    let complete = text_width(text) <= limit;
+    let fit_limit = if complete { limit } else { limit - 1 };
     let mut slashes = if strip_folder { text.bytes().filter(|&b| b == b'/').count() } else { 0 };
     let mut used = 0;
     for (c, n) in characters(text) {
@@ -278,7 +279,7 @@ fn fitted_exposed(text: &str, limit: usize, strip_folder: bool) -> bool {
             if c == '/' {
                 slashes -= 1;
             }
-        } else if n > 0 && !c.is_whitespace() {
+        } else if n > 0 && (complete || !c.is_whitespace()) {
             return true;
         }
     }

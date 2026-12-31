@@ -90,6 +90,11 @@ impl Shell {
                 return Some(true);
             }
             if crate::window::input::pane_action(pane) {
+                if let Some(join) = &mut self.rail {
+                    join.focus_pending = None;
+                    join.focus_on_open = None;
+                    join.ranks.keep_keyboard();
+                }
                 self.chrome_pane_action(pane, event, window, cx);
                 return Some(true);
             }

@@ -371,6 +371,9 @@ pub(in crate::tui) fn replay_keys(
             model.relist.input.start(false);
         }
     }
+    if model.relist.input.keys.is_empty() && model.editor.is_some() {
+        model.relist.input.queued_editor = None;
+    }
     if model.relist.input.active && model.editor.is_none() && model.fuzzy_jump.holds() {
         model.relist.input.jump_wait = JumpWait::AwaitingReply;
     } else if !model.fuzzy_jump.holds() {
