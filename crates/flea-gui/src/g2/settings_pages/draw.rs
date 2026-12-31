@@ -304,7 +304,10 @@ impl Rows<'_> {
         if selected && line.hit.is_some() {
             row.bg(crate::controls::row_wash(colors, true, false))
         } else {
-            crate::controls::focus_row(row, colors, 0., selected)
+            let row = crate::controls::focus_row(row, colors, 0., selected);
+            #[cfg(test)]
+            let row = super::probe::focus_cue(self.view, row, &line.row.id, selected);
+            row
         }
     }
 

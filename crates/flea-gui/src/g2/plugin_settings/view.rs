@@ -53,6 +53,8 @@ pub struct PluginsPane {
     pub scroll: f32,
     /// Deferred keyboard-pick reveal consumed after prepaint if a backend reply grew the focused row.
     pub(super) pending_reveal: Option<usize>,
+    /// Armed on deliberate keyboard navigation or pick; cleared on wheel input until a fresh navigation or pick.
+    pub(super) follow_cursor: bool,
     /// The icons the Icons page's preview strip drew in the latest frame, None where a built-in mark stood.
     #[cfg(test)]
     pub(super) previewed: Vec<Option<SharedString>>,
@@ -95,6 +97,7 @@ impl PluginsPane {
             probe: Default::default(),
             scroll: 0.,
             pending_reveal: None,
+            follow_cursor: true,
             #[cfg(test)]
             previewed: Vec::new(),
         }
@@ -180,6 +183,7 @@ impl PluginsPane {
     }
 
     pub(crate) fn pick_option(&mut self, index: usize, option: usize, cx: &mut Context<Self>) {
+        self.follow_cursor = true;
         self.page.pick_option(index, option, self.wire.as_ref());
         self.after(Effect::None, cx);
     }

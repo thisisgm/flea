@@ -39,16 +39,15 @@ impl Rows<'_> {
         let ink = self.ink;
         let catalog = &self.view.panel.catalog;
         let urgent = row.role == Role::Error;
+        let greyed = !row.available || (row.kind == Kind::Check && row.inert);
         let label_ink = if urgent {
             ink.error
         } else if matches!(row.kind, Kind::Lock | Kind::Fact) {
             ink.muted
+        } else if line.lifted && !greyed {
+            ink.controls.bright
         } else {
-            if line.lifted {
-                ink.controls.bright
-            } else {
-                ink.foreground
-            }
+            ink.foreground
         };
         let segment = row.kind == Kind::Choice && line.segment && row.labels.len() > 1;
         let steps = row.kind == Kind::Choice && !segment;

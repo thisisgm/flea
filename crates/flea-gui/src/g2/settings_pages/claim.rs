@@ -161,5 +161,8 @@ impl Claim {
 #[path = "claim_fit_tests.rs"]
 mod fit_tests;
 #[cfg(test)]
+#[path = "claim_nav_tests.rs"]
+mod nav_tests;
+#[cfg(test)]
 #[path = "claim_tests.rs"]
 mod tests;

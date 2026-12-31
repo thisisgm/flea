@@ -162,20 +162,21 @@ impl PluginsPane {
                                 MENU_VALUE_MAX_LINES,
                                 window,
                             );
-                            let value_lines = labels
-                                .iter()
-                                .take(values.len())
-                                .map(|text| {
-                                    wrapped_line_count(
-                                        text,
-                                        &self.input_typeface.font,
-                                        self.input_typeface.caption,
-                                        col_w,
-                                        window,
-                                    )
-                                    .min(MENU_VALUE_MAX_LINES)
-                                })
-                                .fold(1usize, usize::max);
+                            let mut value_lines = 1usize;
+                            for text in labels.iter().take(values.len()) {
+                                let lines = wrapped_line_count(
+                                    text,
+                                    &self.input_typeface.font,
+                                    self.input_typeface.caption,
+                                    col_w,
+                                    window,
+                                )
+                                .min(MENU_VALUE_MAX_LINES);
+                                value_lines = value_lines.max(lines);
+                                if value_lines == MENU_VALUE_MAX_LINES {
+                                    break;
+                                }
+                            }
                             if elided_label.is_some() || elided_value.is_some() || value_lines > 1 {
                                 self.bounded_choice_text
                                     .insert(index, (elided_label, elided_value, value_lines));

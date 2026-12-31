@@ -1,6 +1,26 @@
 //! Keyboard navigation follows the active side and the last explicit selection.
 use super::{pages, Kind, Panel, Press, Request, Side, SECTIONS};
-use flea::ui_logic_settings_pages::rows::{step_row, Row};
+use flea::ui_logic_settings_pages::rows::{first_row, focusable, last_row, step_row, Row};
+
+/// Keeps a retained cursor on a focusable row, advancing to the next enabled stop (or previous) when a row disables.
+pub(super) fn nearest_focusable(rows: &[Row], at: usize) -> usize {
+    if rows.is_empty() {
+        return 0;
+    }
+    let at = at.min(rows.len() - 1);
+    if focusable(&rows[at]) {
+        return at;
+    }
+    let next = step_row(rows, at, 1);
+    if focusable(&rows[next]) {
+        return next;
+    }
+    let prev = step_row(rows, at, -1);
+    if focusable(&rows[prev]) {
+        return prev;
+    }
+    first_row(rows)
+}
 
 impl Panel {
     /// A rebuild can reorder the rows, as a moved column does here or in another window: the cursor keeps its row, and a
@@ -32,7 +52,17 @@ impl Panel {
             .grip
             .filter(|_| !self.searching())
             .and_then(|(index, grab)| Some((held(index)?, grab)));
-        self.cursor = found(self.cursor).unwrap_or(self.cursor.min(last));
+        let was_focusable = old.get(self.cursor).is_some_and(focusable);
+        let cursor = found(self.cursor).unwrap_or(self.cursor.min(last));
+        let disabled_control = self
+            .rows
+            .get(cursor)
+            .is_some_and(|row| !row.available || (row.kind == Kind::Check && row.inert));
+        self.cursor = if was_focusable || disabled_control {
+            nearest_focusable(&self.rows, cursor)
+        } else {
+            cursor
+        };
         self.grip = grip;
     }
 
@@ -166,6 +196,22 @@ impl Panel {
         match (key, text) {
             ("down", _) | (_, "j") => self.move_cursor(1),
             ("up", _) | (_, "k") => self.move_cursor(-1),
+            ("home", _) => {
+                if self.side == Side::Rail {
+                    self.show_section(SECTIONS[0].id);
+                } else {
+                    self.cursor = first_row(&self.rows);
+                    self.reveal();
+                }
+            }
+            ("end", _) => {
+                if self.side == Side::Rail {
+                    self.show_section(SECTIONS[SECTIONS.len() - 1].id);
+                } else {
+                    self.cursor = last_row(&self.rows);
+                    self.reveal();
+                }
+            }
             ("right", _) | (_, "l") if self.side == Side::Pane => self.step(self.cursor, 1),
             ("left", _) | (_, "h") if self.side == Side::Pane => self.step(self.cursor, -1),
             ("enter" | "space", _) if self.side == Side::Rail => self.side = Side::Pane,

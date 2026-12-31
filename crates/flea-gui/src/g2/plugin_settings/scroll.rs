@@ -23,7 +23,7 @@ impl PluginsPane {
         if self.scroll > 0. || pending.is_some() {
             cx.on_next_frame(window, move |pane, _, cx| {
                 let mut changed = pane.scroll > pane.most();
-                if pending.is_some() && pane.pending_reveal == pending {
+                if pending.is_some() && pane.follow_cursor && pane.pending_reveal == pending {
                     pane.pending_reveal = None;
                     if pane.page.cursor() == pending {
                         let before = pane.scroll;
@@ -43,6 +43,7 @@ impl PluginsPane {
     /// After a key: a page opened or closed starts at its top, and a cursor move keeps its row in view.
     pub(super) fn keyed(&mut self, title: &str) {
         self.pending_reveal = None;
+        self.follow_cursor = true;
         if self.page.title() != title {
             self.scroll = 0.;
         } else {
@@ -59,9 +60,9 @@ impl PluginsPane {
         }
     }
 
-    /// After a listing: the cursor row's chip keeps in view when the pick under the cursor changed.
+    /// After a listing: keep the cursor row's chip or menu pick in view only while keyboard/pick intent owns scroll.
     pub(super) fn received(&mut self, before: Option<(usize, String)>) {
-        if self.picked() != before {
+        if self.follow_cursor && self.picked() != before {
             self.reveal();
             self.pending_reveal = self.page.cursor();
         }
@@ -134,6 +135,7 @@ impl PluginsPane {
             return;
         }
         self.pending_reveal = None;
+        self.follow_cursor = false;
         let viewport = self
             .probe
             .bounds("pane")

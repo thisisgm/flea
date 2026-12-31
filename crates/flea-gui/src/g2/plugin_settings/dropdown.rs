@@ -277,6 +277,7 @@ impl PluginsPane {
                     let unchanged = matches!(self.page.rows().get(row), Some(Row::Choice { values, selected, .. })
                         if values.get(option) == Some(selected));
                     if !unchanged {
+                        self.follow_cursor = true;
                         self.page.pick_option(row, option, self.wire.as_ref());
                     }
                 }

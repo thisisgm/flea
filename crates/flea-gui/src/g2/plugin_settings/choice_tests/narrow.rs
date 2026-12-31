@@ -153,7 +153,7 @@ fn tall_stacked_menu_row_keeps_selection_and_chevron_in_viewport_on_keyboard_nav
     draw(&mut cx);
     assert_visible(&pane, &mut cx, "after left reply (settled)");
 
-    // Wheel-scroll non-snapping control: scrolling away must hold its offset across redraws.
+    // Wheel-scroll non-snapping control: scrolling away after settling must hold its offset across redraws.
     let before_wheel = pane.read_with(&cx, |pane, _| pane.scroll);
     assert!(
         before_wheel > 60.,
@@ -177,6 +177,155 @@ fn tall_stacked_menu_row_keeps_selection_and_chevron_in_viewport_on_keyboard_nav
         (pane.read_with(&cx, |pane, _| pane.scroll) - after_wheel).abs() <= 0.5,
         "wheel scroll must not snap back to focused row"
     );
+
+    // Fresh keyboard navigation after wheel re-arms reveal and brings Preset back into view.
+    cx.simulate_keystrokes("right");
+    assert!(
+        wire.last().ends_with(r#""key":"preset","value":"tela"}"#),
+        "Right must request tela after wheel: {}",
+        wire.last()
+    );
+    let reply_again = listing(
+        wire.last_id(),
+        vec![plugin_from(&text, Some(r#"{"preset":"tela"}"#))],
+    );
+    cx.update(|_, cx| pane.update(cx, |pane, cx| pane.receive(&reply_again, cx)));
+    draw(&mut cx);
+    assert_eq!(selected_value(&pane, &mut cx), "tela");
+    assert_visible(&pane, &mut cx, "after fresh keyboard pick post-wheel");
+
+    cx.update(|window, _| window.remove_window());
+}
+
+#[test]
+fn wheel_before_delayed_choice_reply_preserves_scroll_offset() {
+    let huge_label = "Preset ".repeat(300);
+    let long_desc = "word ".repeat(96);
+    let long_tela = "abcdefghijklmno abcdefghijklmno abcdefghijklmno";
+    let text = EXAMPLE
+        .replace(
+            r#""description": "File and folder icons from icon themes.""#,
+            &format!(r#""description": "{}""#, long_desc.trim()),
+        )
+        .replace(
+            r#""label": "Icon set""#,
+            &format!(r#""label": "{}""#, huge_label.trim()),
+        )
+        .replace(r#""label": "Tela""#, &format!(r#""label": "{long_tela}""#));
+    let plugin = plugin_from(&text, Some(r#"{"preset":"papirus"}"#));
+    let plugin_id = plugin.manifest.id.clone();
+
+    let mut app = bench::real_cx();
+    app.update(|cx| {
+        cx.text_system()
+            .add_fonts(vec![Cow::Borrowed(
+                include_bytes!("../../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice(),
+            )])
+            .unwrap();
+    });
+    let wire = Rc::new(Recorder::default());
+    let sent = wire.clone();
+    let (pane, mut cx) = app.add_window_view(move |window, cx| {
+        window.activate_window();
+        let tokens = Tokens::interim(&crate::list::Palette::inherited(
+            &window.text_style(),
+            crate::palette::Theme::default(),
+        ));
+        let mut pane = PluginsPane::new(english(), sent as Rc<dyn PluginsWire>, tokens, 0., cx);
+        pane.input_typeface = bench::bench_typeface().at_base(20);
+        pane.pane_width = Some(302.);
+        pane.focus_handle().clone().focus(window, cx);
+        pane
+    });
+    cx.simulate_resize(size(px(302.), px(620.)));
+    let id = wire.last_id();
+    cx.update(|_, cx| {
+        pane.update(cx, |pane, cx| {
+            pane.receive(&listing(id, vec![plugin]), cx);
+            go(&mut pane.page, &wire, &plugin_id);
+            pane.key(Key::Enter, cx);
+        });
+    });
+    draw(&mut cx);
+
+    let preset = index_of(&pane, &mut cx, PRESET);
+    for _ in 0..10 {
+        if pane.read_with(&cx, |pane, _| pane.page().cursor()) == Some(preset) {
+            break;
+        }
+        cx.simulate_keystrokes("down");
+        draw(&mut cx);
+    }
+    assert_eq!(
+        pane.read_with(&cx, |pane, _| pane.page().cursor()),
+        Some(preset)
+    );
+
+    let selected_value = |pane: &gpui::Entity<PluginsPane>, cx: &mut gpui::VisualTestContext| {
+        pane.read_with(cx, |pane, _| match &pane.page().rows()[preset] {
+            Row::Choice { selected, .. } => selected.clone(),
+            other => panic!("expected Row::Choice at {preset}, got {other:?}"),
+        })
+    };
+
+    for (key, target) in [("right", "tela"), ("left", "papirus")] {
+        // Step key and hold the matching backend listing while the user scrolls away with the wheel.
+        cx.simulate_keystrokes(key);
+        draw(&mut cx);
+        let expected_suffix = format!(r#""key":"preset","value":"{target}"}}"#);
+        assert!(
+            wire.last().ends_with(&expected_suffix),
+            "{key} must request {target}: {}",
+            wire.last()
+        );
+        let held_reply = listing(
+            wire.last_id(),
+            vec![plugin_from(
+                &text,
+                Some(&format!(r#"{{"preset":"{target}"}}"#)),
+            )],
+        );
+
+        let before_wheel = pane.read_with(&cx, |pane, _| pane.scroll);
+        assert!(
+            before_wheel > 60.,
+            "{key}/{target}: expected nonzero scroll at Preset foot, got {before_wheel}"
+        );
+        let center = drawn(&pane, &mut cx, "pane").expect("pane bounds").center();
+        cx.simulate_event(ScrollEvent {
+            position: center,
+            delta: ScrollDelta::Lines(point(0., 4.)),
+            modifiers: Modifiers::none(),
+            ..Default::default()
+        });
+        draw(&mut cx);
+        let saved_scroll = pane.read_with(&cx, |pane, _| pane.scroll);
+        assert!(
+            saved_scroll < before_wheel - 20.,
+            "{key}/{target}: wheel up must move scroll ({saved_scroll} vs {before_wheel})"
+        );
+        assert_eq!(
+            pane.read_with(&cx, |pane, _| pane.page().cursor()),
+            Some(preset),
+            "{key}/{target}: cursor stays on Preset"
+        );
+
+        // Deliver delayed listing reply: value updates, wheel offset stays within 0.5 px on first draw and settled.
+        cx.update(|_, cx| pane.update(cx, |pane, cx| pane.receive(&held_reply, cx)));
+        cx.update(|window, cx| window.draw(cx));
+        assert_eq!(selected_value(&pane, &mut cx), target);
+        let first_draw = pane.read_with(&cx, |pane, _| pane.scroll);
+        assert!(
+            (first_draw - saved_scroll).abs() <= 0.5,
+            "{key}/{target}: delayed reply undid wheel on first draw ({first_draw} vs {saved_scroll})"
+        );
+        draw(&mut cx);
+        let settled = pane.read_with(&cx, |pane, _| pane.scroll);
+        assert!(
+            (settled - saved_scroll).abs() <= 0.5,
+            "{key}/{target}: delayed reply undid wheel after settling ({settled} vs {saved_scroll})"
+        );
+    }
 
     cx.update(|window, _| window.remove_window());
 }

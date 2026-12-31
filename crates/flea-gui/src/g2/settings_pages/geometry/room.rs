@@ -9,6 +9,9 @@ use flea::ui_logic_settings_pages::{
     visible, Text,
 };
 
+/// Minimum pane width before overflowing captions stack under their label; keeps compact tiny windows single-line.
+const STACK_CAPTION_MIN_PANE: f32 = 240.;
+
 /// What a control row gives its label, value and caption, in SettingsRow.qml's order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Room {
@@ -121,7 +124,12 @@ pub fn control_room(
             .round()
             .min((free - s.of(GAP) - word).max(0.));
         let cap_w = caption(&row.caption);
-        if !row.elide_right && !room.stacked && cap_w > inline && free >= s.of(100.) {
+        if !row.elide_right
+            && !room.stacked
+            && cap_w > inline
+            && width >= STACK_CAPTION_MIN_PANE
+            && free >= s.of(100.).max(100.)
+        {
             room.stacked_caption = true;
             room.caption = (free - LAYOUT_SLACK).floor().max(1.);
         } else {

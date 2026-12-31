@@ -77,6 +77,7 @@ impl PluginsPage {
 
 impl PluginsPane {
     pub fn open_at(&mut self, plugin: &str, row: &str, cx: &mut Context<Self>) {
+        self.follow_cursor = true;
         self.page.reveal(plugin, row);
         self.sync_editor();
         if plugin == FLUX {
