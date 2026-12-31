@@ -98,6 +98,15 @@ impl Shell {
             .is_some_and(|view| view.read(cx).host.opened())
     }
 
+    /// Hands off any active unlock rollback before window close or app quit so LUKS containers are locked cleanly.
+    pub(crate) fn unlock_shutdown(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::g2::device_rail::view::RollbackDrain> {
+        let unlock = self.rail.as_mut()?.unlock.take()?;
+        unlock.view.update(cx, |view, _| view.shutdown())
+    }
+
     /// Leave platform text to the focused card's IME handler.
     pub(crate) fn card_takes_text(&self, event: &KeyDownEvent, window: &Window, cx: &App) -> bool {
         use crate::g2::settings_pages::input::{is_platform_text_key, Host};

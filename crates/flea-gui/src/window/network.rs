@@ -49,6 +49,7 @@ pub struct Network {
     next_origin: u64,
     return_focus: Option<(usize, bool)>,
     connect_errors: [Vec<String>; 2],
+    peek: Option<Task<()>>,
     tasks: Vec<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -195,6 +196,7 @@ impl Shell {
                 next_origin: 0,
                 return_focus: None,
                 connect_errors: Default::default(),
+                peek: None,
                 tasks: Vec::new(),
                 _subscriptions: subscriptions,
             });
@@ -363,6 +365,7 @@ impl Shell {
         let Some(network) = self.network() else {
             return;
         };
+        network.peek = None;
         let service = network.service.clone();
         let done = service.update(cx, |service, cx| service.shutdown(cx));
         if let Some(network) = self.network() {

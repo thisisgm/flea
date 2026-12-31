@@ -119,6 +119,10 @@ impl Card {
         self.running[proc as usize]
     }
 
+    pub(crate) fn started_unlock(&self) -> bool {
+        self.started
+    }
+
     pub fn open_for(&mut self, device: &str, label: &str, size: u64, fstype: &str, fsver: &str) {
         self.device = device.to_string();
         self.describe(label, size, fstype, fsver);

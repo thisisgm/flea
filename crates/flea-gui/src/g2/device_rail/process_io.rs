@@ -104,7 +104,7 @@ pub(super) fn drain_buffered(pipes: &mut [Pipe; 2]) {
 }
 
 /// Wakes the job's runner the moment a kill or a withheld input is asked for.
-pub(super) struct Bell(Option<(UnixStream, UnixStream)>);
+pub(in super::super) struct Bell(Option<(UnixStream, UnixStream)>);
 
 impl Default for Bell {
     fn default() -> Self {

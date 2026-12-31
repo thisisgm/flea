@@ -16,9 +16,9 @@
   "blocking_helpers": [],
   "blocking_exceptions": [
     {
-      "caller": "flea_gui::window::settings::Shell::stop_settings",
-      "symbol": "wait",
-      "reason": "Window close and app quit wait at most two seconds, shared with the folder writer, for the settings writes already queued"
+      "caller": "flea_gui::g2::device_rail::view_shutdown::RollbackDrain::drain_batch_blocking",
+      "symbol": "futures_lite::future::block_on",
+      "reason": "Synchronous teardown and bounded closing state-write waits share one cooperative loop for active post-Cancel LUKS rollbacks (up to 5 s), expiring shutdown kill retries (50 ms), and closing state writes (2 s) without starving live rollbacks"
     },
     {
       "caller": "flea_gui::g2::print_convert::convert::Model::probe",

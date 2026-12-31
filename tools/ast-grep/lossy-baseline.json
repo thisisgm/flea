@@ -49,7 +49,7 @@
     "entry.file_name().to_string_lossy()",
     "entry.unwrap().file_name().to_string_lossy()"
   ],
-  "crates/flea-gui/src/window/network_effects.rs": [
+  "crates/flea-gui/src/window/network_peek.rs": [
     "entry.file_name().to_string_lossy()"
   ],
   "crates/flea-gui/src/window/output.rs": [

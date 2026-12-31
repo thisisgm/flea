@@ -2,7 +2,8 @@
 use super::{Lock, Probe, Radio, Seen, Shared, STATE, STOP};
 use std::fs::File;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 pub(super) fn state_body(
     token: &str,
@@ -60,29 +61,261 @@ pub(crate) enum Claim {
     Local,
 }
 
-// The radio of a window that has gone, still locked until the runs that drive it exit.
-pub(crate) struct LetGo {
-    probe: Probe,
+// Owns pending AirDrop writes and the radio lock so dispatch failures never drop the lock early.
+struct FlushJob {
+    probe: Option<Probe>,
+    dir: Option<PathBuf>,
+    before: Option<async_channel::Receiver<()>>,
+    writes: Vec<Write>,
     lock: Option<Lock>,
+    executor: Option<gpui::BackgroundExecutor>,
+}
+
+impl FlushJob {
+    fn run_writes(&mut self, ask_stop: bool) {
+        if let Some(dir) = &self.dir {
+            for write in std::mem::take(&mut self.writes) {
+                write.run(dir);
+            }
+        }
+        if ask_stop
+            && self.lock.is_some()
+            && let Some(probe) = self.probe.take()
+        {
+            probe.ask_stop();
+        }
+    }
+
+    fn release_lock(&mut self) {
+        if let Some(lock) = self.lock.take() {
+            finish_lock(self.dir.take(), lock);
+        }
+    }
+
+    fn finish_blocking(mut self, ask_stop: bool) {
+        if let Some(before) = self.before.take() {
+            let _ = before.recv_blocking();
+        }
+        self.run_writes(ask_stop);
+        self.release_lock();
+    }
+
+    /// Runs off-thread via a fresh flush thread, falling back to the existing executor pool; returns `Some(self)` if still owned.
+    fn dispatch_after(
+        self,
+        ask_stop: bool,
+        release_rx: Option<async_channel::Receiver<()>>,
+        #[cfg(test)] fail_spawn: Option<&Arc<std::sync::atomic::AtomicBool>>,
+    ) -> Option<Self> {
+        let slot = Arc::new(Mutex::new(Some((self, release_rx))));
+        let worker_slot = slot.clone();
+        let spawned = spawn_flush_thread(
+            #[cfg(test)]
+            fail_spawn,
+            move || {
+                let Some((mut job, release_rx)) = worker_slot
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take()
+                else {
+                    return;
+                };
+                if let Some(before) = job.before.take() {
+                    let _ = before.recv_blocking();
+                }
+                job.run_writes(ask_stop);
+                if let Some(release_rx) = release_rx {
+                    let _ = release_rx.recv_blocking();
+                }
+                job.release_lock();
+            },
+        );
+        if spawned.is_ok() {
+            return None;
+        }
+        let (mut job, release_rx) = slot.lock().unwrap_or_else(PoisonError::into_inner).take()?;
+        if let Some(executor) = job.executor.take() {
+            executor
+                .spawn(async move {
+                    if let Some(before) = job.before.take() {
+                        let _ = before.recv().await;
+                    }
+                    job.run_writes(ask_stop);
+                    if let Some(release_rx) = release_rx {
+                        let _ = release_rx.recv().await;
+                    }
+                    job.release_lock();
+                })
+                .detach();
+            return None;
+        }
+        Some(job)
+    }
+}
+
+// The radio of a window that has gone, still locked until its queued writes finish and its runs exit.
+pub(crate) struct LetGo {
+    probe: Option<Probe>,
+    dir: Option<PathBuf>,
+    before: Option<async_channel::Receiver<()>>,
+    writes: Vec<Write>,
+    lock: Option<Lock>,
+    executor: Option<gpui::BackgroundExecutor>,
+    #[cfg(test)]
+    fail_flush_spawn: Option<Arc<std::sync::atomic::AtomicBool>>,
+}
+
+// Holds the radio lock until preceding queued writes complete and the reaper releases it after all runs exit.
+pub(crate) struct Held {
+    release_tx: Option<async_channel::Sender<()>>,
+    deferred: Option<FlushJob>,
+    direct: Option<(Option<PathBuf>, Lock)>,
+}
+
+fn is_pending(before: &Option<async_channel::Receiver<()>>) -> bool {
+    before
+        .as_ref()
+        .is_some_and(|rx| matches!(rx.try_recv(), Err(async_channel::TryRecvError::Empty)))
+}
+
+fn finish_lock(dir: Option<PathBuf>, lock: Lock) {
+    if let Some(dir) = dir {
+        Write::Release(lock).run(&dir);
+    } else {
+        drop(lock);
+    }
+}
+
+fn spawn_flush_thread(
+    #[cfg(test)] fail_spawn: Option<&Arc<std::sync::atomic::AtomicBool>>,
+    work: impl FnOnce() + Send + 'static,
+) -> std::io::Result<()> {
+    #[cfg(test)]
+    if let Some(flag) = fail_spawn {
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        return Err(std::io::Error::other("injected flush thread spawn failure"));
+    }
+    std::thread::Builder::new()
+        .name("flea-airdrop-flush".into())
+        .spawn(work)
+        .map(|_| ())
 }
 
 impl Shared {
-    // A closing window's radio, for the thread that waits its runs out.
+    // A closing window's radio, carrying its queued state writes and prior I/O chain with its lock.
     pub(crate) fn let_go(&mut self) -> LetGo {
+        let probe = Some(self.probe());
+        let lock = self.lock.take();
+        let (dir, writes) = self
+            .writes()
+            .map_or((self.dir.clone(), Vec::new()), |(dir, writes)| {
+                (Some(dir), writes)
+            });
+        let before = if lock.is_some() || !writes.is_empty() {
+            self.io.take()
+        } else {
+            None
+        };
         LetGo {
-            probe: self.probe(),
-            lock: self.lock.take(),
+            probe,
+            dir,
+            before,
+            writes,
+            lock,
+            executor: self.executor.clone(),
+            #[cfg(test)]
+            fail_flush_spawn: None,
         }
     }
 }
 
 impl LetGo {
-    // Other windows read a stop asked of this owner as stopping, not as a radio still on.
-    pub(crate) fn announced(self) -> Option<Lock> {
-        if self.lock.is_some() {
-            self.probe.ask_stop();
+    pub(crate) fn executor(&self) -> Option<gpui::BackgroundExecutor> {
+        self.executor.clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_flush_spawn(&mut self, triggered: Arc<std::sync::atomic::AtomicBool>) {
+        self.fail_flush_spawn = Some(triggered);
+    }
+
+    fn take_job(&mut self) -> FlushJob {
+        FlushJob {
+            probe: self.probe.take(),
+            dir: self.dir.take(),
+            before: self.before.take(),
+            writes: std::mem::take(&mut self.writes),
+            lock: self.lock.take(),
+            executor: self.executor.take(),
         }
-        self.lock
+    }
+
+    // Other windows read a stop asked of this owner as stopping, strictly after any queued state writes land.
+    pub(crate) fn announced(mut self) -> Held {
+        #[cfg(test)]
+        let fail_spawn = self.fail_flush_spawn.take();
+        let mut job = self.take_job();
+        if is_pending(&job.before) {
+            let (release_tx, release_rx) = async_channel::bounded::<()>(1);
+            return match job.dispatch_after(
+                true,
+                Some(release_rx),
+                #[cfg(test)]
+                fail_spawn.as_ref(),
+            ) {
+                None => Held {
+                    release_tx: Some(release_tx),
+                    deferred: None,
+                    direct: None,
+                },
+                Some(job) => Held {
+                    release_tx: None,
+                    deferred: Some(job),
+                    direct: None,
+                },
+            };
+        }
+        job.run_writes(true);
+        Held {
+            release_tx: None,
+            deferred: None,
+            direct: job.lock.take().map(|lock| (job.dir.take(), lock)),
+        }
+    }
+}
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        if self.lock.is_none() && self.writes.is_empty() {
+            return;
+        }
+        #[cfg(test)]
+        let fail_spawn = self.fail_flush_spawn.take();
+        let job = self.take_job();
+        if is_pending(&job.before) {
+            if let Some(job) = job.dispatch_after(
+                false,
+                None,
+                #[cfg(test)]
+                fail_spawn.as_ref(),
+            ) {
+                job.finish_blocking(false);
+            }
+        } else {
+            job.finish_blocking(false);
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        drop(self.release_tx.take());
+        if let Some(job) = self.deferred.take() {
+            job.finish_blocking(true);
+        }
+        if let Some((dir, lock)) = self.direct.take() {
+            finish_lock(dir, lock);
+        }
     }
 }
 
@@ -129,12 +362,21 @@ impl Drop for Shared {
         let Some((dir, writes)) = self.writes() else {
             return;
         };
-        let before = self.io.take();
-        std::thread::spawn(move || {
-            if let Some(before) = before {
-                let _ = before.recv_blocking();
-            }
-            writes.into_iter().for_each(|write| write.run(&dir));
-        });
+        let job = FlushJob {
+            probe: None,
+            dir: Some(dir),
+            before: self.io.take(),
+            writes,
+            lock: None,
+            executor: self.executor.take(),
+        };
+        if let Some(job) = job.dispatch_after(
+            false,
+            None,
+            #[cfg(test)]
+            None,
+        ) {
+            job.finish_blocking(false);
+        }
     }
 }

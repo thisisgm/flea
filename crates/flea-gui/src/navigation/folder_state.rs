@@ -4,7 +4,7 @@ use flea::{json::escape, jsondoc::Json, ui_logic_settings_pages::FolderSize};
 
 mod writer;
 pub use writer::Writer;
-pub(crate) use writer::CLOSE_WRITES;
+pub(crate) use writer::{PendingWrites, CLOSE_WRITES};
 
 pub const MAX: usize = 500;
 pub const ORDERS: [&str; 5] = ["name", "size", "mtime", "btime", "kind"];
