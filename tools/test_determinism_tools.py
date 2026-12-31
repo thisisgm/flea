@@ -299,6 +299,12 @@ class DeterminismTools(unittest.TestCase):
         self.assert_result("flea-pkgbuild-parity", self.root, 1,
                            "use cargoHash for Nix: Cargo.lock pins async-task 4.8.0 from more than one source")
 
+    def test_pkgbuild_parity_reports_a_malformed_cargo_lock(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        self.write("Cargo.lock", (ROOT / "Cargo.lock").read_text() + "[[package]\n")
+        self.assert_result("flea-pkgbuild-parity", self.root, 1, "parse Cargo.lock")
+
     def test_pkgbuild_parity_requires_the_makefile_catalog_guard(self):
         for path in PARITY_INPUTS:
             self.write(path, (ROOT / path).read_text())

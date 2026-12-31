@@ -113,8 +113,12 @@ def nix_pin_differs():
 def nix_duplicate_sources():
     # Sample input: two [[package]] entries with the same name and version, one from
     # registry+https://github.com/rust-lang/crates.io-index and one from git+https://...
+    try:
+        packages = tomllib.loads(read(LOCK)).get("package", [])
+    except tomllib.TOMLDecodeError as error:
+        raise InputError(Input(LOCK), f"parse Cargo.lock ({error})") from error
     sources = {}
-    for package in tomllib.loads(read(LOCK)).get("package", []):
+    for package in packages:
         if "source" not in package:
             continue
         sources.setdefault((package["name"], package["version"]), set()).add(package["source"])
