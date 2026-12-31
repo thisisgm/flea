@@ -261,3 +261,107 @@ fn loop4_r18_rail_pane_shortcut_clears_pending_focus_handoff(cx: &mut TestAppCon
         "n"
     );
 }
+
+#[gpui::test]
+fn loop4_r19_dual_pane_focus_key_clears_pending_rail_focus_handoff(cx: &mut TestAppContext) {
+    for (start_side, key, want_side) in [(0usize, "right", 1usize), (1usize, "left", 0usize)] {
+        let (shell, mut vcx) = crate::window::dispatch::test_shell::open_root_with(
+            cx,
+            r#""keys":"commander","view":"dual""#,
+            None,
+        );
+        vcx.update(|window, _| window.activate_window());
+        land(&shell, &mut vcx, "/files", vec![row("alpha", true)], 1);
+        crate::window::dispatch::test_shell::land_on(
+            &shell,
+            &mut vcx,
+            1,
+            "/files",
+            vec![row("beta", true)],
+            1,
+            1,
+        );
+        shell.update_in(&mut vcx, |shell, window, cx| {
+            let mut state = shell.launch.settings.data.clone();
+            crate::g2::settings_pages::seams::merge(
+                &mut state,
+                &jsondoc::parse(r#"{"places":{"autoHide":true,"sidebarWidth":192}}"#).unwrap(),
+            );
+            shell.apply_settings(state, window, cx);
+            shell.focus_pane(start_side, cx);
+            window.focus(&shell.focus, cx);
+        });
+        frame(&mut vcx);
+
+        vcx.simulate_mouse_move(point(px(1.), px(100.)), None, Modifiers::none());
+        vcx.run_until_parked();
+        vcx.advance_clock(Duration::from_millis(crate::rail::DWELL_MS));
+        let mut cover = None;
+        for _ in 0..8 {
+            frame(&mut vcx);
+            cover = shell.read_with(&vcx, |shell, cx| {
+                shell
+                    .rail
+                    .as_ref()
+                    .and_then(|join| join.host.read(cx).cover())
+            });
+            if cover.is_some() {
+                break;
+            }
+        }
+        assert!(cover.is_some(), "overlay rail must paint before mouse-down");
+        let hit = shell.update_in(&mut vcx, |shell, window, _| {
+            let rail = shell.geometry(window).rail;
+            point(px(rail.x + 40.), px(rail.y + 40.))
+        });
+        vcx.simulate_mouse_move(hit, None, Modifiers::none());
+        frame(&mut vcx);
+
+        shell.update_in(&mut vcx, |shell, window, cx| {
+            assert_eq!(shell.view, View::Dual);
+            assert_eq!(shell.focus_side, start_side);
+            assert!(shell.focus.is_focused(window));
+            assert!(!shell.dual_focus.rail.contains_focused(window, cx));
+            assert!(shell.rail.as_ref().unwrap().host.read(cx).rail.drawn());
+        });
+
+        // Dispatch MouseDown without drawing a frame so focus_pending is still armed when Alt+Left/Right arrives.
+        vcx.platform_window()
+            .simulate_input(PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position: hit,
+                click_count: 1,
+                ..MouseDownEvent::default()
+            }));
+
+        shell.update_in(&mut vcx, |shell, window, cx| {
+            assert_eq!(
+                shell.rail.as_ref().unwrap().focus_pending,
+                Some(true),
+                "sidebar mouse-down must arm focus_pending before the next frame"
+            );
+            let event = press(key, None, None, Modifiers::alt(), false);
+            shell.key(&event, window, cx);
+            assert_eq!(shell.focus_side, want_side);
+            assert!(shell.focus.is_focused(window));
+        });
+
+        // Next render runs route_rail; sidebar must not steal focus back from the target Dual pane.
+        frame(&mut vcx);
+        shell.update_in(&mut vcx, |shell, window, cx| {
+            assert_eq!(
+                shell.focus_side, want_side,
+                "target Dual pane must stay active"
+            );
+            assert!(
+                shell.focus.is_focused(window),
+                "target Dual pane must keep keyboard focus after route_rail"
+            );
+            assert!(
+                !shell.dual_focus.rail.contains_focused(window, cx),
+                "route_rail must not steal focus back to sidebar"
+            );
+            assert_eq!(shell.keyboard.context, flea::keys::Context::Listing);
+        });
+    }
+}

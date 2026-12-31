@@ -1,5 +1,5 @@
 use super::{
-    r12::{paint, tracked_model},
+    r12::{paint, start_settled_contents, tracked_model},
     r6::{receive, send},
     CLOCK,
 };
@@ -172,4 +172,94 @@ fn loop4_r18_tui_replayed_editor_clears_stale_queued_editor_on_next_refresh() {
         "Escape must close the live editor immediately without waiting for the listing reply"
     );
     wire::finish(wire, reader);
+}
+
+#[test]
+fn loop4_r19_tui_dropped_control_char_whitespace_and_gutter_names_refused() {
+    CLOCK.set(Some(Instant::now()));
+
+    // 1. Whitespace + dropped control char (" \n") must not certify its row.
+    {
+        let (mut m, mut wire, reader, mut screen) = tracked_model(
+            80,
+            10,
+            false,
+            1,
+            r#"{"t":"rows","listing":1,"start":0,"rows":[{"n":" \n","s":10,"source":"1:10:32768"}]}"#,
+        );
+        let _ = paint(&mut screen, &mut m, 80, 10);
+        assert!(
+            !screen.drawn_surface().cursor_drawn(),
+            "whitespace filename with dropped control char must not certify its row"
+        );
+        drain(&mut wire);
+
+        send(&mut m, &mut wire, [Key::character('d', ""), Key::character('d', "")]);
+        assert!(m.key_arm.is_empty());
+        assert!(
+            drain(&mut wire).iter().all(|l| text(l, "c") != "trash"),
+            "dd on whitespace+control filename must send zero trash"
+        );
+
+        send(&mut m, &mut wire, [Key::character('m', "")]);
+        assert!(
+            m.relist.input.take_menu_target().is_none(),
+            "file menu on whitespace+control filename must withhold target proof"
+        );
+        wire::finish(wire, reader);
+    }
+
+    // 2. Control-only leaf ("\n") in contents search with gutter padding (line 1000 -> pad=3) must not certify.
+    for (path_json, path_hex) in [(r#"\n"#, "0a"), (r#"sub/\n"#, "7375622f0a")] {
+        let matches = format!(
+            r#"{{"t":"contentsmatches","gen":GEN,"listing":1,"start":0,"matches":[{{"row":0,"path":"{path_json}","pathBytes":"{path_hex}","lineNo":1000,"line":"needle","operable":true}}]}}"#
+        );
+        let rows = format!(
+            r#"{{"t":"rows","gen":GEN,"listing":1,"start":0,"rows":[{{"n":"{path_json}","s":10,"source":"1:10:32768"}}]}}"#
+        );
+        let (mut m, mut wire, reader, mut screen, _g) =
+            start_settled_contents(80, 10, 1, &matches, &rows);
+        let _ = paint(&mut screen, &mut m, 80, 10);
+        assert!(
+            !screen.drawn_surface().cursor_drawn(),
+            "control-only contents leaf ({path_json}) behind gutter padding must not certify its row"
+        );
+        drain(&mut wire);
+
+        send(&mut m, &mut wire, [Key::character('d', ""), Key::character('d', "")]);
+        assert!(m.key_arm.is_empty());
+        assert!(
+            drain(&mut wire).iter().all(|l| text(l, "c") != "trash"),
+            "dd on control-only contents leaf ({path_json}) must send zero trash"
+        );
+
+        send(&mut m, &mut wire, [Key::character('m', "")]);
+        assert!(
+            m.relist.input.take_menu_target().is_none(),
+            "file menu on control-only contents leaf ({path_json}) must withhold target proof"
+        );
+        wire::finish(wire, reader);
+    }
+
+    // 3. Controls: "a\nb" (visible non-whitespace + control char) and " " (complete space, zero dropped chars) stay certified.
+    for (name_json, label) in [(r#"a\nb"#, "visible+control"), (" ", "complete single space")] {
+        let rows = format!(
+            r#"{{"t":"rows","listing":1,"start":0,"rows":[{{"n":"{name_json}","s":10,"source":"1:10:32768"}}]}}"#
+        );
+        let (mut m, mut wire, reader, mut screen) = tracked_model(80, 10, false, 1, &rows);
+        let _ = paint(&mut screen, &mut m, 80, 10);
+        assert!(
+            screen.drawn_surface().cursor_drawn(),
+            "{label} filename must stay certified"
+        );
+        drain(&mut wire);
+
+        send(&mut m, &mut wire, [Key::character('d', ""), Key::character('d', "")]);
+        let trash = drain(&mut wire)
+            .into_iter()
+            .find(|l| text(l, "c") == "trash")
+            .unwrap_or_else(|| panic!("dd on {label} filename must send trash"));
+        assert_eq!(trash.get("rows"), Some(&jsondoc::parse("[0]").unwrap()));
+        wire::finish(wire, reader);
+    }
 }

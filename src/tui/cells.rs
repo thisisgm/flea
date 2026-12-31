@@ -262,49 +262,33 @@ pub struct RowStyle {
     // The query marks every stretch Fuzzy Jump matched, not one substring.
     pub fuzzy: bool,
 }
-fn fitted_exposed(text: &str, limit: usize, strip_folder: bool) -> bool {
-    if limit == 0 {
-        return false;
-    }
-    let complete = text_width(text) <= limit;
+fn leaf_exposed(leaf: &str, prefix_width: usize, limit: usize) -> bool {
+    if limit == 0 || leaf.is_empty() { return false; }
+    let complete = prefix_width.saturating_add(text_width(leaf)) <= limit;
     let fit_limit = if complete { limit } else { limit - 1 };
-    let mut slashes = if strip_folder { text.bytes().filter(|&b| b == b'/').count() } else { 0 };
-    let mut used = 0;
-    for (c, n) in characters(text) {
-        if used + n > fit_limit {
-            break;
+    let mut used = prefix_width;
+    if used > fit_limit { return false; }
+    let (mut previous, mut dropped, mut drawn_any) = (None, false, false);
+    for c in leaf.chars() {
+        let n = if safe(c) { step(previous, c) } else { 0 };
+        if !safe(c) || (previous.is_none() && n == 0) {
+            dropped = true;
+            continue;
         }
+        previous = Some(c);
+        if used + n > fit_limit { break; }
         used += n;
-        if slashes > 0 {
-            if c == '/' {
-                slashes -= 1;
-            }
-        } else if n > 0 && (complete || !c.is_whitespace()) {
-            return true;
+        if n > 0 {
+            drawn_any = true;
+            if !c.is_whitespace() { return true; }
         }
     }
-    false
+    complete && !dropped && drawn_any
 }
-pub fn row(
-    entry: &Row,
-    columns: usize,
-    size: Option<&str>,
-    marks: bool,
-    style: RowStyle,
-    theme: &Theme,
-    query: &str,
-) -> String {
-    row_exposed(entry, columns, size, marks, style, theme, query).0
+pub fn row(entry: &Row, columns: usize, size: Option<&str>, marks: bool, style: RowStyle, theme: &Theme, query: &str) -> String {
+    row_exposed(entry, (columns, 0), size, marks, style, theme, query).0
 }
-pub(super) fn row_exposed(
-    entry: &Row,
-    columns: usize,
-    size: Option<&str>,
-    marks: bool,
-    style: RowStyle,
-    theme: &Theme,
-    query: &str,
-) -> (String, bool) {
+pub(super) fn row_exposed(entry: &Row, (columns, pad): (usize, usize), size: Option<&str>, marks: bool, style: RowStyle, theme: &Theme, query: &str) -> (String, bool) {
     let base = theme.base();
     let lifted = style.cursor || style.marked;
     let fill = if style.cursor { if style.focused { &theme.cursor } else { &theme.selected } }
@@ -318,26 +302,32 @@ pub(super) fn row_exposed(
     let meta = if style.dimmed { dimmed_ink } else if lifted { lifted_ink } else { &theme.meta };
     let reset = format!("\x1b[0m{fill}{ink}{}", theme.depth.row_attribute(style.cursor, style.marked));
     let mut out = reset.clone();
-    if columns == 0 {
-        return (out, false);
-    }
+    if columns == 0 { return (out, false); }
     let edge = if style.cursor && style.focused && !theme.depth.reverses() { format!("{}{}{}", theme.accent, "▎", ink) } else { " ".into() };
+    let shown = entry.shown();
+    let split = shown.rsplit_once('/');
+    let (folder, leaf) = split.unwrap_or(("", &shown));
+    let pad_leaf = (pad > 0).then(|| format!("{}{leaf}", " ".repeat(pad)));
     if columns < 4 {
         let limit = columns - 1;
         out.push_str(&edge);
-        out.push_str(&ellipsis(&entry.name, limit));
+        match (split, &pad_leaf) {
+            (Some((dir, _)), Some(p)) => out.push_str(&ellipsis(&format!("{dir}/{p}"), limit)),
+            (None, Some(p)) => out.push_str(&ellipsis(p, limit)),
+            (_, None) => out.push_str(&ellipsis(&shown, limit)),
+        }
         out.push_str(&base);
-        return (out, fitted_exposed(&entry.name, limit, true));
+        let prefix = split.map_or(0, |(dir, _)| text_width(dir) + 1) + pad;
+        return (out, leaf_exposed(leaf, prefix, limit));
     }
     let mark = format!("{meta}{} {ink}", icons::row(entry, marks));
     let size = size.filter(|s| !s.is_empty() && text_width(s) + 6 <= columns);
     let name_width = columns - 3 - size.map_or(1, |s| text_width(s) + 3);
     // A search result's name is its path under the search; it prints its name, then its folder in the metadata ink.
-    let shown = entry.shown();
-    let (folder, leaf) = shown.rsplit_once('/').unwrap_or(("", &shown));
-    let display_name = fit(leaf, text_width(leaf));
+    let drawn = pad_leaf.as_deref().unwrap_or(leaf);
+    let display_name = fit(drawn, text_width(drawn));
     let name = ellipsis(&display_name, text_width(&display_name).min(name_width));
-    let exposed = fitted_exposed(&display_name, name_width, false);
+    let exposed = leaf_exposed(leaf, pad, name_width);
     let target_width = name_width - text_width(&name);
     let target = if !folder.is_empty() {
         ellipsis(&format!(" {}", clean(folder)), target_width)

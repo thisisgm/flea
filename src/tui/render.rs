@@ -178,7 +178,7 @@ pub(super) fn render_rows(
                 let (rendered, exposed) = if row_height == 2 {
                     contents_row(m, entry, middle, &detail, gutter, style, base_theme)
                 } else {
-                    cells::row_exposed(entry, middle, Some(&detail), marks, style, base_theme, query)
+                    cells::row_exposed(entry, (middle, 0), Some(&detail), marks, style, base_theme, query)
                 };
                 line.push_str(&rendered);
                 painted_slots.push(exposed.then_some(index));
@@ -349,11 +349,7 @@ fn contents_line(m: &Model, index: usize, columns: usize, gutter: usize, style: 
     out
 }
 fn contents_row(m: &Model, entry: &super::model::Row, columns: usize, size: &str, gutter: usize, style: RowStyle, theme: &Theme) -> (String, bool) {
-    let pad = gutter.saturating_sub(3);
-    let mut entry = entry.clone();
-    let (folder, leaf) = entry.name.rsplit_once('/').unwrap_or(("", &entry.name));
-    entry.name = format!("{}{}{}", if folder.is_empty() { String::new() } else { format!("{folder}/") }, " ".repeat(pad), leaf);
-    cells::row_exposed(&entry, columns, Some(size), m.marks(), style, theme, "")
+    cells::row_exposed(entry, (columns, gutter.saturating_sub(3)), Some(size), m.marks(), style, theme, "")
 }
 #[cfg(test)]
 pub(super) fn selection_line(m: &Model, y: usize, _columns: usize) -> String {

@@ -86,6 +86,11 @@ impl Shell {
         if let Some(table) = listing {
             let pane = shortcut_action(table, listing_custom.as_ref());
             if self.view == crate::window::startup::View::Dual && crate::dual::focuses_pane(pane) {
+                if let Some(join) = &mut self.rail {
+                    join.focus_pending = None;
+                    join.focus_on_open = None;
+                    join.ranks.keep_keyboard();
+                }
                 self.focus_drawn_pane(pane, window, cx);
                 return Some(true);
             }
