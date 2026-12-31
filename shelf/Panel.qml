@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -7,12 +8,16 @@ import "Model.js" as Model
 import "Run.js" as Run
 import "Help.js" as Help
 import "RowActions.js" as RowActions
+import "Summon.js" as Summon
 
 // The shelf's presence in the bar, and the host of everything the mark opens: the card, the rail,
 // the menus and the keys. BarMark rule 6: it never self-hides, so its slot never moves.
 Panel {
   id: root
   moduleName: "io.github.thisisgm.flea-shelf"
+  Component.onCompleted: Summon.register(root, shelf, function () { return Summon.screenOf(root.bar, root, QsWindow.window) }, function (id) { shelf.confirmBell(id) })
+  Component.onDestruction: Summon.unregister(root)
+  function focusedMonitor() { return Summon.monitorName(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? Hyprland.focusedMonitor : null) }
 
   // Without these the bar allocates a zero-width slot: the widget draws nothing and logs nothing.
   // SettingsRest rule 2: with the master off, or the bar row off, the slot is the one that goes.
@@ -86,14 +91,10 @@ Panel {
     // Rule 4's budget: sizes are asked for while the card is up and never while it is closed.
     drawing: root.opened
     onGrew: landing.restart()
-    // Summon: a keybind, a CLI call and the mark all arrive here, by the same path, and the master
-    // makes every one of them inert without touching the pile.
-    onSummoned: {
-      if (!shelf.shelfSettings.enabled) {
-        return
-      }
-      root.opened ? root.close() : root.open()
-    }
+    // Summon: all monitors share one ring coordinator, so a toggle closes any open card or opens one.
+    onSummonMissing: Summon.missing(root, root.focusedMonitor)
+    onSummoned: function (text) { Summon.ringText(text, root.focusedMonitor, root) }
+    onSummonChecked: function (id, kind, text) { Summon.confirm(root, id, kind, text, root.focusedMonitor) }
     onCleared: function (count) {
       root.error = ""
       root.result = Model.clearedText(count)

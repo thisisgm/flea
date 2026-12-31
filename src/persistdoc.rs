@@ -29,6 +29,106 @@ pub(crate) fn read_pile(path: &Path) -> Result<Json, String> {
     read_text(path, shelf, |text| text.trim().is_empty())
 }
 
+// Summon documents reject raw escaped lone UTF-16 surrogates and numeric underflow-to-zero.
+pub(crate) fn parse_summon(text: &str) -> Result<Json, String> {
+    let doc = parse(text, summon)?;
+    if has_invalid_summon_raw(text.as_bytes()) {
+        return Err("foreign or newer-schema document".to_string());
+    }
+    Ok(doc)
+}
+
+pub(crate) fn read_summon(path: &Path) -> Result<Json, String> {
+    match crate::uistore::read_write_target(path, LEFT)? {
+        None => Ok(empty()),
+        Some(text) => parse_summon(&text)
+            .map_err(|why| format!("{}: {}; file was left unchanged", path.display(), why)),
+    }
+}
+
+fn hex4(bytes: &[u8], at: usize) -> Option<u16> {
+    let slice = bytes.get(at..at + 4)?;
+    let mut out = 0u16;
+    for &b in slice {
+        let digit = match b {
+            b'0'..=b'9' => (b - b'0') as u16,
+            b'a'..=b'f' => (b - b'a' + 10) as u16,
+            b'A'..=b'F' => (b - b'A' + 10) as u16,
+            _ => return None,
+        };
+        out = (out << 4) | digit;
+    }
+    Some(out)
+}
+
+fn has_nonzero_significand(bytes: &[u8]) -> bool {
+    for &b in bytes {
+        if matches!(b, b'e' | b'E') {
+            return false;
+        }
+        if matches!(b, b'1'..=b'9') {
+            return true;
+        }
+    }
+    false
+}
+
+fn number_underflows_or_nonfinite(bytes: &[u8]) -> bool {
+    if !has_nonzero_significand(bytes) {
+        return false;
+    }
+    std::str::from_utf8(bytes)
+        .ok()
+        .and_then(|s| s.parse::<f64>().ok())
+        .is_none_or(|n| !n.is_finite() || n == 0.0)
+}
+
+fn has_invalid_summon_raw(bytes: &[u8]) -> bool {
+    let (mut in_str, mut i) = (false, 0);
+    while i < bytes.len() {
+        let b = bytes[i];
+        if !in_str {
+            if b == b'"' {
+                in_str = true;
+                i += 1;
+            } else if b == b'-' || b.is_ascii_digit() {
+                let start = i;
+                while i < bytes.len()
+                    && (bytes[i].is_ascii_digit()
+                        || matches!(bytes[i], b'-' | b'+' | b'.' | b'e' | b'E'))
+                {
+                    i += 1;
+                }
+                if number_underflows_or_nonfinite(&bytes[start..i]) {
+                    return true;
+                }
+            } else {
+                i += 1;
+            }
+        } else if b == b'"' {
+            in_str = false;
+            i += 1;
+        } else if b != b'\\' {
+            i += 1;
+        } else if bytes.get(i + 1) != Some(&b'u') {
+            i += 2;
+        } else {
+            let Some(code) = hex4(bytes, i + 2) else { return true };
+            i += 6;
+            if (0xd800..=0xdbff).contains(&code) {
+                let paired = bytes.get(i) == Some(&b'\\')
+                    && bytes.get(i + 1) == Some(&b'u')
+                    && hex4(bytes, i + 2).is_some_and(|lo| (0xdc00..=0xdfff).contains(&lo));
+                if !paired { return true; }
+                i += 6;
+            } else if (0xdc00..=0xdfff).contains(&code) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn read_text(path: &Path, shape: Shape, blank: fn(&str) -> bool) -> Result<Json, String> {
     match crate::uistore::read_write_target(path, LEFT)? {
         None => Ok(empty()),
@@ -102,8 +202,22 @@ pub(crate) fn piles(doc: &Json) -> bool {
         })
 }
 
+// Matches JS Number.MAX_SAFE_INTEGER ((1 << 53) - 1) so CLI and QML share one exact integer bound.
+pub(crate) const MAX_SAFE_SUMMON: u64 = 9_007_199_254_740_991;
+
 pub(crate) fn summon(doc: &Json) -> bool {
-    fields(doc, &["summon"], &[]) && count(doc, "summon")
+    let epoch = doc.get("epoch");
+    let from = doc.get("from");
+    fields(doc, &["summon"], &["epoch", "from"])
+        && doc.get("summon").and_then(Json::as_f64).is_some_and(|n| {
+            n.is_finite() && n >= 0.0 && n <= MAX_SAFE_SUMMON as f64 && n.fract() == 0.0
+        })
+        && epoch.is_none_or(|v| v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 64))
+        && from.is_none_or(|v| {
+            v.as_str().is_some_and(|s| {
+                s.len() <= 64 && epoch.and_then(Json::as_str).is_some_and(|ep| ep != s)
+            })
+        })
 }
 
 pub(crate) fn drags(doc: &Json) -> bool {
