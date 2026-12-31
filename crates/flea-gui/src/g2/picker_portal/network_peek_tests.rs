@@ -1,60 +1,10 @@
-//! Picker SMB repair peeks run on a dedicated OS thread rather than GPUI's shared background executor.
+//! Picker SMB repair peeks run on a dedicated OS thread with bounded permits and drop cleanly on cancel/shutdown.
 use super::super::tests::fixture::{fixture, Fixture};
 use super::*;
 use crate::g2::device_rail::process::{Event as ChildEvent, Handle, Job, Outcome, Runner};
+use crate::window::network_peek::{self, test_support};
 use gpui::TestAppContext;
 use std::cell::RefCell;
-use std::ffi::CString;
-use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
-use std::time::{Duration, Instant};
-
-const IN_NONBLOCK: i32 = 0o4000;
-const IN_CLOEXEC: i32 = 0o2000000;
-const IN_OPEN: u32 = 0x0000_0020;
-
-unsafe extern "C" {
-    fn inotify_init1(flags: i32) -> i32;
-    fn inotify_add_watch(fd: i32, pathname: *const std::ffi::c_char, mask: u32) -> i32;
-    fn read(fd: i32, buf: *mut std::ffi::c_void, count: usize) -> isize;
-    fn close(fd: i32) -> i32;
-}
-
-struct Inotify(i32);
-
-impl Inotify {
-    fn watch_open(path: &Path) -> Self {
-        // SAFETY: inotify_init1 takes plain flag integers and returns a new fd or -1.
-        let fd = unsafe { inotify_init1(IN_NONBLOCK | IN_CLOEXEC) };
-        assert!(fd >= 0, "inotify_init1 failed");
-        let cpath = CString::new(path.as_os_str().as_bytes()).unwrap();
-        // SAFETY: fd is a valid inotify descriptor and cpath is NUL-terminated.
-        let wd = unsafe { inotify_add_watch(fd, cpath.as_ptr(), IN_OPEN) };
-        assert!(wd >= 0, "inotify_add_watch failed");
-        Self(fd)
-    }
-
-    fn wait_open(&self, limit: Duration) -> bool {
-        let mut buf = [0u8; 4096];
-        let started = Instant::now();
-        while started.elapsed() < limit {
-            // SAFETY: fd is a valid nonblocking inotify descriptor and buf is writable.
-            let n = unsafe { read(self.0, buf.as_mut_ptr().cast(), buf.len()) };
-            if n > 0 {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        false
-    }
-}
-
-impl Drop for Inotify {
-    fn drop(&mut self) {
-        // SAFETY: fd was opened by inotify_init1 and is closed once on Drop.
-        unsafe { close(self.0) };
-    }
-}
 
 #[derive(Default)]
 struct QueuedRunner {
@@ -115,11 +65,13 @@ fn smb_entry(uri: &str) -> RailEntry {
 
 #[gpui::test]
 fn picker_network_peek_runs_off_shared_background_executor(cx: &mut TestAppContext) {
+    let guard = test_support::lock();
+    let hook = guard.intercept();
     let (mut f, _runner) = open_picker(cx);
     let target = f.root.0.join("share");
     std::fs::create_dir(&target).unwrap();
     std::fs::write(target.join("hello.txt"), "ok").unwrap();
-    let watch = Inotify::watch_open(&target);
+    let main_thread = std::thread::current().id();
     let path = target.to_string_lossy().into_owned();
 
     f.update(|picker, cx| {
@@ -133,11 +85,25 @@ fn picker_network_peek_runs_off_shared_background_executor(cx: &mut TestAppConte
         );
     });
 
-    // Without running GPUI's background executor, a dedicated OS thread must already open the directory.
-    let opened_off_executor = watch.wait_open(Duration::from_millis(500));
+    // Without running GPUI's background executor, a dedicated OS thread must already have read the directory.
+    let opened_off_executor = match hook.try_wait_ready(test_support::WATCHDOG) {
+        Some(paused) => {
+            assert_ne!(paused.thread_id(), main_thread);
+            assert_eq!(paused.thread_name(), "flea-net-peek");
+            assert_eq!(paused.path(), path);
+            assert!(!paused.failed());
+            assert_eq!(paused.entries(), ["hello.txt"]);
+            assert!(paused.release_and_wait());
+            true
+        }
+        None => false,
+    };
+    drop(hook);
     f.cx.run_until_parked();
     f.update(|picker, cx| picker.stop_places(cx));
     f.cx.run_until_parked();
+    guard.wait_idle();
+    assert_eq!(test_support::active_threads(), 0);
     assert!(
         opened_off_executor,
         "Picker::network_peek must run std::fs::read_dir on a dedicated OS thread, not GPUI's shared background executor"
@@ -146,6 +112,7 @@ fn picker_network_peek_runs_off_shared_background_executor(cx: &mut TestAppConte
 
 #[gpui::test]
 fn picker_network_peek_opens_existing_repair_directory(cx: &mut TestAppContext) {
+    let _guard = test_support::lock();
     let (mut f, runner) = open_picker(cx);
     let target = f.root.0.join("smb-share:server=nas,share=test");
     std::fs::create_dir(&target).unwrap();
@@ -168,6 +135,7 @@ fn picker_network_peek_opens_existing_repair_directory(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn picker_network_peek_reports_missing_directory_failure(cx: &mut TestAppContext) {
+    let _guard = test_support::lock();
     let (mut f, runner) = open_picker(cx);
     let missing = f.root.0.join("smb-share:server=nas,share=missing");
     let missing_text = missing.to_string_lossy().into_owned();
@@ -193,32 +161,171 @@ fn picker_network_peek_reports_missing_directory_failure(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn picker_network_peek_abandons_dropped_task_cleanly(cx: &mut TestAppContext) {
-    let (mut f, _runner) = open_picker(cx);
-    let target = f.root.0.join("abandoned");
+fn picker_network_peek_cancels_in_flight_without_shutdown_and_preserves_newer_request(
+    cx: &mut TestAppContext,
+) {
+    let guard = test_support::lock();
+    let hook = guard.intercept();
+    let (mut f, runner) = open_picker(cx);
+    let target = f.root.0.join("smb-share:server=nas,share=cancelled");
     std::fs::create_dir(&target).unwrap();
     std::fs::write(target.join("item.txt"), "ok").unwrap();
-    let watch = Inotify::watch_open(&target);
     let target_text = target.to_string_lossy().into_owned();
 
-    f.update(|picker, cx| {
-        picker.network_effect(
-            &Effect::Peek {
-                generation: 1,
-                path: target_text.clone(),
-                count: 8,
-            },
-            cx,
-        );
-        picker.cancel_network(cx);
-        picker.stop_places(cx);
-    });
-
-    let _ = watch.wait_open(Duration::from_millis(200));
+    let first = smb_entry("smb://dan@nas/cancelled");
+    f.update(|picker, cx| picker.open_network(&first, cx));
     f.cx.run_until_parked();
-    assert_eq!(f.read(|picker| picker.listing.location.clone()), "/d");
+    runner.finish(&["gio", "info"], 0, &format!("local path: {target_text}\n"));
+    f.cx.run_until_parked();
+
+    let paused = hook.wait_ready();
+    assert_eq!(
+        f.read(|picker| picker.rail.network.as_ref().unwrap().waiting),
+        Some(1)
+    );
+    assert!(
+        !paused.is_receiver_closed(),
+        "live Network::peek task must hold the receiver open before cancellation"
+    );
+
+    // Cancel without shutting down the service; draining the executor drops the cancelled task and receiver before any reply.
+    f.update(|picker, cx| picker.cancel_network(cx));
+    f.cx.run_until_parked();
     assert_eq!(
         f.read(|picker| picker.rail.network.as_ref().unwrap().waiting),
         None
     );
+    assert!(
+        paused.is_receiver_closed(),
+        "cancel_network must drop Network::peek and its receiver before the worker reply arrives"
+    );
+
+    // Start a newer request before releasing the cancelled worker reply.
+    let second = smb_entry("smb://dan@nas/second");
+    f.update(|picker, cx| picker.open_network(&second, cx));
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.read(|picker| picker.rail.network.as_ref().unwrap().waiting),
+        Some(2)
+    );
+
+    // Releasing the cancelled worker reply must fail delivery and leave navigation, status, and newer wait intact.
+    assert!(!paused.release_and_wait());
+    drop(hook);
+    f.cx.run_until_parked();
+    assert_eq!(f.read(|picker| picker.listing.location.clone()), "/d");
+    assert!(f.read(|picker| picker.message.is_none()));
+    assert_eq!(
+        f.read(|picker| picker.rail.network.as_ref().unwrap().waiting),
+        Some(2)
+    );
+
+    f.update(|picker, cx| picker.stop_places(cx));
+    f.cx.run_until_parked();
+    guard.wait_idle();
+    assert_eq!(test_support::active_threads(), 0);
+}
+
+#[gpui::test]
+fn picker_network_peek_stop_places_cancels_in_flight_peek(cx: &mut TestAppContext) {
+    let guard = test_support::lock();
+    let hook = guard.intercept();
+    let (mut f, runner) = open_picker(cx);
+    let target = f.root.0.join("smb-share:server=nas,share=shutdown");
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("item.txt"), "ok").unwrap();
+    let target_text = target.to_string_lossy().into_owned();
+
+    let entry = smb_entry("smb://dan@nas/shutdown");
+    f.update(|picker, cx| picker.open_network(&entry, cx));
+    f.cx.run_until_parked();
+    runner.finish(&["gio", "info"], 0, &format!("local path: {target_text}\n"));
+    f.cx.run_until_parked();
+
+    let paused = hook.wait_ready();
+    assert_eq!(
+        f.read(|picker| picker.rail.network.as_ref().unwrap().waiting),
+        Some(1)
+    );
+    assert!(!paused.is_receiver_closed());
+
+    // Shutdown via stop_places must cancel and drop the peek receiver before the worker reply is released.
+    f.update(|picker, cx| picker.stop_places(cx));
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.read(|picker| picker.rail.network.as_ref().unwrap().waiting),
+        None
+    );
+    assert!(
+        paused.is_receiver_closed(),
+        "stop_places must drop Network::peek and its receiver before the worker reply arrives"
+    );
+
+    assert!(!paused.release_and_wait());
+    drop(hook);
+    f.cx.run_until_parked();
+    assert_eq!(f.read(|picker| picker.listing.location.clone()), "/d");
+    assert!(f.read(|picker| picker.message.is_none()));
+    guard.wait_idle();
+    assert_eq!(test_support::active_threads(), 0);
+}
+
+#[gpui::test]
+fn picker_network_peek_exhausted_permits_fail_cleanly_and_recover(cx: &mut TestAppContext) {
+    let guard = test_support::lock();
+    let hook = guard.intercept();
+    let (mut f, runner) = open_picker(cx);
+    let target = f.root.0.join("smb-share:server=nas,share=bounded");
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("alpha.txt"), "ok").unwrap();
+    let target_text = target.to_string_lossy().into_owned();
+
+    // Hold all 4 shared peek permits via live workers.
+    let mut held_receivers = Vec::new();
+    let mut held_workers = Vec::new();
+    for _ in 0..4 {
+        held_receivers.push(network_peek::read_dir(target_text.clone(), 8));
+        held_workers.push(hook.wait_ready());
+    }
+    assert_eq!(test_support::active_threads(), 4);
+
+    // A 5th peek through Picker must see the closed channel immediately and fail without hanging.
+    let entry = smb_entry("smb://dan@nas/bounded");
+    f.update(|picker, cx| picker.open_network(&entry, cx));
+    f.cx.run_until_parked();
+    runner.finish(&["gio", "info"], 0, &format!("local path: {target_text}\n"));
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.read(|picker| picker.rail.network.as_ref().unwrap().waiting),
+        None
+    );
+    assert!(f.read(|picker| picker.message.as_ref().is_some_and(|m| m.error)));
+    assert_eq!(f.read(|picker| picker.listing.location.clone()), "/d");
+    assert_eq!(test_support::active_threads(), 4);
+
+    // Release the 4 held permits and confirm a subsequent picker repair peek succeeds cleanly.
+    for worker in held_workers {
+        assert!(worker.release_and_wait());
+    }
+    for rx in held_receivers {
+        let (names, failed) = rx.recv_blocking().expect("held permit must deliver");
+        assert!(!failed);
+        assert_eq!(names, ["alpha.txt"]);
+    }
+    drop(hook);
+    guard.wait_idle();
+    assert_eq!(test_support::active_threads(), 0);
+
+    f.update(|picker, cx| picker.open_network(&entry, cx));
+    f.cx.run_until_parked();
+    runner.finish(&["gio", "info"], 0, &format!("local path: {target_text}\n"));
+    f.settle_children(|f| f.read(|picker| picker.listing.location == target_text));
+    assert_eq!(
+        f.read(|picker| picker.rail.network.as_ref().unwrap().waiting),
+        None
+    );
+    f.update(|picker, cx| picker.stop_places(cx));
+    f.cx.run_until_parked();
+    guard.wait_idle();
+    assert_eq!(test_support::active_threads(), 0);
 }

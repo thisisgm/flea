@@ -454,7 +454,7 @@ jobs:
                 ;;
               dnf)
                 set -- --setopt=install_weak_deps=False
-                if grep -qF "[fedora-cisco-openh264]" /etc/yum.repos.d/*.repo 2>/dev/null; then
+                if grep -q "^\[fedora-cisco-openh264\][[:space:]]*$" /etc/yum.repos.d/*.repo 2>/dev/null; then
                   set -- "$@" --disablerepo=fedora-cisco-openh264
                 fi
                 ok=0

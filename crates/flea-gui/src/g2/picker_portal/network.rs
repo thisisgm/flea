@@ -330,7 +330,6 @@ impl Picker {
         }
         if let Some(network) = &mut self.rail.network {
             network.read = None;
-            network.peek = None;
             let service = network.service.clone();
             network
                 .tasks
