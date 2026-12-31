@@ -356,16 +356,18 @@ def nix_vendor_mode_differs():
     text = read(NIX_PACKAGE)
     no_comments, code_only, line_comments = _scan_nix(text)
     failed = False
-    if duplicates:
-        for match in CARGO_LOCK_ASSIGN.finditer(code_only):
-            if _preceded_by_dot(code_only, match.start("attr")):
-                continue
+    has_cargo_lock = False
+    for match in CARGO_LOCK_ASSIGN.finditer(code_only):
+        if _preceded_by_dot(code_only, match.start("attr")):
+            continue
+        has_cargo_lock = True
+        if duplicates:
             joined = ", ".join(duplicates)
             print(Input(NIX_PACKAGE, line_at(text, match.start("attr"))).fail(
                 RULE, f"use cargoHash instead of cargoLock for duplicated crate source(s): {joined}"
             ))
             failed = True
-            break
+        break
     has_cargo_hash = False
     for match in CARGO_HASH_ASSIGN.finditer(code_only):
         if _preceded_by_dot(code_only, match.start("attr")):
@@ -377,6 +379,10 @@ def nix_vendor_mode_differs():
                 RULE, "replace empty or placeholder cargoHash with the verified Nix hash"
             ))
             failed = True
+    if not has_cargo_hash and not has_cargo_lock:
+        if duplicates:
+            raise InputError(Input(NIX_PACKAGE), "configure cargoHash for Nix vendoring")
+        raise InputError(Input(NIX_PACKAGE), "configure cargoHash or cargoLock for Nix vendoring")
     if has_cargo_hash:
         lock_notes = [
             (comment_start + match.start(), match[1])

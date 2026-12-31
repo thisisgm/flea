@@ -986,6 +986,91 @@ class DeterminismTools(unittest.TestCase):
             f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 use cargoHash instead of cargoLock for duplicated crate source(s): alpha 1.0.0, async-task 4.8.0",
         )
 
+    def test_pkgbuild_parity_requires_nix_vendor_configuration(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        pin = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})', (ROOT / "Cargo.lock").read_text())[1]
+        real_nix = (ROOT / NIX_PACKAGE).read_text()
+        real_lock = (ROOT / "Cargo.lock").read_text()
+        valid_hash = '"sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE="'
+        single_lock = (
+            f'[[package]]\nname = "gpui"\nversion = "0.3.0"\n'
+            f'source = "git+https://github.com/thisisgm/gpui-omarchy?rev={pin}#{pin}"\n'
+            '[[package]]\nname = "async-task"\nversion = "4.8.0"\n'
+            'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+        )
+        dup_lock = (
+            single_lock
+            + '[[package]]\nname = "async-task"\nversion = "4.8.0"\n'
+            + 'source = "git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71#e91a66cfe9fbdbebe189d86a30d7957cececdc71"\n'
+        )
+        dup_sha = hashlib.sha256(dup_lock.encode("utf-8")).hexdigest()
+        single_sha = hashlib.sha256(single_lock.encode("utf-8")).hexdigest()
+
+        # Deleting cargoHash from the real recipe (with duplicated Cargo.lock) fails at line 1.
+        without_cargo_hash = re.sub(r'(?m)^[ \t]*cargoHash[ \t]*=[^\n]*\n', "", real_nix)
+        self.assertNotEqual(without_cargo_hash, real_nix)
+        self.write("Cargo.lock", real_lock)
+        self.write(NIX_PACKAGE, without_cargo_hash)
+        self.assert_parity_clean_stderr(
+            1,
+            f"FAIL pkgbuild-parity {NIX_PACKAGE}:1 configure cargoHash for Nix vendoring",
+        )
+
+        # Deleting cargoHash from a single-source recipe (no cargoLock either) fails at line 1.
+        self.write("Cargo.lock", single_lock)
+        self.write(NIX_PACKAGE, f"# gpui-omarchy {pin}\n  pname = \"flea\";\n")
+        self.assert_parity_clean_stderr(
+            1,
+            f"FAIL pkgbuild-parity {NIX_PACKAGE}:1 configure cargoHash or cargoLock for Nix vendoring",
+        )
+
+        # Commented-out, string-embedded, or dotted-only cargoHash/cargoLock declarations do not satisfy vendoring.
+        missing_snippets = (
+            ("line-comment-cargoHash", f"  # cargoHash = {valid_hash};\n"),
+            ("block-comment-cargoHash", f"  /* cargoHash = {valid_hash}; */\n"),
+            ("double-quoted-string-cargoHash", f'  note = "cargoHash = \\"sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE=\\";";\n'),
+            ("indented-string-cargoHash", f"  note = ''\n    cargoHash = {valid_hash};\n  '';\n"),
+            ("dotted-subattr-cargoHash", f"  foo.cargoHash = {valid_hash};\n"),
+            ("dotted-subattr-cargoLock", "  foo.cargoLock.lockFile = ../../Cargo.lock;\n"),
+        )
+        for lock_label, lock_text, lock_sha, expected_msg in (
+            ("duplicated", dup_lock, dup_sha, "configure cargoHash for Nix vendoring"),
+            ("single-source", single_lock, single_sha, "configure cargoHash or cargoLock for Nix vendoring"),
+        ):
+            self.write("Cargo.lock", lock_text)
+            for label, body in missing_snippets:
+                with self.subTest(lock=lock_label, case=label):
+                    self.write(
+                        NIX_PACKAGE,
+                        f"# gpui-omarchy {pin}\n# Cargo.lock sha256 {lock_sha}\n{body}",
+                    )
+                    self.assert_parity_clean_stderr(
+                        1,
+                        f"FAIL pkgbuild-parity {NIX_PACKAGE}:1 {expected_msg}",
+                    )
+
+        # Single-source cargoLock (direct or dotted, unquoted or quoted) continues to pass,
+        # while the same forms fail on duplicated Cargo.lock at the cargoLock line.
+        cargo_lock_forms = (
+            ("direct", "  cargoLock = {\n    lockFile = ../../Cargo.lock;\n  };\n"),
+            ("dotted", "  cargoLock.lockFile = ../../Cargo.lock;\n"),
+            ("quoted-direct", '  "cargoLock" = {\n    lockFile = ../../Cargo.lock;\n  };\n'),
+            ("quoted-dotted", '  "cargoLock".lockFile = ../../Cargo.lock;\n'),
+        )
+        for label, body in cargo_lock_forms:
+            with self.subTest(single_source_cargoLock=label):
+                self.write("Cargo.lock", single_lock)
+                self.write(NIX_PACKAGE, f"# gpui-omarchy {pin}\n\n{body}")
+                self.assert_parity_clean_stderr(0)
+            with self.subTest(duplicated_cargoLock=label):
+                self.write("Cargo.lock", dup_lock)
+                self.write(NIX_PACKAGE, f"# gpui-omarchy {pin}\n\n{body}")
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 use cargoHash instead of cargoLock for duplicated crate source(s): async-task 4.8.0",
+                )
+
     def test_pkgbuild_parity_rejects_malformed_cargo_lock_without_traceback(self):
         for path in PARITY_INPUTS:
             self.write(path, (ROOT / path).read_text())
