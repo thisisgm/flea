@@ -356,6 +356,73 @@ class DeterminismTools(unittest.TestCase):
                     f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 replace empty or placeholder cargoHash",
                 )
 
+    def test_pkgbuild_parity_rejects_all_zero_placeholder_cargo_hashes(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        pin = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})', (ROOT / "Cargo.lock").read_text())[1]
+        actual_sha = hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest()
+        header = f"# gpui-omarchy {pin}\n# Cargo.lock sha256 {actual_sha}\n"
+        expected_diag = f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 replace empty or placeholder cargoHash"
+        quote_forms = (
+            ("double-quoted", lambda body: f'"{body}"'),
+            ("indented", lambda body: f"''{body}''"),
+            ("indented-multiline", lambda body: f"''\n    {body}\n  ''"),
+        )
+        rejected_bodies = (
+            ("base32-52-zeros", "0" * 52),
+            ("hex-64-zeros", "0" * 64),
+            ("sha256-colon-52-zeros", "sha256:" + "0" * 52),
+            ("sha256-colon-64-zeros", "sha256:" + "0" * 64),
+            ("sha256-dash-44-zeros", "sha256-" + "0" * 44),
+            ("sha256-dash-43-zeros-pad", "sha256-" + "0" * 43 + "="),
+            ("sha256-dash-zeros-ellipsis", "sha256-0000..."),
+            ("sha256-colon-empty", "sha256:"),
+        )
+        for form_name, fmt in quote_forms:
+            for label, body in rejected_bodies:
+                literal = fmt(body)
+                with self.subTest(rejected=label, form=form_name):
+                    self.write(NIX_PACKAGE, f"{header}  cargoHash = {literal};\n")
+                    self.assert_parity_clean_stderr(1, expected_diag)
+        for form_name, fmt in quote_forms[:2]:
+            for body_label, body in (
+                ("base32-52-zeros", "0" * 52),
+                ("hex-64-zeros", "0" * 64),
+                ("sha256-colon-52-zeros", "sha256:" + "0" * 52),
+                ("sha256-colon-64-zeros", "sha256:" + "0" * 64),
+                ("sha256-dash-44-zeros", "sha256-" + "0" * 44),
+                ("sha256-colon-empty", "sha256:"),
+            ):
+                literal = fmt(body)
+                for wrap_label, expr in (
+                    ("parens", f"({literal})"),
+                    ("with-lib", f"with lib; {literal}"),
+                    ("assert-true", f"assert true; {literal}"),
+                    ("with-assert-parens", f"with lib; assert true; ({literal})"),
+                ):
+                    with self.subTest(wrapped=wrap_label, body=body_label, form=form_name):
+                        self.write(NIX_PACKAGE, f"{header}  cargoHash = {expr};\n")
+                        self.assert_parity_clean_stderr(1, expected_diag)
+
+        accepted_bodies = (
+            ("valid-sri", "sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE="),
+            ("valid-sri-leading-zeros", "sha256-0000RgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE="),
+            ("valid-base32-leading-zeros", "0000" + "1" * 48),
+            ("valid-sha256-colon-base32-leading-zeros", "sha256:0000" + "1" * 48),
+            ("valid-base32-51-zeros-then-1", "0" * 51 + "1"),
+            ("valid-sha256-colon-base32-51-zeros-then-1", "sha256:" + "0" * 51 + "1"),
+            ("valid-hex-leading-zeros", "0000" + "a" * 60),
+            ("valid-sha256-colon-hex-leading-zeros", "sha256:0000" + "a" * 60),
+            ("valid-hex-63-zeros-then-a", "0" * 63 + "a"),
+            ("valid-sha256-colon-hex-63-zeros-then-a", "sha256:" + "0" * 63 + "a"),
+        )
+        for form_name, fmt in quote_forms[:2]:
+            for label, body in accepted_bodies:
+                literal = fmt(body)
+                with self.subTest(accepted=label, form=form_name):
+                    self.write(NIX_PACKAGE, f"{header}  cargoHash = {literal};\n")
+                    self.assert_parity_clean_stderr(0)
+
     def test_pkgbuild_parity_guards_cargo_lock_sha256_pin_beside_cargo_hash(self):
         for path in PARITY_INPUTS:
             self.write(path, (ROOT / path).read_text())

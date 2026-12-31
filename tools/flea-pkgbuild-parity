@@ -105,6 +105,16 @@ CARGO_HASH_ASSIGN = re.compile(r"(?<![A-Za-z0-9_'.-])(?P<attr>cargoHash|\"cargoH
 CARGO_LOCK_SHA256_COMMENT = re.compile(r"# Cargo\.lock sha256 ([0-9a-f]{64})\b")
 NIX_EXPR_PREFIX = re.compile(r"(?:with|assert)(?![A-Za-z0-9_'/-])")
 QUOTED_STATIC_ATTRS = frozenset(('"cargoLock"', '"cargoHash"'))
+_PLACEHOLDER_HASH_BODY = (
+    r"(?:"
+    r"sha256-(?:(?:A{4,}|0{4,})(?:=+|\.{3})?|\.{3})?"
+    r"|sha256:(?:0{4,}(?:\.{3})?|\.{3})?"
+    r"|0{52}|0{64}"
+    r")"
+)
+PLACEHOLDER_HASH_LITERAL = re.compile(
+    rf'"\s*{_PLACEHOLDER_HASH_BODY}\s*"|\'\'\s*{_PLACEHOLDER_HASH_BODY}\s*\'\''
+)
 
 
 def _scan_nix(text):
@@ -313,9 +323,7 @@ def _is_placeholder_cargo_hash(expr):
         return True
     if re.fullmatch(r'"\s*"|\'\'\s*\'\'', value):
         return True
-    if re.fullmatch(r'"\s*sha256-(?:A{4,}(?:=+|\.{3})?|\.{3})?\s*"', value):
-        return True
-    if re.fullmatch(r"''\s*sha256-(?:A{4,}(?:=+|\.{3})?|\.{3})?\s*''", value):
+    if PLACEHOLDER_HASH_LITERAL.fullmatch(value):
         return True
     return False
 
