@@ -31,7 +31,7 @@ fn acquire_permit() -> Option<PeekPermit> {
 }
 
 /// Reads up to `count` entry names on a dedicated OS thread; dropping the returned receiver abandons a slow mount cleanly.
-pub(super) fn read_dir(path: String, count: usize) -> async_channel::Receiver<(Vec<String>, bool)> {
+pub(crate) fn read_dir(path: String, count: usize) -> async_channel::Receiver<(Vec<String>, bool)> {
     let (done, ready) = async_channel::bounded(1);
     let Some(permit) = acquire_permit() else {
         return ready;
