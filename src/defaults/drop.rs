@@ -215,66 +215,22 @@ fn matches_without_appended_defaults(prior: &str, curr: &str) -> bool {
     text_matches_norm(prior, &without(idx))
 }
 
-// True only when everything outside `claimed` is unchanged (allowing an empty [Default Applications]
-// section appended by xdg-mime) and every key in `claimed` still holds either its prior list or this
-// attempt's `id` ahead of prior handlers.
-pub fn matches_prior_outside_claimed(
-    prior: &str,
-    current: &str,
-    claimed: &[&str],
-    id: &str,
-) -> bool {
+// True only when every line outside `claimed` matches `prior` (allowing an empty
+// [Default Applications] section appended by xdg-mime when `prior` had none).
+pub fn outside_claimed_matches_prior(prior: &str, current: &str, claimed: &[&str]) -> bool {
     let prior_rest = strip_claimed(prior, claimed);
     let curr_rest = strip_claimed(current, claimed);
-    let outside_ok = if has_defaults_section(prior) {
+    if has_defaults_section(prior) {
         text_matches_norm(&prior_rest, &curr_rest)
     } else {
         text_matches_norm(&prior_rest, &curr_rest)
             || matches_without_appended_defaults(&prior_rest, &curr_rest)
-    };
-    if !outside_ok {
-        return false;
     }
-    claimed.iter().all(|mime| {
-        let curr_ids = all_handlers(current, mime);
-        let prior_ids = all_handlers(prior, mime);
-        if curr_ids == prior_ids {
-            return true;
-        }
-        if curr_ids.first().map(String::as_str) != Some(id) {
-            return false;
-        }
-        let prior_user = user_handlers(prior, mime, id);
-        let allowed: std::collections::HashSet<&str> =
-            prior_user.iter().map(String::as_str).collect();
-        curr_ids[1..].iter().all(|item| allowed.contains(item.as_str()))
-    })
 }
 
-// Surgically removes `id` from `mime` in [Default Applications] and restores `prior_handlers`.
-// Returns None when `mime` in [Default Applications] does not name `id`, leaving concurrent edits intact.
-pub fn undo_claimed_key(
-    text: &str,
-    mime: &str,
-    id: &str,
-    prior_handlers: &[String],
-) -> Option<String> {
-    let curr = all_handlers(text, mime);
-    if !curr.iter().any(|item| item == id) {
-        return None;
-    }
-    let mut seen = std::collections::HashSet::new();
-    let mut merged = Vec::new();
-    for item in curr.iter().map(String::as_str) {
-        if item != id && seen.insert(item) {
-            merged.push(item);
-        }
-    }
-    for item in prior_handlers.iter().map(String::as_str) {
-        if item != id && seen.insert(item) {
-            merged.push(item);
-        }
-    }
+// Rewrites `mime` in [Default Applications] to the exact ordered `handlers` list,
+// or removes the key when `handlers` is empty.
+pub fn rewrite_mime_handlers(text: &str, mime: &str, handlers: &[String]) -> String {
     let mut out = String::with_capacity(text.len() + 64);
     let mut in_defaults = false;
     let mut emitted = false;
@@ -286,10 +242,10 @@ pub fn undo_claimed_key(
             continue;
         }
         if in_defaults && mime_value(body, mime).is_some() {
-            if !emitted && !merged.is_empty() {
+            if !emitted && !handlers.is_empty() {
                 out.push_str(mime);
                 out.push('=');
-                out.push_str(&merged.join(";"));
+                out.push_str(&handlers.join(";"));
                 out.push_str(newline);
                 emitted = true;
             }
@@ -297,5 +253,5 @@ pub fn undo_claimed_key(
         }
         out.push_str(line);
     }
-    Some(out)
+    out
 }

@@ -1,7 +1,7 @@
 // The per-user preference files flea --default touches: where they are, and the one way they are rewritten.
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::io::{Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 // How a variable is read: production reads the process environment, a test names its own values.
@@ -118,6 +118,63 @@ pub fn read_text(path: &Path, limit: u64) -> std::io::Result<String> {
     crate::backend::regfile::read_text(path, limit)
 }
 
+// Identity of a validated target file at read time, rechecked before mutating or unlinking.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileVersion {
+    pub real_path: PathBuf,
+    pub dev: u64,
+    pub ino: u64,
+    pub was_symlink: bool,
+}
+
+pub fn read_text_versioned(path: &Path, limit: u64) -> std::io::Result<(String, u32, FileVersion)> {
+    use std::io::{Error, ErrorKind};
+    let read = || {
+        let lmeta = fs::symlink_metadata(path)?;
+        let was_symlink = lmeta.file_type().is_symlink();
+        if !fs::metadata(path)?.is_file() {
+            return Err(Error::new(ErrorKind::InvalidInput, "not a regular file"));
+        }
+        let real_path = fs::canonicalize(path)?;
+        let (file, meta) = crate::backend::regfile::open_if_regular_with_meta(path, 0)?;
+        let mut text = String::new();
+        if meta.len() > limit || file.take(limit + 1).read_to_string(&mut text)? as u64 > limit {
+            return Err(Error::new(ErrorKind::InvalidData, format!("larger than {limit} bytes")));
+        }
+        let real_meta = fs::metadata(&real_path)?;
+        if real_meta.dev() != meta.dev() || real_meta.ino() != meta.ino() {
+            return Err(Error::other("file was replaced while reading"));
+        }
+        let mode = meta.permissions().mode() & 0o7777;
+        Ok((text, mode, FileVersion { real_path, dev: meta.dev(), ino: meta.ino(), was_symlink }))
+    };
+    read().map_err(|e| Error::new(e.kind(), format!("{}: {e}", path.display())))
+}
+
+fn verify_version(path: &Path, expected: &FileVersion) -> Result<(PathBuf, u32), String> {
+    let lmeta = fs::symlink_metadata(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "file was removed concurrently; left untouched".to_string()
+        } else {
+            format!("{} could not be read ({:?})", path.display(), e.kind())
+        }
+    })?;
+    if lmeta.file_type().is_symlink() != expected.was_symlink {
+        return Err("path file type changed concurrently; left untouched".to_string());
+    }
+    let real = fs::canonicalize(path)
+        .map_err(|e| format!("{} could not be resolved ({:?})", path.display(), e.kind()))?;
+    if real != expected.real_path {
+        return Err("symlink target changed concurrently; left untouched".to_string());
+    }
+    let meta = fs::metadata(&real)
+        .map_err(|e| format!("{} could not be read ({:?})", real.display(), e.kind()))?;
+    if !meta.is_file() || meta.dev() != expected.dev || meta.ino() != expected.ino {
+        return Err("file was replaced concurrently; left untouched".to_string());
+    }
+    Ok((real, meta.permissions().mode() & 0o7777))
+}
+
 // The write AGENTS.md "Predictable path writes" describes: exclusive temp file at the original's own mode, then a rename.
 pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
     // Through the symlink a dotfiles manager may have put here, so the link survives and its target is what changes.
@@ -127,36 +184,50 @@ pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
         .permissions()
         .mode()
         & 0o7777;
-    replace_resolved(&real, text, mode)
+    replace_resolved(&real, text, mode, None)
 }
 
-// Same atomic symlink-preserving replacement, forcing an explicit prior mode (e.g. after xdg-mime rewrote a 0600 target under umask 022).
-pub fn replace_file_with_mode(path: &Path, text: &str, mode: u32) -> Result<(), String> {
-    let real = fs::canonicalize(path).map_err(|e| format!("{} could not be resolved ({:?})", path.display(), e.kind()))?;
-    replace_resolved(&real, text, mode & 0o7777)
+// Atomic symlink-preserving replacement that revalidates expected target identity before rename.
+pub fn replace_file_versioned(path: &Path, expected: &FileVersion, text: &str, mode: Option<u32>) -> Result<(), String> {
+    let (real, current_mode) = verify_version(path, expected)?;
+    replace_resolved(&real, text, mode.unwrap_or(current_mode) & 0o7777, Some((path, expected)))
 }
 
-pub fn restore_file_mode(path: &Path, mode: u32) -> Result<(), String> {
-    let real = fs::canonicalize(path).map_err(|e| format!("{} could not be resolved ({:?})", path.display(), e.kind()))?;
+// Restores target file mode via fchmod only when the opened descriptor still matches `expected`.
+pub fn restore_file_mode_versioned(path: &Path, expected: &FileVersion, mode: u32) -> Result<(), String> {
+    let (real, _) = verify_version(path, expected)?;
+    let (file, meta) = crate::backend::regfile::open_if_regular_with_meta(&real, crate::oflags::O_NOFOLLOW)
+        .map_err(|e| format!("{} could not be opened ({:?})", real.display(), e.kind()))?;
+    if meta.dev() != expected.dev || meta.ino() != expected.ino {
+        return Err("file was replaced concurrently; left untouched".to_string());
+    }
     let want = mode & 0o7777;
-    let current = fs::metadata(&real)
-        .map_err(|e| format!("{} could not be read ({:?})", real.display(), e.kind()))?
-        .permissions()
-        .mode()
-        & 0o7777;
-    if current != want {
-        fs::set_permissions(&real, fs::Permissions::from_mode(want))
+    if (meta.permissions().mode() & 0o7777) != want {
+        file.as_file()
+            .set_permissions(fs::Permissions::from_mode(want))
             .map_err(|e| format!("{} mode could not be restored ({:?})", real.display(), e.kind()))?;
     }
     Ok(())
 }
 
-fn replace_resolved(real: &Path, text: &str, mode: u32) -> Result<(), String> {
+// Removes `path` only if its current identity still matches `expected`.
+pub fn remove_file_versioned(path: &Path, expected: &FileVersion) -> Result<(), String> {
+    verify_version(path, expected)?;
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("{} could not be removed ({:?})", path.display(), e.kind())),
+    }
+}
+
+fn replace_resolved(real: &Path, text: &str, mode: u32, check: Option<(&Path, &FileVersion)>) -> Result<(), String> {
     let tmp = PathBuf::from(format!("{}.{}.tmp", real.display(), std::process::id()));
     let _ = fs::remove_file(&tmp);
-    let written = write_new(&tmp, mode, true, text).and_then(|()| {
-        fs::rename(&tmp, real).map_err(|e| format!("{} could not replace {} ({:?})", tmp.display(), real.display(), e.kind()))
-    });
+    let written = write_new(&tmp, mode, true, text)
+        .and_then(|()| check.map_or(Ok(()), |(p, v)| verify_version(p, v).map(|_| ())))
+        .and_then(|()| {
+            fs::rename(&tmp, real).map_err(|e| format!("{} could not replace {} ({:?})", tmp.display(), real.display(), e.kind()))
+        });
     if written.is_err() {
         let _ = fs::remove_file(&tmp);
     }

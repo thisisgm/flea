@@ -1,14 +1,16 @@
-// Snapshot and concurrent-edit-safe rollback for ~/.config/mimeapps.list.
+// Snapshot and exact-stage, concurrent-edit-safe rollback for ~/.config/mimeapps.list.
 use super::drop::{
-    all_handlers, drop_default, has_meaningful_content, matches_prior_outside_claimed,
-    undo_claimed_key, user_handlers,
+    all_handlers, has_meaningful_content, outside_claimed_matches_prior, rewrite_mime_handlers,
+    user_handlers,
 };
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
 use crate::error::io_message;
-use crate::userfile::{read_text, replace_file, replace_file_with_mode, restore_file_mode};
+use crate::userfile::{
+    FileVersion, read_text_versioned, remove_file_versioned, replace_file_versioned,
+    restore_file_mode_versioned,
+};
 use std::fs;
 use std::io::ErrorKind;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 // Bounded headroom above MIMEAPPS_MAX so rollback can still verify a file pushed just past 1 MiB by our own xdg-mime writes.
@@ -19,8 +21,47 @@ pub(super) enum PriorMimeapps {
     Present {
         content: String,
         mode: u32,
-        was_symlink: bool,
+        version: FileVersion,
     },
+}
+
+impl PriorMimeapps {
+    pub(super) fn handlers(&self, mime: &str) -> Vec<String> {
+        match self {
+            PriorMimeapps::Absent => Vec::new(),
+            PriorMimeapps::Present { content, .. } => all_handlers(content, mime),
+        }
+    }
+}
+
+pub(super) enum ClaimStage {
+    Untouched,
+    Setters {
+        succeeded: Vec<&'static str>,
+        failed: Option<&'static str>,
+    },
+    Published {
+        expected_content: String,
+        expected_keys: Vec<(&'static str, Vec<String>)>,
+    },
+}
+
+impl ClaimStage {
+    fn claimed_mimes(&self) -> Vec<&'static str> {
+        match self {
+            ClaimStage::Untouched => Vec::new(),
+            ClaimStage::Setters { succeeded, failed } => {
+                let mut out = succeeded.clone();
+                if let Some(mime) = failed {
+                    out.push(*mime);
+                }
+                out
+            }
+            ClaimStage::Published { expected_keys, .. } => {
+                expected_keys.iter().map(|(mime, _)| *mime).collect()
+            }
+        }
+    }
 }
 
 fn read_err(path: &Path, e: &std::io::Error) -> String {
@@ -32,52 +73,136 @@ pub(super) fn snapshot_mimeapps(path: &Path) -> Result<PriorMimeapps, Refusal> {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(PriorMimeapps::Absent),
         Err(e) => Err(read_err(path, &e).into()),
         Ok(lmeta) => {
-            let was_symlink = lmeta.file_type().is_symlink();
-            let target_meta = if was_symlink {
-                match fs::metadata(path) {
-                    Err(e) if e.kind() == ErrorKind::NotFound => {
-                        return Err(format!(
-                            "{} is a dangling symlink; fix or remove it before changing defaults",
-                            path.display()
-                        )
-                        .into());
-                    }
-                    Err(e) => return Err(read_err(path, &e).into()),
-                    Ok(meta) => meta,
+            if lmeta.file_type().is_symlink()
+                && let Err(e) = fs::metadata(path)
+            {
+                if e.kind() == ErrorKind::NotFound {
+                    return Err(format!(
+                        "{} is a dangling symlink; fix or remove it before changing defaults",
+                        path.display()
+                    )
+                    .into());
                 }
-            } else {
-                lmeta
-            };
-            let mode = target_meta.permissions().mode() & 0o7777;
-            let content = read_text(path, MIMEAPPS_MAX).map_err(|e| read_err(path, &e))?;
+                return Err(read_err(path, &e).into());
+            }
+            let (content, mode, version) =
+                read_text_versioned(path, MIMEAPPS_MAX).map_err(|e| read_err(path, &e))?;
             Ok(PriorMimeapps::Present {
                 content,
                 mode,
-                was_symlink,
+                version,
             })
         }
     }
 }
 
-pub(super) fn rollback_mimeapps(
-    path: &Path,
-    prior: &PriorMimeapps,
-    claimed_now: &[&str],
-) -> Result<(), String> {
-    if claimed_now.is_empty() {
-        return Ok(());
-    }
+pub(super) fn target_matches_prior(prior: &PriorMimeapps, post: &FileVersion) -> bool {
     match prior {
-        PriorMimeapps::Absent => rollback_absent(path, claimed_now),
-        PriorMimeapps::Present {
-            content,
-            mode,
-            was_symlink,
-        } => rollback_present(path, content, *mode, *was_symlink, claimed_now),
+        PriorMimeapps::Absent => !post.was_symlink,
+        PriorMimeapps::Present { version, .. } => {
+            post.was_symlink == version.was_symlink
+                && (!version.was_symlink || post.real_path == version.real_path)
+        }
     }
 }
 
-fn rollback_absent(path: &Path, claimed_now: &[&str]) -> Result<(), String> {
+pub(super) fn post_setter_has_expected(text: &str, mime: &str, tail: &[String]) -> bool {
+    let curr = all_handlers(text, mime);
+    if curr.len() == 1 && curr[0] == DESKTOP_ID {
+        return true;
+    }
+    !tail.is_empty()
+        && curr.len() == 1 + tail.len()
+        && curr[0] == DESKTOP_ID
+        && curr[1..] == *tail
+}
+
+pub(super) fn rollback_mimeapps(
+    path: &Path,
+    prior: &PriorMimeapps,
+    stage: &ClaimStage,
+) -> Result<(), String> {
+    if matches!(stage, ClaimStage::Untouched) {
+        return Ok(());
+    }
+    match prior {
+        PriorMimeapps::Absent => rollback_absent(path, stage),
+        PriorMimeapps::Present {
+            content,
+            mode,
+            version,
+        } => rollback_present(path, content, *mode, version, stage),
+    }
+}
+
+fn expected_setter_lists(prior_text: &str, mime: &str) -> (Vec<String>, Option<Vec<String>>) {
+    let just_flea = vec![DESKTOP_ID.to_string()];
+    let tail = user_handlers(prior_text, mime, DESKTOP_ID);
+    let with_tail = (!tail.is_empty()).then(|| {
+        let mut list = Vec::with_capacity(1 + tail.len());
+        list.push(DESKTOP_ID.to_string());
+        list.extend(tail);
+        list
+    });
+    (just_flea, with_tail)
+}
+
+fn key_matches_setter_write(prior_text: &str, mime: &str, curr: &[String]) -> bool {
+    let (just_flea, with_tail) = expected_setter_lists(prior_text, mime);
+    curr == just_flea.as_slice() || with_tail.as_deref() == Some(curr)
+}
+
+fn matches_expected_stage(prior_text: &str, current: &str, stage: &ClaimStage) -> bool {
+    match stage {
+        ClaimStage::Untouched => false,
+        ClaimStage::Published {
+            expected_content,
+            expected_keys,
+        } => {
+            let claimed: Vec<&str> = expected_keys.iter().map(|(mime, _)| *mime).collect();
+            current == expected_content
+                && outside_claimed_matches_prior(prior_text, current, &claimed)
+        }
+        ClaimStage::Setters { succeeded, failed } => {
+            let claimed = stage.claimed_mimes();
+            if !outside_claimed_matches_prior(prior_text, current, &claimed) {
+                return false;
+            }
+            for &mime in succeeded {
+                let curr = all_handlers(current, mime);
+                if !key_matches_setter_write(prior_text, mime, &curr) {
+                    return false;
+                }
+            }
+            if let Some(mime) = failed {
+                let curr = all_handlers(current, mime);
+                let prior_all = all_handlers(prior_text, mime);
+                if curr != prior_all && !key_matches_setter_write(prior_text, mime, &curr) {
+                    return false;
+                }
+            }
+            true
+        }
+    }
+}
+
+fn key_matches_stage_write(
+    prior_text: &str,
+    mime: &str,
+    curr: &[String],
+    stage: &ClaimStage,
+) -> bool {
+    match stage {
+        ClaimStage::Untouched => false,
+        ClaimStage::Setters { .. } => key_matches_setter_write(prior_text, mime, curr),
+        ClaimStage::Published { expected_keys, .. } => expected_keys
+            .iter()
+            .find(|(k, _)| *k == mime)
+            .is_some_and(|(_, exp)| curr == exp.as_slice()),
+    }
+}
+
+fn rollback_absent(path: &Path, stage: &ClaimStage) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(io_message(&e)),
@@ -86,18 +211,29 @@ fn rollback_absent(path: &Path, claimed_now: &[&str]) -> Result<(), String> {
         }
         Ok(_) => {}
     }
-    let current = read_text(path, MIMEAPPS_MAX + ROLLBACK_HEADROOM).map_err(|e| {
-        format!(
-            "could not verify current contents ({}); left untouched",
-            io_message(&e)
-        )
-    })?;
+    let (current, _mode, current_version) =
+        read_text_versioned(path, MIMEAPPS_MAX + ROLLBACK_HEADROOM).map_err(|e| {
+            format!(
+                "could not verify current contents ({}); left untouched",
+                io_message(&e)
+            )
+        })?;
+    if current_version.was_symlink {
+        return Err("path is no longer a regular file; left untouched".to_string());
+    }
     let mut updated = current;
     let mut removed_any = false;
-    for mime in claimed_now {
-        if let Some(next) = drop_default(&updated, mime, DESKTOP_ID) {
-            updated = next;
+    let mut unverified = Vec::new();
+    for mime in stage.claimed_mimes() {
+        let curr = all_handlers(&updated, mime);
+        if curr.is_empty() {
+            continue;
+        }
+        if curr.first().map(String::as_str) == Some(DESKTOP_ID) {
+            updated = rewrite_mime_handlers(&updated, mime, &curr[1..]);
             removed_any = true;
+        } else {
+            unverified.push(mime);
         }
     }
     if !removed_any {
@@ -106,25 +242,28 @@ fn rollback_absent(path: &Path, claimed_now: &[&str]) -> Result<(), String> {
                 .to_string(),
         );
     }
-    if !has_meaningful_content(&updated) {
-        return match fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(io_message(&e)),
-        };
+    if !has_meaningful_content(&updated) && unverified.is_empty() {
+        return remove_file_versioned(path, &current_version);
     }
     if updated.len() as u64 > MIMEAPPS_MAX {
         return Err("surgical rollback would exceed 1 MiB; left untouched".to_string());
     }
-    replace_file(path, &updated)
+    replace_file_versioned(path, &current_version, &updated, None)?;
+    if !unverified.is_empty() {
+        return Err(format!(
+            "concurrent edits to {} left untouched",
+            unverified.join(", ")
+        ));
+    }
+    Ok(())
 }
 
 fn rollback_present(
     path: &Path,
     prior_text: &str,
     prior_mode: u32,
-    was_symlink: bool,
-    claimed_now: &[&str],
+    prior_version: &FileVersion,
+    stage: &ClaimStage,
 ) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -132,10 +271,10 @@ fn rollback_present(
         }
         Err(e) => return Err(io_message(&e)),
         Ok(lmeta) => {
-            if lmeta.file_type().is_symlink() != was_symlink {
+            if lmeta.file_type().is_symlink() != prior_version.was_symlink {
                 return Err("path file type changed concurrently; left untouched".to_string());
             }
-            if was_symlink {
+            if prior_version.was_symlink {
                 if !fs::metadata(path).is_ok_and(|m| m.is_file()) {
                     return Err(
                         "symlink target is no longer a regular file; left untouched".to_string(),
@@ -146,35 +285,64 @@ fn rollback_present(
             }
         }
     }
-    let current = read_text(path, MIMEAPPS_MAX + ROLLBACK_HEADROOM).map_err(|e| {
-        format!(
-            "could not verify current contents ({}); left untouched",
-            io_message(&e)
-        )
-    })?;
-    if current == prior_text {
-        return restore_file_mode(path, prior_mode);
+    let (current, current_mode, current_version) =
+        read_text_versioned(path, MIMEAPPS_MAX + ROLLBACK_HEADROOM).map_err(|e| {
+            format!(
+                "could not verify current contents ({}); left untouched",
+                io_message(&e)
+            )
+        })?;
+    if prior_version.was_symlink && current_version.real_path != prior_version.real_path {
+        return Err("symlink target changed concurrently; left untouched".to_string());
     }
-    if matches_prior_outside_claimed(prior_text, &current, claimed_now, DESKTOP_ID) {
-        return replace_file_with_mode(path, prior_text, prior_mode);
+    if current == prior_text {
+        if current_version.dev == prior_version.dev && current_version.ino == prior_version.ino {
+            return Ok(());
+        }
+        if matches_expected_stage(prior_text, &current, stage) {
+            return restore_file_mode_versioned(path, &current_version, prior_mode);
+        }
+        return Err("file was replaced concurrently; left untouched".to_string());
+    }
+    if matches_expected_stage(prior_text, &current, stage) {
+        return replace_file_versioned(path, &current_version, prior_text, Some(prior_mode));
     }
     let mut updated = current;
     let mut changed = false;
     let mut unverified = Vec::new();
-    for &mime in claimed_now {
-        let prior_handlers = user_handlers(prior_text, mime, DESKTOP_ID);
-        if let Some(next) = undo_claimed_key(&updated, mime, DESKTOP_ID, &prior_handlers) {
-            updated = next;
-            changed = true;
-        } else if all_handlers(&updated, mime) != all_handlers(prior_text, mime) {
-            unverified.push(mime);
+    for mime in stage.claimed_mimes() {
+        let prior_all = all_handlers(prior_text, mime);
+        let curr = all_handlers(&updated, mime);
+        if curr == prior_all {
+            if curr.is_empty() && matches!(stage, ClaimStage::Published { .. }) {
+                unverified.push(mime);
+            }
+            continue;
         }
+        if key_matches_stage_write(prior_text, mime, &curr, stage) {
+            updated = rewrite_mime_handlers(&updated, mime, &prior_all);
+            changed = true;
+            continue;
+        }
+        if prior_all.first().map(String::as_str) != Some(DESKTOP_ID)
+            && curr.first().map(String::as_str) == Some(DESKTOP_ID)
+        {
+            updated = rewrite_mime_handlers(&updated, mime, &curr[1..]);
+            changed = true;
+            continue;
+        }
+        unverified.push(mime);
     }
     if changed {
         if updated.len() as u64 > MIMEAPPS_MAX {
             return Err("surgical rollback would exceed 1 MiB; left untouched".to_string());
         }
-        replace_file_with_mode(path, &updated, prior_mode)?;
+        replace_file_versioned(
+            path,
+            &current_version,
+            &updated,
+            Some(current_mode & prior_mode),
+        )?;
     }
     if !unverified.is_empty() {
         return Err(format!(

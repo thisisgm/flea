@@ -1,9 +1,12 @@
 // Coordinated two-MIME default claiming and release over xdg-mime and ~/.config/mimeapps.list.
-use super::drop::{drop_default, prepend_default, user_handlers};
-use super::rollback::{PriorMimeapps, rollback_mimeapps, snapshot_mimeapps};
+use super::drop::{all_handlers, drop_default, prepend_default, user_handlers};
+use super::rollback::{
+    ClaimStage, PriorMimeapps, post_setter_has_expected, rollback_mimeapps, snapshot_mimeapps,
+    target_matches_prior,
+};
 use super::shadow::{override_mimeapps_for, shadowing_mimeapps_for};
 use super::{DESKTOP_ID, EXIT_XDG_MIME, MIME, MIMEAPPS_MAX, Refusal};
-use crate::userfile::{config_home, replace_file, replace_file_with_mode, restore_file_mode};
+use crate::userfile::{config_home, replace_file_versioned, restore_file_mode_versioned};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -46,11 +49,11 @@ pub(super) fn claim_mimes() -> Vec<Result<String, Refusal>> {
             }
         }
     });
-    let mut claimed_now = Vec::with_capacity(CLAIMED_MIMES.len());
-    match apply_claim(&path, &was, &tails, &prior, &mut claimed_now) {
+    let mut stage = ClaimStage::Untouched;
+    match apply_claim(&path, &was, &tails, &prior, &mut stage) {
         Ok(lines) => lines.into_iter().map(Ok).collect(),
         Err(mut refusal) => {
-            if let Err(rb_err) = rollback_mimeapps(&path, &prior, &claimed_now) {
+            if let Err(rb_err) = rollback_mimeapps(&path, &prior, &stage) {
                 refusal
                     .text
                     .push_str(&format!("; rollback of {} failed: {}", path.display(), rb_err));
@@ -65,30 +68,81 @@ fn apply_claim(
     was: &[String],
     tails: &[Vec<String>; 2],
     prior: &PriorMimeapps,
-    claimed_now: &mut Vec<&'static str>,
+    stage: &mut ClaimStage,
 ) -> Result<Vec<String>, Refusal> {
-    for (i, mime) in CLAIMED_MIMES.iter().enumerate() {
+    let mut succeeded = Vec::with_capacity(CLAIMED_MIMES.len());
+    for (i, &mime) in CLAIMED_MIMES.iter().enumerate() {
         if was[i] != DESKTOP_ID {
-            claimed_now.push(mime);
+            *stage = ClaimStage::Setters {
+                succeeded: succeeded.clone(),
+                failed: Some(mime),
+            };
             xdg_mime(&["default", DESKTOP_ID, mime])?;
+            succeeded.push(mime);
+            *stage = ClaimStage::Setters {
+                succeeded: succeeded.clone(),
+                failed: None,
+            };
         }
     }
-    // Always validate the written file against MIMEAPPS_MAX so every accepted claim stays undoable.
-    let post = match snapshot_mimeapps(path)? {
-        PriorMimeapps::Present { content, .. } => Some(content),
-        PriorMimeapps::Absent => None,
+    // Validate the post-setter file (type, symlink target, size <= 1 MiB, and expected entries)
+    // before rewriting explicit tails or restoring file mode.
+    let (post_content, post_version) = match snapshot_mimeapps(path)? {
+        PriorMimeapps::Present {
+            content, version, ..
+        } => (content, version),
+        PriorMimeapps::Absent => {
+            *stage = ClaimStage::Untouched;
+            return Err(format!(
+                "{} was removed or replaced concurrently after xdg-mime default; left untouched",
+                path.display()
+            )
+            .into());
+        }
     };
+    if !target_matches_prior(prior, &post_version) {
+        *stage = ClaimStage::Untouched;
+        return Err(format!(
+            "{} target changed concurrently after xdg-mime default; left untouched",
+            path.display()
+        )
+        .into());
+    }
+    let missing: Vec<&str> = succeeded
+        .iter()
+        .copied()
+        .filter(|&mime| {
+            let idx = usize::from(mime == TRASH_MIME);
+            !post_setter_has_expected(&post_content, mime, &tails[idx])
+        })
+        .collect();
+    if !missing.is_empty() {
+        let any_flea_written = succeeded.iter().any(|&mime| {
+            let curr = all_handlers(&post_content, mime);
+            curr != prior.handlers(mime) && curr.first().map(String::as_str) == Some(DESKTOP_ID)
+        });
+        if !any_flea_written {
+            *stage = ClaimStage::Untouched;
+            return Err(format!(
+                "{} was replaced or modified concurrently after xdg-mime default (missing expected default for {}); left untouched",
+                path.display(),
+                missing.join(", ")
+            )
+            .into());
+        }
+        return Err(format!(
+            "{} was modified concurrently after xdg-mime default (missing expected default for {})",
+            path.display(),
+            missing.join(", ")
+        )
+        .into());
+    }
     let prior_mode = match prior {
         PriorMimeapps::Present { mode, .. } => Some(*mode),
         PriorMimeapps::Absent => None,
     };
-    if tails.iter().any(|tail| !tail.is_empty()) {
-        let mut text = post.ok_or_else(|| {
-            Refusal::from(format!(
-                "{} was not found after xdg-mime default",
-                path.display()
-            ))
-        })?;
+    let final_content = if tails.iter().any(|tail| !tail.is_empty()) {
+        let mut text = post_content;
         for (i, mime) in CLAIMED_MIMES.iter().enumerate() {
             if !tails[i].is_empty() {
                 text = prepend_default(&text, mime, DESKTOP_ID, &tails[i]);
@@ -102,13 +156,28 @@ fn apply_claim(
             )
             .into());
         }
-        match prior_mode {
-            Some(mode) => replace_file_with_mode(path, &text, mode)?,
-            None => replace_file(path, &text)?,
+        replace_file_versioned(path, &post_version, &text, prior_mode)?;
+        text
+    } else {
+        if let Some(mode) = prior_mode {
+            restore_file_mode_versioned(path, &post_version, mode)?;
         }
-    } else if let Some(mode) = prior_mode {
-        restore_file_mode(path, mode)?;
-    }
+        post_content
+    };
+    let expected_keys = succeeded
+        .iter()
+        .map(|&mime| {
+            let idx = usize::from(mime == TRASH_MIME);
+            let mut exp = Vec::with_capacity(1 + tails[idx].len());
+            exp.push(DESKTOP_ID.to_string());
+            exp.extend(tails[idx].iter().cloned());
+            (mime, exp)
+        })
+        .collect();
+    *stage = ClaimStage::Published {
+        expected_content: final_content,
+        expected_keys,
+    };
     for mime in CLAIMED_MIMES {
         // xdg-mime exits 0 whatever it wrote, so every claimed key is read back after the final write.
         let now = query_default_for(mime)?;
@@ -166,7 +235,12 @@ pub(super) fn release_mimes() -> Vec<Result<String, Refusal>> {
     };
     let file_existed = matches!(prior, PriorMimeapps::Present { .. });
     let mut removed = [false; 2];
-    if let PriorMimeapps::Present { mut content, mode, .. } = prior {
+    if let PriorMimeapps::Present {
+        mut content,
+        mode,
+        version,
+    } = prior
+    {
         for (i, mime) in CLAIMED_MIMES.iter().enumerate() {
             if let Some(without) = drop_default(&content, mime, DESKTOP_ID) {
                 content = without;
@@ -174,7 +248,7 @@ pub(super) fn release_mimes() -> Vec<Result<String, Refusal>> {
             }
         }
         if removed.iter().any(|&changed| changed)
-            && let Err(e) = replace_file_with_mode(&path, &content, mode)
+            && let Err(e) = replace_file_versioned(&path, &version, &content, Some(mode))
         {
             return vec![Err(e.into())];
         }
