@@ -1,27 +1,77 @@
 use super::*;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Command, Stdio};
+use std::time::Instant;
+
+// RAII guard so no spawned test child can ever survive an assertion failure or unwind.
+struct ChildGuard(Option<std::process::Child>);
+
+impl ChildGuard {
+    fn new(child: std::process::Child) -> Self {
+        Self(Some(child))
+    }
+
+    fn id(&self) -> u32 {
+        self.0.as_ref().expect("live test child").id()
+    }
+
+    fn child_mut(&mut self) -> &mut std::process::Child {
+        self.0.as_mut().expect("live test child")
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
 
 // A run of our own to signal: the test never names a pid it did not start.
-fn sleeper() -> std::process::Child {
-    Command::new("sleep")
-        .arg("30")
-        .stdin(Stdio::null())
-        .spawn()
-        .expect("sleep starts")
+fn sleeper() -> ChildGuard {
+    ChildGuard::new(
+        Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("sleep starts"),
+    )
+}
+
+fn term_ignoring_shell() -> ChildGuard {
+    let mut child = ChildGuard::new(
+        Command::new("sh")
+            .args([
+                "-c",
+                "trap '' TERM; echo ready; while :; do sleep 0.05; done",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("sh starts"),
+    );
+    let mut ready = [0u8; 6];
+    std::io::Read::read_exact(child.child_mut().stdout.as_mut().unwrap(), &mut ready).unwrap();
+    child
 }
 
 // Waits for the run to end, at most five seconds, so a missed signal fails rather than hangs.
-fn ended_by(child: &mut std::process::Child) -> Option<i32> {
+fn ended_by(child: &mut ChildGuard) -> Option<i32> {
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(5) {
-        if let Some(status) = child.try_wait().expect("the child can be waited on") {
+        if let Some(status) = child
+            .child_mut()
+            .try_wait()
+            .expect("the child can be waited on")
+        {
             return status.signal();
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    let _ = child.child_mut().kill();
+    let _ = child.child_mut().wait();
     None
 }
 
@@ -48,11 +98,10 @@ fn a_run_whose_exit_was_heard_is_never_signalled() {
     pids.stop(Proc::Receive);
     std::thread::sleep(Duration::from_millis(300));
     let alive = child
+        .child_mut()
         .try_wait()
         .expect("the child can be waited on")
         .is_none();
-    let _ = child.kill();
-    let _ = child.wait();
     assert!(alive, "stop signalled a pid whose exit was already heard");
 }
 
@@ -88,7 +137,7 @@ fn a_window_closing_before_a_run_started_still_terminates_it() {
 }
 
 // A stand-in radio in a marked root: on SIGTERM it takes `secs` to give Wi-Fi back, then writes `gave-back`.
-fn slow_radio(tag: &str, secs: &str) -> (std::path::PathBuf, std::process::Child) {
+fn slow_radio(tag: &str, secs: &str) -> (std::path::PathBuf, ChildGuard) {
     let root = std::env::temp_dir().join(format!("flea-pids-{tag}-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&root);
     std::fs::write(root.join(".flea-test-sandbox"), "").unwrap();
@@ -98,11 +147,13 @@ fn slow_radio(tag: &str, secs: &str) -> (std::path::PathBuf, std::process::Child
         done.display(),
         root.join("up").display()
     );
-    let child = Command::new("sh")
-        .args(["-c", &script])
-        .stdin(Stdio::null())
-        .spawn()
-        .expect("sh starts");
+    let child = ChildGuard::new(
+        Command::new("sh")
+            .args(["-c", &script])
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("sh starts"),
+    );
     let started = Instant::now();
     while !root.join("up").exists() && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(10));
@@ -135,7 +186,7 @@ fn l8_a_closing_window_goes_at_once_and_its_lock_waits_for_wifi() {
     let mut pids = Pids::default();
     started(&pids.claim(Proc::Radio, 1), radio.id());
     let (held, gave_back) = closed(&mut pids, &root);
-    let _ = radio.wait();
+    let _ = radio.child_mut().wait();
     let _ = std::fs::remove_dir_all(&root);
     assert!(
         held < Duration::from_secs(1),
@@ -154,7 +205,7 @@ fn l8_a_radio_already_stopping_still_holds_the_lock_of_a_closing_window() {
     started(&pids.claim(Proc::Radio, 1), radio.id());
     pids.stop(Proc::Radio);
     let (held, gave_back) = closed(&mut pids, &root);
-    let _ = radio.wait();
+    let _ = radio.child_mut().wait();
     let _ = std::fs::remove_dir_all(&root);
     assert!(
         held < Duration::from_secs(1),
@@ -165,17 +216,7 @@ fn l8_a_radio_already_stopping_still_holds_the_lock_of_a_closing_window() {
 
 #[test]
 fn l8_a_wedged_child_ignoring_sigterm_is_force_killed_and_lock_released() {
-    let mut child = Command::new("sh")
-        .args([
-            "-c",
-            "trap '' TERM; echo ready; while :; do sleep 0.05; done",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("sh starts");
-    let mut ready = [0u8; 6];
-    std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut ready).unwrap();
+    let mut child = term_ignoring_shell();
     let mut pids = Pids::default();
     started(&pids.claim(Proc::Radio, 1), child.id());
     let (send, let_go) = std::sync::mpsc::channel();
@@ -245,8 +286,8 @@ fn flea_killed_by_sigterm_waits_for_cli_to_give_wifi_back_then_dies_by_it() {
         .status()
         .unwrap();
     let gave_back = root.join("gave-back").exists();
-    let _ = radio.kill();
-    let _ = radio.wait();
+    let _ = radio.child_mut().kill();
+    let _ = radio.child_mut().wait();
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(status.signal(), Some(SIGTERM), "{status:?}");
     assert!(gave_back, "Flea died before the radio gave Wi-Fi back");
@@ -257,11 +298,11 @@ fn flea_killed_by_sigterm_waits_for_cli_to_give_wifi_back_then_dies_by_it() {
 fn a_stop_after_the_reap_never_signals_the_pids_next_owner() {
     let mut pids = Pids::default();
     let run = pids.claim(Proc::Browse, 1);
-    let mut gone = Command::new("true").stdin(Stdio::null()).spawn().unwrap();
+    let mut gone = ChildGuard::new(Command::new("true").stdin(Stdio::null()).spawn().unwrap());
     let pid = gone.id();
     started(&run, pid);
     // The Stop lands after the kernel reaped the run and before its thread calls reaped(), where only the pidfd guards.
-    gone.wait().unwrap();
+    gone.child_mut().wait().unwrap();
     let reused = std::fs::write("/proc/sys/kernel/ns_last_pid", (pid - 1).to_string()).is_ok();
     let mut victim = sleeper();
     if reused {
@@ -269,9 +310,7 @@ fn a_stop_after_the_reap_never_signals_the_pids_next_owner() {
     }
     pids.stop(Proc::Browse);
     std::thread::sleep(Duration::from_millis(300));
-    let alive = victim.try_wait().unwrap().is_none();
-    let _ = victim.kill();
-    let _ = victim.wait();
+    let alive = victim.child_mut().try_wait().unwrap().is_none();
     assert!(
         alive,
         "a process holding pid {pid} after the reap was signalled"
@@ -282,4 +321,53 @@ fn a_stop_after_the_reap_never_signals_the_pids_next_owner() {
         held.pidfd.is_none() && held.pid.is_none(),
         "the reap leaves nothing a later Stop could signal"
     );
+}
+
+#[path = "airdrop_pids_reap_tests.rs"]
+mod reap_tests;
+
+pub(in super::super) fn held_run(pids: &Pids, proc: Proc) -> Option<Held> {
+    pids.live[proc as usize]
+        .as_ref()
+        .map(|(_, run)| run.clone())
+}
+
+pub(in super::super) fn is_started(run: &Held) -> bool {
+    let guard = run.lock().unwrap();
+    guard.pidfd.is_some() || guard.pid.is_some()
+}
+
+pub(in super::super) fn force_pid_fallback(run: &Held, pid: u32) {
+    let mut guard = run.lock().unwrap();
+    if let Some(fd) = guard.pidfd.take() {
+        forget(fd);
+    }
+    guard.pid = Some(pid);
+}
+
+pub(in super::super) fn is_exited(run: &Held) -> bool {
+    let guard = run.lock().unwrap();
+    guard.exited && guard.pid.is_none()
+}
+
+pub(in super::super) fn has_pidfd(run: &Held) -> bool {
+    run.lock().unwrap().pidfd.is_some()
+}
+
+/// Non-reaping OS exit check matching `gone(&run)` on pidfd kernels and `exited` on fallback runs.
+pub(in super::super) fn process_has_exited(run: &Held) -> bool {
+    let guard = run.lock().unwrap();
+    if guard.exited && guard.pid.is_none() {
+        return true;
+    }
+    let Some(fd) = guard.pidfd else {
+        return false;
+    };
+    let mut exit = PollFd {
+        fd,
+        events: POLLIN,
+        revents: 0,
+    };
+    // SAFETY: one live entry and no wait; the run's lock keeps its descriptor open.
+    unsafe { poll(&mut exit, 1, 0) > 0 }
 }

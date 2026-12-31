@@ -8,6 +8,8 @@ use gpui::{Hsla, TextStyle};
 pub(crate) const FOCUSED_FRAME_CONTRAST: f64 = 3.8;
 /// Contrast floor for muted text on a keyboard-focused settings row.
 pub(crate) const FOCUSED_TEXT_CONTRAST: f64 = 4.6;
+/// Contrast floor for tag color swatches on a keyboard-focused settings row.
+pub(crate) const FOCUSED_TAG_CONTRAST: f64 = 3.05;
 
 /// Contrast floor for the icon of an unavailable settings row.
 const GREYED_FRAME_CONTRAST: f64 = 3.;
@@ -85,6 +87,30 @@ impl Ink {
             muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
             ..self
         }
+    }
+
+    /// Lift tag swatches against the keyboard-focused row ground lazily for focused tag rows only.
+    pub(crate) fn focused_tags(self) -> [Hsla; 7] {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.foreground.opacity(crate::controls::ROW_FOCUS))
+            .over(color(self.surface))
+            .quantized();
+        let resting_hex = self.tags.map(|ink| color(ink).quantized().hex());
+        let lifted_hex = flea::ui_logic_rail_places::tagtheme::lift_on_ground(
+            &resting_hex,
+            &ground.hex(),
+            FOCUSED_TAG_CONTRAST,
+        );
+        std::array::from_fn(|at| {
+            if lifted_hex[at] == resting_hex[at] {
+                self.tags[at]
+            } else {
+                u32::from_str_radix(lifted_hex[at].trim_start_matches('#'), 16).map_or_else(
+                    |_| on_ground(self.tags[at], ground, FOCUSED_TAG_CONTRAST),
+                    |v| gpui::rgb(v).into(),
+                )
+            }
+        })
     }
 
     /// An unavailable row's inks: icons rest below labels, so a greyed icon dims from its own ink.

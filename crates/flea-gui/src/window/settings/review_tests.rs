@@ -293,8 +293,8 @@ fn u11_advreview_make_default_preserves_the_reader_contract(cx: &mut TestAppCont
             let elide = rows[at + 1].get("elide").and_then(Json::as_str);
             eprintln!("makeDefault caption={caption:?}; note elide={elide:?}");
             assert!(
-                caption.is_none_or(|value| *value == Json::Null) && elide == Some("right"),
-                "tests/ui-makedefault.sh requires caption == null and note.elide == right"
+                caption.is_none_or(|value| *value == Json::Null) && elide.is_none(),
+                "makeDefault note wraps like udiskie hints (caption == null, note.elide == null)"
             );
         });
     });

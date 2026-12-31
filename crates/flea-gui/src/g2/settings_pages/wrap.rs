@@ -7,7 +7,41 @@ use flea::ui_logic_settings_pages::{
 use gpui::{px, Font, FontWeight, TextRun, Window};
 use unicode_segmentation::UnicodeSegmentation;
 
-mod label;
+pub(in crate::g2) mod label;
+
+/// Counts wrapped lines for `text` at `font`/`size` inside `max_w`, returning at least 1.
+pub(in crate::g2) fn wrapped_line_count(
+    text: &str,
+    font: &Font,
+    size: gpui::Pixels,
+    max_w: f32,
+    window: &Window,
+) -> usize {
+    if text.is_empty() {
+        return 1;
+    }
+    let run = TextRun {
+        len: text.len(),
+        font: font.clone(),
+        ..Default::default()
+    };
+    window
+        .text_system()
+        .shape_text(
+            text.to_owned().into(),
+            size,
+            &[run],
+            Some(px(max_w.floor().max(1.))),
+            None,
+        )
+        .map_or(1, |lines| {
+            lines
+                .iter()
+                .map(|line| line.wrap_boundaries().len() + 1)
+                .sum::<usize>()
+                .max(1)
+        })
+}
 
 impl SettingsView {
     /// Populates shaped per-line layout measurements before painting rows.
@@ -31,6 +65,13 @@ impl SettingsView {
         }
         line.room = Some(room);
         super::draw::user_keys::measure(line, &self.typeface, &self.panel.catalog, window, width);
+        if line.row.kind == Kind::Group {
+            let lines = self.heading_lines(line.row, line.section.as_deref(), width, window);
+            if lines > 1 {
+                line.heading_room =
+                    Some(self.heading_room(line.row, line.section.as_deref(), width, window));
+            }
+        }
         if line.row.kind == Kind::Hint && !line.row.elide_right {
             line.units = self.hint_units(line.row, width, window);
         }
@@ -45,6 +86,9 @@ impl SettingsView {
     ) -> Vec<usize> {
         rows.into_iter()
             .map(|(row, bold)| {
+                if row.kind == Kind::Group {
+                    return self.heading_lines(row, None, width, window);
+                }
                 if row.kind == Kind::KeyPreview {
                     use super::draw::user_keys;
                     let catalog = &self.panel.catalog;
@@ -62,9 +106,8 @@ impl SettingsView {
                     let segment = row.kind == Kind::Choice && self.fits(row, width, window);
                     let room = self.room(row, segment, width, window);
                     let label = self.label_lines_in(row, bold, room.label, window);
-                    if room.stacked {
-                        let value = row.value.resolve(&self.panel.catalog);
-                        return label + self.body_lines(&value, room.value, window);
+                    if let Some(extra) = self.stacked_lines(row, room, window) {
+                        return label + extra;
                     }
                     return label.max(self.summary_lines(row, width, window));
                 }
@@ -82,32 +125,33 @@ impl SettingsView {
             .collect()
     }
 
+    /// Extra wrapped lines for a stacked value or stacked secondary caption, when stacked.
+    pub(super) fn stacked_lines(
+        &self,
+        row: &Row,
+        room: super::geometry::Room,
+        window: &Window,
+    ) -> Option<usize> {
+        if room.stacked {
+            let value = row.value.resolve(&self.panel.catalog);
+            Some(self.body_lines(&value, room.value, window))
+        } else if room.stacked_caption {
+            let cap = row.caption.resolve(&self.panel.catalog);
+            Some(self.caption_lines(&cap, room.caption, window))
+        } else {
+            None
+        }
+    }
+
     /// Count body lines with the same face and whole-pixel width used to paint them.
     pub(super) fn body_lines(&self, text: &str, width: f32, window: &Window) -> usize {
-        let run = TextRun {
-            len: text.len(),
-            font: self.typeface.font.clone(),
-            color: Default::default(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        window
-            .text_system()
-            .shape_text(
-                text.to_owned().into(),
-                self.typeface.body,
-                &[run],
-                Some(px(width.floor().max(1.))),
-                None,
-            )
-            .map(|lines| {
-                lines
-                    .iter()
-                    .map(|line| line.wrap_boundaries().len() + 1)
-                    .sum()
-            })
-            .unwrap_or(1)
+        wrapped_line_count(text, &self.typeface.font, self.typeface.body, width, window)
+    }
+
+    /// Count caption lines with the same face and whole-pixel width used to paint them.
+    pub(super) fn caption_lines(&self, text: &str, width: f32, window: &Window) -> usize {
+        let f = &self.typeface;
+        wrapped_line_count(text, &f.font, f.caption, width, window)
     }
 
     /// Keep each column name whole and replace separators at line breaks.
@@ -167,10 +211,7 @@ impl SettingsView {
                 weight: FontWeight::BOLD,
                 ..self.typeface.font.clone()
             },
-            color: Default::default(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
+            ..Default::default()
         };
         let shared: gpui::SharedString = label.to_owned().into();
         // Search only whole layout pixels; the room calculation adds its own rounding slack.
@@ -217,10 +258,7 @@ pub(super) fn min_unbroken_width(
     let run = TextRun {
         len: label.len(),
         font,
-        color: Default::default(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
+        ..Default::default()
     };
     let shaper = window.text_system();
     let full = f32::from(

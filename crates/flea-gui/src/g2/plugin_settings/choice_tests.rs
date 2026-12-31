@@ -1,6 +1,7 @@
 //! A long choice shows its pick at the right rail, color dots line up as one borderless strip under the label, and
 //! a few plain options stay beside the label, inside the pane at any width.
 mod labels;
+mod narrow;
 
 use super::page::Key;
 use super::page_tests::{english, go, listing, Recorder};

@@ -16,6 +16,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod choice;
+mod fit;
+mod heading;
 mod parts;
 mod preview;
 mod rows;
@@ -38,11 +40,21 @@ pub struct PluginsPane {
     /// A long choice's open menu.
     pub(super) menu: super::dropdown::ChoiceMenu,
     pub(super) overflow_choices: HashSet<usize>,
+    pub(super) stacked_rows: HashSet<usize>,
+    pub(super) stacked_headings: HashSet<usize>,
+    pub(super) bounded_choice_text: HashMap<usize, (Option<String>, Option<String>, usize)>,
+    pub(super) last_inner_w: f32,
+    pub(super) caption_space_w: f32,
+    pub(super) heading_space_w: f32,
     pub(crate) pane_width: Option<f32>,
     focus: FocusHandle,
     pub probe: crate::g2::settings_pages::probe::Probe,
     /// How far the rows are scrolled up under the pane.
     pub scroll: f32,
+    /// Deferred keyboard-pick reveal consumed after prepaint if a backend reply grew the focused row.
+    pub(super) pending_reveal: Option<usize>,
+    /// Armed on deliberate keyboard navigation or pick; cleared on wheel input until a fresh navigation or pick.
+    pub(super) follow_cursor: bool,
     /// The icons the Icons page's preview strip drew in the latest frame, None where a built-in mark stood.
     #[cfg(test)]
     pub(super) previewed: Vec<Option<SharedString>>,
@@ -74,10 +86,18 @@ impl PluginsPane {
             marks: HashMap::new(),
             menu: Default::default(),
             overflow_choices: HashSet::new(),
+            stacked_rows: HashSet::new(),
+            stacked_headings: HashSet::new(),
+            bounded_choice_text: HashMap::new(),
+            last_inner_w: 0.,
+            caption_space_w: 0.,
+            heading_space_w: 0.,
             pane_width: None,
             focus,
             probe: Default::default(),
             scroll: 0.,
+            pending_reveal: None,
+            follow_cursor: true,
             #[cfg(test)]
             previewed: Vec::new(),
         }
@@ -156,13 +176,46 @@ impl PluginsPane {
 
     pub fn key(&mut self, key: Key, cx: &mut Context<Self>) {
         let title = self.page.title();
-        let effect = self.page.key(key, self.wire.as_ref());
+        let was_listing = *self.page.card() == Card::None;
+        let before_cursor = self.page.cursor();
+        let before_next = self.page.next;
+        let listing_step = matches!(key, Key::Up | Key::Down);
+        let adjustable = matches!(key, Key::Left | Key::Right)
+            && before_cursor
+                .and_then(|i| self.page.rows().get(i))
+                .is_some_and(|row| {
+                    matches!(
+                        row,
+                        Row::Choice {
+                            available: true,
+                            ..
+                        } | Row::Number {
+                            available: true,
+                            ..
+                        }
+                    )
+                });
+        let effect = match self.page.key(key, self.wire.as_ref()) {
+            Effect::None => self.page.take_effect(),
+            effect => effect,
+        };
         self.sync_editor();
-        self.keyed(&title);
+        let acted = !was_listing
+            || listing_step
+            || adjustable
+            || self.page.cursor() != before_cursor
+            || self.page.title() != title
+            || *self.page.card() != Card::None
+            || self.page.next != before_next
+            || effect != Effect::None;
+        if acted {
+            self.keyed(&title);
+        }
         self.after(effect, cx);
     }
 
     pub(crate) fn pick_option(&mut self, index: usize, option: usize, cx: &mut Context<Self>) {
+        self.follow_cursor = true;
         self.page.pick_option(index, option, self.wire.as_ref());
         self.after(Effect::None, cx);
     }
@@ -239,6 +292,7 @@ impl Render for PluginsPane {
             .attach(div(), "pane")
             .id("st2-plugins")
             .role(gpui::Role::Group)
+            .font_family(self.input_typeface.font.family.clone())
             .size_full()
             .relative()
             .overflow_hidden()

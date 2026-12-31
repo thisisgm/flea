@@ -131,7 +131,7 @@ pub fn choice(id: &str, label: &'static str, glyph: &'static str, values: &[&str
     }
 }
 
-// Group, hint, fact and lock rows are read-only, and a greyed dependent is no stop either.
+// Group, hint, fact and lock rows are read-only, and a greyed dependent or inert check is no stop either.
 pub fn focusable(row: &Row) -> bool {
     if !row.available {
         return false;
@@ -139,7 +139,8 @@ pub fn focusable(row: &Row) -> bool {
     match row.kind {
         Kind::Group => row.master || !row.action.is_empty(),
         Kind::Ruler => row.on,
-        Kind::Check | Kind::Choice | Kind::Action | Kind::Favourite | Kind::TagName => true,
+        Kind::Check => !row.inert,
+        Kind::Choice | Kind::Action | Kind::Favourite | Kind::TagName => true,
         _ => false,
     }
 }
@@ -158,4 +159,8 @@ pub fn step_row(rows: &[Row], from: usize, delta: isize) -> usize {
 
 pub fn first_row(rows: &[Row]) -> usize {
     if rows.first().is_some_and(focusable) { 0 } else { step_row(rows, 0, 1) }
+}
+
+pub fn last_row(rows: &[Row]) -> usize {
+    rows.iter().rposition(focusable).unwrap_or(0)
 }

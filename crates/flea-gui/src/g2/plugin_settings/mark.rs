@@ -47,6 +47,10 @@ pub mod metrics {
     /// A menu choice's trigger: the chevron and its gap after the value.
     pub const DROP_CHEVRON: f32 = 16.;
     pub const TRIGGER_GAP: f32 = 6.;
+    pub const MIN_VALUE: f32 = 80.;
+    pub const ROW_PAD_Y: f32 = 8.;
+    pub const STACK_GAP: f32 = 2.;
+    pub const WRAP_LINE: f32 = 17.5;
     pub const DESCRIPTION: [f32; 3] = [15., 14., 4.];
     /// A hint hangs under its own row: nothing above, the block gap below, and the label column on a gutter page.
     pub const HINT: [f32; 4] = [0., 14., 10., 42.];
@@ -231,6 +235,41 @@ pub(super) fn tracked(text: &str, language: &str, spacing: f32) -> Div {
         .children(text.chars().map(|c| SharedString::from(c.to_string())))
 }
 
+/// Letter-spaced text that wraps between words within `max_w`, preserving shaping for caseless scripts.
+pub(super) fn wrapped_tracked(
+    text: &str,
+    language: &str,
+    spacing: f32,
+    space_w: f32,
+    max_w: f32,
+) -> Div {
+    use crate::g2::status_feedback::caption::tracking_for;
+    if tracking_for(language) == 0. {
+        return div()
+            .min_w_0()
+            .w_full()
+            .whitespace_normal()
+            .child(SharedString::from(text.to_owned()));
+    }
+    let words = text.split(' ').filter(|word| !word.is_empty()).map(|word| {
+        let chars = word.chars().count() as f32;
+        let est = chars * (space_w.max(1.) * 1.4 + spacing);
+        div()
+            .flex()
+            .when(est <= max_w, |w| w.flex_none())
+            .when(est > max_w, |w| w.flex_wrap().min_w_0().max_w_full())
+            .gap(px(spacing))
+            .children(word.chars().map(|c| SharedString::from(c.to_string())))
+    });
+    div()
+        .min_w_0()
+        .w_full()
+        .flex()
+        .flex_wrap()
+        .gap_x(px(space_w + 2. * spacing))
+        .children(words)
+}
+
 pub(super) fn value(text: &str, ink: Hsla) -> Div {
     div()
         .min_w_0()
@@ -257,6 +296,30 @@ pub(super) fn heading(
         .flex_shrink(1.)
         .min_w_0()
         .overflow_hidden()
+        .relative()
+        .font_weight(gpui::FontWeight::BOLD),
+        format!("heading:{id}"),
+    )
+}
+
+pub(super) fn heading_wrapped(
+    text: &str,
+    probe: &crate::g2::settings_pages::probe::Probe,
+    id: &str,
+    scale: Scale,
+    language: &str,
+    space_w: f32,
+    max_w: f32,
+) -> Div {
+    use crate::g2::status_feedback::caption::heading_for;
+    probe.attach(
+        wrapped_tracked(
+            &heading_for(text, language),
+            language,
+            scale.line(metrics::TRACKING),
+            space_w,
+            max_w,
+        )
         .relative()
         .font_weight(gpui::FontWeight::BOLD),
         format!("heading:{id}"),

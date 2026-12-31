@@ -141,7 +141,7 @@ pub(crate) mod wheel;
 mod window_controls_wrap_tests;
 #[cfg(test)]
 mod word_click_tests;
-mod wrap;
+pub(in crate::g2) mod wrap;
 
 pub use panel::{Panel, Press, Side};
 pub use seams::{Facts, Ink, MemoryStore, Request, Store};

@@ -26,10 +26,10 @@ fn feedback_remainder_ey21_trash_text_size_chords_paint_each_notice() {
     });
     opened(&mut cx, window);
     for (stroke, expected) in [
-        ("ctrl-shift-+", "Text size 16px."),
-        ("ctrl-shift-+", "Text size 20px."),
-        ("ctrl-shift--", "Text size 16px."),
-        ("ctrl-shift-0", "Text size follows system, 14px"),
+        ("ctrl-shift-+", "Text size 16 px."),
+        ("ctrl-shift-+", "Text size 20 px."),
+        ("ctrl-shift--", "Text size 16 px."),
+        ("ctrl-shift-0", "Text size follows system, 14 px"),
     ] {
         cx.simulate_keystrokes(window.into(), stroke);
         draw(&mut cx, window);

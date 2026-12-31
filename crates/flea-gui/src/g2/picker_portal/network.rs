@@ -27,6 +27,7 @@ pub(super) struct Network {
     origin: u64,
     pub(super) waiting: Option<u64>,
     read: Option<Task<()>>,
+    peek: Option<Task<()>>,
     tasks: Vec<Task<()>>,
     _events: Vec<Subscription>,
 }
@@ -117,6 +118,7 @@ impl Picker {
             origin: 0,
             waiting: None,
             read: None,
+            peek: None,
             tasks: Vec::new(),
             bookmarks: if cfg!(test) {
                 PathBuf::new()
@@ -210,6 +212,7 @@ impl Picker {
 
     pub(super) fn cancel_network(&mut self, cx: &mut Context<Self>) {
         if let Some(network) = &mut self.rail.network {
+            network.peek = None;
             network.shares.update(cx, |shares, cx| shares.close(cx));
             if let Some(origin) = network.waiting.take() {
                 network
@@ -308,25 +311,9 @@ impl Picker {
         };
         let service = network.service.clone();
         let path = path.to_owned();
-        let read = cx.background_spawn({
-            let path = path.clone();
-            async move {
-                match std::fs::read_dir(&path) {
-                    Ok(entries) => (
-                        entries
-                            .filter_map(Result::ok)
-                            .take(count)
-                            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                            .collect::<Vec<_>>(),
-                        false,
-                    ),
-                    Err(_) => (Vec::new(), true),
-                }
-            }
-        });
-        network.tasks.retain(|task| !task.is_ready());
-        network.tasks.push(cx.spawn(async move |_, cx| {
-            let (names, failed) = read.await;
+        let ready = crate::window::network_peek::read_dir(path.clone(), count);
+        network.peek = Some(cx.spawn(async move |_, cx| {
+            let (names, failed) = ready.recv().await.unwrap_or_else(|_| (Vec::new(), true));
             let login = std::env::var("USER").unwrap_or_default();
             service.update(cx, |service, cx| {
                 let now = service.now(cx);
@@ -391,3 +378,7 @@ pub(super) fn share_rows(
     rows.retain(|row| row.fstype != "fuse.gvfsd-fuse");
     crate::window::network::section(&rows, true)
 }
+
+#[cfg(test)]
+#[path = "network_peek_tests.rs"]
+mod peek_tests;

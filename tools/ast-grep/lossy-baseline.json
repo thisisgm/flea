@@ -21,9 +21,6 @@
   "crates/flea-gui/src/g2/media_preview/surface.rs": [
     "subject.path.to_string_lossy()"
   ],
-  "crates/flea-gui/src/g2/picker_portal/network.rs": [
-    "entry.file_name().to_string_lossy()"
-  ],
   "crates/flea-gui/src/g2/plugins/rail_place_fixture.rs": [
     "path.to_string_lossy()"
   ],
@@ -49,7 +46,7 @@
     "entry.file_name().to_string_lossy()",
     "entry.unwrap().file_name().to_string_lossy()"
   ],
-  "crates/flea-gui/src/window/network_effects.rs": [
+  "crates/flea-gui/src/window/network_peek.rs": [
     "entry.file_name().to_string_lossy()"
   ],
   "crates/flea-gui/src/window/output.rs": [

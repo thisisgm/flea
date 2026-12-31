@@ -135,8 +135,7 @@ impl SettingsView {
         if let Some(hit) = hit {
             self.panel.hit = hit;
         } else {
-            self.panel.cursor = index;
-            self.panel.side = Side::Pane;
+            self.panel.focus_pane_row(index);
         }
         cx.notify();
         true

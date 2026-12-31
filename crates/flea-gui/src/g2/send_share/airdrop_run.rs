@@ -92,6 +92,7 @@ impl Shell {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         let (lines, heard) = async_channel::bounded::<Result<String, i32>>(16);
+        self.menu.providers.airdrop.shared.executor = Some(cx.background_executor().clone());
         let run = self.menu.providers.airdrop_pids.claim(proc, generation);
         let catalog = self.locale.catalog.clone();
         std::thread::spawn(move || {
@@ -125,8 +126,7 @@ impl Shell {
                     });
                 }
             }
-            let code = child.wait().ok().and_then(|status| status.code());
-            super::airdrop_pids::reaped(&run);
+            let code = super::airdrop_pids::wait_and_reap(&run, &mut child);
             let _ = lines.send_blocking(Err(code.unwrap_or(-1)));
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -162,6 +162,7 @@ impl Shell {
         then: impl FnOnce(&mut Self, Option<&Seen>, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let air = &mut self.menu.providers.airdrop;
+        air.shared.executor = Some(cx.background_executor().clone());
         let (done, next) = async_channel::bounded::<()>(1);
         let (probe, asks, before) = (air.shared.probe(), air.asks, air.shared.io.replace(next));
         let (looked, seen) = async_channel::bounded(1);
@@ -198,6 +199,7 @@ impl Shell {
     // The machine's state this window changed is written off its thread, after its earlier looks, asks and writes.
     pub(super) fn airdrop_write(&mut self, cx: &mut Context<Self>) {
         let shared = &mut self.menu.providers.airdrop.shared;
+        shared.executor = Some(cx.background_executor().clone());
         let Some((dir, writes)) = shared.writes() else {
             return;
         };
@@ -234,6 +236,7 @@ impl Shell {
 
     pub(super) fn airdrop_ask_stop(&mut self, cx: &mut Context<Self>) {
         let air = &mut self.menu.providers.airdrop;
+        air.shared.executor = Some(cx.background_executor().clone());
         let (done, next) = async_channel::bounded::<()>(1);
         let (probe, before, unwritten) = (
             air.shared.probe(),
@@ -306,5 +309,84 @@ mod tests {
         assert_eq!(hung.kind(), std::io::ErrorKind::TimedOut);
         let flood = capture_within(&script("yes"), limit).unwrap_err();
         assert_eq!(flood.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[gpui::test]
+    fn l8_pid_fallback_reaps_under_run_lock_without_reuse_window(cx: &mut gpui::TestAppContext) {
+        use std::path::PathBuf;
+        use std::time::Instant;
+
+        let output = Command::new("mktemp")
+            .args(["-d", "/tmp/flea-l8-pidfall.XXXXXXXX"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let root = PathBuf::from(String::from_utf8(output.stdout).unwrap().trim());
+        std::fs::write(root.join(".flea-test-sandbox"), "").unwrap();
+        let pid_file = root.join("pid");
+        let hold1 = root.join("hold1");
+        let hold2 = root.join("hold2");
+        std::fs::write(&hold1, "").unwrap();
+        std::fs::write(&hold2, "").unwrap();
+        let cmd = format!(
+            "echo $$ > \"{}\"; while [ -f \"{}\" ]; do sleep 0.01; done; exec 1>&-; while [ -f \"{}\" ]; do sleep 0.01; done",
+            pid_file.display(),
+            hold1.display(),
+            hold2.display()
+        );
+
+        let (backend, _lines) = crate::backend::Backend::test_lines();
+        let (shell, mut cx) =
+            cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+        let run = shell.update_in(&mut cx, |shell, window, cx| {
+            shell.airdrop_start(0, Proc::Browse, 1, script(&cmd), window, cx);
+            super::super::airdrop_pids::tests::held_run(
+                &shell.menu.providers.airdrop_pids,
+                Proc::Browse,
+            )
+            .expect("claimed run")
+        });
+
+        let started = Instant::now();
+        let pid: u32 = loop {
+            if super::super::airdrop_pids::tests::is_started(&run)
+                && let Ok(text) = std::fs::read_to_string(&pid_file)
+                && let Ok(parsed) = text.trim().parse::<u32>()
+            {
+                break parsed;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "worker never recorded pid or pidfd"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        };
+
+        // Switch the run into non-pidfd PID fallback mode before stdout closes.
+        super::super::airdrop_pids::tests::force_pid_fallback(&run, pid);
+        let _ = std::fs::remove_file(&hold1);
+        std::thread::sleep(Duration::from_millis(60));
+
+        // Hold the run lock while the child exits: reaping must wait for the lock so PID cannot be reused while run.pid is set.
+        let proc_stat = format!("/proc/{pid}/stat");
+        let guard = run.lock().unwrap();
+        let _ = std::fs::remove_file(&hold2);
+        std::thread::sleep(Duration::from_millis(150));
+        let still_unreaped_while_locked = std::path::Path::new(&proc_stat).exists();
+        drop(guard);
+
+        let settle = Instant::now();
+        while !super::super::airdrop_pids::tests::is_exited(&run)
+            && settle.elapsed() < Duration::from_secs(5)
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(
+            still_unreaped_while_locked,
+            "PID fallback child was reaped without holding the run lock, exposing a PID-reuse signal race"
+        );
+        assert!(super::super::airdrop_pids::tests::is_exited(&run));
     }
 }

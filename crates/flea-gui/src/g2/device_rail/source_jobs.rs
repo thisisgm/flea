@@ -242,6 +242,20 @@ impl Source {
         self.late = None;
         self.usage.cancel();
     }
+
+    /// Signals every child without blocking and returns unsettled mid-spawn slots for cooperative shutdown retry.
+    pub(crate) fn take_for_shutdown(&mut self) -> Vec<Slot> {
+        let mut unsettled = Vec::new();
+        for slot in &mut self.slots {
+            if !slot.try_kill_nonblocking() {
+                unsettled.push(std::mem::take(slot));
+            }
+        }
+        self.timer = None;
+        self.late = None;
+        self.usage.cancel();
+        unsettled
+    }
 }
 
 impl Drop for Source {

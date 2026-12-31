@@ -1,3 +1,8 @@
+#[path = "airdrop_narrow_tests.rs"]
+mod narrow;
+#[path = "airdrop_rtl_tests.rs"]
+mod rtl;
+
 // The AirDrop page (board 0401-airdrop-page) with the window's facts: Receiving and the folder ask the host, never the backend.
 use super::page::{Key, PluginsPage};
 use super::page_tests::{builtins, go, labels, opened, Recorder};
@@ -225,4 +230,156 @@ fn contacts_only_passes_its_mode_and_a_running_receiver_can_turn_off() {
         page.take_effect(),
         Effect::AirdropReceiving("off", "/home/u/Downloads".into())
     );
+}
+
+#[test]
+fn narrow_560_text20_airdrop_stacks_folder_and_receiving_without_clipping_in_dark_and_light() {
+    use crate::g2::plugin_settings::{seam::Tokens, view::PluginsPane};
+    use crate::{list::bench, window::window_controls::tests::drive::catalog};
+    use gpui::{px, size};
+    use std::{borrow::Cow, rc::Rc};
+
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap();
+    let mut app = bench::real_cx();
+    app.update(|cx| {
+        cx.text_system()
+            .add_fonts(vec![Cow::Borrowed(
+                include_bytes!("../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice(),
+            )])
+            .unwrap();
+    });
+
+    let open = |app: &mut gpui::TestAppContext,
+                theme_name: &str,
+                locale: &str,
+                base: u32,
+                width: f32,
+                state: Page| {
+        let theme =
+            crate::palette::Theme::from_text(palettes.get(theme_name).unwrap().as_str().unwrap());
+        app.update(|cx| cx.set_global(theme));
+        let cat = if locale == "pseudo" {
+            catalog("pseudo")
+        } else {
+            super::page_tests::english()
+        };
+        let wire = Rc::new(Recorder::default());
+        let mut plugins = builtins("{}");
+        plugins
+            .iter_mut()
+            .find(|p| p.manifest.id == AIRDROP)
+            .unwrap()
+            .enabled = true;
+        let mut p = PluginsPage::new(cat.clone());
+        p.receive(&super::page_tests::listing(1, plugins));
+        go(&mut p, &wire, AIRDROP);
+        p.key(Key::Enter, wire.as_ref());
+        p.set_airdrop(state);
+        let (pane, mut cx) = app.add_window_view(|window, cx| {
+            let palette = crate::list::Palette::inherited(&window.text_style(), theme);
+            let mut pane = PluginsPane::new(cat, wire, Tokens::interim(&palette), 0., cx);
+            pane.page = p;
+            pane.input_typeface = bench::bench_typeface().at_base(base);
+            pane.pane_width = Some(width);
+            pane
+        });
+        cx.simulate_resize(size(px(width), px(720.)));
+        cx.update(|window, cx| window.draw(cx));
+        (pane, cx)
+    };
+
+    for theme_name in ["tokyo-night", "catppuccin-latte"] {
+        for locale in ["en", "pseudo"] {
+            let state = Page {
+                receiving: true,
+                audience: "everyone",
+                ..ready()
+            };
+            let (pane, mut cx) = open(&mut app, theme_name, locale, 20, 302., state);
+            cx.update(|window, cx| {
+                let pane = pane.read(cx);
+                let row_h = crate::g2::settings_pages::geometry::Scale::at(&pane.input_typeface)
+                    .row
+                    .max(crate::controls::HIT_MIN);
+                let folder_idx = pane
+                    .page()
+                    .rows()
+                    .iter()
+                    .position(|r| r.id() == FOLDER_ID)
+                    .expect("AirDrop folder row");
+                let receiving_idx = pane
+                    .page()
+                    .rows()
+                    .iter()
+                    .position(|r| r.id() == RECEIVING_ID)
+                    .expect("AirDrop receiving row");
+                let folder_row = pane.probe.bounds(&format!("row:{FOLDER_ID}")).unwrap();
+                let folder_val = pane
+                    .probe
+                    .bounds(&format!("value:{folder_idx}"))
+                    .or_else(|| pane.probe.bounds(&format!("fact-test:{folder_idx}:2")))
+                    .expect("folder value bounds");
+                let run = gpui::TextRun {
+                    len: "Downloads".len(),
+                    font: pane.input_typeface.font.clone(),
+                    color: Default::default(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let downloads_w = window
+                    .text_system()
+                    .layout_line("Downloads", pane.input_typeface.body, &[run], None)
+                    .width;
+                assert!(
+                    folder_val.size.width >= downloads_w,
+                    "{theme_name} {locale}: Downloads value clipped ({:?} < {:?})",
+                    folder_val.size.width,
+                    downloads_w
+                );
+                assert!(
+                    folder_row.size.height > px(row_h),
+                    "{theme_name} {locale}: narrow AirDrop folder row should stack ({folder_row:?})"
+                );
+                assert!(
+                    folder_val.right() <= folder_row.right(),
+                    "{theme_name} {locale}: folder value overflows row ({folder_val:?} vs {folder_row:?})"
+                );
+                let receiving_row = pane.probe.bounds(&format!("row:{RECEIVING_ID}")).unwrap();
+                let receiving_val = pane
+                    .probe
+                    .bounds(&format!("value:{receiving_idx}"))
+                    .or_else(|| pane.probe.bounds(&format!("trigger:{receiving_idx}")))
+                    .expect("receiving value bounds");
+                assert!(
+                    receiving_row.size.height > px(row_h),
+                    "{theme_name} {locale}: narrow AirDrop Receiving row should stack ({receiving_row:?})"
+                );
+                assert!(
+                    receiving_val.right() <= receiving_row.right(),
+                    "{theme_name} {locale}: receiving value overflows row"
+                );
+            });
+            cx.update(|window, _| window.remove_window());
+        }
+    }
+
+    // Standard wide desktop width (1280x800, text 14 -> pane ~588px) keeps AirDrop folder single-line.
+    let (pane, mut cx) = open(&mut app, "tokyo-night", "en", 14, 588., ready());
+    cx.update(|_, cx| {
+        let pane = pane.read(cx);
+        let row_h = crate::g2::settings_pages::geometry::Scale::at(&pane.input_typeface)
+            .row
+            .max(crate::controls::HIT_MIN);
+        let folder_row = pane.probe.bounds(&format!("row:{FOLDER_ID}")).unwrap();
+        assert!(
+            (folder_row.size.height - px(row_h)).abs() <= px(0.5),
+            "wide 1280 text-14 AirDrop folder must stay single-line: {folder_row:?}"
+        );
+    });
+    cx.update(|window, _| window.remove_window());
 }

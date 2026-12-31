@@ -165,17 +165,20 @@ impl Writer {
         true
     }
 
-    /// Writes what is queued before the window goes, waiting no later than `until`.
-    pub(crate) fn flush(&mut self, until: Instant) {
+    /// Queues a flush marker without blocking and returns its receiver while a worker is live.
+    pub(crate) fn begin_flush(&mut self) -> Option<mpsc::Receiver<()>> {
         #[cfg(test)]
         if self.hold {
-            return;
+            return None;
         }
-        let Some(queue) = &self.queue else { return };
+        let queue = self.queue.as_ref()?;
         let (written, wait) = mpsc::channel();
-        if queue.send(Message::Flush(written)).is_ok() {
-            let _ = wait.recv_timeout(until.saturating_duration_since(Instant::now()));
-        }
+        queue.send(Message::Flush(written)).ok()?;
+        Some(wait)
+    }
+
+    /// Retires patches the worker finished before or during a flush.
+    pub(crate) fn finish_flush(&mut self) {
         self.retire();
     }
 
@@ -204,10 +207,64 @@ impl Writer {
     }
 }
 
+/// Nonblocking poll handle for closing folder-state and settings writes under one shared deadline.
+pub(crate) struct PendingWrites {
+    folder: Option<mpsc::Receiver<()>>,
+    settings: Option<mpsc::Receiver<()>>,
+    deadline: Instant,
+}
+
+impl PendingWrites {
+    pub(crate) fn new(
+        folder: Option<mpsc::Receiver<()>>,
+        settings: Option<mpsc::Receiver<()>>,
+        deadline: Instant,
+    ) -> Option<Self> {
+        if folder.is_none() && settings.is_none() {
+            return None;
+        }
+        Some(Self {
+            folder,
+            settings,
+            deadline,
+        })
+    }
+
+    pub(crate) fn poll(&mut self, now: Instant) -> bool {
+        if let Some(rx) = &self.folder
+            && !matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty))
+        {
+            self.folder = None;
+        }
+        if let Some(rx) = &self.settings
+            && !matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty))
+        {
+            self.settings = None;
+        }
+        if now >= self.deadline {
+            self.folder = None;
+            self.settings = None;
+        }
+        self.folder.is_some() || self.settings.is_some()
+    }
+
+    pub(crate) fn deadline(&self) -> Option<Instant> {
+        (self.folder.is_some() || self.settings.is_some()).then_some(self.deadline)
+    }
+}
+
 impl crate::state::Shell {
-    pub(crate) fn flush_folder_state(&mut self, until: Instant) {
+    pub(crate) fn begin_folder_state_flush(&mut self) -> Option<mpsc::Receiver<()>> {
+        self.panes
+            .iter()
+            .flatten()
+            .next()
+            .and_then(|host| host.nav.writer.borrow_mut().begin_flush())
+    }
+
+    pub(crate) fn finish_folder_state_flush(&mut self) {
         if let Some(host) = self.panes.iter().flatten().next() {
-            host.nav.writer.borrow_mut().flush(until);
+            host.nav.writer.borrow_mut().finish_flush();
         }
     }
 }

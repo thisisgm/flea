@@ -84,13 +84,16 @@ impl Shell {
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.lifecycle.begin_close() {
             self.network_shutdown(cx);
+            if let Some(drain) = self.unlock_shutdown(cx) {
+                drain.schedule(cx);
+            }
             self.presentation.close();
             self.sync_search_coverage();
             self.stop_selection_previews(window, cx);
             self.deadlines = [None, None];
             self.dual_focus.retire.cancel();
             self.stop_tabs();
-            self.finish_state_writes();
+            self.finish_state_writes_interactive(cx);
             self.strip.catchers.close(cx);
             for host in self.panes.iter_mut().flatten() {
                 host.list.borrow().pictures.flush_retired(window, cx);

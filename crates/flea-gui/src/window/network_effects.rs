@@ -1,6 +1,10 @@
 //! What the service and the card ask of the window: navigation, status, share browsing, peeks and bookmark writes.
 use super::*;
 
+#[cfg(test)]
+#[path = "network_peek_tests.rs"]
+mod peek_tests;
+
 // The status lane's owner for a network connection still opening, apart from every pane and job owner.
 const NETWORK_OPENING: u64 = 1 << 34;
 
@@ -209,7 +213,7 @@ impl Shell {
         });
     }
 
-    /// A bounded directory read off the UI thread; the service drops it unless its generation and path still match.
+    /// A bounded directory read on a dedicated OS thread; the service drops it unless its generation and path still match.
     fn network_peek(
         &mut self,
         generation: u64,
@@ -221,22 +225,9 @@ impl Shell {
             return;
         };
         let service = network.service.clone();
-        let reading_path = path.clone();
-        let read = cx.background_executor().spawn(async move {
-            match std::fs::read_dir(&reading_path) {
-                Ok(entries) => (
-                    entries
-                        .filter_map(Result::ok)
-                        .take(count)
-                        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                        .collect::<Vec<_>>(),
-                    false,
-                ),
-                Err(_) => (Vec::new(), true),
-            }
-        });
+        let ready = crate::window::network_peek::read_dir(path.clone(), count);
         let task = cx.spawn(async move |_, cx| {
-            let (names, failed) = read.await;
+            let (names, failed) = ready.recv().await.unwrap_or_else(|_| (Vec::new(), true));
             let login = std::env::var("USER").unwrap_or_default();
             service.update(cx, |service, cx| {
                 let now = service.now(cx);
@@ -244,8 +235,7 @@ impl Shell {
             });
         });
         if let Some(network) = self.network() {
-            network.tasks.retain(|task| !task.is_ready());
-            network.tasks.push(task);
+            network.peek = Some(task);
         }
     }
 

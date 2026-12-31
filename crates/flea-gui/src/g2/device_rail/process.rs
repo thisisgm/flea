@@ -6,21 +6,26 @@ mod input;
 mod output;
 #[path = "process_slot.rs"]
 mod slot;
+#[path = "process_sys.rs"]
+mod sys;
 use async_channel::{Receiver, Sender};
 use input::Input;
 use output::Pipe;
 pub(crate) use slot::Cancel;
-#[cfg(test)]
-pub use slot::KillProbe;
 pub use slot::Slot;
+#[cfg(test)]
+pub use slot::{HeldSpawn, KillProbe};
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+#[cfg(test)]
+use sys::{kill, set_signal_hook};
+use sys::{kill_group, leader_exited};
 
 /// The most output kept from one stream; the rest is drained and dropped.
 pub const OUTPUT_CAP: usize = 1 << 20;
@@ -30,6 +35,9 @@ pub const MISSING: i32 = -2;
 
 /// Escaped descendants cannot hold the runner after the direct child exits.
 const DRAIN_AFTER_EXIT: Duration = Duration::from_millis(100);
+/// Bounded retry window when shutdown kill races an in-flight spawn or contended child lock.
+pub(crate) const KILL_RETRY_BOUND: Duration = Duration::from_millis(50);
+pub(crate) const KILL_RETRY_SLICE: Duration = Duration::from_millis(2);
 
 #[cfg(test)]
 #[path = "process_withhold_tests.rs"]
@@ -98,30 +106,11 @@ pub enum Event {
 pub(super) struct Control {
     pub(super) kill: AtomicBool,
     withhold: AtomicBool,
-    bell: output::Bell,
+    pub(super) bell: output::Bell,
+    /// True while command.spawn() and initial pid publication are in flight on the worker thread.
+    pub(super) spawning: Mutex<bool>,
     /// The unreaped child's pid; its group is signalled only under this lock, so the id cannot be reused.
-    child: Mutex<Option<u32>>,
-}
-
-impl Control {
-    fn child(&self) -> std::sync::MutexGuard<'_, Option<u32>> {
-        self.child.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Signals the group on the caller's thread without blocking on a stalled spawn, keeping the lock across kill_group so the pid cannot be reaped and reused.
-    fn kill(&self) {
-        self.kill.store(true, Ordering::SeqCst);
-        let guard = match self.child.try_lock() {
-            Ok(guard) => Some(guard),
-            Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => None,
-        };
-        if let Some(pid) = guard.as_deref().copied().flatten() {
-            kill_group(pid);
-        }
-        drop(guard);
-        self.bell.ring();
-    }
+    pub(super) child: Mutex<Option<u32>>,
 }
 
 /// The running job's controls and its event stream.
@@ -147,6 +136,11 @@ impl Handle {
         self.control.kill();
     }
 
+    /// Nonblocking shutdown kill attempt: returns true once signalled or no spawn is in flight.
+    pub fn try_kill_nonblocking(&self) -> bool {
+        self.control.try_kill_nonblocking()
+    }
+
     pub(crate) fn cancel(&self) -> Cancel {
         Cancel(self.control.clone())
     }
@@ -162,6 +156,26 @@ impl Handle {
                 control: control.clone(),
             },
             send,
+            KillProbe(control),
+        )
+    }
+
+    /// A handle whose in-flight spawn guard remains held until the returned guard is dropped.
+    #[cfg(test)]
+    pub fn with_held_spawn() -> (Self, Sender<Event>, HeldSpawn, KillProbe) {
+        let (send, events) = async_channel::unbounded();
+        let control = Arc::<Control>::default();
+        *control
+            .spawning
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+        (
+            Self {
+                events,
+                control: control.clone(),
+            },
+            send,
+            HeldSpawn(control.clone()),
             KillProbe(control),
         )
     }
@@ -229,8 +243,10 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     } else {
         Stdio::null()
     });
-    // Killed before it ran, as by an app that is quitting.
+    // Mark spawn in flight before checking kill so a concurrent quit retries until the pid is visible or reaped.
+    let spawn_guard = control.begin_spawn();
     if control.kill.load(Ordering::SeqCst) {
+        drop(spawn_guard);
         let _ = send.send_blocking(Event::Exited(Outcome::code(-1)));
         return;
     }
@@ -238,6 +254,7 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     let mut child = match spawned {
         Ok(child) => child,
         Err(error) => {
+            drop(spawn_guard);
             let missing = error.kind() == io::ErrorKind::NotFound;
             let _ = send.send_blocking(Event::Exited(Outcome {
                 code: if missing { MISSING } else { -1 },
@@ -250,11 +267,19 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     {
         let mut held = control.child();
         *held = Some(child.id());
-        // If kill() raced during spawn() or while taking the lock, end the new group immediately.
+        // If kill() raced during spawn() or while taking the lock, end and reap the child immediately.
         if control.kill.load(Ordering::SeqCst) {
             kill_group(child.id());
+            let _ = child.kill();
+            *held = None;
+            drop(held);
+            let _ = child.wait();
+            drop(spawn_guard);
+            let _ = send.send_blocking(Event::Exited(Outcome::code(-1)));
+            return;
         }
     }
+    drop(spawn_guard);
     let _ = send.send_blocking(Event::Started);
     let mut input = Input::new(child.stdin.take(), job.stdin.take());
     let mut pipes = match output::pipes(&mut child) {
@@ -328,52 +353,4 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
         stderr,
     };
     let _ = send.send_blocking(Event::Exited(outcome));
-}
-
-unsafe extern "C" {
-    fn kill(pid: i32, sig: i32) -> i32;
-    fn waitid(kind: i32, id: u32, info: *mut std::ffi::c_void, options: i32) -> i32;
-}
-
-const SIGKILL: i32 = 9;
-
-/// Observe a Linux child without reaping it, keeping its process group id reserved.
-fn leader_exited(pid: u32) -> io::Result<bool> {
-    const P_PID: i32 = 1;
-    const WNOHANG: i32 = 1;
-    const WEXITED: i32 = 4;
-    const WNOWAIT: i32 = 0x01000000;
-    // Linux siginfo_t is 128 bytes; u64 supplies its required alignment.
-    let mut info = [0u64; 16];
-    // SAFETY: pid is our unreaped child; info holds the entire siginfo_t the call writes.
-    let rc = unsafe {
-        waitid(
-            P_PID,
-            pid,
-            info.as_mut_ptr().cast(),
-            WEXITED | WNOHANG | WNOWAIT,
-        )
-    };
-    if rc == 0 {
-        // Linux clears si_signo when no exit is available, as in clip::own::owner_live.
-        Ok(info[0] != 0)
-    } else {
-        let error = io::Error::last_os_error();
-        if error.kind() == io::ErrorKind::Interrupted {
-            Ok(false)
-        } else {
-            Err(error)
-        }
-    }
-}
-
-/// SIGKILL to the child's group; a pid that is not a real leader above 1 is never signalled.
-fn kill_group(pid: u32) {
-    let Ok(leader) = i32::try_from(pid) else {
-        return;
-    };
-    if leader > 1 {
-        // SAFETY: kill(2) takes plain integers, and a negative leader above 1 names only that group.
-        unsafe { kill(-leader, SIGKILL) };
-    }
 }

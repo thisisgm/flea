@@ -299,3 +299,6 @@ fn a_stop_never_written_holds_a_sigterm_only_until_the_bound() {
         "{took:?}"
     );
 }
+
+#[path = "airdrop_shared_flush_tests.rs"]
+mod flush_tests;

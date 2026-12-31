@@ -16,7 +16,11 @@ impl Rows<'_> {
         let ink = self.ink;
         let colors = ink.controls;
         let slot = row.index.min(6);
-        let mut dot_ink = ink.tags[slot];
+        let mut dot_ink = if line.lifted {
+            ink.focused_tags()[slot]
+        } else {
+            ink.tags[slot]
+        };
         dot_ink.a = 1.;
         let default_name = self.text(row);
         let custom_name = row.value.resolve(&self.view.panel.catalog);

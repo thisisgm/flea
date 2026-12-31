@@ -1,6 +1,8 @@
 use super::{Kind, Row, SettingsView, Text, LABEL_LINES};
 use gpui::{px, Font, FontWeight, SharedString, TextRun, Window};
 
+const EXPANDED_LABEL_LINES: usize = 5;
+
 impl SettingsView {
     /// Measures already laid-out lines, reusing their precomputed room, label, summary, and hint layout.
     pub(in crate::g2::settings_pages) fn measure_lines(
@@ -13,6 +15,9 @@ impl SettingsView {
             .iter()
             .map(|line| {
                 let row = line.row;
+                if row.kind == Kind::Group {
+                    return self.heading_lines(row, line.section.as_deref(), width, window);
+                }
                 if row.kind == Kind::KeyPreview {
                     return row.items.len().div_ceil(line.key_columns);
                 }
@@ -25,9 +30,8 @@ impl SettingsView {
                         .room
                         .unwrap_or_else(|| self.room(row, line.segment, width, window));
                     let label = line.label_lines.max(1);
-                    if room.stacked {
-                        let value = row.value.resolve(&self.panel.catalog);
-                        return label + self.body_lines(&value, room.value, window);
+                    if let Some(extra) = self.stacked_lines(row, room, window) {
+                        return label + extra;
                     }
                     let summary = if matches!(row.value, Text::List(_)) {
                         line.summary
@@ -104,6 +108,16 @@ impl SettingsView {
         if f32::from(one.width) <= room {
             return (1, None);
         }
+        let allow_more = room >= self.panel.scale.of(100.)
+            && (matches!(row.kind, Kind::Check | Kind::Fact)
+                || (row.kind == Kind::Action
+                    && !matches!(row.value, Text::List(_))
+                    && row.id != "startFolder"));
+        let max_lines = if allow_more {
+            EXPANDED_LABEL_LINES
+        } else {
+            LABEL_LINES
+        };
         window
             .text_system()
             .shape_text(
@@ -118,15 +132,15 @@ impl SettingsView {
                     .iter()
                     .map(|line| line.wrap_boundaries().len() + 1)
                     .sum::<usize>();
-                if count <= LABEL_LINES {
+                if count <= max_lines {
                     return (count, None);
                 }
                 if room < self.panel.scale.of(80.) {
                     return (1, None);
                 }
-                let limit_byte = wrap_limit_byte(&lines, label.len());
-                match self.elide_to_limit(&label, bold, room, limit_byte, window) {
-                    Some(elided) => (LABEL_LINES, Some(elided)),
+                let limit_byte = wrap_limit_byte(&lines, label.len(), max_lines);
+                match self.elide_to_limit(&label, bold, room, limit_byte, max_lines, window) {
+                    Some(elided) => (max_lines, Some(elided)),
                     None => (1, None),
                 }
             })
@@ -175,48 +189,113 @@ impl SettingsView {
         bold: Option<(usize, usize)>,
         room: f32,
         limit_byte: usize,
+        max_lines: usize,
         window: &Window,
     ) -> Option<String> {
-        use unicode_segmentation::UnicodeSegmentation;
-        let prefix = label.get(..limit_byte).unwrap_or(label);
-        let mut cuts: Vec<usize> = prefix.grapheme_indices(true).map(|(i, _)| i).collect();
-        cuts.push(prefix.len());
-        let width = Some(px(room.max(1.)));
-        for &end in cuts.iter().rev() {
-            let trimmed = prefix[..end].trim_end();
-            if trimmed.is_empty() {
-                break;
-            }
-            let candidate = format!("{trimmed}\u{2026}");
-            let runs = self.label_runs(&candidate, bold);
-            let Ok(lines) = window.text_system().shape_text(
-                candidate.clone().into(),
-                self.typeface.body,
-                &runs,
-                width,
-                None,
-            ) else {
-                continue;
-            };
-            let count: usize = lines
-                .iter()
-                .map(|line| line.wrap_boundaries().len() + 1)
-                .sum();
-            if count <= LABEL_LINES {
-                return Some(candidate);
-            }
-        }
-        None
+        elide_prefix(
+            label,
+            self.typeface.body,
+            room,
+            limit_byte,
+            max_lines,
+            |candidate| self.label_runs(candidate, bold),
+            window,
+        )
     }
 }
 
-fn wrap_limit_byte(lines: &[gpui::WrappedLine], total_len: usize) -> usize {
+fn elide_prefix(
+    text: &str,
+    size: gpui::Pixels,
+    room: f32,
+    limit_byte: usize,
+    max_lines: usize,
+    runs_for: impl Fn(&str) -> Vec<TextRun>,
+    window: &Window,
+) -> Option<String> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let prefix = text.get(..limit_byte).unwrap_or(text);
+    let mut cuts: Vec<usize> = prefix.grapheme_indices(true).map(|(i, _)| i).collect();
+    cuts.push(prefix.len());
+    let width = Some(px(room.max(1.)));
+    for &end in cuts.iter().rev() {
+        let trimmed = prefix[..end].trim_end();
+        if trimmed.is_empty() {
+            break;
+        }
+        let candidate = format!("{trimmed}\u{2026}");
+        let runs = runs_for(&candidate);
+        let Ok(lines) =
+            window
+                .text_system()
+                .shape_text(candidate.clone().into(), size, &runs, width, None)
+        else {
+            continue;
+        };
+        let count: usize = lines
+            .iter()
+            .map(|line| line.wrap_boundaries().len() + 1)
+            .sum();
+        if count <= max_lines {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Elides `text` with a trailing ellipsis so wrapping inside `max_w` stays within `max_lines`.
+pub(in crate::g2) fn elide_wrapped_text(
+    text: &str,
+    font: &Font,
+    size: gpui::Pixels,
+    max_w: f32,
+    max_lines: usize,
+    window: &Window,
+) -> Option<String> {
+    if text.is_empty() || max_lines == 0 {
+        return None;
+    }
+    let width = Some(px(max_w.max(1.)));
+    let runs_for = |s: &str| {
+        vec![TextRun {
+            len: s.len(),
+            font: font.clone(),
+            color: Default::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        }]
+    };
+    let Ok(lines) = window.text_system().shape_text(
+        SharedString::from(text.to_owned()),
+        size,
+        &runs_for(text),
+        width,
+        None,
+    ) else {
+        return None;
+    };
+    let total: usize = lines
+        .iter()
+        .map(|line| line.wrap_boundaries().len() + 1)
+        .sum();
+    if total <= max_lines {
+        return None;
+    }
+    let limit_byte = wrap_limit_byte(&lines, text.len(), max_lines);
+    Some(
+        elide_prefix(text, size, max_w, limit_byte, max_lines, runs_for, window)
+            .unwrap_or_else(|| "\u{2026}".to_owned()),
+    )
+}
+
+fn wrap_limit_byte(lines: &[gpui::WrappedLine], total_len: usize, max_lines: usize) -> usize {
     let mut seen_lines = 0usize;
     let mut offset = 0usize;
     for line in lines {
         let wrapped = line.wrap_boundaries();
-        if seen_lines + wrapped.len() + 1 > LABEL_LINES {
-            if let Some(boundary) = wrapped.get(LABEL_LINES.saturating_sub(seen_lines + 1)) {
+        if seen_lines + wrapped.len() + 1 > max_lines {
+            if let Some(boundary) = wrapped.get(max_lines.saturating_sub(seen_lines + 1)) {
                 let glyph_at = line
                     .unwrapped_layout
                     .runs

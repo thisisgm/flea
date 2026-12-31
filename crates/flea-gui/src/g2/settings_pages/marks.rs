@@ -4,14 +4,18 @@ use super::{
     glyphs,
     seams::Ink,
 };
-use crate::leaf::{Leaf, Painted};
+use crate::leaf::Painted;
 use flea::ui_logic_settings_pages::rows::Master;
 use gpui::{
-    canvas, div, fill, point, prelude::*, px, size, AnyElement, App, Bounds, ClickEvent, Div,
-    FontWeight, HighlightStyle, Hsla, LayoutId, LineLayout, MouseButton, Pixels, SharedString,
-    Style, StyledText, TransformationMatrix, Window,
+    canvas, div, fill, point, prelude::*, px, size, App, Bounds, ClickEvent, Div, FontWeight,
+    HighlightStyle, Hsla, LineLayout, MouseButton, Pixels, SharedString, StyledText,
+    TransformationMatrix, Window,
 };
 use std::{ops::Range, rc::Rc};
+
+mod tracked;
+pub(super) use tracked::tracked_line_count;
+use tracked::Tracked;
 
 #[cfg(test)]
 #[path = "rtl_keycap_match_tests.rs"]
@@ -66,7 +70,7 @@ pub fn spaced(text: &str, spacing: f32) -> Div {
     washed(text, None, false, Hsla::default(), spacing)
 }
 
-fn spaceable(letter: char) -> bool {
+pub(super) fn spaceable(letter: char) -> bool {
     letter.is_ascii()
         || matches!(letter as u32, 0x00C0..=0x024F | 0x0370..=0x03FF | 0x0400..=0x04FF | 0x1E00..=0x1FFF)
 }
@@ -87,6 +91,7 @@ pub fn washed(
             lifted,
             wash,
             spacing,
+            max_width: None,
             letters: Vec::new(),
         }));
     }
@@ -114,6 +119,38 @@ pub fn washed(
         StyledText::new(label.to_owned())
             .with_highlights([highlight(label, start, end, lifted, wash)]),
     )
+}
+
+/// A heading label wrapped inside `max_width` so narrow panes never clip group titles mid-word.
+pub(super) fn washed_wrapped(
+    label: &str,
+    run: Option<(usize, usize)>,
+    lifted: bool,
+    wash: Hsla,
+    spacing: f32,
+    max_width: f32,
+) -> Div {
+    let (start, end) = run.map_or((0, 0), |(start, length)| (start, start + length));
+    if spacing > 0. && label.chars().all(spaceable) {
+        return div().flex().child(Painted(Tracked {
+            label: label.to_owned(),
+            run: (start, end),
+            lifted,
+            wash,
+            spacing,
+            max_width: Some(max_width),
+            letters: Vec::new(),
+        }));
+    }
+    let wrapped = div().w(px(max_width)).whitespace_normal();
+    if run.is_none() {
+        wrapped.child(SharedString::from(label.to_owned()))
+    } else {
+        wrapped.child(
+            StyledText::new(label.to_owned())
+                .with_highlights([highlight(label, start, end, lifted, wash)]),
+        )
+    }
 }
 
 /// A label with its fuzzy-matched UTF-8 byte ranges highlighted.
@@ -217,71 +254,6 @@ fn bidi_wash(label: SharedString, range: Range<usize>, wash: Hsla) -> impl IntoE
     .top_0()
     .left_0()
     .size_full()
-}
-
-/// A spaced label set as CSS letter-spacing sets it: each letter placed at the advances and gaps before it, where a box per letter rounds every advance and gap to the pixel and tracks the label wider than the boards.
-struct Tracked {
-    label: String,
-    run: (usize, usize),
-    lifted: bool,
-    wash: Hsla,
-    spacing: f32,
-    letters: Vec<AnyElement>,
-}
-
-impl Leaf for Tracked {
-    type Prepaint = ();
-
-    fn layout(&mut self, window: &mut Window, cx: &mut App) -> LayoutId {
-        let face = window.text_style();
-        let font_size = face.font_size.to_pixels(window.rem_size());
-        let mut x = 0.;
-        self.letters.clear();
-        for (index, letter) in self.label.chars().enumerate() {
-            let inside = index >= self.run.0 && index < self.run.1;
-            let letter = letter.to_string();
-            let mut run = face.to_run(letter.len());
-            let piece = div().absolute().top_0().left(px(x));
-            let piece = match (inside, self.lifted) {
-                (false, _) => piece,
-                (true, true) => {
-                    run.font.weight = FontWeight::BOLD;
-                    piece.font_weight(FontWeight::BOLD)
-                }
-                (true, false) => piece.bg(self.wash),
-            };
-            let line = window
-                .text_system()
-                .layout_line(&letter, font_size, &[run], None);
-            x += f32::from(line.width) + self.spacing;
-            self.letters
-                .push(piece.child(SharedString::from(letter)).into_any_element());
-        }
-        let letters: Vec<LayoutId> = self
-            .letters
-            .iter_mut()
-            .map(|letter| letter.request_layout(window, cx))
-            .collect();
-        let style = Style {
-            size: size(
-                px(x).into(),
-                face.line_height_in_pixels(window.rem_size()).into(),
-            ),
-            flex_shrink: 0.,
-            ..Style::default()
-        };
-        window.request_layout(style, letters, cx)
-    }
-    fn prepaint(&mut self, _: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        for letter in &mut self.letters {
-            letter.prepaint(window, cx);
-        }
-    }
-    fn paint(&mut self, _: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
-        for letter in &mut self.letters {
-            letter.paint(window, cx);
-        }
-    }
 }
 
 /// The typed run's byte range and its style: bold on the highlighted row, else the accent wash.

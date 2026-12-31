@@ -46,6 +46,8 @@ mod tagnames_tests;
 #[cfg(test)]
 mod tags_tests;
 #[cfg(test)]
+mod tagtheme_lift_tests;
+#[cfg(test)]
 mod tagtheme_tests;
 #[cfg(test)]
 pub(crate) mod testing;

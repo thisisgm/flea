@@ -64,13 +64,20 @@ impl Panel {
 
     /// A wheel turn's travel down the list the pane shows, kept inside the content.
     pub fn wheel(&mut self, travel: f32) {
+        if !travel.is_finite() || travel == 0. {
+            return;
+        }
         if self.query.as_deref().is_some_and(|query| !query.is_empty()) {
             let most = (self.results_height - self.pane.1).max(0.);
             self.results_scroll = (self.results_scroll + travel).clamp(0., most);
             return;
         }
         let most = (self.heights().iter().sum::<f32>() - self.pane.1).max(0.);
-        self.scroll = (self.scroll + travel).clamp(0., most);
+        let next = (self.scroll + travel).clamp(0., most);
+        if next != self.scroll {
+            self.pending_reveal = false;
+            self.scroll = next;
+        }
     }
 
     /// The drawn results' heights and the lines the highlighted one shows on; returns the scroll they are drawn at.

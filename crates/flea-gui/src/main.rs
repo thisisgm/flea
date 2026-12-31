@@ -299,6 +299,7 @@ fn main() {
         });
     drop(server.take());
     window::glass_tag::stop();
+    flea_gui::g2::device_rail::view::teardown_rollbacks();
     flea_gui::g2::doc_preview::reap();
     flea_gui::g2::send_share::settle_stops();
     // A quit can end the event loop before any window drops, so the AirDrop CLI releases its leases here, within the bound.

@@ -108,6 +108,16 @@ impl Probe {
         self.0.borrow().get(id).copied()
     }
 
+    #[cfg(test)]
+    pub(crate) fn keys_with_prefix(&self, prefix: &str) -> Vec<String> {
+        self.0
+            .borrow()
+            .keys()
+            .filter(|k| k.starts_with(prefix) && !k.ends_with(":mask"))
+            .cloned()
+            .collect()
+    }
+
     pub fn rect(&self, id: &str) -> String {
         self.0
             .borrow()
@@ -163,6 +173,20 @@ impl Probe {
 
 pub(super) fn row_probe(view: &super::SettingsView, id: &str) -> Div {
     view.probe.attach(div(), format!("row:{id}"))
+}
+
+#[cfg(test)]
+pub(super) fn focus_cue<E: ParentElement>(
+    view: &super::SettingsView,
+    row: E,
+    id: &str,
+    selected: bool,
+) -> E {
+    if selected {
+        view.probe.attach(row, format!("focus-cue:{id}"))
+    } else {
+        row
+    }
 }
 
 #[derive(Default)]

@@ -108,7 +108,10 @@ pub fn announce_for(stored: Stored, omarchy_base: u32, preset: &str) -> Text {
 
 // The status bar sentence for the current size and its way back; an empty reset key leaves the way back out.
 pub fn announce(stored: Stored, omarchy_base: u32, reset: &str) -> Text {
-    let px = Text::data(format!("{}px", effective(stored, omarchy_base)));
+    let px = Text::args(
+        "settings.display.px",
+        vec![Text::number(effective(stored, omarchy_base).to_string())],
+    );
     if following(stored) {
         return Text::args("settings.textsize.follows_omarchy", vec![px]);
     }

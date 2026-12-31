@@ -57,12 +57,12 @@ fn pvset_repro_size_sheet_announces_through_the_painted_footer(cx: &mut TestAppC
     for (query, expected) in [
         (
             "l a r g e r",
-            "Text size 16px. Ctrl+Shift+0 follows system again",
+            "Text size 16 px. Ctrl+Shift+0 follows system again",
         ),
-        ("r e s e t", "Text size follows system, 14px"),
+        ("r e s e t", "Text size follows system, 14 px"),
         (
             "s m a l l e r",
-            "Text size 12px. Ctrl+Shift+0 follows system again",
+            "Text size 12 px. Ctrl+Shift+0 follows system again",
         ),
     ] {
         shell.update_in(&mut cx, |shell, window, cx| shell.open_sheet(window, cx));

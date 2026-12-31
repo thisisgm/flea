@@ -45,7 +45,7 @@ pub(crate) struct Shared {
     writes: Vec<Write>,
     // Closes once the window's last look, ask or write has run, so the next one waits for it.
     pub(super) io: Option<async_channel::Receiver<()>>,
-    // A unit test's window writes each change at once, as its chain would before another window looks.
+    pub(super) executor: Option<gpui::BackgroundExecutor>,
     #[cfg(test)]
     inline: bool,
 }
@@ -92,6 +92,7 @@ impl Default for Shared {
             unwritten: &UNWRITTEN,
             writes: Vec::new(),
             io: None,
+            executor: None,
             #[cfg(test)]
             inline: false,
         }
@@ -146,6 +147,7 @@ impl Shared {
             unwritten: Box::leak(Box::new(AtomicUsize::new(0))),
             writes: Vec::new(),
             io: None,
+            executor: None,
             inline: true,
         }
     }

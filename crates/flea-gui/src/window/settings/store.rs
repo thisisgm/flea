@@ -1,13 +1,7 @@
 //! Settings writes use the core CLI's locked merge; re-reads and child processes stay off the UI thread.
 use crate::g2::settings_pages::seams::Store;
 use flea::{jsondoc::Json, ui_logic_settings_pages::Text};
-use std::{
-    cell::RefCell,
-    path::PathBuf,
-    rc::Rc,
-    sync::mpsc,
-    time::{Duration, Instant},
-};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::mpsc, time::Duration};
 
 #[cfg(test)]
 #[path = "close_tests.rs"]
@@ -80,12 +74,13 @@ pub struct Worker {
 }
 
 /// Closes once every write queued before the worker was dropped is on disk.
-pub(super) struct Landed(mpsc::Receiver<()>);
+pub(super) struct Landed(pub(super) mpsc::Receiver<()>);
 
 impl Landed {
     /// Call after dropping the worker, which ends its queue; true when every write landed by `until`.
-    pub(super) fn wait(self, until: Instant) -> bool {
-        let left = until.saturating_duration_since(Instant::now());
+    #[cfg(test)]
+    pub(super) fn wait(self, until: std::time::Instant) -> bool {
+        let left = until.saturating_duration_since(std::time::Instant::now());
         self.0.recv_timeout(left) == Err(mpsc::RecvTimeoutError::Disconnected)
     }
 }
