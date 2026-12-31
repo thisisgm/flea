@@ -1,7 +1,8 @@
 //! Bounded window-close and app-quit rollback for the unlock card: pending unmount-and-lock legs finish instead of stranding a LUKS container.
-use super::super::process::{Event, Runner, Slot};
+use super::super::process::{Event, Runner, Slot, KILL_RETRY_BOUND, KILL_RETRY_SLICE};
 use super::super::unlock::{Card, Effect as CardEffect, Proc, Stage};
 use super::UnlockView;
+use crate::navigation::folder_state::PendingWrites;
 use async_io::Timer;
 use futures_lite::future;
 use gpui::{App, Global, Task};
@@ -135,15 +136,24 @@ async fn drive_async(shared: SharedDrain) {
     prune_rollbacks();
 }
 
-/// Synchronously drains every active unlock rollback within its 5 s bound, independent of GPUI's 200 ms quit timeout.
-pub fn teardown_rollbacks() {
-    teardown_rollbacks_with(None);
+struct ExpiringRollback {
+    drain: RollbackDrain,
+    retry_until: Instant,
 }
 
-/// Synchronously drains all registered rollbacks plus an optional direct quit drain in one shared event loop.
-pub fn teardown_rollbacks_with(extra: Option<RollbackDrain>) {
+impl ExpiringRollback {
+    fn poll(&mut self) -> bool {
+        let mut done = true;
+        for slot in &mut self.drain.handles {
+            done &= slot.try_kill_nonblocking();
+        }
+        done
+    }
+}
+
+fn take_registered_rollbacks() -> Vec<RollbackDrain> {
     let entries = ACTIVE_ROLLBACKS.with(|list| std::mem::take(&mut *list.borrow_mut()));
-    let mut drains = Vec::with_capacity(entries.len() + usize::from(extra.is_some()));
+    let mut drains = Vec::with_capacity(entries.len());
     for entry in entries {
         // Cancel each async foreground task first so it unregisters its channel waiter before blocking drain starts.
         let task = entry.borrow_mut().task.take();
@@ -152,11 +162,40 @@ pub fn teardown_rollbacks_with(extra: Option<RollbackDrain>) {
             drains.push(drain);
         }
     }
+    drains
+}
+
+/// Synchronously drains every active unlock rollback within its 5 s bound, independent of GPUI's 200 ms quit timeout.
+pub fn teardown_rollbacks() {
+    teardown_rollbacks_with_writes(None, None);
+}
+
+/// Synchronously drains all registered rollbacks, an optional direct quit drain, and pending state writes in one loop.
+pub(crate) fn teardown_rollbacks_with_writes(
+    extra: Option<RollbackDrain>,
+    writes: Option<PendingWrites>,
+) {
+    let mut drains = take_registered_rollbacks();
     if let Some(drain) = extra {
         drains.push(drain);
     }
-    if !drains.is_empty() {
-        RollbackDrain::drain_batch_blocking(drains);
+    if !drains.is_empty() || writes.is_some() {
+        let _ = RollbackDrain::drain_batch_blocking(drains, writes, false);
+    }
+}
+
+/// Waits for pending closing state writes up to their shared deadline.
+#[cfg(test)]
+pub(crate) fn wait_writes_blocking(writes: PendingWrites) {
+    let _ = RollbackDrain::drain_batch_blocking(Vec::new(), Some(writes), false);
+}
+
+/// Waits for closing state writes on interactive close while cooperatively servicing registered rollbacks.
+pub(crate) fn wait_writes_interactive(writes: PendingWrites, cx: &mut App) {
+    let drains = take_registered_rollbacks();
+    let remaining = RollbackDrain::drain_batch_blocking(drains, Some(writes), true);
+    for drain in remaining {
+        drain.schedule(cx);
     }
 }
 
@@ -191,9 +230,20 @@ impl RollbackDrain {
         shared.borrow_mut().task = Some(task);
     }
 
-    /// Drains all active rollback legs concurrently in one shared loop up to each drain's 5 s bound.
-    fn drain_batch_blocking(mut drains: Vec<Self>) {
+    /// Drains active rollback legs, expiring shutdown kill retries, and pending state writes in one shared loop.
+    fn drain_batch_blocking(
+        mut drains: Vec<Self>,
+        mut writes: Option<PendingWrites>,
+        stop_on_writes_done: bool,
+    ) -> Vec<Self> {
+        let mut expiring: Vec<ExpiringRollback> = Vec::new();
         loop {
+            let now = Instant::now();
+            let writes_pending = writes.as_mut().is_some_and(|pending| pending.poll(now));
+            if !writes_pending {
+                writes = None;
+            }
+
             let mut idx = 0;
             while idx < drains.len() {
                 let mut closed = false;
@@ -217,32 +267,66 @@ impl RollbackDrain {
                     drains.swap_remove(idx);
                     continue;
                 }
-                if closed || Instant::now() >= drains[idx].deadline {
-                    let mut expired = drains.swap_remove(idx);
-                    expired.expire_for_shutdown();
+                let now = Instant::now();
+                if closed || now >= drains[idx].deadline {
+                    let expired = drains.swap_remove(idx);
+                    if stop_on_writes_done {
+                        drop(expired);
+                    } else {
+                        expiring.push(ExpiringRollback {
+                            drain: expired,
+                            retry_until: now + KILL_RETRY_BOUND,
+                        });
+                    }
                     continue;
                 }
                 idx += 1;
             }
-            if drains.is_empty() {
-                break;
+
+            let mut eidx = 0;
+            while eidx < expiring.len() {
+                let now = Instant::now();
+                if expiring[eidx].poll() || now >= expiring[eidx].retry_until {
+                    expiring.swap_remove(eidx);
+                } else {
+                    eidx += 1;
+                }
             }
+
+            if stop_on_writes_done {
+                if !writes_pending {
+                    return drains;
+                }
+            } else if drains.is_empty() && expiring.is_empty() && !writes_pending {
+                return drains;
+            }
+
+            let now = Instant::now();
             let earliest = drains
                 .iter()
-                .map(|drain| drain.deadline.saturating_duration_since(Instant::now()))
+                .map(|drain| drain.deadline.saturating_duration_since(now))
+                .chain(
+                    expiring
+                        .iter()
+                        .map(|entry| entry.retry_until.saturating_duration_since(now)),
+                )
+                .chain(
+                    writes
+                        .as_ref()
+                        .and_then(PendingWrites::deadline)
+                        .map(|deadline| deadline.saturating_duration_since(now)),
+                )
                 .min()
                 .unwrap_or(Duration::ZERO);
             if earliest.is_zero() {
                 continue;
             }
-            let wait = earliest.min(ROLLBACK_POLL_SLICE);
-            future::block_on(Timer::after(wait));
-        }
-    }
-
-    fn expire_for_shutdown(&mut self) {
-        for slot in &mut self.handles {
-            slot.kill_for_shutdown();
+            let slice = if expiring.is_empty() {
+                ROLLBACK_POLL_SLICE
+            } else {
+                KILL_RETRY_SLICE
+            };
+            future::block_on(Timer::after(earliest.min(slice)));
         }
     }
 }

@@ -344,3 +344,25 @@ pub(in super::super) fn is_exited(run: &Held) -> bool {
     let guard = run.lock().unwrap();
     guard.exited && guard.pid.is_none()
 }
+
+pub(in super::super) fn has_pidfd(run: &Held) -> bool {
+    run.lock().unwrap().pidfd.is_some()
+}
+
+/// Non-reaping OS exit check matching `gone(&run)` on pidfd kernels and `exited` on fallback runs.
+pub(in super::super) fn process_has_exited(run: &Held) -> bool {
+    let guard = run.lock().unwrap();
+    if guard.exited && guard.pid.is_none() {
+        return true;
+    }
+    let Some(fd) = guard.pidfd else {
+        return false;
+    };
+    let mut exit = PollFd {
+        fd,
+        events: POLLIN,
+        revents: 0,
+    };
+    // SAFETY: one live entry and no wait; the run's lock keeps its descriptor open.
+    unsafe { poll(&mut exit, 1, 0) > 0 }
+}

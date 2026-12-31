@@ -36,8 +36,8 @@ pub const MISSING: i32 = -2;
 /// Escaped descendants cannot hold the runner after the direct child exits.
 const DRAIN_AFTER_EXIT: Duration = Duration::from_millis(100);
 /// Bounded retry window when shutdown kill races an in-flight spawn or contended child lock.
-pub(super) const KILL_RETRY_BOUND: Duration = Duration::from_millis(50);
-pub(super) const KILL_RETRY_SLICE: Duration = Duration::from_millis(2);
+pub(crate) const KILL_RETRY_BOUND: Duration = Duration::from_millis(50);
+pub(crate) const KILL_RETRY_SLICE: Duration = Duration::from_millis(2);
 
 #[cfg(test)]
 #[path = "process_withhold_tests.rs"]
@@ -140,6 +140,11 @@ impl Handle {
     /// Shutdown-only kill that retries briefly across mid-spawn lock contention before process exit.
     pub fn kill_for_shutdown(&self) {
         self.control.kill_for_shutdown();
+    }
+
+    /// Nonblocking shutdown kill attempt: returns true once signalled or no spawn is in flight.
+    pub fn try_kill_nonblocking(&self) -> bool {
+        self.control.try_kill_nonblocking()
     }
 
     pub(crate) fn cancel(&self) -> Cancel {

@@ -389,3 +389,6 @@ fn l8_interactive_async_rollback_expiry_does_not_block_ui_thread(cx: &mut TestAp
     );
     assert_eq!(cx.update(|cx| cx.windows().len()), 1);
 }
+
+#[path = "unlock_rollback_r4_tests.rs"]
+mod r4_tests;

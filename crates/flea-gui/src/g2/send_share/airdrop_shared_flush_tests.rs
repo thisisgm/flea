@@ -67,15 +67,9 @@ impl GatedOwner {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert!(
-            claimed,
-            "peer must acquire lock once writes and runs finish"
-        );
+        assert!(claimed, "peer must acquire lock");
         let seen = Shared::at(self.root.clone()).probe().seen();
-        assert_eq!(
-            seen.card, "New Card",
-            "late owner state write overwrote peer"
-        );
+        assert_eq!(seen.card, "New Card", "late write overwrote peer");
         self.peer.release();
     }
 }
@@ -127,28 +121,16 @@ fn l8_let_go_keeps_lock_on_flush_spawn_error_until_writes_and_run_finish() {
         while !triggered.load(Ordering::SeqCst) && started.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(
-            triggered.load(Ordering::SeqCst),
-            "injected flush-thread spawn failure never executed"
-        );
-        assert!(
-            fx.peer.probe().claim().is_none(),
-            "lock released on flush-thread spawn error while writer and run were both active"
-        );
+        assert!(triggered.load(Ordering::SeqCst), "flush spawn error missed");
+        assert!(fx.peer.probe().claim().is_none(), "lock dropped early");
         if release_writer_first {
             fx.release_writer();
-            assert!(
-                fx.peer.probe().claim().is_none(),
-                "lock released after writer finished while live run was still active"
-            );
+            assert!(fx.peer.probe().claim().is_none(), "lock dropped on run");
             reaped(&run);
         } else {
             reaped(&run);
             std::thread::sleep(Duration::from_millis(60));
-            assert!(
-                fx.peer.probe().claim().is_none(),
-                "lock released after run exited while queued state write was still gated"
-            );
+            assert!(fx.peer.probe().claim().is_none(), "lock dropped on write");
             fx.release_writer();
         }
         fx.claim_new_card();
@@ -254,67 +236,66 @@ fn l8_reaper_and_flush_spawn_failure_fall_back_to_background_executor_for_both_o
 
         if release_writer_first {
             fx.release_writer();
-            for _ in 0..5 {
-                cx.advance_clock(Duration::from_millis(20));
-                cx.run_until_parked();
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            assert!(
-                fx.peer.probe().claim().is_none(),
-                "lock released after writer finished while live run was still active"
-            );
-            reaped(&run);
         } else {
             reaped(&run);
-            for _ in 0..5 {
-                cx.advance_clock(Duration::from_millis(20));
-                cx.run_until_parked();
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            assert!(
-                fx.peer.probe().claim().is_none(),
-                "lock released after run exited while queued state write was still gated"
-            );
+        }
+        for _ in 0..5 {
+            cx.advance_clock(Duration::from_millis(20));
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            fx.peer.probe().claim().is_none(),
+            "lock released while peer resource still active (writer_first={release_writer_first})"
+        );
+        if release_writer_first {
+            reaped(&run);
+        } else {
             fx.release_writer();
         }
 
         assert!(
             pump_until(cx, Duration::from_secs(5), || fx.peer.claim("New Card")),
-            "peer must acquire lock once both queued writes and live run finish on BackgroundExecutor"
+            "peer must acquire lock after dual fallback completes"
         );
         let seen = Shared::at(fx.root.clone()).probe().seen();
-        assert_eq!(
-            seen.card, "New Card",
-            "late owner state write overwrote peer after dual spawn-failure fallback"
-        );
+        assert_eq!(seen.card, "New Card", "late write overwrote peer");
         fx.peer.release();
     }
 }
 
 struct RunWorkerGuard {
     run: super::super::super::airdrop_pids::Held,
+    reap_gate: Option<std::sync::mpsc::Sender<()>>,
     worker: Option<std::thread::JoinHandle<Option<std::process::ExitStatus>>>,
 }
 
 impl RunWorkerGuard {
-    fn finish(&mut self) -> (bool, Option<std::process::ExitStatus>) {
-        let already_exited = super::super::super::airdrop_pids::tests::is_exited(&self.run);
-        if !already_exited {
+    fn finish(&mut self, fallback: bool) -> (bool, Option<std::process::ExitStatus>) {
+        use super::super::super::airdrop_pids::tests::{is_exited, process_has_exited};
+        let exited = if fallback {
+            is_exited(&self.run)
+        } else {
+            process_has_exited(&self.run)
+        };
+        if !exited {
             force_kill(&self.run);
         }
+        self.reap_gate.take();
         let status = self
             .worker
             .take()
             .and_then(|worker| worker.join().ok())
             .flatten();
-        (already_exited, status)
+        (exited, status)
     }
 }
 
 impl Drop for RunWorkerGuard {
     fn drop(&mut self) {
+        self.reap_gate.take();
         if self.worker.is_some() {
-            let _ = self.finish();
+            let _ = self.finish(false);
         }
     }
 }
@@ -323,56 +304,83 @@ impl Drop for RunWorkerGuard {
 fn l8_reaper_spawn_failure_still_escalates_sigterm_ignoring_run_on_executor(
     cx: &mut gpui::TestAppContext,
 ) {
+    use super::super::super::airdrop_pids::{
+        started_fallback,
+        tests::{has_pidfd, is_exited},
+    };
     cx.scheduler().allow_parking();
     let executor = cx.background_executor().clone();
-    let mut fx = GatedOwner::new("l6-reap-esc");
-    fx.owner.executor = Some(executor.clone());
-    let mut radio = fx.owner.let_go();
-    let flush_failed = Arc::new(AtomicBool::new(false));
-    let reap_failed = Arc::new(AtomicBool::new(false));
-    radio.fail_flush_spawn(flush_failed.clone());
+    for fallback in [false, true] {
+        let mut fx = GatedOwner::new(if fallback {
+            "l6-reap-fb"
+        } else {
+            "l6-reap-esc"
+        });
+        fx.owner.executor = Some(executor.clone());
+        let mut radio = fx.owner.let_go();
+        let flush_failed = Arc::new(AtomicBool::new(false));
+        let reap_failed = Arc::new(AtomicBool::new(false));
+        radio.fail_flush_spawn(flush_failed.clone());
 
-    let mut pids = Pids::default();
-    pids.fail_reap_spawn(reap_failed.clone());
-    let run = pids.claim(Proc::Radio, 1);
-    let child = TermIgnoringChild::spawn();
-    started(&run, child.id());
+        let mut pids = Pids::default();
+        pids.fail_reap_spawn(reap_failed.clone());
+        let run = pids.claim(Proc::Radio, 1);
+        let child = TermIgnoringChild::spawn();
+        if fallback {
+            started_fallback(&run, child.id());
+        } else {
+            started(&run, child.id());
+        }
 
-    let worker_run = run.clone();
-    let mut worker_guard = RunWorkerGuard {
-        run: run.clone(),
-        worker: Some(std::thread::spawn(move || {
-            let mut child = child;
-            wait_and_reap_status(&worker_run, child.child_mut())
-        })),
-    };
+        // Gate the waiter before child.wait() on pidfd kernels to prove release works before waiter reap.
+        let gate_waiter = !fallback && has_pidfd(&run);
+        let (reap_gate_tx, reap_gate_rx) = std::sync::mpsc::channel::<()>();
+        let worker_run = run.clone();
+        let mut worker_guard = RunWorkerGuard {
+            run: run.clone(),
+            reap_gate: gate_waiter.then_some(reap_gate_tx),
+            worker: Some(std::thread::spawn(move || {
+                let mut child = child;
+                if gate_waiter {
+                    let _ = reap_gate_rx.recv_timeout(Duration::from_secs(5));
+                }
+                wait_and_reap_status(&worker_run, child.child_mut())
+            })),
+        };
 
-    pids.close_within_with_executor(Duration::from_millis(120), radio.executor(), move || {
-        radio.announced()
-    });
-    assert!(reap_failed.load(Ordering::SeqCst));
-    assert!(pump_until(cx, Duration::from_secs(3), || {
-        flush_failed.load(Ordering::SeqCst)
-    }));
-    fx.release_writer();
-    cx.run_until_parked();
-    assert!(
-        fx.peer.probe().claim().is_none(),
-        "lock must stay held while SIGTERM-ignoring run is still alive"
-    );
+        pids.close_within_with_executor(Duration::from_millis(120), radio.executor(), move || {
+            radio.announced()
+        });
+        assert!(reap_failed.load(Ordering::SeqCst));
+        assert!(pump_until(cx, Duration::from_secs(3), || {
+            flush_failed.load(Ordering::SeqCst)
+        }));
+        fx.release_writer();
+        cx.run_until_parked();
+        assert!(
+            fx.peer.probe().claim().is_none(),
+            "fallback={fallback}: lock must stay held while run is alive"
+        );
 
-    let claimed = pump_until(cx, Duration::from_secs(5), || fx.peer.claim("New Card"));
-    let (exited_before_claim, status) = worker_guard.finish();
-    assert!(
-        claimed,
-        "BackgroundExecutor reaper fallback must escalate SIGTERM-ignoring run to SIGKILL and release lock"
-    );
-    assert!(
-        exited_before_claim,
-        "peer acquired lock while SIGTERM-ignoring child had not exited yet"
-    );
-    assert_eq!(status.and_then(|s| s.signal()), Some(9));
-    let seen = Shared::at(fx.root.clone()).probe().seen();
-    assert_eq!(seen.card, "New Card");
-    fx.peer.release();
+        let claimed = pump_until(cx, Duration::from_secs(5), || fx.peer.claim("New Card"));
+        if gate_waiter {
+            assert!(!is_exited(&run), "pidfd waiter gate must still be held");
+        }
+        let (exited_at_release, status) = worker_guard.finish(fallback);
+        assert!(
+            claimed,
+            "fallback={fallback}: reaper fallback did not release"
+        );
+        assert!(
+            exited_at_release,
+            "fallback={fallback}: child had not exited"
+        );
+        assert_eq!(status.and_then(|s| s.signal()), Some(9));
+        assert!(
+            is_exited(&run),
+            "fallback={fallback}: waiter did not mark exited"
+        );
+        assert_eq!(Shared::at(fx.root.clone()).probe().seen().card, "New Card");
+        fx.peer.release();
+    }
 }

@@ -235,12 +235,10 @@ impl Shell {
         cx.notify();
     }
 
-    pub(crate) fn stop_settings(&mut self, until: std::time::Instant) {
+    pub(crate) fn begin_stop_settings(&mut self) -> Option<std::sync::mpsc::Receiver<()>> {
         self.settings.reader = None;
         self.settings.worker = None;
-        if let Some(landed) = self.settings.landed.take() {
-            landed.wait(until);
-        }
+        self.settings.landed.take().map(|landed| landed.0)
     }
 
     pub(crate) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {

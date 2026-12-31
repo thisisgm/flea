@@ -50,6 +50,22 @@ impl Control {
         self.bell.ring();
     }
 
+    /// Nonblocking shutdown kill attempt: returns true once a live child is signalled or no spawn is in flight.
+    pub(super) fn try_kill_nonblocking(&self) -> bool {
+        self.kill.store(true, Ordering::SeqCst);
+        let settled = match self.try_kill_child() {
+            Some(true) => true,
+            Some(false) => match self.spawning.try_lock() {
+                Ok(active) => !*active,
+                Err(TryLockError::Poisoned(error)) => !*error.into_inner(),
+                Err(TryLockError::WouldBlock) => false,
+            },
+            None => false,
+        };
+        self.bell.ring();
+        settled
+    }
+
     /// Shutdown-only bounded retry across an in-flight spawn or contended child lock before process exit.
     pub(super) fn kill_for_shutdown(&self) {
         self.kill.store(true, Ordering::SeqCst);
@@ -115,6 +131,20 @@ impl Slot {
         self.run += 1;
     }
 
+    /// Nonblocking shutdown kill attempt: clears this slot once settled, returning false while retrying a spawn.
+    pub fn try_kill_nonblocking(&mut self) -> bool {
+        let Some(handle) = self.handle.as_ref() else {
+            return true;
+        };
+        if handle.try_kill_nonblocking() {
+            self.handle = None;
+            self.run += 1;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Kills the held job but keeps its number, so its exit still arrives as the current job's.
     pub fn stop(&self) {
         if let Some(handle) = &self.handle {
@@ -155,6 +185,14 @@ impl KillProbe {
 /// Test-only owned spawn guard that keeps `Control::spawning` active until dropped.
 #[cfg(test)]
 pub struct HeldSpawn(pub(super) Arc<Control>);
+
+#[cfg(test)]
+impl HeldSpawn {
+    /// Publishes a spawned child pid under the child lock and releases the spawn guard.
+    pub fn finish_with_pid(self, pid: u32) {
+        *self.0.child() = Some(pid);
+    }
+}
 
 #[cfg(test)]
 impl Drop for HeldSpawn {

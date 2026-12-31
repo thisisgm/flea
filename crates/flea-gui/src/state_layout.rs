@@ -93,7 +93,7 @@ impl Shell {
             self.deadlines = [None, None];
             self.dual_focus.retire.cancel();
             self.stop_tabs();
-            self.finish_state_writes();
+            self.finish_state_writes_interactive(cx);
             self.strip.catchers.close(cx);
             for host in self.panes.iter_mut().flatten() {
                 host.list.borrow().pictures.flush_retired(window, cx);
