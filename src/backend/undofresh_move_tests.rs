@@ -158,12 +158,13 @@ fn a_move_off_a_share_that_stops_at_a_look_keeps_both_folders() {
                     }
                 }
             });
-            crate::backend::fsinfo::test_magic(Some(magic));
             let stopped = match rename {
-                true => crate::backend::renamecompat::copy_then_remove(&from, &to),
+                true => {
+                    let _guard = MoveHooks::new(magic, false);
+                    crate::backend::renamecompat::copy_then_remove(&from, &to)
+                }
                 false => move_off(magic, &from, &to),
             };
-            crate::backend::fsinfo::test_magic(None);
             let crate::error::FleaError { where_, msg, .. } = stopped.unwrap_err();
             // This kind makes the window show the message and read the folder again.
             assert_eq!(where_, if rename { "rename-stranded" } else { "move" }, "{fstype}");
@@ -172,6 +173,32 @@ fn a_move_off_a_share_that_stops_at_a_look_keeps_both_folders() {
             assert_eq!(text(&to.join("a.txt")), "mine", "{fstype} {rename}");
             assert_eq!(text(&source), if nfs { "edited" } else { "mine" }, "{rename}");
         }
+    }
+}
+
+// Serializes against the process-wide copy read worker cap and resets thread-local hooks on unwind.
+struct MoveHooks {
+    _workers: std::sync::MutexGuard<'static, ()>,
+    exdev: bool,
+}
+
+impl MoveHooks {
+    fn new(magic: i64, exdev: bool) -> Self {
+        let workers = crate::backend::copyread::test_workers();
+        crate::backend::fsinfo::test_magic(Some(magic));
+        if exdev {
+            test_force_exdev(true);
+        }
+        Self { _workers: workers, exdev }
+    }
+}
+
+impl Drop for MoveHooks {
+    fn drop(&mut self) {
+        if self.exdev {
+            test_force_exdev(false);
+        }
+        crate::backend::fsinfo::test_magic(None);
     }
 }
 
@@ -187,11 +214,10 @@ pub(super) fn move_off(magic: i64, from: &Path, to: &Path) -> Result<(), crate::
         for_move: true,
         copied_entries: 0,
     };
-    crate::backend::fsinfo::test_magic(Some(magic));
-    test_force_exdev(true);
-    let moved = crate::backend::copyfile::move_any(from, to, &mut p);
-    test_force_exdev(false);
-    crate::backend::fsinfo::test_magic(None);
+    let moved = {
+        let _hooks = MoveHooks::new(magic, true);
+        crate::backend::copyfile::move_any(from, to, &mut p)
+    };
     // Undo deletes what a move journals as a copy, and by then that can be somebody else's.
     assert_eq!(p.partial, None, "{moved:?}");
     moved

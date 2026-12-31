@@ -89,7 +89,7 @@ impl Drop for Job {
 pub(super) fn admit_image(input: &std::fs::File) -> io::Result<()> {
     if flea::tiffbudget::refused_file(input) {
         return Err(super::preview::words::issue(
-            super::still::UNSHOWN,
+            "preview.unshown",
             "Preview could not be shown",
         ));
     }

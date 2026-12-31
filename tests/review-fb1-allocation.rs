@@ -1,15 +1,42 @@
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::Cell;
 
-static REFUSE: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static REFUSE: Cell<bool> = const { Cell::new(false) };
+}
+
+fn refusing() -> bool {
+    REFUSE.try_with(Cell::get).unwrap_or(false)
+}
+
+fn with_refusal<T>(work: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            let _ = REFUSE.try_with(|flag| flag.set(false));
+        }
+    }
+    REFUSE.with(|flag| flag.set(true));
+    let _reset = Reset;
+    work()
+}
+
 struct Allocator;
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if REFUSE.load(Ordering::Relaxed) {
+        if refusing() {
             std::ptr::null_mut()
         } else {
             // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
             unsafe { System.alloc(layout) }
+        }
+    }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        if refusing() {
+            std::ptr::null_mut()
+        } else {
+            // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+            unsafe { System.alloc_zeroed(layout) }
         }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
@@ -17,7 +44,7 @@ unsafe impl GlobalAlloc for Allocator {
         unsafe { System.dealloc(ptr, layout) }
     }
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        if REFUSE.load(Ordering::Relaxed) {
+        if refusing() {
             std::ptr::null_mut()
         } else {
             // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
@@ -127,9 +154,7 @@ fn review_fb1_directory_allocation_child() {
     let bytes: &[u8] = if case == "raw" { b"dir\xff" } else { b"plain" };
     let id = names.intern(bytes).unwrap();
     let mut blocks = searchblocks::Blocks::new();
-    REFUSE.store(true, Ordering::Relaxed);
-    let result = blocks.directory(&names, searchnames::EMPTY, id);
-    REFUSE.store(false, Ordering::Relaxed);
+    let result = with_refusal(|| blocks.directory(&names, searchnames::EMPTY, id));
     assert_eq!(result, Err("allocation"));
 }
 
@@ -139,6 +164,7 @@ fn review_fb1_non_utf8_parent_reports_allocation_refusal() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
+                "--test-threads=1",
                 "review_fb1_directory_allocation_child",
                 "--nocapture",
             ])
@@ -175,9 +201,7 @@ fn review_fb1_span_allocation_child() {
     match case.as_str() {
         "add_new_key" => {
             blocks.add_row(d0, 0).unwrap();
-            REFUSE.store(true, Ordering::Relaxed);
-            let result = blocks.add_row(d0, 5);
-            REFUSE.store(false, Ordering::Relaxed);
+            let result = with_refusal(|| blocks.add_row(d0, 5));
             assert_eq!(result, Err("allocation"));
             assert_eq!(blocks.dir_rows(d0).collect::<Vec<_>>(), [0]);
         }
@@ -188,9 +212,7 @@ fn review_fb1_span_allocation_child() {
             let mut expected = vec![0u32, 10];
             for step in 1..64u32 {
                 let row = 10 + step * 2;
-                REFUSE.store(true, Ordering::Relaxed);
-                let result = blocks.add_row(d0, row);
-                REFUSE.store(false, Ordering::Relaxed);
+                let result = with_refusal(|| blocks.add_row(d0, row));
                 if result == Err("allocation") {
                     refused = true;
                     assert_eq!(blocks.dir_rows(d0).collect::<Vec<_>>(), expected);
@@ -205,9 +227,7 @@ fn review_fb1_span_allocation_child() {
             for row in 0..3u32 {
                 blocks.add_row(d0, row).unwrap();
             }
-            REFUSE.store(true, Ordering::Relaxed);
-            let result = blocks.remove_row(d0, 1);
-            REFUSE.store(false, Ordering::Relaxed);
+            let result = with_refusal(|| blocks.remove_row(d0, 1));
             assert_eq!(result, Err("allocation"));
             assert_eq!(blocks.dir_rows(d0).collect::<Vec<_>>(), [0, 1, 2]);
         }
@@ -222,9 +242,7 @@ fn review_fb1_span_allocation_child() {
                     blocks.add_row(d0, r).unwrap();
                     expected.push(r);
                 }
-                REFUSE.store(true, Ordering::Relaxed);
-                let result = blocks.remove_row(d0, base + 1);
-                REFUSE.store(false, Ordering::Relaxed);
+                let result = with_refusal(|| blocks.remove_row(d0, base + 1));
                 if result == Err("allocation") {
                     refused = true;
                     assert_eq!(blocks.dir_rows(d0).collect::<Vec<_>>(), expected);
@@ -243,9 +261,7 @@ fn review_fb1_span_allocation_child() {
                 blocks.add_row(d1, row).unwrap();
             }
             // Removing row 2 from d0 needs no split, but moving row 11 of d1 into slot 2 needs extra.
-            REFUSE.store(true, Ordering::Relaxed);
-            let result = blocks.swap_remove_row(d0, 2, d1, 11);
-            REFUSE.store(false, Ordering::Relaxed);
+            let result = with_refusal(|| blocks.swap_remove_row(d0, 2, d1, 11));
             assert_eq!(result, Err("allocation"));
             assert_eq!(blocks.dir_rows(d0).collect::<Vec<_>>(), [0, 1, 2]);
             assert_eq!(blocks.dir_rows(d1).collect::<Vec<_>>(), [10, 11]);
@@ -262,9 +278,7 @@ fn review_fb1_span_allocation_child() {
             let mut dirs = Vec::new();
             dirs.try_reserve(1).unwrap();
             dirs.push(d0);
-            REFUSE.store(true, Ordering::Relaxed);
-            let result = blocks.try_extend_children(d0, &mut dirs);
-            REFUSE.store(false, Ordering::Relaxed);
+            let result = with_refusal(|| blocks.try_extend_children(d0, &mut dirs));
             assert_eq!(result, Err("allocation"));
             assert_eq!(dirs, [d0]);
             assert_eq!(blocks.dir_rows(d0).collect::<Vec<_>>(), [0]);
@@ -289,7 +303,12 @@ fn review_fb1_span_growth_reports_allocation_refusal() {
         "drop_subtree_children",
     ] {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "review_fb1_span_allocation_child", "--nocapture"])
+            .args([
+                "--exact",
+                "--test-threads=1",
+                "review_fb1_span_allocation_child",
+                "--nocapture",
+            ])
             .env("REVIEW_FB1_SPAN_CASE", case)
             .output()
             .unwrap();

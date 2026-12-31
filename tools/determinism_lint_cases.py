@@ -221,3 +221,25 @@ class AstGrepTests(unittest.TestCase):
             "error[no-lossy-filename-utf8] src/store.rs:7: Preserve filesystem names",
             "flea-ast-grep: errors=1 warnings=0 existing-lossy=1",
         ]))
+
+    def test_version_accepts_0_51_patch_range_and_rejects_other_minors(self):
+        main = runpy.run_path(str(TOOLS / "flea-ast-grep"))["main"]
+        test = subprocess.CompletedProcess(["ast-grep", "test"], 0)
+        scan = subprocess.CompletedProcess(["ast-grep", "scan"], 0, stdout="[]")
+        with TemporaryDirectory() as folder:
+            baseline = Path(folder) / "lossy-baseline.json"
+            baseline.write_text("{}")
+            for version in ("ast-grep 0.51.0\n", "ast-grep 0.51.4\n", "ast-grep 0.51.12\n"):
+                with self.subTest(accepted=version.strip()):
+                    output = StringIO()
+                    with (patch.dict(main.__globals__, BASELINE=baseline),
+                          patch("subprocess.check_output", return_value=version),
+                          patch("subprocess.run", side_effect=[test, scan]),
+                          redirect_stdout(output)):
+                        self.assertEqual(main(), 0)
+            for version in ("ast-grep 0.50.9\n", "ast-grep 0.52.0\n", "ast-grep 0.51.4-beta\n"):
+                with self.subTest(rejected=version.strip()):
+                    with (patch.dict(main.__globals__, BASELINE=baseline),
+                          patch("subprocess.check_output", return_value=version),
+                          self.assertRaises(ValueError)):
+                        main()

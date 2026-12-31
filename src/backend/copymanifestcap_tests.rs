@@ -330,13 +330,16 @@ fn a_late_publication_does_not_supply_missing_creation_records() {
     }
 }
 
-// Puts the thread's own drives back however a test ends.
-struct Drive;
+// Puts the thread's own drives back however a test ends and serializes simulated FUSE/SMB worker slots.
+struct Drive {
+    _workers: std::sync::MutexGuard<'static, ()>,
+}
 
 impl Drive {
     fn fake(magic: i64) -> Self {
+        let _workers = crate::backend::copyread::test_workers();
         test_magic(Some(magic));
-        Drive
+        Drive { _workers }
     }
 }
 

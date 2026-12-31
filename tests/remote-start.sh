@@ -88,6 +88,31 @@ now_ms() {
   date +%s%3N
 }
 
+# Wait for the listing reply before sending quit so QUIT_WAIT cannot cut off a pending remote wait.
+run_backend() {
+  local case_id="$1"
+  local in_fifo="$SB/in-$case_id"
+  local out_fifo="$SB/out-$case_id"
+  mkfifo "$in_fifo" "$out_fifo"
+  timeout "$BACK_TIMEOUT" "$BIN" --backend < "$in_fifo" > "$out_fifo" 2>/dev/null &
+  local pid=$!
+  exec 3>"$in_fifo"
+  exec 4<"$out_fifo"
+  printf '{"c":"list","path":"%s","first":10}\n' "$SHARE" >&3
+  local line1="" line2=""
+  if IFS= read -r line1 <&4; then
+    printf '%s\n' "$line1"
+    if IFS= read -r line2 <&4; then
+      printf '%s\n' "$line2"
+    fi
+  fi
+  printf '{"c":"quit"}\n' >&3 2>/dev/null || true
+  exec 3>&-
+  cat <&4 >/dev/null || true
+  exec 4>&-
+  wait "$pid" 2>/dev/null || true
+}
+
 # Case 1: the stage is stamped a second past the launch because a reader refuses an older dest and a coarse mount clock can report a just-written file as older than the start clock.
 START1=$(now_ms)
 DEST="$RUNTIMEDIR/gvfs-adopt.list"
@@ -96,7 +121,7 @@ touch -d "@$((START1 / 1000 + 1))" "$DEST"
 FAKE1="$SB/fake1-gio"
 CALLS1="$SB/fake1-calls"
 failing_gio "$FAKE1" "$CALLS1"
-out1=$(printf '{"c":"list","path":"%s","first":10}\n{"c":"quit"}\n' "$SHARE" | FLEA_GIO_BIN="$FAKE1" FLEA_GVFS_PREFETCH="$DEST" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START1" timeout "$BACK_TIMEOUT" "$BIN" --backend 2>/dev/null)
+out1=$(FLEA_GIO_BIN="$FAKE1" FLEA_GVFS_PREFETCH="$DEST" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START1" run_backend case1)
 got1="$(printf '%s\n' "$out1" | sed -n 2p | rows_names)"
 check "adopted listing answers its rows" '"n":"a.txt" "n":"b.txt" ' "$got1"
 if [ "$got1" != '"n":"a.txt" "n":"b.txt" ' ]; then printf '%s\n' "$out1" | head -3 | cut -c1-200; fi
@@ -106,7 +131,7 @@ check "adopted listing spawns gio zero times" "0" "$(gio_calls "$CALLS1")"
 FAKE2="$SB/fake2-gio"
 CALLS2="$SB/fake2-calls"
 printing_gio "$FAKE2" "$CALLS2"
-out2=$(printf '{"c":"list","path":"%s","first":10}\n{"c":"quit"}\n' "$SHARE" | FLEA_GIO_BIN="$FAKE2" timeout "$BACK_TIMEOUT" "$BIN" --backend 2>/dev/null)
+out2=$(FLEA_GIO_BIN="$FAKE2" run_backend case2)
 got2="$(printf '%s\n' "$out2" | sed -n 2p | rows_names)"
 check "unadopted listing answers its rows" '"n":"a.txt" "n":"b.txt" ' "$got2"
 if [ "$got2" != '"n":"a.txt" "n":"b.txt" ' ]; then printf '%s\n' "$out2" | head -3 | cut -c1-200; fi
@@ -120,7 +145,7 @@ touch -d "@$((START3A / 1000 - 2))" "$DEST3A"
 FAKE3A="$SB/fake3a-gio"
 CALLS3A="$SB/fake3a-calls"
 printing_gio "$FAKE3A" "$CALLS3A"
-out3a=$(printf '{"c":"list","path":"%s","first":10}\n{"c":"quit"}\n' "$SHARE" | FLEA_GIO_BIN="$FAKE3A" FLEA_GVFS_PREFETCH="$DEST3A" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START3A" timeout "$BACK_TIMEOUT" "$BIN" --backend 2>/dev/null)
+out3a=$(FLEA_GIO_BIN="$FAKE3A" FLEA_GVFS_PREFETCH="$DEST3A" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START3A" run_backend case3a)
 got3a="$(printf '%s\n' "$out3a" | sed -n 2p | rows_names)"
 check "mtime-stale prefetch answers the live rows" '"n":"a.txt" "n":"b.txt" ' "$got3a"
 if [ "$got3a" != '"n":"a.txt" "n":"b.txt" ' ]; then printf '%s\n' "$out3a" | head -3 | cut -c1-200; fi
@@ -134,7 +159,7 @@ touch -d "@$((START3B / 1000 + 10))" "$DEST3B"
 FAKE3B="$SB/fake3b-gio"
 CALLS3B="$SB/fake3b-calls"
 printing_gio "$FAKE3B" "$CALLS3B"
-out3b=$(printf '{"c":"list","path":"%s","first":10}\n{"c":"quit"}\n' "$SHARE" | FLEA_GIO_BIN="$FAKE3B" FLEA_GVFS_PREFETCH="$DEST3B" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START3B" timeout "$BACK_TIMEOUT" "$BIN" --backend 2>/dev/null)
+out3b=$(FLEA_GIO_BIN="$FAKE3B" FLEA_GVFS_PREFETCH="$DEST3B" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START3B" run_backend case3b)
 got3b="$(printf '%s\n' "$out3b" | sed -n 2p | rows_names)"
 check "age-stale prefetch answers the live rows" '"n":"a.txt" "n":"b.txt" ' "$got3b"
 if [ "$got3b" != '"n":"a.txt" "n":"b.txt" ' ]; then printf '%s\n' "$out3b" | head -3 | cut -c1-200; fi
@@ -147,7 +172,7 @@ FAKE4="$SB/fake4-gio"
 CALLS4="$SB/fake4-calls"
 printing_gio "$FAKE4" "$CALLS4"
 T4=$(now_ms)
-out4=$(printf '{"c":"list","path":"%s","first":10}\n{"c":"quit"}\n' "$SHARE" | FLEA_GIO_BIN="$FAKE4" FLEA_GVFS_PREFETCH="$DEST4" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START4" timeout "$BACK_TIMEOUT" "$BIN" --backend 2>/dev/null)
+out4=$(FLEA_GIO_BIN="$FAKE4" FLEA_GVFS_PREFETCH="$DEST4" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START4" run_backend case4)
 T4=$(( $(now_ms) - T4 ))
 got4="$(printf '%s\n' "$out4" | sed -n 2p | rows_names)"
 check "missing prefetch answers the live rows" '"n":"a.txt" "n":"b.txt" ' "$got4"
@@ -162,7 +187,7 @@ FAKE5="$SB/fake5-gio"
 CALLS5="$SB/fake5-calls"
 printing_gio "$FAKE5" "$CALLS5"
 T5=$(now_ms)
-out5=$(printf '{"c":"list","path":"%s","first":10}\n{"c":"quit"}\n' "$SHARE" | FLEA_GIO_BIN="$FAKE5" FLEA_GVFS_PREFETCH="$DEST5" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START5" timeout "$BACK_TIMEOUT" "$BIN" --backend 2>/dev/null)
+out5=$(FLEA_GIO_BIN="$FAKE5" FLEA_GVFS_PREFETCH="$DEST5" FLEA_GVFS_PATH="$SHARE" FLEA_GVFS_START="$START5" run_backend case5)
 T5=$(( $(now_ms) - T5 ))
 got5="$(printf '%s\n' "$out5" | sed -n 2p | rows_names)"
 check "late prefetch answers the live rows" '"n":"a.txt" "n":"b.txt" ' "$got5"
