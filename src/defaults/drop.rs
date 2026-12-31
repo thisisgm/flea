@@ -130,6 +130,22 @@ pub fn drop_default(text: &str, mime: &str, id: &str) -> Option<String> {
     }
 }
 
+// Number of lines in [Default Applications] defining `mime`.
+pub fn mime_entry_count(text: &str, mime: &str) -> usize {
+    let mut in_defaults = false;
+    let mut count = 0;
+    for line in text.lines() {
+        let body = line.trim_end_matches('\r');
+        if section_is_defaults(body, &mut in_defaults) {
+            continue;
+        }
+        if in_defaults && mime_value(body, mime).is_some() {
+            count += 1;
+        }
+    }
+    count
+}
+
 // All non-empty handler ids listed for `mime` in [Default Applications], in order.
 pub fn all_handlers(text: &str, mime: &str) -> Vec<String> {
     let mut in_defaults = false;

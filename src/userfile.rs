@@ -127,6 +127,14 @@ pub struct FileVersion {
     pub was_symlink: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VersionError { Conflict(String), Io(String) }
+
+impl VersionError {
+    pub fn is_conflict(&self) -> bool { matches!(self, Self::Conflict(_)) }
+    pub fn into_message(self) -> String { match self { Self::Conflict(m) | Self::Io(m) => m } }
+}
+
 pub fn read_text_versioned(path: &Path, limit: u64) -> std::io::Result<(String, u32, FileVersion)> {
     use std::io::{Error, ErrorKind};
     let read = || {
@@ -151,26 +159,26 @@ pub fn read_text_versioned(path: &Path, limit: u64) -> std::io::Result<(String, 
     read().map_err(|e| Error::new(e.kind(), format!("{}: {e}", path.display())))
 }
 
-fn verify_version(path: &Path, expected: &FileVersion) -> Result<(PathBuf, u32), String> {
+fn verify_version(path: &Path, expected: &FileVersion) -> Result<(PathBuf, u32), VersionError> {
     let lmeta = fs::symlink_metadata(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            "file was removed concurrently; left untouched".to_string()
+            VersionError::Conflict("file was removed concurrently; left untouched".to_string())
         } else {
-            format!("{} could not be read ({:?})", path.display(), e.kind())
+            VersionError::Io(format!("{} could not be read ({:?})", path.display(), e.kind()))
         }
     })?;
     if lmeta.file_type().is_symlink() != expected.was_symlink {
-        return Err("path file type changed concurrently; left untouched".to_string());
+        return Err(VersionError::Conflict("path file type changed concurrently; left untouched".to_string()));
     }
     let real = fs::canonicalize(path)
-        .map_err(|e| format!("{} could not be resolved ({:?})", path.display(), e.kind()))?;
+        .map_err(|e| VersionError::Io(format!("{} could not be resolved ({:?})", path.display(), e.kind())))?;
     if real != expected.real_path {
-        return Err("symlink target changed concurrently; left untouched".to_string());
+        return Err(VersionError::Conflict("symlink target changed concurrently; left untouched".to_string()));
     }
     let meta = fs::metadata(&real)
-        .map_err(|e| format!("{} could not be read ({:?})", real.display(), e.kind()))?;
+        .map_err(|e| VersionError::Io(format!("{} could not be read ({:?})", real.display(), e.kind())))?;
     if !meta.is_file() || meta.dev() != expected.dev || meta.ino() != expected.ino {
-        return Err("file was replaced concurrently; left untouched".to_string());
+        return Err(VersionError::Conflict("file was replaced concurrently; left untouched".to_string()));
     }
     Ok((real, meta.permissions().mode() & 0o7777))
 }
@@ -184,49 +192,53 @@ pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
         .permissions()
         .mode()
         & 0o7777;
-    replace_resolved(&real, text, mode, None)
+    replace_resolved(&real, text, mode, None).map_err(VersionError::into_message)
 }
 
 // Atomic symlink-preserving replacement that revalidates expected target identity before rename.
-pub fn replace_file_versioned(path: &Path, expected: &FileVersion, text: &str, mode: Option<u32>) -> Result<(), String> {
+pub fn replace_file_versioned(path: &Path, expected: &FileVersion, text: &str, mode: Option<u32>) -> Result<(), VersionError> {
     let (real, current_mode) = verify_version(path, expected)?;
     replace_resolved(&real, text, mode.unwrap_or(current_mode) & 0o7777, Some((path, expected)))
 }
 
 // Restores target file mode via fchmod only when the opened descriptor still matches `expected`.
-pub fn restore_file_mode_versioned(path: &Path, expected: &FileVersion, mode: u32) -> Result<(), String> {
+pub fn restore_file_mode_versioned(path: &Path, expected: &FileVersion, mode: u32) -> Result<(), VersionError> {
     let (real, _) = verify_version(path, expected)?;
-    let (file, meta) = crate::backend::regfile::open_if_regular_with_meta(&real, crate::oflags::O_NOFOLLOW)
-        .map_err(|e| format!("{} could not be opened ({:?})", real.display(), e.kind()))?;
+    let (file, meta) = crate::backend::regfile::open_if_regular_with_meta(&real, crate::oflags::O_NOFOLLOW).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound { VersionError::Conflict("file was removed concurrently; left untouched".to_string()) }
+        else { VersionError::Io(format!("{} could not be opened ({:?})", real.display(), e.kind())) }
+    })?;
     if meta.dev() != expected.dev || meta.ino() != expected.ino {
-        return Err("file was replaced concurrently; left untouched".to_string());
+        return Err(VersionError::Conflict("file was replaced concurrently; left untouched".to_string()));
     }
     let want = mode & 0o7777;
     if (meta.permissions().mode() & 0o7777) != want {
         file.as_file()
             .set_permissions(fs::Permissions::from_mode(want))
-            .map_err(|e| format!("{} mode could not be restored ({:?})", real.display(), e.kind()))?;
+            .map_err(|e| VersionError::Io(format!("{} mode could not be restored ({:?})", real.display(), e.kind())))?;
     }
     Ok(())
 }
 
 // Removes `path` only if its current identity still matches `expected`.
-pub fn remove_file_versioned(path: &Path, expected: &FileVersion) -> Result<(), String> {
+pub fn remove_file_versioned(path: &Path, expected: &FileVersion) -> Result<(), VersionError> {
     verify_version(path, expected)?;
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("{} could not be removed ({:?})", path.display(), e.kind())),
+        Err(e) => Err(VersionError::Io(format!("{} could not be removed ({:?})", path.display(), e.kind()))),
     }
 }
 
-fn replace_resolved(real: &Path, text: &str, mode: u32, check: Option<(&Path, &FileVersion)>) -> Result<(), String> {
+fn replace_resolved(real: &Path, text: &str, mode: u32, check: Option<(&Path, &FileVersion)>) -> Result<(), VersionError> {
     let tmp = PathBuf::from(format!("{}.{}.tmp", real.display(), std::process::id()));
     let _ = fs::remove_file(&tmp);
     let written = write_new(&tmp, mode, true, text)
+        .map_err(VersionError::Io)
         .and_then(|()| check.map_or(Ok(()), |(p, v)| verify_version(p, v).map(|_| ())))
         .and_then(|()| {
-            fs::rename(&tmp, real).map_err(|e| format!("{} could not replace {} ({:?})", tmp.display(), real.display(), e.kind()))
+            fs::rename(&tmp, real)
+                .map_err(|e| VersionError::Io(format!("{} could not replace {} ({:?})", tmp.display(), real.display(), e.kind())))
         });
     if written.is_err() {
         let _ = fs::remove_file(&tmp);

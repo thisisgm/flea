@@ -6,7 +6,7 @@ use super::drop::{
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
 use crate::error::io_message;
 use crate::userfile::{
-    FileVersion, read_text_versioned, remove_file_versioned, replace_file_versioned,
+    FileVersion, VersionError, read_text_versioned, remove_file_versioned, replace_file_versioned,
     restore_file_mode_versioned,
 };
 use std::fs;
@@ -25,13 +25,13 @@ pub(super) enum PriorMimeapps {
     },
 }
 
-impl PriorMimeapps {
-    pub(super) fn handlers(&self, mime: &str) -> Vec<String> {
-        match self {
-            PriorMimeapps::Absent => Vec::new(),
-            PriorMimeapps::Present { content, .. } => all_handlers(content, mime),
+pub(super) fn versioned_op(stage: &mut ClaimStage, res: Result<(), VersionError>) -> Result<(), Refusal> {
+    res.map_err(|err| {
+        if err.is_conflict() {
+            *stage = ClaimStage::Untouched;
         }
-    }
+        err.into_message().into()
+    })
 }
 
 pub(super) enum ClaimStage {
@@ -47,6 +47,14 @@ pub(super) enum ClaimStage {
 }
 
 impl ClaimStage {
+    fn has_verified_write(&self) -> bool {
+        match self {
+            ClaimStage::Untouched => false,
+            ClaimStage::Setters { succeeded, .. } => !succeeded.is_empty(),
+            ClaimStage::Published { expected_keys, .. } => !expected_keys.is_empty(),
+        }
+    }
+
     fn claimed_mimes(&self) -> Vec<&'static str> {
         match self {
             ClaimStage::Untouched => Vec::new(),
@@ -243,12 +251,13 @@ fn rollback_absent(path: &Path, stage: &ClaimStage) -> Result<(), String> {
         );
     }
     if !has_meaningful_content(&updated) && unverified.is_empty() {
-        return remove_file_versioned(path, &current_version);
+        return remove_file_versioned(path, &current_version).map_err(VersionError::into_message);
     }
     if updated.len() as u64 > MIMEAPPS_MAX {
         return Err("surgical rollback would exceed 1 MiB; left untouched".to_string());
     }
-    replace_file_versioned(path, &current_version, &updated, None)?;
+    replace_file_versioned(path, &current_version, &updated, None)
+        .map_err(VersionError::into_message)?;
     if !unverified.is_empty() {
         return Err(format!(
             "concurrent edits to {} left untouched",
@@ -299,13 +308,19 @@ fn rollback_present(
         if current_version.dev == prior_version.dev && current_version.ino == prior_version.ino {
             return Ok(());
         }
-        if matches_expected_stage(prior_text, &current, stage) {
-            return restore_file_mode_versioned(path, &current_version, prior_mode);
+        if stage.has_verified_write() && matches_expected_stage(prior_text, &current, stage) {
+            return restore_file_mode_versioned(
+                path,
+                &current_version,
+                current_mode & prior_mode,
+            )
+            .map_err(VersionError::into_message);
         }
         return Err("file was replaced concurrently; left untouched".to_string());
     }
     if matches_expected_stage(prior_text, &current, stage) {
-        return replace_file_versioned(path, &current_version, prior_text, Some(prior_mode));
+        return replace_file_versioned(path, &current_version, prior_text, Some(prior_mode))
+            .map_err(VersionError::into_message);
     }
     let mut updated = current;
     let mut changed = false;
@@ -342,7 +357,8 @@ fn rollback_present(
             &current_version,
             &updated,
             Some(current_mode & prior_mode),
-        )?;
+        )
+        .map_err(VersionError::into_message)?;
     }
     if !unverified.is_empty() {
         return Err(format!(
@@ -351,4 +367,33 @@ fn rollback_present(
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::testdir::TestDir;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    #[test]
+    fn version_conflict_disarms_stage_and_preserves_replacement_inode() {
+        let dir = TestDir::new("version-conflict-disarm");
+        let target = dir.file("mimeapps.list", "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\n");
+        let (_, _, stale_ver) = read_text_versioned(&target, MIMEAPPS_MAX).expect("read");
+        let repl = dir.file("mimeapps.list.editor", "[Default Applications]\ntext/plain=backup.desktop\n");
+        fs::set_permissions(&repl, fs::Permissions::from_mode(0o600)).expect("mode");
+        let repl_ino = fs::metadata(&repl).expect("meta").ino();
+        fs::rename(&repl, &target).expect("rename");
+
+        let mut stage = ClaimStage::Setters { succeeded: vec!["inode/directory"], failed: None };
+        let err = versioned_op(&mut stage, replace_file_versioned(&target, &stale_ver, "new\n", Some(0o644)));
+        assert!(err.is_err() && matches!(stage, ClaimStage::Untouched));
+        let mut stage2 = ClaimStage::Setters { succeeded: vec!["inode/directory"], failed: None };
+        let err2 = versioned_op(&mut stage2, restore_file_mode_versioned(&target, &stale_ver, 0o644));
+        assert!(err2.is_err() && matches!(stage2, ClaimStage::Untouched));
+        let meta = fs::metadata(&target).expect("after");
+        assert_eq!(meta.ino(), repl_ino);
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::read_to_string(&target).expect("body"), "[Default Applications]\ntext/plain=backup.desktop\n");
+    }
 }

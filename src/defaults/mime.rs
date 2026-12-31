@@ -1,12 +1,14 @@
 // Coordinated two-MIME default claiming and release over xdg-mime and ~/.config/mimeapps.list.
-use super::drop::{all_handlers, drop_default, prepend_default, user_handlers};
+use super::drop::{drop_default, mime_entry_count, prepend_default, user_handlers};
 use super::rollback::{
     ClaimStage, PriorMimeapps, post_setter_has_expected, rollback_mimeapps, snapshot_mimeapps,
-    target_matches_prior,
+    target_matches_prior, versioned_op,
 };
 use super::shadow::{override_mimeapps_for, shadowing_mimeapps_for};
 use super::{DESKTOP_ID, EXIT_XDG_MIME, MIME, MIMEAPPS_MAX, Refusal};
-use crate::userfile::{config_home, replace_file_versioned, restore_file_mode_versioned};
+use crate::userfile::{
+    VersionError, config_home, replace_file_versioned, restore_file_mode_versioned,
+};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -36,6 +38,21 @@ pub(super) fn claim_mimes() -> Vec<Result<String, Refusal>> {
             .iter()
             .map(|mime| Ok(format!("{mime}: already {DESKTOP_ID}")))
             .collect();
+    }
+    if let PriorMimeapps::Present { content, .. } = &prior {
+        let duplicated: Vec<&str> = CLAIMED_MIMES
+            .iter()
+            .copied()
+            .filter(|&mime| mime_entry_count(content, mime) > 1)
+            .collect();
+        if !duplicated.is_empty() {
+            return vec![Err(format!(
+                "{} lists {} more than once in [Default Applications]; combine duplicate entries into one line before running flea --default",
+                path.display(),
+                duplicated.join(", ")
+            )
+            .into())];
+        }
     }
     let tails: [Vec<String>; 2] = std::array::from_fn(|i| {
         if was[i] == DESKTOP_ID {
@@ -87,17 +104,23 @@ fn apply_claim(
     }
     // Validate the post-setter file (type, symlink target, size <= 1 MiB, and expected entries)
     // before rewriting explicit tails or restoring file mode.
-    let (post_content, post_version) = match snapshot_mimeapps(path)? {
-        PriorMimeapps::Present {
+    let (post_content, post_version) = match snapshot_mimeapps(path) {
+        Ok(PriorMimeapps::Present {
             content, version, ..
-        } => (content, version),
-        PriorMimeapps::Absent => {
+        }) => (content, version),
+        Ok(PriorMimeapps::Absent) => {
             *stage = ClaimStage::Untouched;
             return Err(format!(
                 "{} was removed or replaced concurrently after xdg-mime default; left untouched",
                 path.display()
             )
             .into());
+        }
+        Err(refusal) => {
+            if !refusal.text.contains("larger than") {
+                *stage = ClaimStage::Untouched;
+            }
+            return Err(refusal);
         }
     };
     if !target_matches_prior(prior, &post_version) {
@@ -117,21 +140,9 @@ fn apply_claim(
         })
         .collect();
     if !missing.is_empty() {
-        let any_flea_written = succeeded.iter().any(|&mime| {
-            let curr = all_handlers(&post_content, mime);
-            curr != prior.handlers(mime) && curr.first().map(String::as_str) == Some(DESKTOP_ID)
-        });
-        if !any_flea_written {
-            *stage = ClaimStage::Untouched;
-            return Err(format!(
-                "{} was replaced or modified concurrently after xdg-mime default (missing expected default for {}); left untouched",
-                path.display(),
-                missing.join(", ")
-            )
-            .into());
-        }
+        *stage = ClaimStage::Untouched;
         return Err(format!(
-            "{} was modified concurrently after xdg-mime default (missing expected default for {})",
+            "{} was replaced or modified concurrently after xdg-mime default (missing expected default for {}); left untouched",
             path.display(),
             missing.join(", ")
         )
@@ -156,11 +167,17 @@ fn apply_claim(
             )
             .into());
         }
-        replace_file_versioned(path, &post_version, &text, prior_mode)?;
+        versioned_op(
+            stage,
+            replace_file_versioned(path, &post_version, &text, prior_mode),
+        )?;
         text
     } else {
         if let Some(mode) = prior_mode {
-            restore_file_mode_versioned(path, &post_version, mode)?;
+            versioned_op(
+                stage,
+                restore_file_mode_versioned(path, &post_version, mode),
+            )?;
         }
         post_content
     };
@@ -249,6 +266,7 @@ pub(super) fn release_mimes() -> Vec<Result<String, Refusal>> {
         }
         if removed.iter().any(|&changed| changed)
             && let Err(e) = replace_file_versioned(&path, &version, &content, Some(mode))
+                .map_err(VersionError::into_message)
         {
             return vec![Err(e.into())];
         }
