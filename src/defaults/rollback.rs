@@ -1,13 +1,14 @@
 // Snapshot and single-stage, concurrent-edit-safe post-publish rollback for ~/.config/mimeapps.list.
 use super::drop::{
     all_handlers, has_indented_mime_entry, has_meaningful_content, mime_entry_count,
-    rewrite_mime_handlers,
+    raw_default_entries, rewrite_mime_handlers,
 };
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
 use crate::error::io_message;
 use crate::userfile::{
     FileVersion, VersionError, read_text_versioned, remove_file_versioned, replace_file_versioned,
 };
+use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -82,6 +83,17 @@ pub(super) fn prior_matches_live(path: &Path, prior: &PriorMimeapps) -> bool {
     }
 }
 
+pub(super) fn published_matches_live(path: &Path, published: &PublishedMimeapps) -> bool {
+    matches!(
+        snapshot_mimeapps(path),
+        Ok(PriorMimeapps::Present {
+            content,
+            version,
+            ..
+        }) if version == published.version && content == published.content
+    )
+}
+
 pub(super) fn post_setter_has_expected(text: &str, mime: &str, tail: &[String]) -> bool {
     let curr = all_handlers(text, mime);
     if curr.len() == 1 && curr[0] == DESKTOP_ID {
@@ -109,9 +121,22 @@ pub(super) fn rollback_published(
 }
 
 fn skipped_keys_intact(current: &str, skipped: &[(&'static str, Vec<String>)]) -> bool {
-    skipped.iter().all(|(mime, prior_all)| {
-        !has_indented_mime_entry(current, mime) && all_handlers(current, mime) == *prior_all
-    })
+    skipped
+        .iter()
+        .all(|(mime, expected_raw)| raw_default_entries(current, mime) == *expected_raw)
+}
+
+// True when `curr_tail` is a non-empty, duplicate-free reorder or subset of `old_tail` in O(M) time.
+fn is_strict_tail_subset(old_tail: &[String], curr_tail: &[String]) -> bool {
+    if curr_tail.is_empty() || curr_tail.len() > old_tail.len() {
+        return false;
+    }
+    let mut old_set: HashSet<&str> = HashSet::with_capacity(old_tail.len());
+    for item in old_tail {
+        old_set.insert(item.as_str());
+    }
+    old_set.remove(DESKTOP_ID);
+    curr_tail.iter().all(|h| old_set.remove(h.as_str()))
 }
 
 fn surgical_plan_absent(
@@ -162,9 +187,7 @@ fn surgical_plan_present(
         if !prior_tail.is_empty()
             && prior_all.first().map(String::as_str) != Some(DESKTOP_ID)
             && curr.first().map(String::as_str) == Some(DESKTOP_ID)
-            && curr.len() > 1
-            && !curr[1..].iter().any(|h| h == DESKTOP_ID)
-            && curr[1..].iter().any(|h| prior_tail.contains(h))
+            && is_strict_tail_subset(prior_tail, &curr[1..])
         {
             plan.push((*mime, curr[1..].to_vec()));
             continue;
@@ -328,5 +351,22 @@ mod tests {
         assert_eq!(after.ino(), repl_ino);
         assert_eq!(after.permissions().mode() & 0o777, 0o600);
         assert_eq!(fs::read_to_string(&target).expect("body"), "[Default Applications]\ntext/plain=backup.desktop\n");
+    }
+
+    #[test]
+    fn strict_tail_subset_rejects_large_disjoint_and_late_mismatch_in_linear_time() {
+        let count = 60_000usize;
+        let old_tail: Vec<String> = (0..count).map(|i| format!("old{i}.desktop")).collect();
+        let disjoint_tail: Vec<String> = (0..count).map(|i| format!("new{i}.desktop")).collect();
+        let mut late_mismatch = old_tail.clone();
+        late_mismatch[count - 1] = "kate.desktop".to_string();
+        let started = std::time::Instant::now();
+        assert!(!is_strict_tail_subset(&old_tail, &disjoint_tail));
+        assert!(!is_strict_tail_subset(&old_tail, &late_mismatch));
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "60,000-ID tail subset check took {:?}",
+            started.elapsed()
+        );
     }
 }

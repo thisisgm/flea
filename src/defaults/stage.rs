@@ -1,7 +1,7 @@
 // Private 0700 XDG_CONFIG_HOME staging and single version-checked publish for mimeapps.list.
 use super::drop::{
-    all_handlers, has_indented_mime_entry, mime_entry_count, outside_claimed_matches_prior,
-    prepend_default,
+    has_indented_mime_entry, mime_entry_count, outside_claimed_matches_prior, prepend_default,
+    raw_default_entries,
 };
 use super::mime::{CLAIMED_MIMES, TRASH_MIME, xdg_mime_in};
 use super::rollback::{
@@ -206,11 +206,10 @@ fn validate_claimed_and_skipped(
     }
     for (i, &mime) in CLAIMED_MIMES.iter().enumerate() {
         if was[i] == DESKTOP_ID {
-            let prior_all = prior_text.map(|t| all_handlers(t, mime)).unwrap_or_default();
-            let prior_count = prior_text.map(|t| mime_entry_count(t, mime)).unwrap_or(0);
-            if all_handlers(candidate, mime) != prior_all
-                || mime_entry_count(candidate, mime) != prior_count
-            {
+            let prior_raw = prior_text
+                .map(|t| raw_default_entries(t, mime))
+                .unwrap_or_default();
+            if raw_default_entries(candidate, mime) != prior_raw {
                 return Err(format!(
                     "xdg-mime default altered untouched default for {}; {} left untouched",
                     mime,
@@ -267,7 +266,14 @@ pub(super) fn publish_claim(
         .iter()
         .copied()
         .filter(|mime| !claimed_now.contains(mime))
-        .map(|mime| (mime, prior_text_opt.map(|t| all_handlers(t, mime)).unwrap_or_default()))
+        .map(|mime| {
+            (
+                mime,
+                prior_text_opt
+                    .map(|t| raw_default_entries(t, mime))
+                    .unwrap_or_default(),
+            )
+        })
         .collect();
     let map_err = |err: VersionError| -> Refusal {
         if err.is_conflict() {

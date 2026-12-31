@@ -274,9 +274,10 @@ when there is no desktop-specific file). On Omarchy 4.6, Flea uses `omarchy-dock
 manager pin, writes themeable icon overlay templates under `~/.config/omarchy/icons/` and refreshes
 them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HOME/flea/`.
 
-1. **The `inode/directory` and `x-scheme-handler/trash` handlers.** `xdg-mime default
+1. **The `inode/directory` and `x-scheme-handler/trash` handlers.** Flea stages `xdg-mime default
    com.thisisgm.flea.desktop inode/directory` and `xdg-mime default com.thisisgm.flea.desktop
-   x-scheme-handler/trash`, the stock tool, which writes those two lines to `~/.config/mimeapps.list`.
+   x-scheme-handler/trash` privately, validates the staged result, and publishes the updated
+   `~/.config/mimeapps.list` directly in one atomic step.
    Each line printed names the previous handler, `folio.desktop` on stock Omarchy 4.6, which comes
    from `/usr/share/omarchy/default/applications/mimeapps.list`. Only folders and `trash:///` URIs:
    a file manager that takes image or archive types is a bad citizen. Each answer is read back with

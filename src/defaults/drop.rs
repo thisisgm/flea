@@ -188,6 +188,22 @@ pub fn all_handlers(text: &str, mime: &str) -> Vec<String> {
     items
 }
 
+// Every raw line in [Default Applications] whose trimmed key matches `mime` (trailing `\r` stripped).
+pub(super) fn raw_default_entries(text: &str, mime: &str) -> Vec<String> {
+    let mut in_defaults = false;
+    let mut entries = Vec::new();
+    for line in text.lines() {
+        let body = line.trim_end_matches('\r');
+        if section_is_defaults(body, &mut in_defaults) {
+            continue;
+        }
+        if in_defaults && body.split_once('=').is_some_and(|(key, _)| key.trim() == mime) {
+            entries.push(body.to_string());
+        }
+    }
+    entries
+}
+
 // True when the file holds any non-blank line beyond an empty [Default Applications] header.
 pub fn has_meaningful_content(text: &str) -> bool {
     text.lines().any(|line| {

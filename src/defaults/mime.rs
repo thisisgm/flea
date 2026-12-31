@@ -1,6 +1,9 @@
 // Coordinated two-MIME default claiming and release over xdg-mime and ~/.config/mimeapps.list.
 use super::drop::{drop_default, user_handlers};
-use super::rollback::{PriorMimeapps, prior_matches_live, rollback_published, snapshot_mimeapps};
+use super::rollback::{
+    PriorMimeapps, prior_matches_live, published_matches_live, rollback_published,
+    snapshot_mimeapps,
+};
 use super::shadow::{override_mimeapps_for, shadowing_mimeapps_for};
 use super::stage::{publish_claim, stage_claim, validate_prior_keys};
 use super::{DESKTOP_ID, EXIT_XDG_MIME, MIME, Refusal};
@@ -69,7 +72,20 @@ pub(super) fn claim_mimes() -> Vec<Result<String, Refusal>> {
         Err(refusal) => return vec![Err(refusal)],
     };
     match verify_claimed(&path, &was) {
-        Ok(lines) => lines.into_iter().map(Ok).collect(),
+        Ok(lines) => {
+            let live_intact = match &published {
+                Some(pub_rec) => published_matches_live(&path, pub_rec),
+                None => prior_matches_live(&path, &prior),
+            };
+            if !live_intact {
+                return vec![Err(format!(
+                    "{} was replaced or modified concurrently; left untouched",
+                    path.display()
+                )
+                .into())];
+            }
+            lines.into_iter().map(Ok).collect()
+        }
         Err(mut refusal) => {
             if let Some(published) = &published
                 && let Err(rb_err) = rollback_published(&path, &prior, published)
@@ -85,7 +101,7 @@ pub(super) fn claim_mimes() -> Vec<Result<String, Refusal>> {
 
 fn verify_claimed(path: &Path, was: &[String]) -> Result<Vec<String>, Refusal> {
     for mime in CLAIMED_MIMES {
-        // xdg-mime exits 0 whatever it wrote, so every claimed key is read back after the final write.
+        // xdg-mime exits 0 whatever it wrote, so every claimed key is read back after publish.
         let now = query_default_for(mime)?;
         if now != DESKTOP_ID {
             return Err(claim_mismatch(mime, &now));
@@ -99,7 +115,7 @@ fn verify_claimed(path: &Path, was: &[String]) -> Result<Vec<String>, Refusal> {
                 format!("{mime}: already {DESKTOP_ID}")
             } else {
                 format!(
-                    "{mime}: {DESKTOP_ID}, was {}; written to {} by xdg-mime",
+                    "{mime}: {DESKTOP_ID}, was {}; staged via xdg-mime and written to {}",
                     handler_name(&was[i]),
                     path.display()
                 )
