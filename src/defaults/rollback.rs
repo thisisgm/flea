@@ -1,19 +1,15 @@
-// Snapshot and exact-stage, concurrent-edit-safe rollback for ~/.config/mimeapps.list.
-use super::drop::{
-    all_handlers, has_meaningful_content, outside_claimed_matches_prior, rewrite_mime_handlers,
-    user_handlers,
-};
+// Snapshot and single-stage, concurrent-edit-safe post-publish rollback for ~/.config/mimeapps.list.
+use super::drop::{all_handlers, has_meaningful_content, rewrite_mime_handlers};
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
 use crate::error::io_message;
 use crate::userfile::{
     FileVersion, VersionError, read_text_versioned, remove_file_versioned, replace_file_versioned,
-    restore_file_mode_versioned,
 };
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-// Bounded headroom above MIMEAPPS_MAX so rollback can still verify a file pushed just past 1 MiB by our own xdg-mime writes.
+// Bounded headroom above MIMEAPPS_MAX so rollback can still verify a concurrently expanded file.
 const ROLLBACK_HEADROOM: u64 = 4096;
 
 pub(super) enum PriorMimeapps {
@@ -25,51 +21,11 @@ pub(super) enum PriorMimeapps {
     },
 }
 
-pub(super) fn versioned_op(stage: &mut ClaimStage, res: Result<(), VersionError>) -> Result<(), Refusal> {
-    res.map_err(|err| {
-        if err.is_conflict() {
-            *stage = ClaimStage::Untouched;
-        }
-        err.into_message().into()
-    })
-}
-
-pub(super) enum ClaimStage {
-    Untouched,
-    Setters {
-        succeeded: Vec<&'static str>,
-        failed: Option<&'static str>,
-    },
-    Published {
-        expected_content: String,
-        expected_keys: Vec<(&'static str, Vec<String>)>,
-    },
-}
-
-impl ClaimStage {
-    fn has_verified_write(&self) -> bool {
-        match self {
-            ClaimStage::Untouched => false,
-            ClaimStage::Setters { succeeded, .. } => !succeeded.is_empty(),
-            ClaimStage::Published { expected_keys, .. } => !expected_keys.is_empty(),
-        }
-    }
-
-    fn claimed_mimes(&self) -> Vec<&'static str> {
-        match self {
-            ClaimStage::Untouched => Vec::new(),
-            ClaimStage::Setters { succeeded, failed } => {
-                let mut out = succeeded.clone();
-                if let Some(mime) = failed {
-                    out.push(*mime);
-                }
-                out
-            }
-            ClaimStage::Published { expected_keys, .. } => {
-                expected_keys.iter().map(|(mime, _)| *mime).collect()
-            }
-        }
-    }
+pub(super) struct PublishedMimeapps {
+    pub version: FileVersion,
+    pub content: String,
+    pub expected_keys: Vec<(&'static str, Vec<String>)>,
+    pub skipped_keys: Vec<(&'static str, Vec<String>)>,
 }
 
 fn read_err(path: &Path, e: &std::io::Error) -> String {
@@ -104,16 +60,6 @@ pub(super) fn snapshot_mimeapps(path: &Path) -> Result<PriorMimeapps, Refusal> {
     }
 }
 
-pub(super) fn target_matches_prior(prior: &PriorMimeapps, post: &FileVersion) -> bool {
-    match prior {
-        PriorMimeapps::Absent => !post.was_symlink,
-        PriorMimeapps::Present { version, .. } => {
-            post.was_symlink == version.was_symlink
-                && (!version.was_symlink || post.real_path == version.real_path)
-        }
-    }
-}
-
 pub(super) fn post_setter_has_expected(text: &str, mime: &str, tail: &[String]) -> bool {
     let curr = all_handlers(text, mime);
     if curr.len() == 1 && curr[0] == DESKTOP_ID {
@@ -125,92 +71,28 @@ pub(super) fn post_setter_has_expected(text: &str, mime: &str, tail: &[String]) 
         && curr[1..] == *tail
 }
 
-pub(super) fn rollback_mimeapps(
+pub(super) fn rollback_published(
     path: &Path,
     prior: &PriorMimeapps,
-    stage: &ClaimStage,
+    published: &PublishedMimeapps,
 ) -> Result<(), String> {
-    if matches!(stage, ClaimStage::Untouched) {
-        return Ok(());
-    }
     match prior {
-        PriorMimeapps::Absent => rollback_absent(path, stage),
+        PriorMimeapps::Absent => rollback_absent(path, published),
         PriorMimeapps::Present {
             content,
             mode,
             version,
-        } => rollback_present(path, content, *mode, version, stage),
+        } => rollback_present(path, content, *mode, version, published),
     }
 }
 
-fn expected_setter_lists(prior_text: &str, mime: &str) -> (Vec<String>, Option<Vec<String>>) {
-    let just_flea = vec![DESKTOP_ID.to_string()];
-    let tail = user_handlers(prior_text, mime, DESKTOP_ID);
-    let with_tail = (!tail.is_empty()).then(|| {
-        let mut list = Vec::with_capacity(1 + tail.len());
-        list.push(DESKTOP_ID.to_string());
-        list.extend(tail);
-        list
-    });
-    (just_flea, with_tail)
+fn skipped_keys_intact(current: &str, skipped: &[(&'static str, Vec<String>)]) -> bool {
+    skipped
+        .iter()
+        .all(|(mime, prior_all)| all_handlers(current, mime) == *prior_all)
 }
 
-fn key_matches_setter_write(prior_text: &str, mime: &str, curr: &[String]) -> bool {
-    let (just_flea, with_tail) = expected_setter_lists(prior_text, mime);
-    curr == just_flea.as_slice() || with_tail.as_deref() == Some(curr)
-}
-
-fn matches_expected_stage(prior_text: &str, current: &str, stage: &ClaimStage) -> bool {
-    match stage {
-        ClaimStage::Untouched => false,
-        ClaimStage::Published {
-            expected_content,
-            expected_keys,
-        } => {
-            let claimed: Vec<&str> = expected_keys.iter().map(|(mime, _)| *mime).collect();
-            current == expected_content
-                && outside_claimed_matches_prior(prior_text, current, &claimed)
-        }
-        ClaimStage::Setters { succeeded, failed } => {
-            let claimed = stage.claimed_mimes();
-            if !outside_claimed_matches_prior(prior_text, current, &claimed) {
-                return false;
-            }
-            for &mime in succeeded {
-                let curr = all_handlers(current, mime);
-                if !key_matches_setter_write(prior_text, mime, &curr) {
-                    return false;
-                }
-            }
-            if let Some(mime) = failed {
-                let curr = all_handlers(current, mime);
-                let prior_all = all_handlers(prior_text, mime);
-                if curr != prior_all && !key_matches_setter_write(prior_text, mime, &curr) {
-                    return false;
-                }
-            }
-            true
-        }
-    }
-}
-
-fn key_matches_stage_write(
-    prior_text: &str,
-    mime: &str,
-    curr: &[String],
-    stage: &ClaimStage,
-) -> bool {
-    match stage {
-        ClaimStage::Untouched => false,
-        ClaimStage::Setters { .. } => key_matches_setter_write(prior_text, mime, curr),
-        ClaimStage::Published { expected_keys, .. } => expected_keys
-            .iter()
-            .find(|(k, _)| *k == mime)
-            .is_some_and(|(_, exp)| curr == exp.as_slice()),
-    }
-}
-
-fn rollback_absent(path: &Path, stage: &ClaimStage) -> Result<(), String> {
+fn rollback_absent(path: &Path, published: &PublishedMimeapps) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(io_message(&e)),
@@ -219,7 +101,7 @@ fn rollback_absent(path: &Path, stage: &ClaimStage) -> Result<(), String> {
         }
         Ok(_) => {}
     }
-    let (current, _mode, current_version) =
+    let (current, current_mode, current_version) =
         read_text_versioned(path, MIMEAPPS_MAX + ROLLBACK_HEADROOM).map_err(|e| {
             format!(
                 "could not verify current contents ({}); left untouched",
@@ -229,19 +111,23 @@ fn rollback_absent(path: &Path, stage: &ClaimStage) -> Result<(), String> {
     if current_version.was_symlink {
         return Err("path is no longer a regular file; left untouched".to_string());
     }
+    if current_version == published.version && current == published.content {
+        return remove_file_versioned(path, &published.version)
+            .map_err(VersionError::into_message);
+    }
+    if !skipped_keys_intact(&current, &published.skipped_keys) {
+        return Err("file was replaced or modified concurrently; left untouched".to_string());
+    }
     let mut updated = current;
     let mut removed_any = false;
     let mut unverified = Vec::new();
-    for mime in stage.claimed_mimes() {
+    for (mime, _) in &published.expected_keys {
         let curr = all_handlers(&updated, mime);
-        if curr.is_empty() {
-            continue;
-        }
         if curr.first().map(String::as_str) == Some(DESKTOP_ID) {
             updated = rewrite_mime_handlers(&updated, mime, &curr[1..]);
             removed_any = true;
         } else {
-            unverified.push(mime);
+            unverified.push(*mime);
         }
     }
     if !removed_any {
@@ -256,7 +142,8 @@ fn rollback_absent(path: &Path, stage: &ClaimStage) -> Result<(), String> {
     if updated.len() as u64 > MIMEAPPS_MAX {
         return Err("surgical rollback would exceed 1 MiB; left untouched".to_string());
     }
-    replace_file_versioned(path, &current_version, &updated, None)
+    replace_file_versioned(path, &current_version, &updated, Some(current_mode))
+        .map(|_| ())
         .map_err(VersionError::into_message)?;
     if !unverified.is_empty() {
         return Err(format!(
@@ -272,7 +159,7 @@ fn rollback_present(
     prior_text: &str,
     prior_mode: u32,
     prior_version: &FileVersion,
-    stage: &ClaimStage,
+    published: &PublishedMimeapps,
 ) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -304,37 +191,30 @@ fn rollback_present(
     if prior_version.was_symlink && current_version.real_path != prior_version.real_path {
         return Err("symlink target changed concurrently; left untouched".to_string());
     }
-    if current == prior_text {
-        if current_version.dev == prior_version.dev && current_version.ino == prior_version.ino {
-            return Ok(());
-        }
-        if stage.has_verified_write() && matches_expected_stage(prior_text, &current, stage) {
-            return restore_file_mode_versioned(
-                path,
-                &current_version,
-                current_mode & prior_mode,
-            )
+    if current_version == published.version && current == published.content {
+        return replace_file_versioned(path, &published.version, prior_text, Some(prior_mode))
+            .map(|_| ())
             .map_err(VersionError::into_message);
-        }
-        return Err("file was replaced concurrently; left untouched".to_string());
     }
-    if matches_expected_stage(prior_text, &current, stage) {
-        return replace_file_versioned(path, &current_version, prior_text, Some(prior_mode))
-            .map_err(VersionError::into_message);
+    if current == prior_text {
+        return Ok(());
+    }
+    if !skipped_keys_intact(&current, &published.skipped_keys) {
+        return Err("file was replaced or modified concurrently; left untouched".to_string());
     }
     let mut updated = current;
     let mut changed = false;
     let mut unverified = Vec::new();
-    for mime in stage.claimed_mimes() {
+    for (mime, expected_list) in &published.expected_keys {
         let prior_all = all_handlers(prior_text, mime);
         let curr = all_handlers(&updated, mime);
         if curr == prior_all {
-            if curr.is_empty() && matches!(stage, ClaimStage::Published { .. }) {
-                unverified.push(mime);
+            if curr.is_empty() {
+                unverified.push(*mime);
             }
             continue;
         }
-        if key_matches_stage_write(prior_text, mime, &curr, stage) {
+        if curr == *expected_list {
             updated = rewrite_mime_handlers(&updated, mime, &prior_all);
             changed = true;
             continue;
@@ -346,7 +226,7 @@ fn rollback_present(
             changed = true;
             continue;
         }
-        unverified.push(mime);
+        unverified.push(*mime);
     }
     if changed {
         if updated.len() as u64 > MIMEAPPS_MAX {
@@ -358,6 +238,7 @@ fn rollback_present(
             &updated,
             Some(current_mode & prior_mode),
         )
+        .map(|_| ())
         .map_err(VersionError::into_message)?;
     }
     if !unverified.is_empty() {
@@ -376,24 +257,46 @@ mod tests {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
     #[test]
-    fn version_conflict_disarms_stage_and_preserves_replacement_inode() {
-        let dir = TestDir::new("version-conflict-disarm");
-        let target = dir.file("mimeapps.list", "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\n");
-        let (_, _, stale_ver) = read_text_versioned(&target, MIMEAPPS_MAX).expect("read");
-        let repl = dir.file("mimeapps.list.editor", "[Default Applications]\ntext/plain=backup.desktop\n");
-        fs::set_permissions(&repl, fs::Permissions::from_mode(0o600)).expect("mode");
-        let repl_ino = fs::metadata(&repl).expect("meta").ino();
-        fs::rename(&repl, &target).expect("rename");
+    fn post_publish_rollback_restores_exact_version_and_preserves_external_replacement() {
+        let dir = TestDir::new("post-publish-rollback");
+        let target = dir.file(
+            "mimeapps.list",
+            "[Default Applications]\ninode/directory=chosen.desktop\nx-scheme-handler/trash=chosen.desktop\n",
+        );
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).expect("mode");
+        let prior = snapshot_mimeapps(&target).ok().expect("prior");
+        let PriorMimeapps::Present { version: prior_ver, .. } = &prior else {
+            panic!("expected present prior");
+        };
+        let published_body = "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;chosen.desktop;\nx-scheme-handler/trash=com.thisisgm.flea.desktop;chosen.desktop;\n";
+        let pub_ver = replace_file_versioned(&target, prior_ver, published_body, Some(0o600))
+            .expect("publish");
+        let published = PublishedMimeapps {
+            version: pub_ver,
+            content: published_body.to_string(),
+            expected_keys: vec![
+                ("inode/directory", vec![DESKTOP_ID.to_string(), "chosen.desktop".to_string()]),
+                ("x-scheme-handler/trash", vec![DESKTOP_ID.to_string(), "chosen.desktop".to_string()]),
+            ],
+            skipped_keys: Vec::new(),
+        };
+        rollback_published(&target, &prior, &published).expect("exact rollback");
+        assert_eq!(
+            fs::read_to_string(&target).expect("restored"),
+            "[Default Applications]\ninode/directory=chosen.desktop\nx-scheme-handler/trash=chosen.desktop\n"
+        );
+        assert_eq!(fs::metadata(&target).expect("meta").permissions().mode() & 0o777, 0o600);
 
-        let mut stage = ClaimStage::Setters { succeeded: vec!["inode/directory"], failed: None };
-        let err = versioned_op(&mut stage, replace_file_versioned(&target, &stale_ver, "new\n", Some(0o644)));
-        assert!(err.is_err() && matches!(stage, ClaimStage::Untouched));
-        let mut stage2 = ClaimStage::Setters { succeeded: vec!["inode/directory"], failed: None };
-        let err2 = versioned_op(&mut stage2, restore_file_mode_versioned(&target, &stale_ver, 0o644));
-        assert!(err2.is_err() && matches!(stage2, ClaimStage::Untouched));
-        let meta = fs::metadata(&target).expect("after");
-        assert_eq!(meta.ino(), repl_ino);
-        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        // If an external editor replaced the published file, rollback refuses without touching it.
+        let repl = dir.file("mimeapps.list.editor", "[Default Applications]\ntext/plain=backup.desktop\n");
+        fs::set_permissions(&repl, fs::Permissions::from_mode(0o600)).expect("repl mode");
+        let repl_ino = fs::metadata(&repl).expect("repl meta").ino();
+        fs::rename(&repl, &target).expect("rename");
+        let err = rollback_published(&target, &prior, &published).expect_err("external replacement");
+        assert!(err.contains("left untouched"), "{err}");
+        let after = fs::metadata(&target).expect("after");
+        assert_eq!(after.ino(), repl_ino);
+        assert_eq!(after.permissions().mode() & 0o777, 0o600);
         assert_eq!(fs::read_to_string(&target).expect("body"), "[Default Applications]\ntext/plain=backup.desktop\n");
     }
 }

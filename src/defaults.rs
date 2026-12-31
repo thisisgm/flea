@@ -14,6 +14,8 @@ mod mime;
 mod rollback;
 #[path = "defaults/shadow.rs"]
 mod shadow;
+#[path = "defaults/stage.rs"]
+mod stage;
 #[path = "omarchydock.rs"]
 mod omarchydock;
 #[path = "omarchyicons.rs"]

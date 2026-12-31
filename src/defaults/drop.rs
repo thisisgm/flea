@@ -146,6 +146,30 @@ pub fn mime_entry_count(text: &str, mime: &str) -> usize {
     count
 }
 
+// True when [Default Applications] has a `mime` entry not aligned at column 1 (`mime=...`).
+pub fn has_indented_mime_entry(text: &str, mime: &str) -> bool {
+    let mut in_defaults = false;
+    for line in text.lines() {
+        let body = line.trim_end_matches('\r');
+        if section_is_defaults(body, &mut in_defaults) {
+            continue;
+        }
+        if in_defaults
+            && body
+                .trim_start()
+                .strip_prefix(mime)
+                .is_some_and(|rest| rest.trim_start().starts_with('='))
+            && body
+                .strip_prefix(mime)
+                .and_then(|rest| rest.strip_prefix('='))
+                .is_none()
+        {
+            return true;
+        }
+    }
+    false
+}
+
 // All non-empty handler ids listed for `mime` in [Default Applications], in order.
 pub fn all_handlers(text: &str, mime: &str) -> Vec<String> {
     let mut in_defaults = false;

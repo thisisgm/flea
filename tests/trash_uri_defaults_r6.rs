@@ -153,16 +153,14 @@ fn exit_zero_single_key_replacement_preserves_editor_file_for_both_variants() {
     let real = real_xdg_mime();
     let seed = "[Default Applications]\ninode/directory=chosen.desktop\nx-scheme-handler/trash=chosen.desktop\n";
 
-    for (tag, replacement, missing_key) in [
+    for (tag, replacement) in [
         (
             "exit0-dir-only",
             "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\ntext/plain=backup.desktop\n",
-            "x-scheme-handler/trash",
         ),
         (
             "exit0-trash-only",
             "[Default Applications]\nx-scheme-handler/trash=com.thisisgm.flea.desktop\ntext/plain=backup.desktop\n",
-            "inode/directory",
         ),
     ] {
         let sb = XdgSandbox::new(tag);
@@ -210,8 +208,8 @@ fn exit_zero_single_key_replacement_preserves_editor_file_for_both_variants() {
             "{tag}: editor replacement mode 0600 must stay untouched"
         );
         assert!(
-            stderr.contains(missing_key) && stderr.contains("left untouched"),
-            "{tag}: stderr must report missing key {missing_key} conflict: {stderr}"
+            stderr.contains("replaced or modified concurrently") && stderr.contains("left untouched"),
+            "{tag}: stderr must report concurrent replacement conflict: {stderr}"
         );
     }
 }
@@ -251,8 +249,8 @@ fn failed_first_setter_equal_bytes_new_inode_preserves_0600_and_reports_conflict
         "replacement mode 0600 must NOT be widened to 0644"
     );
     assert!(
-        stderr.contains("replaced concurrently") && stderr.contains("left untouched"),
-        "stderr must report concurrent replacement conflict: {stderr}"
+        stderr.contains("exit status 4") && !stderr.contains("rollback"),
+        "failed staged setter must exit 4 without touching or rolling back live file: {stderr}"
     );
     drop(sb);
 

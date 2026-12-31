@@ -165,11 +165,13 @@ fn rollback_preserves_preexisting_flea_trash_default_across_failed_setters() {
         "[Default Applications]\nx-scheme-handler/trash=backup.desktop\n",
     )
     .unwrap();
+    let live_a = sb_nowrite.path("config");
     write_script(
         &sb_nowrite.root,
         "xdg-mime",
         &format!(
-            "if [ \"$1\" = \"default\" ] && [ \"$3\" = \"x-scheme-handler/trash\" ]; then\n  '{real}' default backup.desktop text/plain || exit 9\n  exit 4\nfi\nexec '{real}' \"$@\"\n"
+            "if [ \"$1\" = \"default\" ] && [ \"$3\" = \"x-scheme-handler/trash\" ]; then\n  XDG_CONFIG_HOME='{live}' '{real}' default backup.desktop text/plain || exit 9\n  exit 4\nfi\nexec '{real}' \"$@\"\n",
+            live = live_a.display(),
         ),
     );
     let out_a = sb_nowrite.run_flea(&["--default", "--no-udiskie"], "Hyprland");
@@ -196,11 +198,13 @@ fn rollback_preserves_preexisting_flea_trash_default_across_failed_setters() {
         "[Default Applications]\nx-scheme-handler/trash=backup.desktop\n",
     )
     .unwrap();
+    let live_b = sb_wrote.path("config");
     write_script(
         &sb_wrote.root,
         "xdg-mime",
         &format!(
-            "if [ \"$1\" = \"default\" ] && [ \"$3\" = \"x-scheme-handler/trash\" ]; then\n  '{real}' \"$@\" || exit 8\n  '{real}' default backup.desktop text/plain || exit 9\n  exit 4\nfi\nexec '{real}' \"$@\"\n"
+            "if [ \"$1\" = \"default\" ] && [ \"$3\" = \"x-scheme-handler/trash\" ]; then\n  '{real}' \"$@\" || exit 8\n  XDG_CONFIG_HOME='{live}' '{real}' default backup.desktop text/plain || exit 9\n  exit 4\nfi\nexec '{real}' \"$@\"\n",
+            live = live_b.display(),
         ),
     );
     let out_b = sb_wrote.run_flea(&["--default", "--no-udiskie"], "Hyprland");
@@ -227,11 +231,13 @@ fn rollback_preserves_preexisting_flea_trash_default_across_failed_setters() {
         "[Default Applications]\nx-scheme-handler/trash=backup.desktop\n",
     )
     .unwrap();
+    let live_c = sb_lead.path("config");
     write_script(
         &sb_lead.root,
         "xdg-mime",
         &format!(
-            "if [ \"$1\" = \"default\" ] && [ \"$3\" = \"x-scheme-handler/trash\" ]; then\n  '{real}' \"$@\" || exit 8\n  '{real}' default backup.desktop text/plain || exit 9\n  exit 4\nfi\nexec '{real}' \"$@\"\n"
+            "if [ \"$1\" = \"default\" ] && [ \"$3\" = \"x-scheme-handler/trash\" ]; then\n  '{real}' \"$@\" || exit 8\n  XDG_CONFIG_HOME='{live}' '{real}' default backup.desktop text/plain || exit 9\n  exit 4\nfi\nexec '{real}' \"$@\"\n",
+            live = live_c.display(),
         ),
     );
     let out_c = sb_lead.run_flea(&["--default", "--no-udiskie"], "Hyprland");

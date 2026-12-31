@@ -133,11 +133,13 @@ fn comment_line_64() -> String {
 fn concurrent_write_during_failed_claim_is_preserved_for_absent_and_present_files() {
     let real = real_xdg_mime();
     let install_concurrent_writer = |sb: &XdgSandbox| {
+        let live_config = sb.path("config");
         write_script(
             &sb.root,
             "xdg-mime",
             &format!(
-                "if [ \"$1\" = \"default\" ] && [ \"$3\" = \"x-scheme-handler/trash\" ]; then\n  '{real}' default backup.desktop text/plain || exit 9\n  exit 4\nfi\nexec '{real}' \"$@\"\n"
+                "if [ \"$1\" = \"default\" ] && [ \"$3\" = \"x-scheme-handler/trash\" ]; then\n  XDG_CONFIG_HOME='{live}' '{real}' default backup.desktop text/plain || exit 9\n  exit 4\nfi\nexec '{real}' \"$@\"\n",
+                live = live_config.display(),
             ),
         );
     };
