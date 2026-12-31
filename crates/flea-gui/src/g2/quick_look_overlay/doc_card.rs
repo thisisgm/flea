@@ -111,7 +111,7 @@ impl QuickLook {
             .is_some_and(|s| s.body.doc().is_some())
     }
 
-    /// Cursor keys scroll a mounted PDF; other kinds keep the card's listing-follow rules.
+    /// Cursor keys scroll a zoomed PDF or Office page; fitted pages and other kinds keep the card's listing-follow rules.
     pub(super) fn doc_action(
         &mut self,
         doc: &Doc,
@@ -129,7 +129,11 @@ impl QuickLook {
         {
             return Some(Command::Nothing);
         }
-        if matches!(action, "cursorDown" | "cursorUp") && doc.pages(cx).is_none() {
+        if matches!(action, "cursorDown" | "cursorUp")
+            && !doc
+                .pages(cx)
+                .is_some_and(|pdf| pdf.read(cx).scrolls_on_cursor())
+        {
             return None;
         }
         let waiting = self.waiting(cx);
@@ -322,3 +326,7 @@ impl QuickLook {
         vec![bar, body]
     }
 }
+
+#[cfg(test)]
+#[path = "pdf_cursor_tests.rs"]
+mod pdf_cursor_tests;

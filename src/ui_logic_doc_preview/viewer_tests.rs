@@ -308,3 +308,17 @@ fn bfx_keys_pdf_aliases_turn_pages_in_both_viewers() {
     assert_eq!(Action::from_name("seekForward"), Some(Action::SeekForward));
     assert_eq!(Action::from_name("nextSheet"), None);
 }
+
+#[test]
+fn viewer_is_zoomed_tracks_fit_and_zoom_steps() {
+    let mut viewer = Viewer::default();
+    assert!(!viewer.is_zoomed(), "fitted viewer is not zoomed");
+    viewer.zoom_by(1);
+    assert!(viewer.is_zoomed(), "zoomed-in viewer reports zoomed");
+    viewer.zoom_by(-1);
+    assert!(!viewer.is_zoomed(), "zoomed back out to fit is not zoomed");
+    viewer.zoom_by(2);
+    assert!(viewer.is_zoomed());
+    viewer.subject_changed();
+    assert!(!viewer.is_zoomed(), "new subject resets to fitted");
+}

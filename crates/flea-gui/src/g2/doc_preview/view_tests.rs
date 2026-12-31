@@ -137,3 +137,41 @@ fn open_command_withdraws_the_pdf_copy_limit(cx: &mut TestAppContext) {
         assert_ne!(pdf.surface.doc, Some(PDF_DOC_ID));
     });
 }
+
+#[gpui::test]
+fn scrolls_on_cursor_only_for_column_stack_or_zoomed_quick_look(cx: &mut TestAppContext) {
+    let palette = Palette {
+        background: crate::palette::Theme::default().background,
+    };
+    let metrics = Metrics {
+        gap: PREVIEW_GAP,
+        margin: PREVIEW_MARGIN,
+        row_height: PREVIEW_ROW_HEIGHT,
+    };
+    let (single, column) = render::without_threads(|| {
+        (
+            cx.new(|cx| PdfView::new(false, palette, metrics, cx)),
+            cx.new(|cx| PdfView::new(true, palette, metrics, cx)),
+        )
+    });
+    assert!(
+        !single.read_with(cx, |pdf, _| pdf.scrolls_on_cursor()),
+        "fitted Quick Look PDF yields cursor Up/Down to listing follow"
+    );
+    single.update(cx, |pdf, cx| {
+        pdf.action(viewer::Action::ZoomIn, cx);
+        assert!(
+            pdf.scrolls_on_cursor(),
+            "zoomed Quick Look PDF scrolls on cursor Up/Down"
+        );
+        pdf.action(viewer::Action::ZoomOut, cx);
+        assert!(
+            !pdf.scrolls_on_cursor(),
+            "zooming back to fit returns cursor Up/Down to listing follow"
+        );
+    });
+    assert!(
+        column.read_with(cx, |pdf, _| pdf.scrolls_on_cursor()),
+        "continuous column PDF always scrolls on cursor Up/Down"
+    );
+}
