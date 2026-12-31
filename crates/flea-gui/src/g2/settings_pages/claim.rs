@@ -164,5 +164,8 @@ mod fit_tests;
 #[path = "claim_nav_tests.rs"]
 mod nav_tests;
 #[cfg(test)]
+#[path = "search_claim_nav_tests.rs"]
+mod search_nav_tests;
+#[cfg(test)]
 #[path = "claim_tests.rs"]
 mod tests;

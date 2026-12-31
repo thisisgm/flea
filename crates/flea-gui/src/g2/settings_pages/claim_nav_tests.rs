@@ -14,7 +14,7 @@ use flea::ui_logic_settings_pages::{
 };
 use gpui::{px, size, Entity, VisualTestContext};
 
-fn app_with_mono() -> gpui::TestAppContext {
+pub(super) fn app_with_mono() -> gpui::TestAppContext {
     let app = bench::real_cx();
     app.update(|cx| {
         cx.text_system()
@@ -27,16 +27,17 @@ fn app_with_mono() -> gpui::TestAppContext {
     app
 }
 
-fn open_about_nav(
+pub(super) fn open_about_nav_with_facts(
     app: &mut gpui::TestAppContext,
     claim: Claim,
+    facts: Facts,
     base: u32,
     w: f32,
     h: f32,
 ) -> (Entity<SettingsView>, VisualTestContext) {
     let mut panel = Panel::new(
         Box::new(MemoryStore::new(Json::Null)),
-        Facts::default(),
+        facts,
         crate::row::fit_tests::catalog("en"),
     );
     panel.make_default = claim.rows();
@@ -58,7 +59,106 @@ fn open_about_nav(
     (view, cx)
 }
 
-fn assert_stop(
+pub(super) fn open_about_nav(
+    app: &mut gpui::TestAppContext,
+    claim: Claim,
+    base: u32,
+    w: f32,
+    h: f32,
+) -> (Entity<SettingsView>, VisualTestContext) {
+    open_about_nav_with_facts(app, claim, Facts::default(), base, w, h)
+}
+
+pub(super) fn assert_stop_in_frame(
+    view: &Entity<SettingsView>,
+    window: &mut gpui::Window,
+    cx: &gpui::App,
+    expected_id: &str,
+    expected_role: &str,
+    step: &str,
+) {
+    let v = view.read(cx);
+    let row = &v.panel.rows[v.panel.cursor];
+    assert_eq!(
+        row.id, expected_id,
+        "{step}: cursor landed on {:?}, expected {expected_id:?}",
+        row.id
+    );
+    assert!(
+        focusable(row),
+        "{step}: focused row {expected_id:?} must be focusable"
+    );
+    let expected_cue = format!("focus-cue:{expected_id}");
+    let cues = v.probe.keys_with_prefix("focus-cue:");
+    assert_eq!(
+        cues,
+        vec![expected_cue.clone()],
+        "{step}: expected exactly one visible row focus cue for {expected_id}, got {cues:?}"
+    );
+    let cue_bounds = v
+        .probe
+        .bounds(&expected_cue)
+        .expect("visible focus cue bounds");
+    let row_bounds = v
+        .probe
+        .bounds(&format!("row:{expected_id}"))
+        .expect("focused row bounds");
+    assert_eq!(
+        cue_bounds, row_bounds,
+        "{step}: focus cue bounds must cover the focused row"
+    );
+    let clip = v.probe.bounds("pane-clip").expect("pane-clip bounds");
+    let visible = cue_bounds.intersect(&clip);
+    assert!(
+        visible.size.height >= row_bounds.size.height - px(0.5)
+            && cue_bounds.top() >= clip.top() - px(0.5),
+        "{step}: focus cue {cue_bounds:?} must intersect pane-clip {clip:?} at full row height"
+    );
+    let fade = Panel::fade_height(
+        &v.panel.rows,
+        &v.panel.heights(),
+        v.panel.scroll,
+        v.panel.pane.1,
+        v.panel.scale,
+    );
+    assert!(
+        cue_bounds.bottom() <= clip.bottom() - px(fade) + px(0.5),
+        "{step}: focus cue {cue_bounds:?} clipped under fade {fade} in {clip:?}"
+    );
+
+    let tree = jsondoc::parse(&window.debug_a11y_tree_json().expect("a11y tree")).unwrap();
+    let nodes = tree.get("nodes").and_then(Json::as_object).unwrap();
+    let active_id = tree
+        .get("active_descendant_focus")
+        .and_then(Json::as_str)
+        .unwrap_or_else(|| panic!("{step}: missing active_descendant_focus on {expected_id}"));
+    let active = nodes
+        .iter()
+        .find_map(|(id, node)| (id == active_id).then_some(node))
+        .unwrap_or_else(|| panic!("{step}: active descendant {active_id} missing from nodes"));
+    let aria = active.get("aria").expect("aria payload");
+    assert_eq!(
+        aria.get("role").and_then(Json::as_str),
+        Some(expected_role),
+        "{step}: active descendant role on {expected_id}"
+    );
+    let expected_label = row.label.resolve(&v.panel.catalog);
+    assert_eq!(
+        aria.get("label").and_then(Json::as_str),
+        Some(expected_label.as_str()),
+        "{step}: active descendant label on {expected_id}"
+    );
+    let actions = aria
+        .get("on_action")
+        .and_then(Json::as_array)
+        .unwrap_or_default();
+    assert!(
+        actions.iter().any(|a| a.as_str() == Some("Click")),
+        "{step}: active descendant on {expected_id} must be enabled/clickable"
+    );
+}
+
+pub(super) fn assert_stop(
     view: &Entity<SettingsView>,
     cx: &mut VisualTestContext,
     expected_id: &str,
@@ -68,67 +168,7 @@ fn assert_stop(
     cx.update(|window, cx| {
         window.refresh();
         window.draw(cx);
-        let v = view.read(cx);
-        let row = &v.panel.rows[v.panel.cursor];
-        assert_eq!(
-            row.id, expected_id,
-            "{step}: cursor landed on {:?}, expected {expected_id:?}",
-            row.id
-        );
-        assert!(
-            focusable(row),
-            "{step}: focused row {expected_id:?} must be focusable"
-        );
-        let expected_cue = format!("focus-cue:{expected_id}");
-        let cues = v.probe.keys_with_prefix("focus-cue:");
-        assert_eq!(
-            cues,
-            vec![expected_cue.clone()],
-            "{step}: expected exactly one visible row focus cue for {expected_id}, got {cues:?}"
-        );
-        let cue_bounds = v
-            .probe
-            .bounds(&expected_cue)
-            .expect("visible focus cue bounds");
-        let row_bounds = v
-            .probe
-            .bounds(&format!("row:{expected_id}"))
-            .expect("focused row bounds");
-        assert_eq!(
-            cue_bounds, row_bounds,
-            "{step}: focus cue bounds must cover the focused row"
-        );
-
-        let tree = jsondoc::parse(&window.debug_a11y_tree_json().expect("a11y tree")).unwrap();
-        let nodes = tree.get("nodes").and_then(Json::as_object).unwrap();
-        let active_id = tree
-            .get("active_descendant_focus")
-            .and_then(Json::as_str)
-            .unwrap_or_else(|| panic!("{step}: missing active_descendant_focus on {expected_id}"));
-        let active = nodes
-            .iter()
-            .find_map(|(id, node)| (id == active_id).then_some(node))
-            .unwrap_or_else(|| panic!("{step}: active descendant {active_id} missing from nodes"));
-        let aria = active.get("aria").expect("aria payload");
-        assert_eq!(
-            aria.get("role").and_then(Json::as_str),
-            Some(expected_role),
-            "{step}: active descendant role on {expected_id}"
-        );
-        let expected_label = row.label.resolve(&v.panel.catalog);
-        assert_eq!(
-            aria.get("label").and_then(Json::as_str),
-            Some(expected_label.as_str()),
-            "{step}: active descendant label on {expected_id}"
-        );
-        let actions = aria
-            .get("on_action")
-            .and_then(Json::as_array)
-            .unwrap_or_default();
-        assert!(
-            actions.iter().any(|a| a.as_str() == Some("Click")),
-            "{step}: active descendant on {expected_id} must be enabled/clickable"
-        );
+        assert_stop_in_frame(view, window, cx, expected_id, expected_role, step);
     });
 }
 

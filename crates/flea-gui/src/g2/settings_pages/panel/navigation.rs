@@ -22,6 +22,19 @@ pub(super) fn nearest_focusable(rows: &[Row], at: usize) -> usize {
     first_row(rows)
 }
 
+/// Normalizes a search landing off unavailable or inert Check controls while keeping intentional Hints.
+pub(super) fn search_cursor(rows: &[Row], at: usize) -> usize {
+    if rows.is_empty() {
+        return 0;
+    }
+    let at = at.min(rows.len() - 1);
+    if !rows[at].available || (rows[at].kind == Kind::Check && rows[at].inert) {
+        nearest_focusable(rows, at)
+    } else {
+        at
+    }
+}
+
 impl Panel {
     /// A rebuild can reorder the rows, as a moved column does here or in another window: the cursor keeps its row, and a
     /// held grip keeps the row it was pressed on or lets go of one that left or that results cover, so a release never
@@ -58,12 +71,17 @@ impl Panel {
             .rows
             .get(cursor)
             .is_some_and(|row| !row.available || (row.kind == Kind::Check && row.inert));
-        self.cursor = if was_focusable || disabled_control {
+        let next = if was_focusable || disabled_control {
             nearest_focusable(&self.rows, cursor)
         } else {
             cursor
         };
+        let relocated = next != cursor;
+        self.cursor = next;
         self.grip = grip;
+        if relocated && self.side == Side::Pane {
+            self.reveal();
+        }
     }
 
     /// A grip pressed `y` down the pane's content, held by how far from its row's middle the press landed.

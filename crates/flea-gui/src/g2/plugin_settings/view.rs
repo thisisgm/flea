@@ -176,9 +176,41 @@ impl PluginsPane {
 
     pub fn key(&mut self, key: Key, cx: &mut Context<Self>) {
         let title = self.page.title();
-        let effect = self.page.key(key, self.wire.as_ref());
+        let was_listing = *self.page.card() == Card::None;
+        let before_cursor = self.page.cursor();
+        let before_next = self.page.next;
+        let listing_step = matches!(key, Key::Up | Key::Down);
+        let adjustable = matches!(key, Key::Left | Key::Right)
+            && before_cursor
+                .and_then(|i| self.page.rows().get(i))
+                .is_some_and(|row| {
+                    matches!(
+                        row,
+                        Row::Choice {
+                            available: true,
+                            ..
+                        } | Row::Number {
+                            available: true,
+                            ..
+                        }
+                    )
+                });
+        let effect = match self.page.key(key, self.wire.as_ref()) {
+            Effect::None => self.page.take_effect(),
+            effect => effect,
+        };
         self.sync_editor();
-        self.keyed(&title);
+        let acted = !was_listing
+            || listing_step
+            || adjustable
+            || self.page.cursor() != before_cursor
+            || self.page.title() != title
+            || *self.page.card() != Card::None
+            || self.page.next != before_next
+            || effect != Effect::None;
+        if acted {
+            self.keyed(&title);
+        }
         self.after(effect, cx);
     }
 

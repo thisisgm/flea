@@ -99,7 +99,7 @@ impl Panel {
         self.show_section(SECTIONS[section].id);
         self.side = Side::Pane;
         if row < self.rows.len() {
-            self.cursor = row;
+            self.cursor = super::navigation::search_cursor(&self.rows, row);
         }
         self.reveal();
     }

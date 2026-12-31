@@ -310,6 +310,17 @@ fn wheel_before_delayed_choice_reply_preserves_scroll_offset() {
             "{key}/{target}: cursor stays on Preset"
         );
 
+        // Ignored listing keys (Backspace, unbound printable q) must NOT undo wheel ownership.
+        for ignored in ["backspace", "q"] {
+            cx.simulate_keystrokes(ignored);
+            draw(&mut cx);
+            let before_receipt = pane.read_with(&cx, |pane, _| pane.scroll);
+            assert!(
+                (before_receipt - saved_scroll).abs() <= 0.5,
+                "{key}/{target}: ignored key {ignored:?} undid wheel before receipt ({before_receipt} vs {saved_scroll})"
+            );
+        }
+
         // Deliver delayed listing reply: value updates, wheel offset stays within 0.5 px on first draw and settled.
         cx.update(|_, cx| pane.update(cx, |pane, cx| pane.receive(&held_reply, cx)));
         cx.update(|window, cx| window.draw(cx));
@@ -326,6 +337,37 @@ fn wheel_before_delayed_choice_reply_preserves_scroll_offset() {
             "{key}/{target}: delayed reply undid wheel after settling ({settled} vs {saved_scroll})"
         );
     }
+
+    // Subsequent deliberate Right re-arms follow and brings Preset back into view.
+    let wheeled_scroll = pane.read_with(&cx, |pane, _| pane.scroll);
+    cx.simulate_keystrokes("right");
+    assert!(
+        wire.last().ends_with(r#""key":"preset","value":"tela"}"#),
+        "deliberate Right must request tela after ignored keys: {}",
+        wire.last()
+    );
+    let reply_after = listing(
+        wire.last_id(),
+        vec![plugin_from(&text, Some(r#"{"preset":"tela"}"#))],
+    );
+    cx.update(|_, cx| pane.update(cx, |pane, cx| pane.receive(&reply_after, cx)));
+    draw(&mut cx);
+    assert_eq!(selected_value(&pane, &mut cx), "tela");
+    let revealed = pane.read_with(&cx, |pane, _| pane.scroll);
+    assert!(
+        revealed > wheeled_scroll + 20.,
+        "deliberate Right must re-arm reveal ({revealed} vs {wheeled_scroll})"
+    );
+    let frame = drawn(&pane, &mut cx, "pane").expect("pane bounds");
+    let val = drawn(&pane, &mut cx, &format!("value:{preset}")).expect("menu value bounds");
+    let trig = drawn(&pane, &mut cx, &format!("trigger:{preset}")).expect("menu trigger bounds");
+    assert!(
+        val.top() >= frame.top()
+            && val.bottom() <= frame.bottom()
+            && trig.top() >= frame.top()
+            && trig.bottom() <= frame.bottom(),
+        "deliberate Right must reveal Preset value {val:?} and trigger {trig:?} in {frame:?}"
+    );
 
     cx.update(|window, _| window.remove_window());
 }
