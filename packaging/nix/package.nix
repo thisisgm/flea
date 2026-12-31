@@ -91,6 +91,7 @@ rustPlatform.buildRustPackage {
 
   # gpui-omarchy 6a1fc314fdea3d087160fe694311dc0d3925963c; a new pin needs a new hash, or Nix cannot build.
   # Cargo.lock pins async-task 4.8.0 from both crates.io and the Veykril git fork; cargoHash vendors each source separately.
+  # Cargo.lock sha256 9e8d2b6133cfd2b87968916821eac704e88c709167e59f1dd1bda88a1dfe3ab0; recompute cargoHash whenever Cargo.lock changes.
   cargoHash = "sha256-ZTujLKRHqe9AIs5xsNPdoeRllm1zikWwQcbgzTP+l/c=";
 
   cargoBuildFlags = [

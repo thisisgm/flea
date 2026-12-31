@@ -20,7 +20,11 @@ release fields, so a change to `PKGBUILD` reaches users only through the same ch
    `packaging/flea-bin/PKGBUILD`, and `"version"` in `shelf/manifest.json` (plus the top `<release>`
    entry in `packaging/com.thisisgm.flea.metainfo.xml`). The release workflow refuses a tag where `Cargo.toml`,
    `PKGBUILD`, and `packaging/flea-bin/PKGBUILD` disagree. `Cargo.lock` follows the Cargo manifests
-   on the next `cargo build`, and `--locked` fails until it is updated. `cargo test` refuses a tree
+   on the next `cargo build`, and `--locked` fails until it is updated. Whenever `Cargo.lock`
+   changes (including release version bumps), recompute `cargoHash` in `packaging/nix/package.nix`
+   and update its `# Cargo.lock sha256 <sha256>` comment to match `sha256sum Cargo.lock`;
+   `tools/flea-pkgbuild-parity` fails until the `# Cargo.lock sha256` comment matches `Cargo.lock`
+   and `cargoHash` is non-placeholder, while the Nix vendor build verifies `cargoHash` itself. `cargo test` refuses a tree
    where `shelf/manifest.json` differs from `Cargo.toml`, so the build job stops before anything is
    published. The Enable shelf switch replaces a user's copy of the bar plugin only when the
    packaged version differs from it, so a shelf change under an unchanged version would never reach

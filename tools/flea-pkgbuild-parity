@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare package dependencies and effective install recipes without executing them."""
 from difflib import unified_diff
+import hashlib
 from pathlib import Path
 import re
 import sys
@@ -96,17 +97,21 @@ def compare(section, expected, actual):
 
 NIX_IDENT_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_'-")
 CARGO_LOCK_ASSIGN = re.compile(
-    r"(?<![A-Za-z0-9_'.-])(?P<attr>cargoLock)"
+    r"(?<![A-Za-z0-9_'.-])(?P<attr>cargoLock|\"cargoLock\")"
     r"(?:\s*\.\s*(?:[A-Za-z_][A-Za-z0-9_'-]*|\"[^\"]*\"|\$\{[^}]*\}))*"
     r"\s*=(?!=)"
 )
-CARGO_HASH_ASSIGN = re.compile(r"(?<![A-Za-z0-9_'.-])(?P<attr>cargoHash)\s*=(?!=)")
+CARGO_HASH_ASSIGN = re.compile(r"(?<![A-Za-z0-9_'.-])(?P<attr>cargoHash|\"cargoHash\")\s*=(?!=)")
+CARGO_LOCK_SHA256_COMMENT = re.compile(r"# Cargo\.lock sha256 ([0-9a-f]{64})\b")
+NIX_EXPR_PREFIX = re.compile(r"(?:with|assert)(?![A-Za-z0-9_'/-])")
+QUOTED_STATIC_ATTRS = frozenset(('"cargoLock"', '"cargoHash"'))
 
 
 def _scan_nix(text):
-    """Return (no_comments, code_only) preserving exact offsets and newlines."""
+    """Return (no_comments, code_only, line_comments) preserving exact offsets and newlines."""
     no_comments = []
     code_only = []
+    line_comments = []
     stack = []
     i = 0
     length = len(text)
@@ -118,6 +123,7 @@ def _scan_nix(text):
                 end = text.find("\n", i)
                 if end == -1:
                     end = length
+                line_comments.append((i, text[i:end]))
                 spaces = " " * (end - i)
                 no_comments.append(spaces)
                 code_only.append(spaces)
@@ -130,9 +136,9 @@ def _scan_nix(text):
                 code_only.append(masked)
                 i = end
             elif ch == '"':
+                stack.append(("dq", len(code_only), i, False))
                 no_comments.append('"')
                 code_only.append('"')
-                stack.append(("dq",))
                 i += 1
             elif text.startswith("''", i) and (i == 0 or text[i - 1] not in NIX_IDENT_CHARS):
                 no_comments.append("''")
@@ -159,11 +165,21 @@ def _scan_nix(text):
                 code_only.append("".join("\n" if c == "\n" else " " for c in chunk))
                 i += len(chunk)
             elif ch == '"':
+                _, code_start, text_start, has_interp = stack.pop()
                 no_comments.append('"')
-                code_only.append('"')
-                stack.pop()
+                literal = text[text_start:i + 1]
+                if not has_interp and literal in QUOTED_STATIC_ATTRS:
+                    code_only[code_start:] = [literal]
+                else:
+                    code_only.append('"')
                 i += 1
+            elif text.startswith("$$", i):
+                no_comments.append("$$")
+                code_only.append("  ")
+                i += 2
             elif text.startswith("${", i):
+                _, code_start, text_start, _ = stack[-1]
+                stack[-1] = ("dq", code_start, text_start, True)
                 no_comments.append("${")
                 code_only.append("${")
                 stack.append(("interp", 0))
@@ -188,6 +204,10 @@ def _scan_nix(text):
                 code_only.append("''")
                 stack.pop()
                 i += 2
+            elif text.startswith("$$", i):
+                no_comments.append("$$")
+                code_only.append("  ")
+                i += 2
             elif text.startswith("${", i):
                 no_comments.append("${")
                 code_only.append("${")
@@ -198,7 +218,7 @@ def _scan_nix(text):
                 no_comments.append(ch)
                 code_only.append("\n" if ch == "\n" else " ")
                 i += 1
-    return "".join(no_comments), "".join(code_only)
+    return "".join(no_comments), "".join(code_only), line_comments
 
 
 def strip_nix_comments(text):
@@ -216,6 +236,7 @@ def _preceded_by_dot(code_only, pos):
 def _find_nix_semicolon(code_only, start):
     depth = 0
     let_depth = 0
+    prefix_semis = 0
     i = start
     length = len(code_only)
     while i < length:
@@ -228,40 +249,64 @@ def _find_nix_semicolon(code_only, start):
                 depth -= 1
             i += 1
         elif ch == ";" and depth == 0 and let_depth == 0:
-            return i
+            if prefix_semis > 0:
+                prefix_semis -= 1
+                i += 1
+            else:
+                return i
         elif ch in NIX_IDENT_CHARS:
             end = i + 1
             while end < length and code_only[end] in NIX_IDENT_CHARS:
                 end += 1
-            if depth == 0 and not _preceded_by_dot(code_only, i):
+            if (
+                depth == 0
+                and not _preceded_by_dot(code_only, i)
+                and (i == 0 or code_only[i - 1] != "/")
+                and (end == length or code_only[end] != "/")
+            ):
                 word = code_only[i:end]
                 if word == "let":
                     let_depth += 1
                 elif word == "in" and let_depth > 0:
                     let_depth -= 1
+                elif let_depth == 0 and word in ("with", "assert"):
+                    prefix_semis += 1
             i = end
         else:
             i += 1
     return length
 
 
-def _is_placeholder_cargo_hash(expr):
+def _strip_nix_expr_wrappers(expr):
     value = expr.strip()
-    while len(value) >= 2 and value.startswith("(") and value.endswith(")"):
-        inner = value[1:-1].strip()
-        depth = 0
-        balanced = True
-        for ch in inner:
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-                if depth < 0:
-                    balanced = False
-                    break
-        if not balanced or depth != 0:
-            break
-        value = inner
+    while value:
+        _, code_value, _ = _scan_nix(value)
+        if len(value) >= 2 and value.startswith("(") and value.endswith(")"):
+            depth = 0
+            balanced = True
+            for ch in code_value[1:-1]:
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth < 0:
+                        balanced = False
+                        break
+            if balanced and depth == 0:
+                value = value[1:-1].strip()
+                continue
+        prefix = NIX_EXPR_PREFIX.match(code_value)
+        if prefix:
+            semi = _find_nix_semicolon(code_value, prefix.end())
+            if semi < len(code_value):
+                value = value[semi + 1:].strip()
+                continue
+        break
+    return value
+
+
+def _is_placeholder_cargo_hash(expr):
+    value = _strip_nix_expr_wrappers(expr)
     if not value:
         return True
     if re.search(r"\bfake(?:Hash|Sha256|SriHash)\b", value):
@@ -301,7 +346,7 @@ def nix_vendor_mode_differs():
         f"{name} {version}" for (name, version), sources in sources_by_crate.items() if len(sources) > 1
     )
     text = read(NIX_PACKAGE)
-    no_comments, code_only = _scan_nix(text)
+    no_comments, code_only, line_comments = _scan_nix(text)
     failed = False
     if duplicates:
         for match in CARGO_LOCK_ASSIGN.finditer(code_only):
@@ -313,15 +358,32 @@ def nix_vendor_mode_differs():
             ))
             failed = True
             break
+    has_cargo_hash = False
     for match in CARGO_HASH_ASSIGN.finditer(code_only):
         if _preceded_by_dot(code_only, match.start("attr")):
             continue
+        has_cargo_hash = True
         semi = _find_nix_semicolon(code_only, match.end())
         if _is_placeholder_cargo_hash(no_comments[match.end():semi]):
             print(Input(NIX_PACKAGE, line_at(text, match.start("attr"))).fail(
                 RULE, "replace empty or placeholder cargoHash with the verified Nix hash"
             ))
             failed = True
+    if has_cargo_hash:
+        lock_notes = [
+            (comment_start + match.start(), match[1])
+            for comment_start, comment in line_comments
+            for match in CARGO_LOCK_SHA256_COMMENT.finditer(comment)
+        ]
+        if not lock_notes:
+            raise InputError(Input(NIX_PACKAGE), "record the Cargo.lock sha256 comment beside cargoHash")
+        actual_sha256 = hashlib.sha256(LOCK.read_bytes()).hexdigest()
+        for note_start, noted_sha256 in lock_notes:
+            if noted_sha256 != actual_sha256:
+                print(Input(NIX_PACKAGE, line_at(text, note_start)).fail(
+                    RULE, f"recompute cargoHash for updated Cargo.lock ({actual_sha256})"
+                ))
+                failed = True
     return failed
 
 

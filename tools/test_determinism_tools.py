@@ -1,4 +1,5 @@
 """Positive controls and planted regressions for Tier 0 static checks."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -310,6 +311,7 @@ class DeterminismTools(unittest.TestCase):
             'source = "git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71#e91a66cfe9fbdbebe189d86a30d7957cececdc71"\n'
         )
         valid_hash = '"sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE="'
+        dup_sha = hashlib.sha256(dup_lock.encode("utf-8")).hexdigest()
         self.write("Cargo.lock", dup_lock)
         self.write(
             NIX_PACKAGE,
@@ -321,7 +323,7 @@ class DeterminismTools(unittest.TestCase):
         )
         self.write(
             NIX_PACKAGE,
-            f"# gpui-omarchy {pin}\n  cargoHash = {valid_hash};\n",
+            f"# gpui-omarchy {pin}\n# Cargo.lock sha256 {dup_sha}\n  cargoHash = {valid_hash};\n",
         )
         self.assert_parity_clean_stderr(0)
         for placeholder in (
@@ -337,13 +339,446 @@ class DeterminismTools(unittest.TestCase):
             '/* TODO */ ""',
             '/* ok */ "sha256-AAAA..."',
             '( /* TODO */ "" )',
+            "with lib; fakeHash",
+            "with lib; fakeSha256",
+            "assert true; lib.fakeHash",
+            "with lib; assert true; fakeHash",
+            'assert true; ""',
+            'with lib; assert true; "sha256-AAAA..."',
         ):
             with self.subTest(placeholder=placeholder):
-                self.write(NIX_PACKAGE, f"# gpui-omarchy {pin}\n\n  cargoHash = {placeholder};\n")
+                self.write(
+                    NIX_PACKAGE,
+                    f"# gpui-omarchy {pin}\n# Cargo.lock sha256 {dup_sha}\n  cargoHash = {placeholder};\n",
+                )
                 self.assert_parity_clean_stderr(
                     1,
                     f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 replace empty or placeholder cargoHash",
                 )
+
+    def test_pkgbuild_parity_guards_cargo_lock_sha256_pin_beside_cargo_hash(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        self.assert_parity_clean_stderr(0)
+        original_lock = (ROOT / "Cargo.lock").read_text()
+        nix_text = (ROOT / NIX_PACKAGE).read_text()
+        expected_line = determinism.line_at(nix_text, nix_text.index("# Cargo.lock sha256 "))
+        version_match = re.search(r'(?m)^name = "flea"\nversion = "([^"]+)"$', original_lock)
+        self.assertIsNotNone(version_match)
+        bumped_version = "0.7.0" if version_match[1] != "0.7.0" else "0.8.0"
+        bumped_lock = (
+            original_lock[:version_match.start(1)]
+            + bumped_version
+            + original_lock[version_match.end(1):]
+        )
+        self.assertNotEqual(bumped_lock, original_lock)
+        self.write("Cargo.lock", bumped_lock)
+        bumped_sha = hashlib.sha256(bumped_lock.encode("utf-8")).hexdigest()
+        self.assert_parity_clean_stderr(
+            1,
+            f"FAIL pkgbuild-parity {NIX_PACKAGE}:{expected_line} recompute cargoHash for updated Cargo.lock ({bumped_sha})",
+        )
+        self.write("Cargo.lock", original_lock)
+        nix_without_lock_sha = re.sub(r"(?m)^[ \t]*# Cargo\.lock sha256 [0-9a-f]{64}[^\n]*\n", "", nix_text)
+        self.assertNotEqual(nix_without_lock_sha, nix_text)
+        self.write(NIX_PACKAGE, nix_without_lock_sha)
+        self.assert_parity_clean_stderr(
+            1,
+            f"FAIL pkgbuild-parity {NIX_PACKAGE}:1 record the Cargo.lock sha256 comment beside cargoHash",
+        )
+
+    def test_pkgbuild_parity_ignores_cargo_lock_sha256_decoys_and_checks_all_comments(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        pin = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})', (ROOT / "Cargo.lock").read_text())[1]
+        valid_hash = '"sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE="'
+        actual_sha = hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest()
+        stale_sha = ("0" if actual_sha[0] != "0" else "1") + actual_sha[1:]
+
+        # Matching decoys inside strings or block comments cannot satisfy a missing real line-comment pin.
+        for label, decoy in (
+            ("double-quoted-string", f'  note = "# Cargo.lock sha256 {actual_sha}";\n'),
+            ("indented-string", f"  installPhase = ''\n    # Cargo.lock sha256 {actual_sha}\n  '';\n"),
+            ("block-comment", f"  /* # Cargo.lock sha256 {actual_sha} */\n"),
+        ):
+            with self.subTest(missing_with_decoy=label):
+                self.write(
+                    NIX_PACKAGE,
+                    f"# gpui-omarchy {pin}\n{decoy}  cargoHash = {valid_hash};\n",
+                )
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:1 record the Cargo.lock sha256 comment beside cargoHash",
+                )
+
+        # Matching decoys above a stale real pin cannot mask the stale pin, and the real pin line is reported.
+        for label, decoy, expected_line in (
+            ("double-quoted-string", f'  note = "# Cargo.lock sha256 {actual_sha}";\n', 3),
+            ("indented-string", f"  installPhase = ''\n    # Cargo.lock sha256 {actual_sha}\n  '';\n", 5),
+            ("block-comment", f"  /* # Cargo.lock sha256 {actual_sha} */\n", 3),
+        ):
+            with self.subTest(stale_after_decoy=label):
+                self.write(
+                    NIX_PACKAGE,
+                    (
+                        f"# gpui-omarchy {pin}\n"
+                        f"{decoy}"
+                        f"  # Cargo.lock sha256 {stale_sha}\n"
+                        f"  cargoHash = {valid_hash};\n"
+                    ),
+                )
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:{expected_line} recompute cargoHash for updated Cargo.lock ({actual_sha})",
+                )
+
+        # Mismatched decoys inside strings or block comments above a valid real pin do not cause false failures.
+        for label, decoy in (
+            ("double-quoted-string", f'  note = "# Cargo.lock sha256 {stale_sha}";\n'),
+            ("indented-string", f"  installPhase = ''\n    # Cargo.lock sha256 {stale_sha}\n  '';\n"),
+            ("block-comment", f"  /* # Cargo.lock sha256 {stale_sha} */\n"),
+            (
+                "all-decoys-combined",
+                (
+                    f'  note = "# Cargo.lock sha256 {stale_sha}";\n'
+                    f"  installPhase = ''\n    # Cargo.lock sha256 {stale_sha}\n  '';\n"
+                    f"  /* # Cargo.lock sha256 {stale_sha} */\n"
+                ),
+            ),
+        ):
+            with self.subTest(valid_after_mismatched_decoy=label):
+                self.write(
+                    NIX_PACKAGE,
+                    (
+                        f"# gpui-omarchy {pin}\n"
+                        f"{decoy}"
+                        f"  # Cargo.lock sha256 {actual_sha}\n"
+                        f"  cargoHash = {valid_hash};\n"
+                    ),
+                )
+                self.assert_parity_clean_stderr(0)
+
+        # Duplicate real line-comment pins fail at the exact stale pin line regardless of order.
+        for label, comments, expected_line in (
+            (
+                "valid-then-stale",
+                f"  # Cargo.lock sha256 {actual_sha}\n  # Cargo.lock sha256 {stale_sha}\n",
+                3,
+            ),
+            (
+                "stale-then-valid",
+                f"  # Cargo.lock sha256 {stale_sha}\n  # Cargo.lock sha256 {actual_sha}\n",
+                2,
+            ),
+            (
+                "same-line-valid-then-stale",
+                f"  # Cargo.lock sha256 {actual_sha} # Cargo.lock sha256 {stale_sha}\n",
+                2,
+            ),
+        ):
+            with self.subTest(duplicate_real_pin=label):
+                self.write(
+                    NIX_PACKAGE,
+                    f"# gpui-omarchy {pin}\n{comments}  cargoHash = {valid_hash};\n",
+                )
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:{expected_line} recompute cargoHash for updated Cargo.lock ({actual_sha})",
+                )
+
+    def test_pkgbuild_parity_handles_literal_dollar_pairs_in_nix_strings(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        pin = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})', (ROOT / "Cargo.lock").read_text())[1]
+        valid_hash = '"sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE="'
+        original_lock = (ROOT / "Cargo.lock").read_text()
+        actual_sha = hashlib.sha256(original_lock.encode("utf-8")).hexdigest()
+        zero_sha = "0" * 64
+        stale_sha = ("0" if actual_sha[0] != "0" else "1") + actual_sha[1:]
+        version_match = re.search(r'(?m)^name = "flea"\nversion = "([^"]+)"$', original_lock)
+        self.assertIsNotNone(version_match)
+        bumped_version = "0.7.0" if version_match[1] != "0.7.0" else "0.8.0"
+        bumped_lock = (
+            original_lock[:version_match.start(1)]
+            + bumped_version
+            + original_lock[version_match.end(1):]
+        )
+        bumped_sha = hashlib.sha256(bumped_lock.encode("utf-8")).hexdigest()
+
+        string_forms = (
+            ("double-quoted", '"', '"'),
+            ("indented", "''", "''"),
+        )
+
+        # Literal "$${" or ''$${'' directly before the real pin must not open an unclosed interpolation.
+        for form_name, open_q, close_q in string_forms:
+            with self.subTest(bumped_lock_after_literal_dd_brace=form_name):
+                self.write("Cargo.lock", bumped_lock)
+                self.write(
+                    NIX_PACKAGE,
+                    (
+                        f"# gpui-omarchy {pin}\n"
+                        f"  note = {open_q}$${{{close_q};\n"
+                        f"  # Cargo.lock sha256 {actual_sha}\n"
+                        f"  cargoHash = {valid_hash};\n"
+                    ),
+                )
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 recompute cargoHash for updated Cargo.lock ({bumped_sha})",
+                )
+            with self.subTest(placeholder_hash_after_literal_dd_brace=form_name):
+                self.write("Cargo.lock", original_lock)
+                self.write(
+                    NIX_PACKAGE,
+                    (
+                        f"# gpui-omarchy {pin}\n"
+                        f"  note = {open_q}$${{{close_q};\n"
+                        f"  # Cargo.lock sha256 {actual_sha}\n"
+                        "  cargoHash = lib.fakeHash;\n"
+                    ),
+                )
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:4 replace empty or placeholder cargoHash",
+                )
+
+            # Multiline literal "$${\n # Cargo.lock sha256 ...\n toString 1\n}" stays masked in both forms.
+            with self.subTest(missing_pin_masked_by_literal_dd_brace=form_name):
+                self.write("Cargo.lock", original_lock)
+                self.write(
+                    NIX_PACKAGE,
+                    (
+                        f"# gpui-omarchy {pin}\n"
+                        f"  note = {open_q}$${{\n"
+                        f" # Cargo.lock sha256 {actual_sha}\n"
+                        f" toString 1\n"
+                        f"}}{close_q};\n"
+                        f"  cargoHash = {valid_hash};\n"
+                    ),
+                )
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:1 record the Cargo.lock sha256 comment beside cargoHash",
+                )
+
+            with self.subTest(valid_pin_with_zero_decoy_in_literal_dd_brace=form_name):
+                self.write("Cargo.lock", original_lock)
+                self.write(
+                    NIX_PACKAGE,
+                    (
+                        f"# gpui-omarchy {pin}\n"
+                        f"  note = {open_q}$${{\n"
+                        f" # Cargo.lock sha256 {zero_sha}\n"
+                        f" toString 1\n"
+                        f"}}{close_q};\n"
+                        f"  # Cargo.lock sha256 {actual_sha}\n"
+                        f"  cargoHash = {valid_hash};\n"
+                    ),
+                )
+                self.assert_parity_clean_stderr(0)
+
+            # Dollar counts 1..4 before '{': odd counts open real interpolation; even counts stay literal.
+            for count in (1, 2, 3, 4):
+                dollars = "$" * count
+                if count % 2 == 1:
+                    with self.subTest(odd_dollar_interp_stale=form_name, count=count):
+                        self.write("Cargo.lock", original_lock)
+                        self.write(
+                            NIX_PACKAGE,
+                            (
+                                f"# gpui-omarchy {pin}\n"
+                                f"  note = {open_q}{dollars}{{\n"
+                                f" # Cargo.lock sha256 {stale_sha}\n"
+                                f" toString 1\n"
+                                f"}}{close_q};\n"
+                                f"  # Cargo.lock sha256 {actual_sha}\n"
+                                f"  cargoHash = {valid_hash};\n"
+                            ),
+                        )
+                        self.assert_parity_clean_stderr(
+                            1,
+                            f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 recompute cargoHash for updated Cargo.lock ({actual_sha})",
+                        )
+                    with self.subTest(odd_dollar_interp_valid=form_name, count=count):
+                        self.write("Cargo.lock", original_lock)
+                        self.write(
+                            NIX_PACKAGE,
+                            (
+                                f"# gpui-omarchy {pin}\n"
+                                f"  note = {open_q}{dollars}{{\n"
+                                f" # Cargo.lock sha256 {actual_sha}\n"
+                                f" toString 1\n"
+                                f"}}{close_q};\n"
+                                f"  cargoHash = {valid_hash};\n"
+                            ),
+                        )
+                        self.assert_parity_clean_stderr(0)
+                else:
+                    with self.subTest(even_dollar_literal_missing_pin=form_name, count=count):
+                        self.write("Cargo.lock", original_lock)
+                        self.write(
+                            NIX_PACKAGE,
+                            (
+                                f"# gpui-omarchy {pin}\n"
+                                f"  note = {open_q}{dollars}{{\n"
+                                f" # Cargo.lock sha256 {actual_sha}\n"
+                                f" toString 1\n"
+                                f"}}{close_q};\n"
+                                f"  cargoHash = {valid_hash};\n"
+                            ),
+                        )
+                        self.assert_parity_clean_stderr(
+                            1,
+                            f"FAIL pkgbuild-parity {NIX_PACKAGE}:1 record the Cargo.lock sha256 comment beside cargoHash",
+                        )
+                    with self.subTest(even_dollar_literal_mismatched_decoy=form_name, count=count):
+                        self.write("Cargo.lock", original_lock)
+                        self.write(
+                            NIX_PACKAGE,
+                            (
+                                f"# gpui-omarchy {pin}\n"
+                                f"  note = {open_q}{dollars}{{\n"
+                                f" # Cargo.lock sha256 {stale_sha}\n"
+                                f" toString 1\n"
+                                f"}}{close_q};\n"
+                                f"  # Cargo.lock sha256 {actual_sha}\n"
+                                f"  cargoHash = {valid_hash};\n"
+                            ),
+                        )
+                        self.assert_parity_clean_stderr(0)
+
+            # Boundary cases: "$$" and ''$$'' close cleanly right after $$.
+            with self.subTest(closing_boundary_valid=form_name):
+                self.write("Cargo.lock", original_lock)
+                self.write(
+                    NIX_PACKAGE,
+                    (
+                        f"# gpui-omarchy {pin}\n"
+                        f"  note = {open_q}$${close_q};\n"
+                        f"  # Cargo.lock sha256 {actual_sha}\n"
+                        f"  cargoHash = {valid_hash};\n"
+                    ),
+                )
+                self.assert_parity_clean_stderr(0)
+            with self.subTest(closing_boundary_placeholder_after=form_name):
+                self.write("Cargo.lock", original_lock)
+                self.write(
+                    NIX_PACKAGE,
+                    (
+                        f"# gpui-omarchy {pin}\n"
+                        f"  note = {open_q}$${close_q};\n"
+                        f"  # Cargo.lock sha256 {actual_sha}\n"
+                        "  cargoHash = lib.fakeHash;\n"
+                    ),
+                )
+                self.assert_parity_clean_stderr(
+                    1,
+                    f"FAIL pkgbuild-parity {NIX_PACKAGE}:4 replace empty or placeholder cargoHash",
+                )
+
+        # Escapes (\${ and ''${) still run before $$ / ${ handling.
+        self.write("Cargo.lock", original_lock)
+        self.write(
+            NIX_PACKAGE,
+            (
+                f"# gpui-omarchy {pin}\n"
+                '  dqEsc = "\\${";\n'
+                "  indEsc = ''\n"
+                "    ''${\n"
+                "  '';\n"
+                f"  # Cargo.lock sha256 {actual_sha}\n"
+                "  cargoHash = lib.fakeHash;\n"
+            ),
+        )
+        self.assert_parity_clean_stderr(
+            1,
+            f"FAIL pkgbuild-parity {NIX_PACKAGE}:7 replace empty or placeholder cargoHash",
+        )
+
+    def test_pkgbuild_parity_handles_quoted_nix_attrs_and_expr_prefixes(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        pin = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})', (ROOT / "Cargo.lock").read_text())[1]
+        valid_hash = '"sha256-GmXsRgRwpk7JpWpTR7U8vcup/eebjrtahYHZPr6hTUE="'
+        dup_lock = (
+            f'[[package]]\nname = "gpui"\nversion = "0.3.0"\n'
+            f'source = "git+https://github.com/thisisgm/gpui-omarchy?rev={pin}#{pin}"\n'
+            '[[package]]\nname = "async-task"\nversion = "4.8.0"\n'
+            'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+            '[[package]]\nname = "async-task"\nversion = "4.8.0"\n'
+            'source = "git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71#e91a66cfe9fbdbebe189d86a30d7957cececdc71"\n'
+        )
+        dup_sha = hashlib.sha256(dup_lock.encode("utf-8")).hexdigest()
+        self.write("Cargo.lock", dup_lock)
+
+        # Quoted static attribute names at assignment positions are caught at exact lines.
+        for label, snippet, expected_diag in (
+            (
+                "quoted-cargoLock-dotted",
+                f'# gpui-omarchy {pin}\n\n  "cargoLock".lockFile = ../../Cargo.lock;\n',
+                f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 use cargoHash instead of cargoLock for duplicated crate source(s): async-task 4.8.0",
+            ),
+            (
+                "quoted-cargoLock-direct",
+                f'# gpui-omarchy {pin}\n\n  "cargoLock" = {{ lockFile = ../../Cargo.lock; }};\n',
+                f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 use cargoHash instead of cargoLock for duplicated crate source(s): async-task 4.8.0",
+            ),
+            (
+                "quoted-cargoHash-placeholder",
+                f'# gpui-omarchy {pin}\n# Cargo.lock sha256 {dup_sha}\n  "cargoHash" = lib.fakeHash;\n',
+                f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 replace empty or placeholder cargoHash",
+            ),
+            (
+                "with-lib-fakeHash",
+                f"# gpui-omarchy {pin}\n# Cargo.lock sha256 {dup_sha}\n  cargoHash = with lib; fakeHash;\n",
+                f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 replace empty or placeholder cargoHash",
+            ),
+            (
+                "assert-true-lib-fakeHash",
+                f"# gpui-omarchy {pin}\n# Cargo.lock sha256 {dup_sha}\n  cargoHash = assert true; lib.fakeHash;\n",
+                f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 replace empty or placeholder cargoHash",
+            ),
+            (
+                "with-lib-assert-true-fakeHash",
+                f"# gpui-omarchy {pin}\n# Cargo.lock sha256 {dup_sha}\n  cargoHash = with lib; assert true; fakeHash;\n",
+                f"FAIL pkgbuild-parity {NIX_PACKAGE}:3 replace empty or placeholder cargoHash",
+            ),
+        ):
+            with self.subTest(case=label):
+                self.write(NIX_PACKAGE, snippet)
+                self.assert_parity_clean_stderr(1, expected_diag)
+
+        # String values, dotted sub-attributes, and valid hashes after with/assert or non-keyword identifiers pass.
+        self.write(
+            NIX_PACKAGE,
+            (
+                f"# gpui-omarchy {pin}\n"
+                f"# Cargo.lock sha256 {dup_sha}\n"
+                f"  cargoHash = assert true; {valid_hash};\n"
+                '  note = "cargoLock = {};";\n'
+                '  note2 = "cargoHash = lib.fakeHash;";\n'
+                "  indented = ''\"cargoLock\" = {}; \"cargoHash\" = lib.fakeHash;'';\n"
+                '  foo."cargoLock".lockFile = ../../Cargo.lock;\n'
+                '  foo . "cargoHash" = lib.fakeHash;\n'
+                "  other = with lib; fakeHash;\n"
+            ),
+        )
+        self.assert_parity_clean_stderr(0)
+
+        # Identifiers containing 'with'/'assert' (within, reassert) do not swallow the binding terminator.
+        for ident in ("within", "reassert"):
+            with self.subTest(ident=ident):
+                self.write(
+                    NIX_PACKAGE,
+                    (
+                        f"# gpui-omarchy {pin}\n"
+                        f"# Cargo.lock sha256 {dup_sha}\n"
+                        f"  cargoHash = {ident};\n"
+                        "  other = lib.fakeHash;\n"
+                    ),
+                )
+                self.assert_parity_clean_stderr(0)
 
     def test_pkgbuild_parity_handles_nix_comments_strings_and_dotted_cargo_lock(self):
         for path in PARITY_INPUTS:
@@ -378,11 +813,13 @@ class DeterminismTools(unittest.TestCase):
         self.assert_parity_clean_stderr(0)
 
         # Block-commented cargoLock and placeholder cargoHash beside valid cargoHash are ignored.
+        dup_sha = hashlib.sha256(dup_lock.encode("utf-8")).hexdigest()
         self.write("Cargo.lock", dup_lock)
         self.write(
             NIX_PACKAGE,
             (
                 f"# gpui-omarchy {pin}\n"
+                f"# Cargo.lock sha256 {dup_sha}\n"
                 "  /*\n"
                 "    cargoLock = {\n"
                 "      lockFile = ../../Cargo.lock;\n"
@@ -399,6 +836,7 @@ class DeterminismTools(unittest.TestCase):
             NIX_PACKAGE,
             (
                 f"# gpui-omarchy {pin}\n"
+                f"# Cargo.lock sha256 {dup_sha}\n"
                 f"  cargoHash = {valid_hash};\n"
                 '  note = "escaped \\" /* not a comment */ cargoLock = {}; cargoHash = \\"\\";";\n'
                 "  postInstall = ''\n"
@@ -418,6 +856,7 @@ class DeterminismTools(unittest.TestCase):
             NIX_PACKAGE,
             (
                 f"# gpui-omarchy {pin}\n"
+                f"# Cargo.lock sha256 {dup_sha}\n"
                 '  escaped = "trailing backslash \\\\";\n'
                 "  indented = ''keep ''' and ''$ and ''\\n inside'';\n"
                 '  cargoHash = /* TODO */ "";\n'
@@ -425,7 +864,7 @@ class DeterminismTools(unittest.TestCase):
         )
         self.assert_parity_clean_stderr(
             1,
-            f"FAIL pkgbuild-parity {NIX_PACKAGE}:4 replace empty or placeholder cargoHash",
+            f"FAIL pkgbuild-parity {NIX_PACKAGE}:5 replace empty or placeholder cargoHash",
         )
 
         # Dotted cargoLock attributes and tabs around '=' are rejected at exact line numbers.
