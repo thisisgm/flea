@@ -86,3 +86,30 @@ fn indented_and_malformed_section_headers_are_detected() {
     assert!(has_malformed_defaults_header("[Default Applications] \n"));
     assert!(has_malformed_defaults_header("[Default Applications]extra\n"));
 }
+
+#[test]
+fn raw_claims_flea_catches_malformed_claims_and_ignores_other_sections() {
+    let mimes = ["inode/directory", "x-scheme-handler/trash"];
+    let id = "com.thisisgm.flea.desktop";
+    for doc in [
+        "[Default Applications]\nx-scheme-handler/trash =com.thisisgm.flea.desktop;backup.desktop;\n",
+        "[Default Applications]\nx-scheme-handler/trash\t=com.thisisgm.flea.desktop;backup.desktop;\n",
+        "[Default Applications]\ninode/directory =com.thisisgm.flea.desktop;backup.desktop;\n",
+        "[Default Applications]\ninode/directory\t=com.thisisgm.flea.desktop;backup.desktop;\n",
+        "[Default Applications]\nx-scheme-handler/trash=com.thisisgm.flea.desktop\\;backup.desktop;\n",
+        " [Default Applications]\nx-scheme-handler/trash=com.thisisgm.flea.desktop\n",
+        "[Default Applications]extra\nx-scheme-handler/trash=com.thisisgm.flea.desktop\n",
+        "[Default Applications]\n [Added Associations]\nx-scheme-handler/trash=com.thisisgm.flea.desktop\n",
+    ] {
+        assert!(raw_claims_flea(doc, &mimes, id), "{doc:?}");
+    }
+    for doc in [
+        "[Default Applications]\ninode/directory=chosen.desktop\nx-scheme-handler/trash =backup.desktop;\n",
+        "[Default Applications]\ninode/directory=chosen.desktop\nx-scheme-handler/trash= chosen.desktop;backup.desktop;\n",
+        "[Default Applications]\n#x-scheme-handler/trash=com.thisisgm.flea.desktop\n",
+        "[Added Associations]\nx-scheme-handler/trash =com.thisisgm.flea.desktop\n[Default Applications]\ninode/directory=chosen.desktop\n",
+        "[Default Applications]\ninode/directory=chosen.desktop\n[Added Associations]\nx-scheme-handler/trash=com.thisisgm.flea.desktop\n",
+    ] {
+        assert!(!raw_claims_flea(doc, &mimes, id), "{doc:?}");
+    }
+}

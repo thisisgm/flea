@@ -154,16 +154,7 @@ pub fn has_indented_mime_entry(text: &str, mime: &str) -> bool {
         if section_is_defaults(body, &mut in_defaults) {
             continue;
         }
-        if in_defaults
-            && body
-                .trim_start()
-                .strip_prefix(mime)
-                .is_some_and(|rest| rest.trim_start().starts_with('='))
-            && body
-                .strip_prefix(mime)
-                .and_then(|rest| rest.strip_prefix('='))
-                .is_none()
-        {
+        if in_defaults && body.split_once('=').is_some_and(|(k, _)| k.trim() == mime && k != mime) {
             return true;
         }
     }
@@ -218,6 +209,25 @@ pub(super) fn raw_default_entries(text: &str, mime: &str) -> Vec<String> {
         }
     }
     entries
+}
+
+// True when any raw claimed-key line in [Default Applications] mentions `id`.
+pub(super) fn raw_claims_flea(text: &str, mimes: &[&str], id: &str) -> bool {
+    let mut in_defaults = false;
+    text.split('\n').any(|line| {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_defaults = trimmed.starts_with("[Default Applications]")
+                || (!line.starts_with('[') && in_defaults);
+            false
+        } else {
+            in_defaults
+                && !trimmed.starts_with('#')
+                && line
+                    .split_once('=')
+                    .is_some_and(|(k, v)| mimes.contains(&k.trim()) && v.contains(id))
+        }
+    })
 }
 
 // Strict unmodified handler tokens for a single `mime` entry in [Default Applications].

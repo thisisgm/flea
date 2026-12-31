@@ -1,5 +1,5 @@
 // Coordinated two-MIME default claiming and release over xdg-mime and ~/.config/mimeapps.list.
-use super::drop::{drop_default, user_handlers};
+use super::drop::{drop_default, raw_claims_flea, user_handlers};
 use super::rollback::{
     PriorMimeapps, prior_matches_live, published_matches_live, rollback_published,
     snapshot_mimeapps,
@@ -171,15 +171,16 @@ pub(super) fn release_mimes() -> Vec<Result<String, Refusal>> {
                 removed[i] = true;
             }
         }
-        if let Some(updated) = updated {
-            if let Err(refusal) = validate_prior_keys(&path, &content) {
-                return vec![Err(refusal)];
-            }
-            if let Err(e) = replace_file_versioned(&path, &version, &updated, Some(mode))
+        if (updated.is_some() || raw_claims_flea(&content, &CLAIMED_MIMES, DESKTOP_ID))
+            && let Err(refusal) = validate_prior_keys(&path, &content)
+        {
+            return vec![Err(refusal)];
+        }
+        if let Some(updated) = updated
+            && let Err(e) = replace_file_versioned(&path, &version, &updated, Some(mode))
                 .map_err(VersionError::into_message)
-            {
-                return vec![Err(e.into())];
-            }
+        {
+            return vec![Err(e.into())];
         }
     }
     let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
