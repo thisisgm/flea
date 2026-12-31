@@ -361,12 +361,20 @@ class LayoutTests(unittest.TestCase):
                          [("preset", "I", "super", "all")])
         self.assertEqual(info, [dict(r, mods="ctrl", frontend="gui", strokes=[{"key": "I", "mods": "ctrl"}])
                                 for r in super_info])
+        # PR #1085 binds i to the Quick Look file info overlay across preview, PDF and media.
+        ql_info = [r for r in common if r["action"] == "quickLookInfo"]
+        self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
+                          for r in ql_info], [("preset", "all", "i", "text", "quickLookInfo", ["preview", "pdf", "media"], "all")])
+        # PR #1101 binds F11 to toggle fullscreen in GUI listing and rail across every preset.
+        fullscreen = [r for r in common if r["action"] == "toggleFullscreen"]
+        self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
+                          for r in fullscreen], [("preset", "all", "F11", "none", "toggleFullscreen", ["listing", "rail"], "gui")])
         self.assertEqual([r for r in common if r["action"] not in ("openAgent", "carry", "searchContents") and r not in text_size
                           and r not in sheets and r not in paging and r not in in_place and r not in relative
                           and r not in mute and r not in printing and r not in dual and r not in horizontal
                           and r not in info and r not in go_home and r not in backdrop
                           and r not in swap and r not in commander and r not in palette and r not in fuzzy_jump
-                          and r not in vim_redo],
+                          and r not in vim_redo and r not in ql_info and r not in fullscreen],
                          [r for r in frozen if r not in widened and r not in unmuted and r not in super_info])
 
     def test_i50_layout_unreachable_fails(self):

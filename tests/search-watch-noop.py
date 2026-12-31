@@ -1,14 +1,164 @@
 """Exercise settled search change notifications through the production backend."""
-import json
-import os
+import atexit, contextlib, json, os, queue, shutil, signal, stat, subprocess, sys, tempfile, threading, time
 from pathlib import Path
-import queue
-import signal
-import subprocess
-import sys
-import tempfile
-import threading
-import time
+
+_TERM_SIGNALS = (signal.SIGTERM, signal.SIGINT)
+_ACTIVE_BACKENDS, _ACTIVE_SANDBOXES, _VERIFIED_DIRS = set(), set(), {}
+_DEFER_DEPTH, _PENDING_SIGNAL = 0, None
+
+
+def _chmod_owner_rwx(path):
+    with contextlib.suppress(OSError):
+        if not os.path.islink(path):
+            os.chmod(path, 0o700)
+
+
+def restore_tree_permissions(root):
+    root = Path(root)
+    if not root.exists():
+        return
+    _chmod_owner_rwx(root)
+    stack = [root]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    if not entry.is_symlink() and entry.is_dir(follow_symlinks=False):
+                        _chmod_owner_rwx(entry.path)
+                        stack.append(Path(entry.path))
+        except OSError:
+            _chmod_owner_rwx(current)
+
+
+def _in_sandbox(candidate_abs, root_abs):
+    return candidate_abs == root_abs or candidate_abs.startswith(root_abs + os.sep)
+
+
+def _make_on_rm_error(root_abs):
+    def _on_rm_error(func, path, _exc):
+        path_abs = os.path.abspath(str(path))
+        parent_abs = os.path.abspath(os.path.dirname(path_abs))
+        if _in_sandbox(parent_abs, root_abs):
+            _chmod_owner_rwx(parent_abs)
+        if _in_sandbox(path_abs, root_abs):
+            _chmod_owner_rwx(path_abs)
+        func(path)
+
+    return _on_rm_error
+
+
+def _has_marker(root_abs):
+    marker = os.path.join(root_abs, ".flea-test-sandbox")
+    try:
+        return stat.S_ISREG(os.lstat(marker).st_mode)
+    except OSError:
+        return False
+
+
+def remove_sandbox(root):
+    root_abs = os.path.abspath(str(root))
+    try:
+        st = os.lstat(root_abs)
+    except FileNotFoundError:
+        _VERIFIED_DIRS.pop(root_abs, None)
+        return
+    if not stat.S_ISDIR(st.st_mode):
+        raise RuntimeError(f"refusing to remove unmarked sandbox: {root}")
+    identity = (st.st_dev, st.st_ino)
+    saved = _VERIFIED_DIRS.get(root_abs)
+    if saved is not None:
+        if saved != identity:
+            raise RuntimeError(f"refusing to remove unmarked sandbox: {root}")
+    elif _has_marker(root_abs):
+        _VERIFIED_DIRS[root_abs] = identity
+    else:
+        raise RuntimeError(f"refusing to remove unmarked sandbox: {root}")
+    restore_tree_permissions(root_abs)
+    key = "onexc" if sys.version_info >= (3, 12) else "onerror"
+    shutil.rmtree(root_abs, **{key: _make_on_rm_error(root_abs)})
+    if not os.path.lexists(root_abs):
+        _VERIFIED_DIRS.pop(root_abs, None)
+
+
+@contextlib.contextmanager
+def _defer_signals():
+    global _DEFER_DEPTH, _PENDING_SIGNAL
+    old = signal.pthread_sigmask(signal.SIG_BLOCK, _TERM_SIGNALS)
+    _DEFER_DEPTH += 1
+    try:
+        yield
+    finally:
+        _DEFER_DEPTH -= 1
+        signal.pthread_sigmask(signal.SIG_SETMASK, old)
+        if _DEFER_DEPTH == 0 and _PENDING_SIGNAL is not None:
+            signum, _PENDING_SIGNAL = _PENDING_SIGNAL, None
+            raise SystemExit(128 + signum)
+
+
+def _cleanup_all():
+    with _defer_signals():
+        errors = []
+        for backend in list(_ACTIVE_BACKENDS):
+            try:
+                backend.close()
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                errors.append(exc)
+        for root in list(_ACTIVE_SANDBOXES):
+            try:
+                remove_sandbox(root)
+            except (OSError, RuntimeError) as exc:
+                errors.append(exc)
+            else:
+                if not os.path.lexists(root):
+                    _ACTIVE_SANDBOXES.discard(root)
+                    _VERIFIED_DIRS.pop(os.path.abspath(str(root)), None)
+        if errors:
+            raise errors[0]
+
+
+atexit.register(_cleanup_all)
+
+
+def _handle_signal(signum, _frame):
+    global _PENDING_SIGNAL
+    if _DEFER_DEPTH > 0:
+        _PENDING_SIGNAL = signum if _PENDING_SIGNAL is None else _PENDING_SIGNAL
+        return
+    raise SystemExit(128 + signum)
+
+
+class Sandbox:
+    def __init__(self, prefix="flea-watch-noop.", dir=None):
+        self.prefix, self.dir, self.root = prefix, dir, None
+
+    def __enter__(self):
+        with _defer_signals():
+            raw = tempfile.mkdtemp(prefix=self.prefix, dir=self.dir)
+            marker = None
+            try:
+                created = Path(raw).resolve()
+                marker = created / ".flea-test-sandbox"
+                marker.touch()
+                _ACTIVE_SANDBOXES.add(created)
+            except BaseException:
+                if marker is not None and marker.is_file():
+                    with contextlib.suppress(OSError):
+                        marker.unlink()
+                with contextlib.suppress(OSError):
+                    os.rmdir(raw)
+                raise
+            self.root = created
+        return self.root
+
+    def __exit__(self, *_exc):
+        if self.root is not None:
+            with _defer_signals():
+                remove_sandbox(self.root)
+                if not os.path.lexists(self.root):
+                    _ACTIVE_SANDBOXES.discard(self.root)
+                    _VERIFIED_DIRS.pop(os.path.abspath(str(self.root)), None)
+        return False
 
 
 class Backend:
@@ -18,12 +168,26 @@ class Backend:
             directory = root / key.lower()
             directory.mkdir(mode=0o700)
             env[f"XDG_{key}_HOME" if key != "RUNTIME" else "XDG_RUNTIME_DIR"] = str(directory)
-        self.process = subprocess.Popen(
-            [sys.argv[1], "--backend"], env=env, stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, text=True,
-        )
         self.lines = queue.Queue()
-        threading.Thread(target=self.read, daemon=True).start()
+        with _defer_signals():
+            self.process = subprocess.Popen(
+                [sys.argv[1], "--backend"], env=env, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, text=True,
+            )
+            _ACTIVE_BACKENDS.add(self)
+            threading.Thread(target=self.read, daemon=True).start()
+
+    def close(self):
+        with _defer_signals():
+            if self.process.poll() is None:
+                for sig in (signal.SIGCONT, signal.SIGKILL):
+                    with contextlib.suppress(OSError):
+                        self.process.send_signal(sig)
+            try:
+                self.process.wait(timeout=10)
+            finally:
+                if self.process.poll() is not None:
+                    _ACTIVE_BACKENDS.discard(self)
 
     def read(self):
         for line in self.process.stdout:
@@ -167,10 +331,11 @@ def run(root, case):
     if tagged or case.startswith("overwrite-"):
         tag(needle)
     blocked = tree / "blocked"
-    if case == "unreadable":
-        blocked.mkdir(mode=0)
-    backend = Backend(root)
+    backend = None
     try:
+        if case == "unreadable":
+            blocked.mkdir(mode=0)
+        backend = Backend(root)
         if case.startswith("overwrite-"):
             tagged_replacement(backend, root, tree, other, case)
             return
@@ -190,20 +355,19 @@ def run(root, case):
                 for path in paths:
                     path.touch()
 
-            def delete_all():
+            def unlink_all():
                 for path in paths:
                     path.unlink()
 
-            backend.batch(create_all)
-            backend.quiet()
-            backend.batch(delete_all)
-            backend.quiet()
-
-            def mixed():
+            def create_with_needle():
                 create_all()
                 (other / "needle2").touch()
 
-            backend.batch(mixed)
+            backend.batch(create_all)
+            backend.quiet()
+            backend.batch(unlink_all)
+            backend.quiet()
+            backend.batch(create_with_needle)
             backend.answer(2)
         elif case == "symlink":
             target.rmdir()
@@ -289,14 +453,22 @@ def run(root, case):
             backend.send(c="searchquery", query="tag:work xyz-tagged", gen=2, count=40)
             backend.answer(1, gen=2)
     finally:
-        backend.process.kill()
-        backend.process.wait(timeout=10)
-        if case == "unreadable":
-            blocked.chmod(0o700)
+        try:
+            if backend is not None:
+                backend.close()
+        finally:
+            if blocked.exists():
+                _chmod_owner_rwx(blocked)
 
 
-for case in sys.argv[2:]:
-    with tempfile.TemporaryDirectory(prefix="flea-watch-noop.") as directory:
-        root = Path(directory).resolve()
-        (root / ".flea-test-sandbox").touch()
-        run(root, case)
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    for sig in _TERM_SIGNALS:
+        signal.signal(sig, _handle_signal)
+    for case in args[1:]:
+        with Sandbox() as root:
+            run(root, case)
+
+
+if __name__ == "__main__":
+    main()

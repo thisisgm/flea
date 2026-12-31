@@ -2,6 +2,8 @@
 use super::*;
 
 // A marked scratch root whose script records the --favourites wire and refuses, so nothing real is written.
+static NEXT_RECORDER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 struct Recorder(std::path::PathBuf);
 
 impl Recorder {
@@ -10,7 +12,9 @@ impl Recorder {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("flea-ey311-{}-{nanos}", std::process::id()));
+        let seq = NEXT_RECORDER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir =
+            std::env::temp_dir().join(format!("flea-ey311-{}-{nanos}-{seq}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(dir.join(".flea-test-sandbox"), "ey311\n").unwrap();
         let script = dir.join("flea");

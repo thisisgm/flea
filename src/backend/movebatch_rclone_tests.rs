@@ -216,7 +216,8 @@ fn assert_file_move_stays_staged(src: &Path, dst: &Path) {
 #[test]
 fn a_batch_that_stops_at_a_look_leaves_undo_nothing_to_delete() {
     use crate::backend::statx::fresh::fake::{serve, Quirk};
-    use crate::backend::{fsinfo, iomount, mountinfo};
+    use crate::backend::{copyread, fsinfo, iomount, mountinfo};
+    let _workers = copyread::test_workers();
     let d = TestDir::new("batch-last-look");
     let (share, out) = (d.dir("share"), d.dir("out"));
     let (src, dst) = (d.file("share/note", "mine"), out.join("note"));

@@ -330,6 +330,7 @@ fn a_sparse_file_copies_with_its_holes() {
 #[test]
 fn a_sparse_file_lands_dense_on_fuse() {
     use std::io::{Seek, SeekFrom, Write};
+    let _workers = super::super::copyread::test_workers();
     let d = TestDir::new("sparsefuse");
     let src = d.join("disk.img");
     let mut f = std::fs::File::create(&src).unwrap();

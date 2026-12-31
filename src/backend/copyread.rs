@@ -279,7 +279,7 @@ fn wait_for_workers() {
 
 // Worker-using tests serialize on the process-wide cap and wait for the previous test's detached cleanup.
 #[cfg(test)]
-pub(super) fn test_workers() -> std::sync::MutexGuard<'static, ()> {
+pub(crate) fn test_workers() -> std::sync::MutexGuard<'static, ()> {
     let held = TEST_WORKERS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());

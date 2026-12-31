@@ -7,7 +7,7 @@ use crate::tui::{
     theme::Theme,
 };
 
-#[path = "render_diff_terminal.rs"]
+#[path = "render_diff_terminal_tests.rs"]
 mod terminal;
 use terminal::Terminal;
 

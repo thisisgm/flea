@@ -149,22 +149,42 @@ fn search_memtime_watch_registration_has_no_mount_proportional_allocations() {
     const MAX_WATCH_ALLOCATIONS: usize = 32;
     let d = TestDir::new("walkmountalloc");
     let child = d.dir("watched");
-    let mut body = String::from("1 0 8:1 / / rw - ext4 /dev/a rw\n");
+    let single_body = String::from("1 0 8:1 / / rw - ext4 /dev/a rw\n");
+    let mut body = single_body.clone();
     for i in 0..UNRELATED_MOUNTS {
         body.push_str(&format!("{} 1 8:2 / /unrelated/{i} rw - ext4 /dev/b rw\n", i + 2));
     }
+    let single_reader = super::super::searchwalkread::Reader::new(&single_body);
     let reader = super::super::searchwalkread::Reader::new(&body);
-    let probes = WalkProbes::new();
-    let (tx, _rx) = crate::backend::events::channel();
-    let watch = super::super::searchwatch::Watch::new(d.path(), false, tx);
-    *probes.watch.lock().unwrap() = Some(Arc::clone(&watch.core));
-    let index = Mutex::new(Index::new());
-    let (opened, allocations) = count_allocations(|| {
-        open_directory(&index, d.path(), &child, None, false, true, &reader, &probes, || {})
-    });
-    assert!(opened.is_some());
-    eprintln!("SEARCH_WALK_MOUNT_ALLOCATIONS mounts={} allocations={allocations}", UNRELATED_MOUNTS + 1);
-    assert!(allocations <= MAX_WATCH_ALLOCATIONS, "the walk already parsed mounts; watch registration reparsed them with {allocations} allocations");
+    // Classify the scope root first (matching walk_local and seeding the one-time GVFS mount snapshot).
+    let single_parent = single_reader.class(d.path(), None);
+    let parent_class = reader.class(d.path(), None);
+    let measure = |reader: &super::super::searchwalkread::Reader<'_>, parent: &Class| {
+        let probes = WalkProbes::new();
+        let (tx, _rx) = crate::backend::events::channel();
+        let watch = super::super::searchwatch::Watch::new(d.path(), false, tx);
+        *probes.watch.lock().unwrap() = Some(Arc::clone(&watch.core));
+        let index = Mutex::new(Index::new());
+        let (opened, allocations) = count_allocations(|| {
+            open_directory(&index, d.path(), &child, Some(parent), false, true, reader, &probes, || {})
+        });
+        assert!(opened.is_some());
+        (watch, allocations)
+    };
+    let (_single_watch, single_allocations) = measure(&single_reader, &single_parent);
+    let (watch, allocations) = measure(&reader, &parent_class);
+    eprintln!(
+        "SEARCH_WALK_MOUNT_ALLOCATIONS mounts={} allocations={allocations} single_mount_allocations={single_allocations}",
+        UNRELATED_MOUNTS + 1
+    );
+    assert!(
+        allocations <= MAX_WATCH_ALLOCATIONS,
+        "the walk already parsed mounts; watch registration reparsed them with {allocations} allocations"
+    );
+    assert_eq!(
+        allocations, single_allocations,
+        "watch registration must not scale with unrelated mounts ({allocations} vs {single_allocations})"
+    );
     d.file("watched/new", "");
     watch.core.flush();
     let delta = watch.core.drain();

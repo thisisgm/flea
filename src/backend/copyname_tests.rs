@@ -79,7 +79,8 @@ fn a_two_hundred_fifty_five_byte_name_duplicates() {
 // Change times prove nothing on a FUSE drive, so there only the records take a duplicated folder back.
 #[test]
 fn undo_takes_back_a_duplicated_folder_on_a_fuse_drive() {
-    use crate::backend::{copymanifest::test_room, fsinfo::test_magic, undo::{Entry, Journal}};
+    use crate::backend::{copymanifest::test_room, copyread::test_workers, fsinfo::test_magic, undo::{Entry, Journal}};
+    let _workers = test_workers();
     for records in [true, false] {
         let d = TestDir::new("dupfolder");
         let original = d.dir("item");

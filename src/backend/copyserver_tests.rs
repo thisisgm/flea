@@ -89,6 +89,7 @@ fn looks_at_the_file_system(count: usize, durable: bool) -> usize {
 
 #[test]
 fn files_of_one_request_share_one_look_at_a_server_and_a_stick_is_asked_each_time() {
+    let _workers = crate::backend::copyread::test_workers();
     let looks = looks_at_the_file_system;
     let _nfs = Faked::magic(NFS);
     for durable in [false, true] {
@@ -113,6 +114,7 @@ fn mounted(d: &TestDir, fstype: &str) -> (Faked, BodyGuard) {
 
 #[test]
 fn a_server_that_refuses_a_time_is_asked_once() {
+    let _workers = crate::backend::copyread::test_workers();
     for (magic, asked) in [(NFS, 1), (0xEF53, 4)] {
         let _fs = Faked::magic(magic);
         let d = TestDir::new("server-refuses");
@@ -129,6 +131,7 @@ fn a_server_that_refuses_a_time_is_asked_once() {
 // Each case is a mount type, the tag reads four refusing files cost and the mount lookups they share.
 #[test]
 fn only_a_mount_type_without_tags_is_asked_for_them_once() {
+    let _workers = crate::backend::copyread::test_workers();
     let _copied = ForceCopyGuard::hold();
     for (fstype, asked) in [
         ("fuse.gvfsd-fuse", 1),
@@ -151,6 +154,7 @@ fn only_a_mount_type_without_tags_is_asked_for_them_once() {
 
 #[test]
 fn a_mount_the_table_does_not_name_is_asked_for_every_file() {
+    let _workers = crate::backend::copyread::test_workers();
     let d = TestDir::new("server-unknown");
     let (srcs, to) = (files(&d, 4), d.dir("to"));
     let _fs = Faked::magic(NFS);
@@ -164,6 +168,7 @@ fn a_mount_the_table_does_not_name_is_asked_for_every_file() {
 // A pool or a share over two disks refuses tags for a file on one and keeps them for a file on the other.
 #[test]
 fn a_file_after_one_that_refuses_tags_keeps_its_own_in_a_copy_and_in_a_move() {
+    let _workers = crate::backend::copyread::test_workers();
     let _copied = ForceCopyGuard::hold();
     let mut lost = Vec::new();
     for fstype in ["fuse.mergerfs", "nfs4", "cifs"] {

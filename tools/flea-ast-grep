@@ -10,7 +10,8 @@ import sys
 
 CONFIG = "tools/ast-grep/sgconfig.yml"
 BASELINE = Path("tools/ast-grep/lossy-baseline.json")
-VERSION = "ast-grep 0.51.0"
+VERSION_RANGE = "ast-grep 0.51.x"
+VERSION_RE = re.compile(r"^ast-grep 0\.51\.(?:0|[1-9][0-9]*)$")
 ASCII_WHITESPACE = re.compile(r"\s+", re.ASCII)
 
 
@@ -20,10 +21,10 @@ def normalize(text):
 
 def main():
     parser = ["ast-grep"]
-    # Sample --version: ast-grep 0.51.0
+    # Sample --version: ast-grep 0.51.0 or ast-grep 0.51.4
     version = subprocess.check_output([*parser, "--version"], text=True).strip()
-    if version != VERSION:
-        raise ValueError(f"expected {VERSION}, got {version}")
+    if not VERSION_RE.fullmatch(version):
+        raise ValueError(f"expected {VERSION_RANGE}, got {version}")
     subprocess.run([*parser, "test", "--config", CONFIG], check=True)
     scan = subprocess.run([*parser, "scan", "--config", CONFIG, "--json=compact"],
                           stdout=subprocess.PIPE, text=True)
