@@ -242,6 +242,14 @@ impl Source {
         self.late = None;
         self.usage.cancel();
     }
+
+    /// Ends every child with bounded mid-spawn retry during app quit.
+    pub(crate) fn stop_for_shutdown(&mut self) {
+        self.slots.iter_mut().for_each(Slot::kill_for_shutdown);
+        self.timer = None;
+        self.late = None;
+        self.usage.cancel();
+    }
 }
 
 impl Drop for Source {

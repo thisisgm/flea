@@ -161,6 +161,7 @@ impl Shell {
         then: impl FnOnce(&mut Self, Option<&Seen>, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let air = &mut self.menu.providers.airdrop;
+        air.shared.executor = Some(cx.background_executor().clone());
         let (done, next) = async_channel::bounded::<()>(1);
         let (probe, asks, before) = (air.shared.probe(), air.asks, air.shared.io.replace(next));
         let (looked, seen) = async_channel::bounded(1);
@@ -197,6 +198,7 @@ impl Shell {
     // The machine's state this window changed is written off its thread, after its earlier looks, asks and writes.
     pub(super) fn airdrop_write(&mut self, cx: &mut Context<Self>) {
         let shared = &mut self.menu.providers.airdrop.shared;
+        shared.executor = Some(cx.background_executor().clone());
         let Some((dir, writes)) = shared.writes() else {
             return;
         };
@@ -233,6 +235,7 @@ impl Shell {
 
     pub(super) fn airdrop_ask_stop(&mut self, cx: &mut Context<Self>) {
         let air = &mut self.menu.providers.airdrop;
+        air.shared.executor = Some(cx.background_executor().clone());
         let (done, next) = async_channel::bounded::<()>(1);
         let (probe, before, unwritten) = (
             air.shared.probe(),

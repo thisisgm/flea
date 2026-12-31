@@ -20,7 +20,7 @@ use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 #[cfg(test)]
@@ -35,9 +35,9 @@ pub const MISSING: i32 = -2;
 
 /// Escaped descendants cannot hold the runner after the direct child exits.
 const DRAIN_AFTER_EXIT: Duration = Duration::from_millis(100);
-/// Bounded retry window when kill() races an in-flight spawn or contended child lock.
-const KILL_RETRY_BOUND: Duration = Duration::from_millis(50);
-const KILL_RETRY_SLICE: Duration = Duration::from_millis(2);
+/// Bounded retry window when shutdown kill races an in-flight spawn or contended child lock.
+pub(super) const KILL_RETRY_BOUND: Duration = Duration::from_millis(50);
+pub(super) const KILL_RETRY_SLICE: Duration = Duration::from_millis(2);
 
 #[cfg(test)]
 #[path = "process_withhold_tests.rs"]
@@ -106,78 +106,12 @@ pub enum Event {
 pub(super) struct Control {
     pub(super) kill: AtomicBool,
     withhold: AtomicBool,
-    bell: output::Bell,
+    pub(super) bell: output::Bell,
     /// True while command.spawn() and initial pid publication are in flight on the worker thread.
-    spawning: Mutex<bool>,
-    spawn_done: Condvar,
+    pub(super) spawning: Mutex<bool>,
+    pub(super) spawn_done: Condvar,
     /// The unreaped child's pid; its group is signalled only under this lock, so the id cannot be reused.
-    child: Mutex<Option<u32>>,
-}
-
-struct SpawnGuard<'a>(&'a Control);
-
-impl Drop for SpawnGuard<'_> {
-    fn drop(&mut self) {
-        let mut active = self
-            .0
-            .spawning
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        *active = false;
-        self.0.spawn_done.notify_all();
-    }
-}
-
-impl Control {
-    fn child(&self) -> std::sync::MutexGuard<'_, Option<u32>> {
-        self.child.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn begin_spawn(&self) -> SpawnGuard<'_> {
-        let mut active = self.spawning.lock().unwrap_or_else(PoisonError::into_inner);
-        *active = true;
-        SpawnGuard(self)
-    }
-
-    /// Signals the group under the child lock; if a spawn is in flight or the lock is contended, retries within a short bound without hanging.
-    fn kill(&self) {
-        self.kill.store(true, Ordering::SeqCst);
-        let deadline = Instant::now() + KILL_RETRY_BOUND;
-        loop {
-            let guard = match self.child.try_lock() {
-                Ok(guard) => Some(guard),
-                Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
-                Err(std::sync::TryLockError::WouldBlock) => None,
-            };
-            if let Some(guard) = guard {
-                if let Some(pid) = *guard {
-                    kill_group(pid);
-                    drop(guard);
-                    break;
-                }
-                drop(guard);
-                let left = deadline.saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    break;
-                }
-                let active = self.spawning.lock().unwrap_or_else(PoisonError::into_inner);
-                if !*active {
-                    break;
-                }
-                let _ = self.spawn_done.wait_timeout(active, left);
-            } else {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    break;
-                }
-                let active = self.spawning.lock().unwrap_or_else(PoisonError::into_inner);
-                let _ = self
-                    .spawn_done
-                    .wait_timeout(active, left.min(KILL_RETRY_SLICE));
-            }
-        }
-        self.bell.ring();
-    }
+    pub(super) child: Mutex<Option<u32>>,
 }
 
 /// The running job's controls and its event stream.
@@ -201,6 +135,11 @@ impl Handle {
 
     pub fn kill(&self) {
         self.control.kill();
+    }
+
+    /// Shutdown-only kill that retries briefly across mid-spawn lock contention before process exit.
+    pub fn kill_for_shutdown(&self) {
+        self.control.kill_for_shutdown();
     }
 
     pub(crate) fn cancel(&self) -> Cancel {

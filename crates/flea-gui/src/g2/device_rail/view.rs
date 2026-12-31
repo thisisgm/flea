@@ -46,7 +46,7 @@ mod eye;
 mod reading;
 #[path = "view_shutdown.rs"]
 mod shutdown;
-pub use shutdown::RollbackDrain;
+pub use shutdown::{teardown_rollbacks, RollbackDrain};
 
 impl UnlockView {
     pub fn new(catalog: Arc<I18n>, runner: Rc<dyn Runner>, cx: &mut Context<Self>) -> Self {

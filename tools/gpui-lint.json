@@ -21,6 +21,11 @@
       "reason": "Window close and app quit wait at most two seconds, shared with the folder writer, for the settings writes already queued"
     },
     {
+      "caller": "flea_gui::g2::device_rail::view_shutdown::RollbackDrain::run_blocking",
+      "symbol": "futures_lite::future::block_on",
+      "reason": "App quit and post-run teardown wait at most five seconds for pending post-Cancel LUKS unmount and lock rollback independent of GPUI's 200 ms quit timeout; interactive window close schedules asynchronously without blocking"
+    },
+    {
       "caller": "flea_gui::g2::print_convert::convert::Model::probe",
       "symbol": "flea_gui::g2::print_convert::combine::Combine::output",
       "reason": "Combine::output validates composition settings and builds an output path string without I/O"

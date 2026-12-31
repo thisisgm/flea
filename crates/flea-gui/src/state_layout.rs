@@ -85,7 +85,7 @@ impl Shell {
         if self.lifecycle.begin_close() {
             self.network_shutdown(cx);
             if let Some(drain) = self.unlock_shutdown(cx) {
-                cx.spawn(async move |_, _| drain.run().await).detach();
+                drain.schedule(cx);
             }
             self.presentation.close();
             self.sync_search_coverage();

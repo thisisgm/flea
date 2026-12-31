@@ -1,46 +1,24 @@
 //! Each AirDrop long run under its generation, held by a pidfd, so Stop signals only the run still current.
+#[path = "airdrop_pids_sys.rs"]
+mod sys;
 use super::airdrop::Proc;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
+#[cfg(test)]
+use sys::kill;
+pub(super) use sys::SIGTERM;
+use sys::{
+    close, getpid, gettid, poll, raise, send, send_pid, signal, syscall, terminate, terminate_pid,
+    tgkill, wait_all, waitid, PollFd, POLLIN, SIGHUP, SIGINT, SIGKILL, SIG_DFL, SLOTS,
+    SYS_PIDFD_OPEN,
+};
 
 // How long a quit or a SIGTERM waits for the CLI to release its lease before Flea goes on.
 pub const TEARDOWN: Duration = Duration::from_secs(5);
 // Window-close grace matches the CLI's 30 s Wi-Fi restore budget plus margin before escalating to SIGKILL.
 const CLOSE_GRACE: Duration = Duration::from_secs(35);
-const SIGKILL: i32 = 9;
-pub(super) const SIGTERM: i32 = 15;
-const SIGHUP: i32 = 1;
-const SIGINT: i32 = 2;
-const SIG_DFL: usize = 0;
-// pidfd_open and pidfd_send_signal carry these numbers on every architecture Flea ships for.
-const SYS_PIDFD_SEND_SIGNAL: i64 = 424;
-const SYS_PIDFD_OPEN: i64 = 434;
-const POLLIN: i16 = 1;
-const SLICE_MS: i32 = 50;
 const REAP: Duration = Duration::from_millis(20);
-// Three runs a window, so more than twenty windows fit; one past that is refused, never run untracked.
-const SLOTS: usize = 64;
-
-#[repr(C)]
-struct PollFd {
-    fd: i32,
-    events: i16,
-    revents: i16,
-}
-
-unsafe extern "C" {
-    fn syscall(number: i64, ...) -> i64;
-    fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
-    fn close(fd: i32) -> i32;
-    fn signal(signum: i32, handler: usize) -> usize;
-    fn raise(signum: i32) -> i32;
-    fn kill(pid: i32, signum: i32) -> i32;
-    fn getpid() -> i32;
-    fn gettid() -> i32;
-    fn tgkill(pid: i32, tid: i32, signum: i32) -> i32;
-    fn waitid(kind: i32, id: u32, info: *mut std::ffi::c_void, options: i32) -> i32;
-}
 
 // Every live run's pidfd, for the signal handler, which may take no lock.
 static LIVE: [AtomicI32; SLOTS] = [const { AtomicI32::new(-1) }; SLOTS];
@@ -101,12 +79,25 @@ impl Pids {
     }
 }
 
-// The spawning thread records its child here before it can reap it; a run stopped before it started is terminated at once.
 pub(super) fn started(run: &Held, pid: u32) {
+    started_inner(run, pid, true);
+}
+
+#[cfg(test)]
+pub(super) fn started_fallback(run: &Held, pid: u32) {
+    started_inner(run, pid, false);
+}
+
+// Records the child before reaping; a run stopped or escalated before it started is signalled at once.
+fn started_inner(run: &Held, pid: u32, allow_pidfd: bool) {
     let mut run = run.lock().unwrap_or_else(PoisonError::into_inner);
     let signum = if run.escalated { SIGKILL } else { SIGTERM };
     // SAFETY: pidfd_open takes a pid and no flags and returns a new descriptor or -1.
-    let fd = unsafe { syscall(SYS_PIDFD_OPEN, i64::from(pid), 0i64) };
+    let fd = if allow_pidfd {
+        unsafe { syscall(SYS_PIDFD_OPEN, i64::from(pid), 0i64) }
+    } else {
+        -1
+    };
     if fd < 0 {
         let error = std::io::Error::last_os_error();
         eprintln!("flea: AirDrop holds CLI process {pid} by its pid alone: {error}");
@@ -136,16 +127,23 @@ fn track(slots: &[AtomicI32], fd: i32) -> bool {
     })
 }
 
-// Reaps the child; in the non-pidfd fallback path, wait and clearing `pid` serialize under the run's lock so no reused pid can be signalled.
+// Reaps the child; in the non-pidfd fallback path, wait and clearing `pid` serialize under the run lock.
 pub(super) fn wait_and_reap(run: &Held, child: &mut std::process::Child) -> Option<i32> {
+    wait_and_reap_status(run, child).and_then(|status| status.code())
+}
+
+pub(super) fn wait_and_reap_status(
+    run: &Held,
+    child: &mut std::process::Child,
+) -> Option<std::process::ExitStatus> {
     let fallback_pid = {
         let guard = run.lock().unwrap_or_else(PoisonError::into_inner);
         guard.pidfd.is_none().then_some(guard.pid).flatten()
     };
     let Some(pid) = fallback_pid else {
-        let code = child.wait().ok().and_then(|status| status.code());
+        let status = child.wait().ok();
         reaped(run);
-        return code;
+        return status;
     };
     loop {
         let mut info = [0u64; 16];
@@ -158,7 +156,7 @@ pub(super) fn wait_and_reap(run: &Held, child: &mut std::process::Child) -> Opti
         match child.try_wait() {
             Ok(Some(status)) => {
                 (guard.pid, guard.exited) = (None, true);
-                return status.code();
+                return Some(status);
             }
             Ok(None) => {
                 drop(guard);
@@ -198,72 +196,6 @@ fn forget(fd: i32) {
     }
     // SAFETY: the descriptor is this run's own pidfd, closed once.
     unsafe { close(fd) };
-}
-
-// SIGTERM lets `flea-airdrop radio up` give Wi-Fi back; a pidfd never names a reused pid, and a process already gone answers ESRCH.
-fn terminate(pidfd: i32) {
-    send(pidfd, SIGTERM);
-}
-
-fn send(pidfd: i32, signum: i32) {
-    // SAFETY: pidfd_send_signal takes the descriptor, the signal, a null info and no flags.
-    unsafe {
-        syscall(
-            SYS_PIDFD_SEND_SIGNAL,
-            i64::from(pidfd),
-            i64::from(signum),
-            0i64,
-            0i64,
-        )
-    };
-}
-
-fn terminate_pid(pid: u32) {
-    send_pid(pid, SIGTERM);
-}
-
-fn send_pid(pid: u32, signum: i32) {
-    let Ok(pid) = i32::try_from(pid) else {
-        return;
-    };
-    if pid > 1 {
-        // SAFETY: kill takes a pid above 1 and a signal; the pid is this run's own child, not yet reaped.
-        unsafe { kill(pid, signum) };
-    }
-}
-
-// Polls the pidfds until each has exited or the time is up; syscalls only, so the signal handler can wait too.
-fn wait_all(fds: &[i32; SLOTS], within: Duration) {
-    let deadline = Instant::now() + within;
-    let mut set = [const {
-        PollFd {
-            fd: -1,
-            events: POLLIN,
-            revents: 0,
-        }
-    }; SLOTS];
-    for (entry, fd) in set.iter_mut().zip(fds) {
-        entry.fd = *fd;
-    }
-    loop {
-        // An exited run stays readable until reaped, and a closed descriptor answers POLLNVAL: either is done.
-        if set.iter().all(|entry| entry.fd < 0) {
-            return;
-        }
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return;
-        }
-        let slice = (left.as_millis() as i32).clamp(1, SLICE_MS);
-        // SAFETY: set is SLOTS live entries; poll skips negative descriptors.
-        unsafe { poll(set.as_mut_ptr(), SLOTS, slice) };
-        for entry in &mut set {
-            if entry.revents != 0 {
-                entry.fd = -1;
-                entry.revents = 0;
-            }
-        }
-    }
 }
 
 // Every live run in the process gets SIGTERM, then a bounded wait for AirDrop teardown.

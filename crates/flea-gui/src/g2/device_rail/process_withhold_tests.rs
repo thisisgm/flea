@@ -1,5 +1,16 @@
-//! Withholding, nonblocking kill bounds, mid-spawn cancellation, and lock-across-signal proofs.
+//! Withholding, nonblocking interactive kill, shutdown retry, synchronized post-spawn cancel, and lock-across-signal proofs.
 use super::*;
+
+struct ChildGuard(Option<std::process::Child>);
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
 
 #[test]
 fn withheld_input_closes_stdin_empty() {
@@ -37,18 +48,33 @@ fn l8_kill_returns_immediately_even_when_child_lock_is_held() {
     drop(_held);
     killer.join().unwrap();
     assert!(
-        elapsed < Duration::from_millis(200),
-        "Control::kill exceeded bounded wait while child lock was held: {elapsed:?}"
+        elapsed < Duration::from_millis(5),
+        "interactive Control::kill must be nonblocking while child lock is held: {elapsed:?}"
     );
     assert!(handle.killed());
+}
+
+#[test]
+fn l8_interactive_kill_is_nonblocking_during_inflight_spawn() {
+    let (handle, _send) = Handle::detached();
+    let spawn_guard = handle.control.begin_spawn();
+    let started = Instant::now();
+    handle.kill();
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(5),
+        "interactive Control::kill must return immediately before spawn completes: {elapsed:?}"
+    );
+    assert!(handle.killed());
+    drop(spawn_guard);
 }
 
 #[test]
 fn l8_kill_retries_shortly_when_child_lock_is_contended_mid_spawn() {
     let mut command = Command::new("sleep");
     command.arg("30").stdin(Stdio::null()).process_group(0);
-    let mut child = command.spawn().expect("sleep starts");
-    let pid = child.id();
+    let mut child = ChildGuard(Some(command.spawn().expect("sleep starts")));
+    let pid = child.0.as_ref().unwrap().id();
 
     let (handle, _send) = Handle::detached();
     let control = handle.control.clone();
@@ -63,25 +89,28 @@ fn l8_kill_retries_shortly_when_child_lock_is_contended_mid_spawn() {
         .recv_timeout(Duration::from_secs(2))
         .expect("publisher acquired child lock");
 
-    handle.kill();
+    handle.kill_for_shutdown();
     publisher.join().unwrap();
 
     let started = Instant::now();
     let mut exited = false;
     while started.elapsed() < Duration::from_millis(500) {
-        if child.try_wait().expect("try_wait").is_some() {
+        if child
+            .0
+            .as_mut()
+            .unwrap()
+            .try_wait()
+            .expect("try_wait")
+            .is_some()
+        {
             exited = true;
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    if !exited {
-        let _ = child.kill();
-    }
-    let _ = child.wait();
     assert!(
         exited,
-        "Control::kill must retry briefly across mid-spawn lock contention so the child is not orphaned"
+        "Control::kill_for_shutdown must retry briefly across mid-spawn lock contention so the child is not orphaned"
     );
 }
 
@@ -94,17 +123,29 @@ fn l8_worker_kills_child_immediately_when_cancelled_during_spawn() {
     assert!(output.status.success());
     let root = std::path::PathBuf::from(String::from_utf8(output.stdout).unwrap().trim());
     std::fs::write(root.join(".flea-test-sandbox"), "").unwrap();
+    struct DirGuard(std::path::PathBuf);
+    impl Drop for DirGuard {
+        fn drop(&mut self) {
+            if self.0.is_absolute() && self.0.join(".flea-test-sandbox").is_file() {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+    }
+    let _dir_guard = DirGuard(root.clone());
+
     let pid_file = root.join("pid");
     let script = format!("echo $$ > \"{}\"; exec sleep 30", pid_file.display());
 
     let (handle, send) = Handle::detached();
     let held = handle.control.child();
     let control = handle.control.clone();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
         run(Job::plain(&["sh", "-c", &script]), &control, &send);
+        let _ = done_tx.send(());
     });
 
-    // Wait until the child has actually spawned while the worker is blocked waiting on `control.child()`.
+    // Wait until the child has spawned while the worker is blocked waiting on `control.child()`.
     let started = Instant::now();
     let pid: i32 = loop {
         if let Ok(text) = std::fs::read_to_string(&pid_file)
@@ -118,26 +159,50 @@ fn l8_worker_kills_child_immediately_when_cancelled_during_spawn() {
         );
         std::thread::sleep(Duration::from_millis(10));
     };
-
-    // Cancel while the lock is held, then release the lock so the worker hits its post-spawn check.
-    let cancel = handle.cancel();
-    let killer = std::thread::spawn(move || cancel.kill());
-    std::thread::sleep(Duration::from_millis(5));
-    drop(held);
-    killer.join().unwrap();
-    worker.join().unwrap();
-
-    let mut exited = None;
-    while let Ok(event) = handle.events.try_recv() {
-        if let Event::Exited(outcome) = event {
-            exited = Some(outcome);
+    struct PidGuard(i32);
+    impl Drop for PidGuard {
+        fn drop(&mut self) {
+            if self.0 > 1 {
+                // SAFETY: kill(-pid, SIGKILL) cleans up our test child group on unexpected unwind.
+                unsafe { kill(-self.0, 9) };
+            }
         }
     }
-    assert_eq!(exited.map(|o| o.code), Some(-1));
+    let _pid_guard = PidGuard(pid);
+
+    // Synchronize deterministically on the kill flag while PID publication is still held.
+    let kill_started = Instant::now();
+    handle.kill();
+    assert!(
+        kill_started.elapsed() < Duration::from_millis(5),
+        "interactive kill must not block while PID publication is held"
+    );
+    assert!(
+        handle.killed(),
+        "kill flag must be set before releasing PID publication"
+    );
+
+    drop(held);
+    done_rx
+        .recv_timeout(Duration::from_secs(3))
+        .expect("worker must exit promptly after post-spawn cancellation");
+    worker.join().unwrap();
+
+    let mut events = Vec::new();
+    while let Ok(event) = handle.events.try_recv() {
+        events.push(event);
+    }
+    assert!(
+        !events.iter().any(|event| matches!(event, Event::Started)),
+        "post-spawn cancellation must exit immediately without emitting Event::Started: {events:?}"
+    );
+    assert_eq!(events.len(), 1, "expected sole Exited event: {events:?}");
+    assert!(
+        matches!(&events[0], Event::Exited(outcome) if outcome.code == -1),
+        "expected Exited(-1), got {events:?}"
+    );
     // SAFETY: kill(pid, 0) checks liveness only and sends no signal.
     let alive = unsafe { kill(pid, 0) == 0 };
-    assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
-    let _ = std::fs::remove_dir_all(&root);
     assert!(
         !alive,
         "post-spawn cancellation must terminate and reap the child process"

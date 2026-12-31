@@ -104,7 +104,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<crate::g2::device_rail::view::RollbackDrain> {
         let unlock = self.rail.as_mut()?.unlock.take()?;
-        unlock.view.update(cx, |view, cx| view.shutdown(cx))
+        unlock.view.update(cx, |view, _| view.shutdown())
     }
 
     /// Leave platform text to the focused card's IME handler.

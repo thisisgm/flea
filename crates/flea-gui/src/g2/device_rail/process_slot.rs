@@ -1,8 +1,84 @@
 //! The slots that hold running jobs, and the outside means to end one.
-use super::{Control, Handle};
-#[cfg(test)]
+use super::sys::kill_group;
+use super::{Control, Handle, KILL_RETRY_BOUND, KILL_RETRY_SLICE};
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard, PoisonError, TryLockError};
+use std::time::Instant;
+
+pub(super) struct SpawnGuard<'a>(&'a Control);
+
+impl Drop for SpawnGuard<'_> {
+    fn drop(&mut self) {
+        let mut active = self
+            .0
+            .spawning
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *active = false;
+        self.0.spawn_done.notify_all();
+    }
+}
+
+impl Control {
+    pub(super) fn child(&self) -> MutexGuard<'_, Option<u32>> {
+        self.child.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn begin_spawn(&self) -> SpawnGuard<'_> {
+        let mut active = self.spawning.lock().unwrap_or_else(PoisonError::into_inner);
+        *active = true;
+        SpawnGuard(self)
+    }
+
+    fn try_kill_child(&self) -> Option<bool> {
+        let guard = match self.child.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(error)) => error.into_inner(),
+            Err(TryLockError::WouldBlock) => return None,
+        };
+        if let Some(pid) = *guard {
+            kill_group(pid);
+            return Some(true);
+        }
+        Some(false)
+    }
+
+    /// Signals the group under the child lock without blocking; an in-flight spawn checks `kill` right after spawn().
+    pub(super) fn kill(&self) {
+        self.kill.store(true, Ordering::SeqCst);
+        let _ = self.try_kill_child();
+        self.bell.ring();
+    }
+
+    /// Shutdown-only bounded retry across an in-flight spawn or contended child lock before process exit.
+    pub(super) fn kill_for_shutdown(&self) {
+        self.kill.store(true, Ordering::SeqCst);
+        let deadline = Instant::now() + KILL_RETRY_BOUND;
+        loop {
+            let wait = match self.try_kill_child() {
+                Some(true) => break,
+                Some(false) => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    let active = self.spawning.lock().unwrap_or_else(PoisonError::into_inner);
+                    if left.is_zero() || !*active {
+                        break;
+                    }
+                    let _ = self.spawn_done.wait_timeout(active, left);
+                    continue;
+                }
+                None => deadline
+                    .saturating_duration_since(Instant::now())
+                    .min(KILL_RETRY_SLICE),
+            };
+            if wait.is_zero() {
+                break;
+            }
+            let active = self.spawning.lock().unwrap_or_else(PoisonError::into_inner);
+            let _ = self.spawn_done.wait_timeout(active, wait);
+        }
+        self.bell.ring();
+    }
+}
 
 /// One running job per slot, each start numbered, so a late exit of an older job never clears a newer one.
 #[derive(Default)]
@@ -27,6 +103,14 @@ impl Slot {
     pub fn kill(&mut self) {
         if let Some(handle) = self.handle.take() {
             handle.kill();
+        }
+        self.run += 1;
+    }
+
+    /// Shutdown-only kill with bounded mid-spawn retry, retiring this slot's run number.
+    pub fn kill_for_shutdown(&mut self) {
+        if let Some(handle) = self.handle.take() {
+            handle.kill_for_shutdown();
         }
         self.run += 1;
     }
