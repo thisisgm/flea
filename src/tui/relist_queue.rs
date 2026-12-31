@@ -92,7 +92,6 @@ impl Input {
         self.locate_pending = false;
         self.jump_wait = JumpWait::Idle;
         if !same_folder {
-            self.pointer_target = PointerTarget::Clear;
             self.clear_keys();
         }
     }

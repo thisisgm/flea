@@ -9,9 +9,11 @@ use crate::tui::{
     actions,
     detail,
     input::Key,
+    keymap::Map,
+    relist::replay_keys,
     wire::{self, count, text},
 };
-use std::time::Instant;
+use std::{path::{Path, PathBuf}, time::Instant};
 
 #[test]
 fn loop4_r13_tui_rejected_error_covered_press_withholds_dd_for_cursor_and_marks() {
@@ -183,4 +185,168 @@ fn loop4_r13_tui_rejected_owner_hidden_press_withholds_dd_and_recovers() {
         .expect("explicit keyboard mark toggle after miss must authorize dd on [0]");
     assert_eq!(trash.get("rows"), Some(&jsondoc::parse("[0]").unwrap()));
     wire::finish(wire, reader);
+}
+
+fn setup_outstanding_locate_error() -> (
+    crate::tui::model::Model,
+    wire::Wire,
+    std::thread::JoinHandle<()>,
+    crate::tui::render::Screen,
+) {
+    let (mut m, mut wire, reader, mut screen) = tracked_model(
+        80,
+        7,
+        false,
+        1,
+        r#"{"t":"rows","listing":1,"start":0,"rows":[{"n":"old.txt","s":10,"source":"1:10:32768"}]}"#,
+    );
+    assert!(paint(&mut screen, &mut m, 80, 7).contains("old.txt"));
+    drain(&mut wire);
+
+    m.refresh(&mut wire).unwrap();
+    drain(&mut wire);
+    receive(&mut m, &mut wire, r#"{"t":"listed","path":"/w","listing":2,"n":2}"#);
+    receive(
+        &mut m,
+        &mut wire,
+        r#"{"t":"rows","listing":2,"start":0,"rows":[{"n":"alpha.txt","s":10,"source":"1:11:32768"},{"n":"beta.txt","s":20,"source":"1:12:32768"}]}"#,
+    );
+    receive(&mut m, &mut wire, r#"{"t":"peeked","path":"/","rows":[{"n":"w","d":true}]}"#);
+    m.fail("Preview failed\nMore details".into());
+    let _ = replay_keys(&mut m, &Map::load(), &mut wire).unwrap();
+    let frame = paint(&mut screen, &mut m, 80, 7);
+    assert!(m.relist.input.is_active());
+    assert_eq!(m.restore_path.as_deref(), Some(Path::new("/w/old.txt")));
+    assert!(
+        frame.contains("alpha.txt")
+            && !frame.contains("beta.txt")
+            && frame.contains("Preview failed")
+    );
+    assert!(!m.error_rows(80, m.height).is_empty());
+    drain(&mut wire);
+    (m, wire, reader, screen)
+}
+
+#[test]
+fn loop4_r14_tui_escape_during_locate_preserves_rejected_press_for_dd() {
+    CLOCK.set(Some(Instant::now()));
+
+    // 1. Active refresh with unanswered locate: Ctrl+click covered line 4 + release + Escape + dd.
+    {
+        let (mut m, mut wire, reader, mut screen) = setup_outstanding_locate_error();
+        feed_batch(&mut m, &mut wire, b"\x1b[<16;18;4M\x1b[<16;18;4m\x1b[27udd");
+        assert!(m.error_rows(80, m.height).is_empty() && m.error.is_empty());
+        assert!(m.key_arm.is_empty(), "Escape during locate + dd must leave no pending arm");
+        let sent_trash: Vec<_> = drain(&mut wire)
+            .into_iter()
+            .filter(|l| text(l, "c") == "trash")
+            .collect();
+        assert!(
+            sent_trash.is_empty(),
+            "Escape during locate must preserve rejected press and send zero Trash, got {sent_trash:?}"
+        );
+
+        // Positive control: fresh settled visible paint clears rejection with 0 unchanged-frame probes; dd sends [0].
+        assert!(!paint(&mut screen, &mut m, 80, 7).contains("Preview failed"));
+        let _ = m.relist.input.take_unseen_probes();
+        let _ = paint(&mut screen, &mut m, 80, 7);
+        assert_eq!(m.relist.input.take_unseen_probes(), (0, 0));
+        drain(&mut wire);
+        send(&mut m, &mut wire, [Key::character('d', ""), Key::character('d', "")]);
+        let trash = drain(&mut wire)
+            .into_iter()
+            .find(|l| text(l, "c") == "trash")
+            .expect("fresh settled visible paint followed by keyboard dd must trash [0]");
+        assert_eq!(trash.get("rows"), Some(&jsondoc::parse("[0]").unwrap()));
+
+        // Verify !same_folder Model::open still clears PointerTarget::Rejected immediately.
+        m.fail("Preview failed\nMore details".into());
+        let _ = paint(&mut screen, &mut m, 80, 7);
+        drain(&mut wire);
+        feed_batch(&mut m, &mut wire, b"\x1b[<16;18;4M\x1b[<16;18;4m");
+        assert!(!m.relist.input.can_arm_direct(&m, "trashArm"));
+        m.open(PathBuf::from("/other"), &mut wire).unwrap();
+        assert!(
+            m.relist.input.can_arm_direct(&m, "trashArm"),
+            "different-folder Model::open must clear PointerTarget::Rejected"
+        );
+        receive(&mut m, &mut wire, r#"{"t":"listed","path":"/other","listing":3,"n":1}"#);
+        receive(
+            &mut m,
+            &mut wire,
+            r#"{"t":"rows","listing":3,"start":0,"rows":[{"n":"gamma.txt","s":5,"source":"1:30:32768"}]}"#,
+        );
+        receive(&mut m, &mut wire, r#"{"t":"peeked","path":"/","rows":[{"n":"other","d":true}]}"#);
+        assert!(paint(&mut screen, &mut m, 80, 7).contains("gamma.txt"));
+        drain(&mut wire);
+        send(&mut m, &mut wire, [Key::character('d', ""), Key::character('d', "")]);
+        let trash = drain(&mut wire)
+            .into_iter()
+            .find(|l| text(l, "c") == "trash")
+            .expect("different-folder open + paint + dd must trash [0]");
+        assert_eq!(trash.get("rows"), Some(&jsondoc::parse("[0]").unwrap()));
+        wire::finish(wire, reader);
+    }
+
+    // 2. Same batch without an active refresh: error dismissed, zero arm, zero Trash.
+    {
+        let (mut m, mut wire, reader, mut screen) = tracked_model(
+            80,
+            7,
+            false,
+            2,
+            r#"{"t":"rows","listing":1,"start":0,"rows":[{"n":"alpha.txt","s":10,"source":"1:11:32768"},{"n":"beta.txt","s":20,"source":"1:12:32768"}]}"#,
+        );
+        m.fail("Preview failed\nMore details".into());
+        let frame = paint(&mut screen, &mut m, 80, 7);
+        assert!(!m.relist.input.is_active() && m.restore_path.is_none());
+        assert!(frame.contains("alpha.txt") && !frame.contains("beta.txt"));
+        drain(&mut wire);
+
+        feed_batch(&mut m, &mut wire, b"\x1b[<16;18;4M\x1b[<16;18;4m\x1b[27udd");
+        assert!(m.error_rows(80, m.height).is_empty() && m.error.is_empty());
+        assert!(m.key_arm.is_empty());
+        assert!(drain(&mut wire).iter().all(|l| text(l, "c") != "trash"));
+        wire::finish(wire, reader);
+    }
+}
+
+#[test]
+fn loop4_r14_tui_escape_during_locate_preserves_rejected_press_for_single_d() {
+    CLOCK.set(Some(Instant::now()));
+
+    // 1. Active refresh with unanswered locate: Ctrl+click covered line 4 + release + Escape + single d.
+    {
+        let (mut m, mut wire, reader, _screen) = setup_outstanding_locate_error();
+        feed_batch(&mut m, &mut wire, b"\x1b[<16;18;4M\x1b[<16;18;4m\x1b[27ud");
+        assert!(m.error_rows(80, m.height).is_empty() && m.error.is_empty());
+        assert!(
+            m.key_arm.is_empty(),
+            "Escape during locate + single d must not leave trashArm pending, got {:?}",
+            m.key_arm
+        );
+        assert!(drain(&mut wire).iter().all(|l| text(l, "c") != "trash"));
+        wire::finish(wire, reader);
+    }
+
+    // 2. Same single-d batch without an active refresh: error dismissed, no pending arm, zero Trash.
+    {
+        let (mut m, mut wire, reader, mut screen) = tracked_model(
+            80,
+            7,
+            false,
+            2,
+            r#"{"t":"rows","listing":1,"start":0,"rows":[{"n":"alpha.txt","s":10,"source":"1:11:32768"},{"n":"beta.txt","s":20,"source":"1:12:32768"}]}"#,
+        );
+        m.fail("Preview failed\nMore details".into());
+        let _ = paint(&mut screen, &mut m, 80, 7);
+        assert!(!m.relist.input.is_active() && m.restore_path.is_none());
+        drain(&mut wire);
+
+        feed_batch(&mut m, &mut wire, b"\x1b[<16;18;4M\x1b[<16;18;4m\x1b[27ud");
+        assert!(m.error_rows(80, m.height).is_empty() && m.error.is_empty());
+        assert!(m.key_arm.is_empty());
+        assert!(drain(&mut wire).iter().all(|l| text(l, "c") != "trash"));
+        wire::finish(wire, reader);
+    }
 }

@@ -46,6 +46,7 @@ impl Model {
         self.relist.input.start_with(same_folder, before_target);
         if !same_folder {
             self.relist.input.clear_menu_target();
+            self.relist.input.clear_missed_pointer_target();
         }
         self.pending = Some(path.clone());
         let result = wire.send(vec![
