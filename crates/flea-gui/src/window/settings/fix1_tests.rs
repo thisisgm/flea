@@ -122,9 +122,10 @@ fn u11_fix1_claim_note_stays_one_line_while_regular_hints_wrap(cx: &mut TestAppC
         let panel = shell.settings.panel.as_ref().unwrap();
         panel.update(cx, |view, cx| {
             view.panel.rows.push(Row {
-                id: "wrap-control".into(),
+                id: "elide-control".into(),
                 caption: Text::data("Caption control"),
-                ..Row::hint(Text::data("Regular wrapping hint ".repeat(60)))
+                elide_right: true,
+                ..Row::hint(Text::data("Explicit eliding hint ".repeat(60)))
             });
             cx.notify();
         });
@@ -138,23 +139,27 @@ fn u11_fix1_claim_note_stays_one_line_while_regular_hints_wrap(cx: &mut TestAppC
             .position(|row| row.id == "makeDefault")
             .unwrap()
             + 1;
-        assert_eq!(
-            panel.lines[at], 1,
-            "the actual claim note must measure as one eliding line"
+        assert!(
+            panel.lines[at] > 1,
+            "the claim note must wrap instead of eliding"
         );
-        assert_eq!(panel.heights()[at], 24.);
+        assert!(panel.heights()[at] > 24.);
+        let elide = panel
+            .rows
+            .iter()
+            .position(|row| row.id == "elide-control")
+            .expect("the eliding control row is laid out");
+        assert_eq!(panel.lines[elide], 1, "explicit elide_right stays one line");
+        assert_eq!(panel.heights()[elide], 24.);
         assert_eq!(
             crate::g2::settings_pages::geometry::row_height(
-                &panel.rows[at],
+                &panel.rows[elide],
                 false,
                 80,
                 crate::g2::settings_pages::geometry::Scale::default(),
             ),
             24.
         );
-        let wrap = panel.rows.iter().position(|row| row.id == "wrap-control");
-        let wrap = wrap.expect("the wrapping control row is laid out");
-        assert!(panel.lines[wrap] > 1, "ordinary hints must still wrap");
         use crate::ipc::Adapter;
         let reply = crate::ipc::settings::SettingsAdapter {
             host: &shell.settings,
@@ -170,7 +175,7 @@ fn u11_fix1_claim_note_stays_one_line_while_regular_hints_wrap(cx: &mut TestAppC
             control.get("caption").and_then(Json::as_str),
             Some("Caption control")
         );
-        assert_eq!(control.get("elide"), Some(&Json::Null));
+        assert_eq!(control.get("elide").and_then(Json::as_str), Some("right"));
     });
 }
 

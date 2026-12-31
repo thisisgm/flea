@@ -1,6 +1,9 @@
 //! Tag swatch colours per theme: each role, or the canonical colour where the role is far from its name or looks like an earlier tag, lifted to 3:1 on the listing and menu grounds, plus the digit fallback.
 use super::tags::NAMES;
 
+#[path = "tagtheme_fallback.rs"]
+mod fallback;
+
 // The palette role each tag takes, member for member with ui/js/Contrast.js TAG_ROLES.
 pub const ROLES: [&str; 7] = [
     "red",
@@ -32,8 +35,9 @@ pub const CANONICAL: [&str; 7] = [
 // Two tag inks nearer than this in OKLab read as one colour on a small square: twice the 0.02 step CSS Color 4 treats as just noticeable.
 pub const DISTINCT_OKLAB: f64 = 0.04;
 
-// Saturated inks from Orange through Purple, with neutral inks for Gray. Red is always earlier.
-const COLLISION_SEEDS: [&[&str]; NAMES.len() - 1] = [
+// Saturated inks from Red through Purple, with neutral inks for Gray.
+const COLLISION_SEEDS: [&[&str]; NAMES.len()] = [
+    &["#ff2a4b", "#c40020", "#ff7a8a"],
     &["#ff6600", "#bd4400", "#ff9b3e"],
     &["#ffdb00", "#b79a00", "#fff36a"],
     &["#00d900", "#007800", "#76ff59"],
@@ -298,7 +302,9 @@ fn keep_apart(theme: &mut TagTheme, bg: &str, surface: &str) {
     for (inks, ground) in [(&mut theme.colors, bg), (&mut theme.menu_colors, surface)] {
         if separate_collisions(inks, ground) {
             let mut canonical = CANONICAL.map(|ink| ensure_ratio(ink, ground, MIN_RATIO));
-            separate_collisions(&mut canonical, ground);
+            if separate_collisions(&mut canonical, ground) {
+                fallback::resolve_exhausted(&mut canonical, None, ground, MIN_RATIO);
+            }
             for (ink, replacement) in inks.iter_mut().zip(canonical) {
                 if !ink.is_empty() {
                     *ink = replacement;
@@ -308,38 +314,65 @@ fn keep_apart(theme: &mut TagTheme, bg: &str, surface: &str) {
     }
 }
 
+/// Lift an existing seven-tag palette to `need` on `ground`, separating any pair that collides with other lifted or resting swatches.
+pub fn lift_on_ground(inks: &[String; 7], ground: &str, need: f64) -> [String; 7] {
+    let mut lifted = std::array::from_fn(|at| ensure_ratio(&inks[at], ground, need));
+    if separate_collisions_with(&mut lifted, Some(inks), ground, need) {
+        let mut canonical = CANONICAL.map(|ink| ensure_ratio(ink, ground, need));
+        if separate_collisions_with(&mut canonical, Some(inks), ground, need) {
+            fallback::resolve_exhausted(&mut canonical, Some(inks), ground, need);
+        }
+        lifted = canonical;
+    }
+    lifted
+}
+
 // Report any collision that exhausts the candidates so this ground can retry with canonical inks.
 fn separate_collisions(inks: &mut [String; 7], ground: &str) -> bool {
+    separate_collisions_with(inks, None, ground, MIN_RATIO)
+}
+
+fn separate_collisions_with(
+    inks: &mut [String; 7],
+    resting: Option<&[String; 7]>,
+    ground: &str,
+    need: f64,
+) -> bool {
     let Some(under) = parse(ground) else {
         return false;
     };
     let opposite = contrast_pole(under).map(|channel| 1.0 - channel);
-    let opposite_reaches_ratio = ratio_of(opposite, under) >= MIN_RATIO;
+    let opposite_reaches_ratio = ratio_of(opposite, under) >= need;
+    let apart_from = |hex: &str, at: usize, list: &[String; 7]| {
+        list.iter()
+            .enumerate()
+            .all(|(other, peer)| other == at || oklab_distance(hex, peer) >= DISTINCT_OKLAB)
+    };
+    let start = usize::from(resting.is_none());
     let mut unresolved = false;
-    for (later, seeds) in (1..NAMES.len()).zip(COLLISION_SEEDS) {
-        if inks[..later]
+    for (at, seeds) in COLLISION_SEEDS.iter().enumerate().skip(start) {
+        let lifted_ok = inks[..at]
             .iter()
-            .all(|other| oklab_distance(&inks[later], other) >= DISTINCT_OKLAB)
-        {
+            .all(|other| oklab_distance(&inks[at], other) >= DISTINCT_OKLAB);
+        let resting_ok = resting.is_none_or(|base| apart_from(&inks[at], at, base));
+        if lifted_ok && resting_ok {
             continue;
         }
-
-        let default_inks = seeds
-            .iter()
-            .map(|seed| ensure_ratio(seed, ground, MIN_RATIO));
-        let opposite_inks = seeds
-            .iter()
+        let canonical = resting.map(|_| CANONICAL[at]);
+        let candidates = seeds.iter().copied().chain(canonical);
+        let default_inks = candidates
+            .clone()
+            .map(|seed| ensure_ratio(seed, ground, need));
+        let opposite_inks = candidates
             .filter(|_| opposite_reaches_ratio)
-            .filter_map(|seed| parse(seed))
-            .map(|seed| lift_toward(seed, under, MIN_RATIO, opposite));
+            .filter_map(parse)
+            .map(|seed| lift_toward(seed, under, need, opposite));
         if let Some(ink) = default_inks.chain(opposite_inks).find(|ink| {
-            parse(ink).is_some_and(|rgb| ratio_of(rgb, under) >= MIN_RATIO)
-                && inks
-                    .iter()
-                    .enumerate()
-                    .all(|(at, other)| at == later || oklab_distance(ink, other) >= DISTINCT_OKLAB)
+            parse(ink).is_some_and(|rgb| ratio_of(rgb, under) >= need)
+                && apart_from(ink, at, inks)
+                && resting.is_none_or(|base| apart_from(ink, at, base))
         }) {
-            inks[later] = ink;
+            inks[at] = ink;
         } else {
             unresolved = true;
         }

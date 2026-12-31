@@ -1,6 +1,42 @@
 use super::*;
 
 impl PluginsPane {
+    pub(super) fn stacked_line(&self, index: usize) -> Stateful<Div> {
+        let row = self
+            .probe
+            .attach(div(), format!("row:{}", self.page.rows()[index].id()))
+            .relative();
+        #[cfg(test)]
+        let row = crate::g2::plugin_settings::fact_tests::measure(row, index, self.probe.clone());
+        row.id(("st2-row", index))
+            .min_h(px(self.row_height()))
+            .py(self.px(m::ROW_PAD_Y))
+            .flex()
+            .items_center()
+            .gap(self.px(m::GAP))
+            .px(self.px(m::PAD_X))
+            .text_size(self.input_typeface.body)
+    }
+
+    pub(super) fn wrapped_label(&self, text: &str, ink: gpui::Hsla) -> Div {
+        div()
+            .w_full()
+            .whitespace_normal()
+            .line_height(px(self.scale().line(m::WRAP_LINE)))
+            .text_color(ink)
+            .child(SharedString::from(text.to_string()))
+    }
+
+    pub(super) fn wrapped_value(&self, text: &str, ink: gpui::Hsla) -> Div {
+        div()
+            .w_full()
+            .text_size(self.input_typeface.caption)
+            .whitespace_normal()
+            .line_height(px(self.scale().line(m::WRAP_LINE)))
+            .text_color(ink)
+            .child(SharedString::from(text.to_string()))
+    }
+
     pub(super) fn row(
         &self,
         index: usize,
@@ -183,22 +219,42 @@ impl PluginsPane {
                 ));
                 self.interactive(line, index, cursor, *available, cx)
             }
-            Row::Fact { text, value } => self
-                .line(index)
-                .children(self.slot("", m::ROW_GLYPH))
-                .child(
-                    self.label(text, t.muted)
-                        .when(!value.is_empty(), |label| label.flex_none().flex_shrink(1.)),
-                )
-                .when(!value.is_empty(), |line| {
-                    line.child(
-                        row_value(value, t.muted)
-                            .flex_1()
-                            .min_w_0()
-                            .when(self.page.facts_right(), |value| value.text_right())
-                            .text_ellipsis_middle(),
-                    )
-                }),
+            Row::Fact { text, value } => {
+                if self.stacked_rows.contains(&index) {
+                    let col = div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .when(!value.is_empty(), |col| col.gap(self.px(m::STACK_GAP)))
+                        .child(self.wrapped_label(text, t.muted))
+                        .when(!value.is_empty(), |col| {
+                            col.child(self.probe.attach(
+                                self.wrapped_value(value, t.muted),
+                                format!("value:{index}"),
+                            ))
+                        });
+                    self.stacked_line(index)
+                        .children(self.slot("", m::ROW_GLYPH))
+                        .child(col)
+                } else {
+                    self.line(index)
+                        .children(self.slot("", m::ROW_GLYPH))
+                        .child(
+                            self.label(text, t.muted)
+                                .when(!value.is_empty(), |label| label.flex_none().flex_shrink(1.)),
+                        )
+                        .when(!value.is_empty(), |line| {
+                            line.child(
+                                row_value(value, t.muted)
+                                    .flex_1()
+                                    .min_w_0()
+                                    .when(self.page.facts_right(), |value| value.text_right())
+                                    .text_ellipsis_middle(),
+                            )
+                        })
+                }
+            }
             Row::Action {
                 id,
                 label,
@@ -213,36 +269,77 @@ impl PluginsPane {
                 } else {
                     format!("{label}: {value}")
                 };
-                let line =
+                let label_ink = if *available {
+                    t.fg
+                } else {
+                    t.controls.disabled_ink
+                };
+                let value_ink = if *available {
+                    ink
+                } else {
+                    t.controls.disabled_ink
+                };
+                let line = if self.stacked_rows.contains(&index) {
+                    let label_el = self.wrapped_label(label, label_ink);
+                    #[cfg(test)]
+                    let label_el = self.probe.attach(label_el, format!("action-label:{index}"));
+                    let col = div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .when(!value.is_empty(), |col| col.gap(self.px(m::STACK_GAP)))
+                        .child(label_el)
+                        .when(!value.is_empty(), |col| {
+                            col.child(
+                                self.probe.attach(
+                                    row_value(value, value_ink)
+                                        .w_full()
+                                        .text_size(self.input_typeface.caption)
+                                        .line_height(px(self.scale().line(m::WRAP_LINE)))
+                                        .whitespace_nowrap()
+                                        .text_ellipsis_middle(),
+                                    format!("value:{index}"),
+                                ),
+                            )
+                        });
+                    crate::accessibility::button(
+                        self.stacked_line(index),
+                        a11y_label,
+                        None,
+                        *available,
+                    )
+                    .children(self.slot(glyph, m::ROW_GLYPH))
+                    .child(col)
+                    .when(*chevron, |line| line.children(self.action_chevron()))
+                } else {
+                    let label_el = self
+                        .label(label, label_ink)
+                        .when(!value.is_empty(), |label| {
+                            label
+                                .flex_none()
+                                .max_w(gpui::relative(super::fit::ACTION_LABEL_SHARE))
+                        });
+                    #[cfg(test)]
+                    let label_el = self.probe.attach(label_el, format!("action-label:{index}"));
                     crate::accessibility::button(self.line(index), a11y_label, None, *available)
                         .children(self.slot(glyph, m::ROW_GLYPH))
-                        .child(
-                            self.label(
-                                label,
-                                if *available {
-                                    t.fg
-                                } else {
-                                    t.controls.disabled_ink
-                                },
-                            )
-                            .when(!value.is_empty(), |label| {
-                                label.flex_none().max_w(gpui::relative(0.6))
-                            }),
-                        )
+                        .child(label_el)
                         .when(!value.is_empty(), |line| {
-                            let ink = if *available {
-                                ink
+                            let val = if id == flea::ui_logic_plugin_settings::flux::FOLDER_ID {
+                                self.received_folder_value(value, value_ink)
                             } else {
-                                t.controls.disabled_ink
+                                row_value(value, value_ink)
+                                    .text_right()
+                                    .text_ellipsis_middle()
                             };
-                            let value = if id == flea::ui_logic_plugin_settings::flux::FOLDER_ID {
-                                self.received_folder_value(value, ink)
-                            } else {
-                                row_value(value, ink).text_right().text_ellipsis_middle()
-                            };
-                            line.child(value.flex_1().min_w_0())
+                            line.child(
+                                self.probe
+                                    .attach(val.flex_1().min_w_0(), format!("value:{index}")),
+                            )
                         })
-                        .when(*chevron, |line| line.children(self.action_chevron()));
+                        .when(*chevron, |line| line.children(self.action_chevron()))
+                };
                 self.interactive(line, index, cursor, *available, cx)
             }
             Row::Favourite {

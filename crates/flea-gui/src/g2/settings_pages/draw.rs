@@ -48,6 +48,8 @@ pub struct Line<'a> {
     pub summary: Vec<String>,
     /// A wrapping hint's units as the pane places them, packed at the measured width.
     pub units: Vec<String>,
+    /// Available heading width when a narrow group title wraps onto multiple lines.
+    pub heading_room: Option<f32>,
 }
 
 impl<'a> Line<'a> {
@@ -74,6 +76,7 @@ impl<'a> Line<'a> {
             label_elided: None,
             summary: Vec::new(),
             units: Vec::new(),
+            heading_room: None,
         }
     }
 
@@ -301,7 +304,10 @@ impl Rows<'_> {
         if selected && line.hit.is_some() {
             row.bg(crate::controls::row_wash(colors, true, false))
         } else {
-            crate::controls::focus_row(row, colors, 0., selected)
+            let row = crate::controls::focus_row(row, colors, 0., selected);
+            #[cfg(test)]
+            let row = super::probe::focus_cue(self.view, row, &line.row.id, selected);
+            row
         }
     }
 
@@ -354,6 +360,12 @@ impl Rows<'_> {
         }
         let top = self.px(if first { 16. } else { 19. });
         let bottom = px(self.s().line(g::GROUP_BOTTOM));
+        let title = match line.heading_room {
+            Some(room) => self
+                .view
+                .heading_wrapped(&self.text(row), run, line.lifted, ink, room),
+            None => self.view.heading(&self.text(row), run, line.lifted, ink),
+        };
         let band = div()
             .id("settings-group-band")
             .flex()
@@ -363,13 +375,9 @@ impl Rows<'_> {
             .line_height(px(self.s().line(g::GROUP_LINE)))
             .text_size(self.view.typeface.caption)
             .text_color(ink.muted)
-            .child(
-                self.view
-                    .heading(&self.text(row), run, line.lifted, ink)
-                    .font_weight(FontWeight::BOLD),
-            )
+            .child(title.font_weight(FontWeight::BOLD))
             .child(div().flex_1())
-            .child(end);
+            .child(end.flex_none());
         let band = self.row_selection(band, line, selected);
         base.flex()
             .flex_col()

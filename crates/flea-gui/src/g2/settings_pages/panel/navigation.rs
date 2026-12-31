@@ -1,6 +1,39 @@
 //! Keyboard navigation follows the active side and the last explicit selection.
 use super::{pages, Kind, Panel, Press, Request, Side, SECTIONS};
-use flea::ui_logic_settings_pages::rows::{step_row, Row};
+use flea::ui_logic_settings_pages::rows::{first_row, focusable, last_row, step_row, Row};
+
+/// Keeps a retained cursor on a focusable row, advancing to the next enabled stop (or previous) when a row disables.
+pub(super) fn nearest_focusable(rows: &[Row], at: usize) -> usize {
+    if rows.is_empty() {
+        return 0;
+    }
+    let at = at.min(rows.len() - 1);
+    if focusable(&rows[at]) {
+        return at;
+    }
+    let next = step_row(rows, at, 1);
+    if focusable(&rows[next]) {
+        return next;
+    }
+    let prev = step_row(rows, at, -1);
+    if focusable(&rows[prev]) {
+        return prev;
+    }
+    first_row(rows)
+}
+
+/// Normalizes a search landing off unavailable or inert Check controls while keeping intentional Hints.
+pub(super) fn search_cursor(rows: &[Row], at: usize) -> usize {
+    if rows.is_empty() {
+        return 0;
+    }
+    let at = at.min(rows.len() - 1);
+    if !rows[at].available || (rows[at].kind == Kind::Check && rows[at].inert) {
+        nearest_focusable(rows, at)
+    } else {
+        at
+    }
+}
 
 impl Panel {
     /// A rebuild can reorder the rows, as a moved column does here or in another window: the cursor keeps its row, and a
@@ -32,8 +65,34 @@ impl Panel {
             .grip
             .filter(|_| !self.searching())
             .and_then(|(index, grab)| Some((held(index)?, grab)));
-        self.cursor = found(self.cursor).unwrap_or(self.cursor.min(last));
+        let was_focusable = old.get(self.cursor).is_some_and(focusable);
+        let cursor = found(self.cursor).unwrap_or(self.cursor.min(last));
+        let disabled_control = self
+            .rows
+            .get(cursor)
+            .is_some_and(|row| !row.available || (row.kind == Kind::Check && row.inert));
+        let next = if was_focusable || disabled_control {
+            nearest_focusable(&self.rows, cursor)
+        } else {
+            cursor
+        };
+        let relocated = next != cursor;
+        self.cursor = next;
         self.grip = grip;
+        if relocated {
+            if self.side == Side::Pane {
+                self.reveal();
+            } else {
+                self.pending_reveal = true;
+            }
+        }
+    }
+
+    fn enter_pane(&mut self) {
+        self.side = Side::Pane;
+        if std::mem::take(&mut self.pending_reveal) {
+            self.reveal();
+        }
     }
 
     /// A grip pressed `y` down the pane's content, held by how far from its row's middle the press landed.
@@ -128,11 +187,11 @@ impl Panel {
             return self.requests.push(Request::Close);
         }
         if matches!(key, "tab" | "backtab") {
-            self.side = if self.side == Side::Rail {
-                Side::Pane
+            if self.side == Side::Rail {
+                self.enter_pane();
             } else {
-                Side::Rail
-            };
+                self.side = Side::Rail;
+            }
             return;
         }
         if text == "/" {
@@ -166,9 +225,25 @@ impl Panel {
         match (key, text) {
             ("down", _) | (_, "j") => self.move_cursor(1),
             ("up", _) | (_, "k") => self.move_cursor(-1),
+            ("home", _) => {
+                if self.side == Side::Rail {
+                    self.show_section(SECTIONS[0].id);
+                } else {
+                    self.cursor = first_row(&self.rows);
+                    self.reveal();
+                }
+            }
+            ("end", _) => {
+                if self.side == Side::Rail {
+                    self.show_section(SECTIONS[SECTIONS.len() - 1].id);
+                } else {
+                    self.cursor = last_row(&self.rows);
+                    self.reveal();
+                }
+            }
             ("right", _) | (_, "l") if self.side == Side::Pane => self.step(self.cursor, 1),
             ("left", _) | (_, "h") if self.side == Side::Pane => self.step(self.cursor, -1),
-            ("enter" | "space", _) if self.side == Side::Rail => self.side = Side::Pane,
+            ("enter" | "space", _) if self.side == Side::Rail => self.enter_pane(),
             ("enter", _) => self.activate(self.cursor),
             // Space toggles a check or a master, and never walks a choice.
             ("space", _)

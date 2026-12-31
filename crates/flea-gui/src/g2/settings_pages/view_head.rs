@@ -1,14 +1,14 @@
+mod heading;
+#[cfg(test)]
+pub(super) use heading::heading_text;
+
 use super::{
     geometry::{self as g, PAD_X},
-    marks::{inherited_mark, washed},
+    marks::inherited_mark,
     seams::{Ink, Request},
     view::SettingsView,
 };
-use crate::g2::status_feedback::caption::caseless;
-use flea::ui_logic_settings_pages::{
-    caps,
-    rows::{Kind, Row},
-};
+use flea::ui_logic_settings_pages::rows::{Kind, Row};
 use gpui::{
     div, prelude::*, px, Context, Div, Font, FontWeight, MouseButton, Pixels, SharedString,
     TextRun, Window,
@@ -160,60 +160,6 @@ impl SettingsView {
                 })),
             )
     }
-
-    /// A heading's letter spacing: the boards' 0.14em, or none in a caseless language, whose tracking would cut its script apart.
-    pub(super) fn heading_spacing(&self) -> f32 {
-        if caseless(self.panel.catalog.language()) {
-            0.
-        } else {
-            f32::from(self.typeface.caption) * 0.14
-        }
-    }
-
-    /// A heading in the capitals its language writes, spaced as the boards space it; a typed run keeps its wash.
-    pub(super) fn heading(
-        &self,
-        label: &str,
-        run: Option<(usize, usize)>,
-        lifted: bool,
-        ink: &Ink,
-    ) -> Div {
-        let (text, run) = heading_text(label, run, self.panel.catalog.language());
-        washed(&text, run, lifted, ink.wash14, self.heading_spacing())
-            .when(run.is_some() && !lifted, |title| {
-                title.text_color(ink.matched_heading())
-            })
-    }
-}
-
-/// A heading as its language writes it, with its typed run in characters: capitals, or in a caseless language the plain string, even where a string falls back to English.
-pub(super) fn heading_text(
-    label: &str,
-    run: Option<(usize, usize)>,
-    language: &str,
-) -> (String, Option<(usize, usize)>) {
-    if caseless(language) {
-        return (label.to_owned(), run);
-    }
-    let upper = |text: &str| caps::heading(text, language);
-    let Some((start, length)) = run else {
-        return (upper(label), None);
-    };
-    // Capitals can change a run's length, as ß does, so each part is set in capitals on its own.
-    let at = |chars: usize| {
-        label
-            .char_indices()
-            .nth(chars)
-            .map_or(label.len(), |(byte, _)| byte)
-    };
-    let (from, to) = (at(start), at(start + length));
-    let (head, piece, tail) = (
-        upper(&label[..from]),
-        upper(&label[from..to]),
-        upper(&label[to..]),
-    );
-    let run = (head.chars().count(), piece.chars().count());
-    (format!("{head}{piece}{tail}"), Some(run))
 }
 
 impl SettingsView {

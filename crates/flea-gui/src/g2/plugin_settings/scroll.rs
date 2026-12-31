@@ -18,10 +18,22 @@ impl PluginsPane {
     pub(super) fn laid_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.scroll = self.scroll.min(self.most());
         self.probe.clear();
-        // Rows that shrink in this frame are measured only after prepaint: one more frame clamps against those boxes.
-        if self.scroll > 0. {
-            cx.on_next_frame(window, |pane, _, cx| {
-                if pane.scroll > pane.most() {
+        let pending = self.pending_reveal;
+        // Rows that shrink or grow in this frame are measured only after prepaint.
+        if self.scroll > 0. || pending.is_some() {
+            cx.on_next_frame(window, move |pane, _, cx| {
+                let mut changed = pane.scroll > pane.most();
+                if pending.is_some() && pane.follow_cursor && pane.pending_reveal == pending {
+                    pane.pending_reveal = None;
+                    if pane.page.cursor() == pending {
+                        let before = pane.scroll;
+                        pane.reveal();
+                        if (pane.scroll - before).abs() > 0.5 {
+                            changed = true;
+                        }
+                    }
+                }
+                if changed {
                     cx.notify();
                 }
             });
@@ -30,6 +42,8 @@ impl PluginsPane {
 
     /// After a key: a page opened or closed starts at its top, and a cursor move keeps its row in view.
     pub(super) fn keyed(&mut self, title: &str) {
+        self.pending_reveal = None;
+        self.follow_cursor = true;
         if self.page.title() != title {
             self.scroll = 0.;
         } else {
@@ -46,10 +60,11 @@ impl PluginsPane {
         }
     }
 
-    /// After a listing: the cursor row's chip keeps in view when the pick under the cursor changed.
+    /// After a listing: keep the cursor row's chip or menu pick in view only while keyboard/pick intent owns scroll.
     pub(super) fn received(&mut self, before: Option<(usize, String)>) {
-        if self.picked() != before {
+        if self.follow_cursor && self.picked() != before {
             self.reveal();
+            self.pending_reveal = self.page.cursor();
         }
     }
 
@@ -65,8 +80,22 @@ impl PluginsPane {
         self.probe.bounds(&format!("chip:{at}:{n}"))
     }
 
+    // The picked chip, or the stacked menu's selection and chevron area, as the latest frame laid it out.
+    fn picked_target(&self, at: usize) -> Option<Bounds<Pixels>> {
+        if let Some(chip) = self.picked_chip(at) {
+            return Some(chip);
+        }
+        let value = self.probe.bounds(&format!("value:{at}"));
+        let trigger = self.probe.bounds(&format!("trigger:{at}"));
+        match (value, trigger) {
+            (Some(v), Some(t)) => Some(v.union(&t)),
+            (Some(b), None) | (None, Some(b)) => Some(b),
+            (None, None) => None,
+        }
+    }
+
     /// The scroll after a key moves the cursor: up to its row, or down until the row clears the pane's foot.
-    /// A row taller than the pane keeps its picked chip in view instead, with the label line when both fit.
+    /// A row taller than the pane keeps its picked chip or menu trigger in view instead, with the label line when both fit.
     fn reveal(&mut self) {
         let at = self.page.cursor();
         let row = at.and_then(|at| self.page.rows().get(at));
@@ -81,8 +110,8 @@ impl PluginsPane {
                 .of(crate::g2::settings_pages::geometry::PANE_FOOT);
             let viewport = (f32::from(pane.size.height) - inset).max(0.);
             if bottom - top > viewport {
-                let chip = at.and_then(|at| self.picked_chip(at));
-                let (chip_top, chip_bottom) = chip.map_or((top, top + viewport), |chip| {
+                let target = at.and_then(|at| self.picked_target(at));
+                let (chip_top, chip_bottom) = target.map_or((top, top + viewport), |chip| {
                     let chip_top = f32::from(chip.top() - rows.top());
                     (chip_top, chip_top + f32::from(chip.size.height))
                 });
@@ -105,6 +134,8 @@ impl PluginsPane {
         if *self.page.card() != Card::None {
             return;
         }
+        self.pending_reveal = None;
+        self.follow_cursor = false;
         let viewport = self
             .probe
             .bounds("pane")

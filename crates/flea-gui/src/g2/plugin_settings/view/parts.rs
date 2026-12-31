@@ -1,8 +1,7 @@
 //! Plugin row controls share the Settings text scale and the row's hit geometry.
 use super::{AnyRow, Effect, PluginsPane};
 use crate::controls::even_px;
-use crate::g2::plugin_settings::mark::{checkbox_metrics, heading, metrics as m, tracked, Mark};
-use crate::g2::settings_pages::marks::inherited_mark;
+use crate::g2::plugin_settings::mark::{checkbox_metrics, metrics as m, Mark};
 use gpui::{div, prelude::*, px, Context, Div, Hsla, SharedString, Stateful};
 
 impl PluginsPane {
@@ -187,138 +186,6 @@ impl PluginsPane {
             .items_center()
             .justify_center();
         Some(slot.children(mark))
-    }
-
-    pub(super) fn heading(
-        &self,
-        label: &str,
-        switch: Option<bool>,
-        action: Option<&str>,
-        index: usize,
-        cursor: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyRow {
-        let (t, first) = (&self.tokens, index == 0);
-        let id = self.page.rows()[index].id();
-        let language = self.page.catalog().language();
-        let heading = heading(label, &self.probe, id, self.scale(), language);
-        // The focus band wraps the title and its control evenly; the space above it and the rule sit outside.
-        let band = self.scale().of(m::HEADING_BOTTOM);
-        // The switch sets a taller content line than the title alone.
-        let padding = if switch.is_some() { band - 2. } else { band };
-        let top = self.scale().of(if first {
-            m::FIRST_HEADING_TOP
-        } else {
-            m::HEADING_TOP
-        });
-        let mut row = self
-            .probe
-            .attach(div(), format!("band:{id}"))
-            .relative()
-            .id(("st2-head", index))
-            .flex()
-            .items_center()
-            .px(self.px(m::PAD_X))
-            .py(px(padding))
-            .line_height(gpui::relative(1.2))
-            .text_size(self.input_typeface.caption)
-            .text_color(t.muted)
-            .child(heading)
-            .child(div().flex_1());
-        if let Some(on) = switch {
-            let word = self.page.catalog().tr(if on {
-                "plugins.switch.on"
-            } else {
-                "plugins.switch.off"
-            });
-            let switch = div()
-                .flex()
-                .items_center()
-                .gap(self.px(m::GAP))
-                .child(tracked(&word, language, self.scale().line(m::TRACKING)))
-                .child(self.switch(on, index));
-            #[cfg(test)]
-            let switch = {
-                let probe = self.probe.clone();
-                switch.on_children_prepainted(move |children, _, _| {
-                    if let Some(bounds) = children.last() {
-                        probe.record(&format!("switch:{index}"), *bounds);
-                    }
-                })
-            };
-            row = super::toggle_target(row, label, on, true, cursor).child(switch);
-        }
-        // The Pinned heading's action greys with the Shelf it pins into.
-        let live = self.page.stops(index);
-        let outer = self
-            .probe
-            .attach(div(), format!("row:{id}"))
-            .id(("st2-row", index))
-            .flex()
-            .flex_col()
-            .when(!first, |outer| {
-                outer
-                    .mt(self.px(m::HEADING_GAP))
-                    .child(div().h(px(1.)).flex_none().bg(t.rule()))
-            });
-        if let Some(action) = action {
-            let pin_folder = id == super::super::page::PIN_FOLDER;
-            let height = self.px(m::PIN_HEIGHT).max(px(crate::controls::HIT_MIN));
-            let [rest, hover, ..] = t.controls.secondary;
-            let label_ink = |fill| {
-                crate::palette::on_ground(t.controls.bright, crate::palette::color(fill), 7.05)
-            };
-            let base = div().id("st2-heading-action").bg(rest);
-            let action_plate = if live {
-                crate::controls::button_plate(
-                    base,
-                    self.radius,
-                    label_ink(rest),
-                    (hover, label_ink(hover)),
-                )
-            } else {
-                base.rounded(px(crate::controls::control_radius(
-                    self.radius,
-                    crate::controls::Radius::Standard,
-                )))
-                .text_color(t.controls.disabled_ink)
-            };
-            // The taller Add Plugin plate fits within the heading band.
-            let slot =
-                div()
-                    .flex()
-                    .items_center()
-                    .h(if pin_folder { height } else { self.px(14.) });
-            row = crate::accessibility::button(row, action.to_owned(), None, live).child(
-                slot.child(
-                    action_plate
-                        .flex()
-                        .items_center()
-                        .gap(self.px(m::ACTION_GAP))
-                        .h(height)
-                        .when(pin_folder, |button| {
-                            button
-                                .debug_selector(|| "st2-pin-folder".into())
-                                .min_w(px(crate::controls::HIT_MIN))
-                        })
-                        .overflow_hidden()
-                        .px(self.px(6.))
-                        .child(inherited_mark("plus", self.scale().of(m::ACTION_GLYPH)))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .child(SharedString::from(action.to_string())),
-                        ),
-                ),
-            );
-        }
-        let row = row
-            .when(live, |row| row.min_h(px(crate::controls::HIT_MIN)))
-            .mt(px((top - band).max(0.)));
-        outer.child(self.interactive(row, index, cursor, live, cx))
     }
 
     pub(super) fn chevron(&self) -> Option<Div> {

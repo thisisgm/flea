@@ -39,16 +39,15 @@ impl Rows<'_> {
         let ink = self.ink;
         let catalog = &self.view.panel.catalog;
         let urgent = row.role == Role::Error;
+        let greyed = !row.available || (row.kind == Kind::Check && row.inert);
         let label_ink = if urgent {
             ink.error
         } else if matches!(row.kind, Kind::Lock | Kind::Fact) {
             ink.muted
+        } else if line.lifted && !greyed {
+            ink.controls.bright
         } else {
-            if line.lifted {
-                ink.controls.bright
-            } else {
-                ink.foreground
-            }
+            ink.foreground
         };
         let segment = row.kind == Kind::Choice && line.segment && row.labels.len() > 1;
         let steps = row.kind == Kind::Choice && !segment;
@@ -73,6 +72,7 @@ impl Rows<'_> {
             value: width * g::VALUE_SHARE,
             caption: (width * g::CAPTION_SHARE).round(),
             stacked: false,
+            stacked_caption: false,
         });
         let value_box = || {
             let id = row.id.clone();
@@ -115,7 +115,7 @@ impl Rows<'_> {
                         .map(|text| div().child(SharedString::from(text.clone()))),
                 )
         };
-        let wrapped = if room.stacked {
+        let wrapped = if room.stacked || room.stacked_caption {
             if line.label_lines > 0 {
                 line.label_lines > 1
             } else {
@@ -127,13 +127,40 @@ impl Rows<'_> {
             wrapped
         };
         let label = self.label(line, label_ink, wrapped);
+        let caption_el = (!row.caption.is_empty()).then(|| {
+            let id = row.id.clone();
+            let cap = div()
+                .debug_selector(move || format!("settings-caption-{id}"))
+                .text_size(self.view.typeface.caption)
+                .text_color(ink.muted)
+                .child(SharedString::from(row.caption.resolve(catalog)));
+            if room.stacked_caption {
+                cap.w(px(room.caption))
+                    .whitespace_normal()
+                    .line_height(px(self.s().line(g::WRAP_LINE)))
+            } else {
+                cap.max_w(px(room.caption))
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+            }
+        });
         let base = base
             .flex()
             .items_center()
             .gap(self.px(GAP))
             .px(self.px(PAD_X))
             .child(self.slot(row));
-        let base = if room.stacked {
+        let (inline_val, stacked_val) = if room.stacked {
+            (None, Some(value))
+        } else {
+            (shows_value.then_some(value), None)
+        };
+        let (inline_cap, stacked_cap) = if room.stacked_caption {
+            (None, caption_el)
+        } else {
+            (caption_el, None)
+        };
+        let base = if stacked_val.is_some() || stacked_cap.is_some() {
             base.child(
                 div()
                     .flex_1()
@@ -141,54 +168,45 @@ impl Rows<'_> {
                     .flex()
                     .flex_col()
                     .child(label)
-                    .child(value),
+                    .children(stacked_val)
+                    .children(stacked_cap),
             )
         } else {
             base.child(label)
-                .when(shows_value, |line| line.child(value))
         };
-        base.when(!row.caption.is_empty(), |line| {
-            line.child(
-                div()
-                    .max_w(px(room.caption))
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_size(self.view.typeface.caption)
-                    .text_color(ink.muted)
-                    .child(SharedString::from(row.caption.resolve(catalog))),
-            )
-        })
-        .when(segment, |base| base.child(self.segment(line, cx)))
-        .when(steps || action_chevron, |base| {
-            base.child(
-                self.view
-                    .probe
-                    .attach(div(), format!("step:{}", row.id))
-                    .id(("settings-chevron", index.unwrap_or(0)))
-                    .when(room.stacked, |chevron| chevron.flex_none())
-                    .children(crate::g2::plugin_settings::mark::Mark::trailing_chevron(
-                        crate::locale_geometry::trailing_chevron(
-                            crate::locale_geometry::Direction::from_locale(catalog.locale())
-                                .is_rtl(),
-                        ),
-                        self.s().of(MARK_SLOT),
-                        ink.muted_frame,
-                    )),
-            )
-        })
-        .when(row.kind == Kind::Lock, |line| {
-            line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
-        })
-        .when(column_grip(row), |base| base.child(self.grip(line, cx)))
-        .when_some(line.checkbox_state(), |line, state| {
-            line.child(super::super::marks::check_enabled(
-                state,
-                ink,
-                self.corner(),
-                self.s(),
-                row.available && !row.inert,
-            ))
-        })
+        base.children(inline_val)
+            .children(inline_cap)
+            .when(segment, |base| base.child(self.segment(line, cx)))
+            .when(steps || action_chevron, |base| {
+                base.child(
+                    self.view
+                        .probe
+                        .attach(div(), format!("step:{}", row.id))
+                        .id(("settings-chevron", index.unwrap_or(0)))
+                        .when(room.stacked, |chevron| chevron.flex_none())
+                        .children(crate::g2::plugin_settings::mark::Mark::trailing_chevron(
+                            crate::locale_geometry::trailing_chevron(
+                                crate::locale_geometry::Direction::from_locale(catalog.locale())
+                                    .is_rtl(),
+                            ),
+                            self.s().of(MARK_SLOT),
+                            ink.muted_frame,
+                        )),
+                )
+            })
+            .when(row.kind == Kind::Lock, |line| {
+                line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
+            })
+            .when(column_grip(row), |base| base.child(self.grip(line, cx)))
+            .when_some(line.checkbox_state(), |line, state| {
+                line.child(super::super::marks::check_enabled(
+                    state,
+                    ink,
+                    self.corner(),
+                    self.s(),
+                    row.available && !row.inert,
+                ))
+            })
     }
 
     /// Selection stays inside the existing choice bounds.
@@ -337,61 +355,5 @@ fn view_mark(value: &str) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::g2::settings_pages::geometry_tests::settings_in;
-    use gpui::{
-        accesskit::{Action, Node},
-        Element, TestAppContext,
-    };
-
-    #[gpui::test]
-    fn settings_choice_accessibility_follows_localized_value_and_search(cx: &mut TestAppContext) {
-        let settings = cx.new(|cx| SettingsView::new(settings_in("de"), cx));
-        settings.update(cx, |view, cx| {
-            let ink = Ink::default();
-            let index = view.panel.cursor;
-            for selected in [1, 2] {
-                if selected == 2 {
-                    view.panel.press(index, Press::Pick(2));
-                }
-                let row = &view.panel.rows[index];
-                assert_eq!(row.id, "rememberPerFolder");
-                let line = Line::row(row, index, true);
-                let rows = Rows {
-                    view,
-                    ink: &ink,
-                    heights: &[],
-                };
-                for (stop, option) in row.labels.iter().enumerate() {
-                    let label = option.resolve(&view.panel.catalog);
-                    let cell = rows.control_target(
-                        div().id(("settings-cell", stop)),
-                        &line,
-                        Press::Pick(stop),
-                        label.clone(),
-                        Some(*option == row.value),
-                        cx,
-                    );
-                    let mut node = Node::new(cell.a11y_role().unwrap());
-                    cell.write_a11y_info(&mut node);
-                    assert_eq!(node.role(), gpui::Role::Button);
-                    assert_eq!(node.label(), Some(label.as_str()));
-                    assert_eq!(node.is_selected(), Some(selected == stop));
-                    assert!(node.supports_action(Action::Click));
-                }
-            }
-            view.panel.query_changed("a".into());
-            let clear = view.search_clear(cx);
-            let mut node = Node::new(clear.a11y_role().unwrap());
-            clear.write_a11y_info(&mut node);
-            assert_eq!(node.role(), gpui::Role::Button);
-            assert!(node
-                .label()
-                .is_some_and(|name| !name.is_empty() && name != "Remove Filter"));
-            assert!(node.supports_action(Action::Click));
-            view.panel.query_changed(String::new());
-            assert!(view.search_clear(cx).a11y_role().is_none());
-        });
-    }
-}
+#[path = "controls_tests.rs"]
+mod tests;
