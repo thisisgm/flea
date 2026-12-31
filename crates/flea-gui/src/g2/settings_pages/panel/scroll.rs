@@ -72,9 +72,12 @@ impl Panel {
             self.results_scroll = (self.results_scroll + travel).clamp(0., most);
             return;
         }
-        self.pending_reveal = false;
         let most = (self.heights().iter().sum::<f32>() - self.pane.1).max(0.);
-        self.scroll = (self.scroll + travel).clamp(0., most);
+        let next = (self.scroll + travel).clamp(0., most);
+        if next != self.scroll {
+            self.pending_reveal = false;
+            self.scroll = next;
+        }
     }
 
     /// The drawn results' heights and the lines the highlighted one shows on; returns the scroll they are drawn at.

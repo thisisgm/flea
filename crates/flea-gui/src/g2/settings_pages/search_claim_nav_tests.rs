@@ -358,3 +358,40 @@ fn choice_menu_click_and_escape_clears_stale_pending_reveal() {
     assert!((after - saved_scroll).abs() <= 0.5, "menu clears reveal");
     cx.update(|window, _| window.remove_window());
 }
+
+#[test]
+fn clamped_boundary_wheel_preserves_pending_reveal() {
+    let mut app = app_with_mono();
+    let (view, mut cx, claim) = open_about_at_make_default(&mut app);
+    wheel_pane(&view, &mut cx, ScrollDelta::Lines(point(0., 10.)));
+    assert_eq!(view.read_with(&cx, |v, _| v.panel.scroll), 0.);
+    arm_rail_relocation(&view, &mut cx, claim);
+    wheel_pane(&view, &mut cx, ScrollDelta::Lines(point(0., 1.)));
+    assert_eq!(view.read_with(&cx, |v, _| v.panel.scroll), 0.);
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| {
+        window.draw(cx);
+        assert_eq!(view.read(cx).panel.side, Side::Pane);
+        assert_stop_in_frame(&view, window, cx, "keyboardSheet", "Button", "clamped-top");
+    });
+    cx.update(|window, _| window.remove_window());
+
+    let mut panel = Panel::new(
+        Box::new(MemoryStore::new(Json::Null)),
+        Facts::default(),
+        crate::row::fit_tests::catalog("en"),
+    );
+    panel.pane = (400., 120.);
+    panel.show_section("preview");
+    let load_on = panel.rows.iter().position(|r| r.id == "preview.loadOn");
+    panel.cursor = load_on.expect("preview.loadOn");
+    panel.side = Side::Rail;
+    panel.wheel(10_000.);
+    let most = panel.scroll;
+    let off = jsondoc::parse(r#"{"preview":{"column":false}}"#).expect("json");
+    panel.replace_store(Box::new(MemoryStore::new(off)));
+    panel.wheel(96.);
+    assert_eq!(panel.scroll, most);
+    panel.key("tab", "", false);
+    assert!(most > 20. && panel.scroll < most - 10., "clamped-bottom");
+}
