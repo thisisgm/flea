@@ -13,6 +13,14 @@ pub struct Seat {
     pub focus: u64,
 }
 
+impl Seat {
+    /// Keep the pane, view and selection scope while mapping a verified file to its new row.
+    pub fn refreshed(self, next: Self) -> Option<Self> {
+        (self.view == next.view && self.focus == next.focus && self.selection == next.selection)
+            .then_some(next)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Sequence {
     pending: Option<(&'static str, Seat, Context, &'static str, Option<u64>)>,
@@ -35,6 +43,17 @@ impl Sequence {
                 stamp.is_none_or(|at| now_ms.saturating_sub(at) < TIMEOUT_MS)
             })
             .map(|(action, seat, _, _, _)| (action, seat))
+    }
+
+    /// Update row coordinates after the frontend verifies that the same file still holds the cursor.
+    pub fn refresh_seat(&mut self, next: Seat) {
+        if let Some((_, seat, _, _, _)) = &mut self.pending {
+            if let Some(next) = seat.refreshed(next) {
+                *seat = next;
+            } else {
+                self.clear();
+            }
+        }
     }
 
     pub fn live(&self, seat: Seat, context: Context, preset: &'static str) -> bool {

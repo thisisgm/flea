@@ -5,6 +5,8 @@ use super::super::input::Key;
 mod find_tests;
 #[path = "prompts_collision_tests.rs"]
 mod collision_tests;
+#[path = "prompts_r7_tests.rs"]
+mod r7;
 use crate::backend::testdir::TestDir;
 use crate::jsondoc::parse;
 use crate::tui::{actions, keymap::{Hints, Map}, render::{self, frame_tests}, wire::{echo_wire, finish}};

@@ -5,7 +5,7 @@ use gpui::{Context, KeyDownEvent, Window};
 mod keyboard;
 #[path = "input_run.rs"]
 pub(super) mod run;
-pub(crate) use run::{held_blocked, is_tag_slot, shortcut_action};
+pub(crate) use run::{held_blocked, is_tag_slot, pane_action, shortcut_action};
 #[path = "input_wheel.rs"]
 mod wheel;
 pub use keyboard::*;
@@ -180,14 +180,7 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
-        if event.keystroke.modifiers.control
-            && !self.wheel_blocked(cx)
-            && self.panes[self.focus_side]
-                .as_ref()
-                .is_some_and(|host| host.filter.owner.typing() || host.jump.owner.typing())
-            && let action @ ("settings" | "commandPalette") = self.window_shortcut(event, window)
-        {
-            self.settings_action(action, window, cx);
+        if self.query_window_shortcut(event, window, cx) {
             cx.stop_propagation();
             return;
         }
@@ -263,13 +256,7 @@ impl Shell {
         let Some(host) = &self.panes[self.focus_side] else {
             return;
         };
-        let seat = flea::keys::sequence::Seat {
-            listing: host.pane.held.listing as u64,
-            cursor: host.pane.cursor,
-            view: self.view as u64,
-            focus: self.focus_side as u64,
-            ..Default::default()
-        };
+        let seat = self.sequence_seat(host);
         let name = self
             .launch
             .settings
@@ -288,6 +275,10 @@ impl Shell {
         } else {
             false
         };
+        let (same_scope, same_targets) = self.keyboard.refresh_sequence_row(host, seat);
+        self.operations
+            .fileops
+            .refresh_arm(seat, same_scope, same_targets);
         let now = host.pane.now();
         let pair_armed = self.keyboard.pair_armed_at(name, seat, now);
         let arm_live = self.escape_arm_live(seat, now);
@@ -308,7 +299,7 @@ impl Shell {
                     .fileops
                     .end_for_listing_key(listing, &resolved);
                 if resolved == Dispatch::Armed {
-                    self.keyboard.capture_sequence_path(host.pane.path());
+                    self.keyboard.capture_sequence_row(host);
                 }
                 cx.stop_propagation();
                 return;

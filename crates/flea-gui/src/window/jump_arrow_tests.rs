@@ -20,7 +20,7 @@ fn vertical_arrows_cycle_matches_without_leaving_the_jump_line(cx: &mut TestAppC
             r#"{{"t":"fuzzyjumped","id":1,"query":"a","n":{total},"rows":[0,2,5],"best":1,"listing":{listing},"ms":0.2}}"#
         ),
     );
-    for (arrow, row) in [("down", 5), ("down", 0), ("up", 5), ("up", 2)] {
+    for (arrow, row) in [("down", 0), ("down", 2), ("up", 0), ("up", 5)] {
         press(cx, handle, arrow, None, false, false);
         edit(cx, handle, |shell, _, _| {
             let host = shell.panes[0].as_ref().unwrap();

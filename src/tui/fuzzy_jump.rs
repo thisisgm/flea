@@ -156,6 +156,9 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<()> {
 fn land(m: &mut Model, row: usize, w: &mut Wire) -> io::Result<()> {
     m.sort_anchor = None;
     m.restore_path = None;
+    if m.cursor != row {
+        m.clear_key_arm();
+    }
     m.cursor = row;
     m.window(w)
 }
@@ -173,8 +176,14 @@ pub fn step(m: &mut Model, forward: bool, w: &mut Wire) -> io::Result<()> {
 }
 
 /// The match key a standing jump takes before the listing's own binding; a pending key sequence keeps its next key.
-pub fn cycle(m: &Model, key: &Key, map: &Map, armed: &str) -> Option<String> {
-    if !standing(m) || armed.starts_with("prefix:") {
+pub fn cycle_when(
+    m: &Model,
+    key: &Key,
+    map: &Map,
+    armed: &str,
+    is_standing: bool,
+) -> Option<String> {
+    if !is_standing || armed.starts_with("prefix:") {
         return None;
     }
     // A terminal may name Shift+n by its unshifted letter; the pair is one key, so it steps back like N.

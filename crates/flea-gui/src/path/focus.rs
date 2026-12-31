@@ -8,6 +8,25 @@ use flea::keys::Match;
 use gpui::{Context, KeyDownEvent, Window};
 
 impl Shell {
+    pub(crate) fn chrome_pane_action(
+        &mut self,
+        action: &'static str,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.keyboard.disarm();
+        if event.is_held && crate::window::input::held_blocked(action) {
+            return;
+        }
+        let before = self.keyboard.context;
+        self.keyboard.context = flea::keys::Context::Listing;
+        self.run_key_action(action, Default::default(), false, false, window, cx);
+        if matches!(self.focus_view(window, cx), "chrome" | "rail") {
+            self.keyboard.context = before;
+        }
+    }
+
     pub(crate) fn sync_chrome_stops(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A page over the folder keeps the toolbar and the tabs, so the ring walks them there too.
         let geometry = self.geometry(window);
@@ -97,18 +116,23 @@ impl Shell {
         if matches!(key, "tab" | "backtab") && !blocked {
             return false;
         }
+        let owns = !blocked
+            && matches!(
+                key,
+                "left" | "right" | "up" | "down" | "home" | "end" | "enter" | "space"
+            );
         let dual = self.view == View::Dual;
-        if dual || stop == "chrome" {
+        if !owns && (dual || stop == "chrome") {
             let table = self.listing_shortcut(event, window);
             let preset_key = matches!(table, Match::Action(_));
-            let custom = if dual || preset_key {
-                self.shortcut_override(table, event, window.modifiers())
-            } else {
-                None
-            };
+            let custom = self.shortcut_override(table, event, window.modifiers());
             let action = shortcut_action(table, custom.as_ref());
             if dual && crate::dual::focuses_pane(action) {
                 self.focus_drawn_pane(action, window, cx);
+                return true;
+            }
+            if stop == "chrome" && crate::window::input::pane_action(action) {
+                self.chrome_pane_action(action, event, window, cx);
                 return true;
             }
             if stop == "chrome" && preset_key && crate::window::rail::window_action(action) {

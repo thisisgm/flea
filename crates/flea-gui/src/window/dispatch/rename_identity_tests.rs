@@ -284,3 +284,49 @@ fn a_commit_after_the_snapshot_replaces_the_composition(cx: &mut TestAppContext)
         assert_eq!(text, "d日本.txt", "drawn {drawn}");
     }
 }
+
+#[gpui::test]
+fn loop4_refresh_pending_rename_applies_both_erase_keys(cx: &mut TestAppContext) {
+    let (shell, mut cx, mut lines) = super::ready_root(cx, "default");
+    let id = snapshot_pending(&shell, &mut cx, &mut lines);
+    cx.simulate_keystrokes("d x backspace r delete enter");
+    assert!(editing(&shell, &mut cx).is_none());
+    assert!(sent(&mut lines).is_empty());
+    receive(
+        &shell,
+        &mut cx,
+        Event::Operations(format!(
+            r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
+        )),
+    );
+    super::draw(&mut cx);
+    cx.simulate_keystrokes("a f t");
+    assert_eq!(editing(&shell, &mut cx).unwrap().1, "drafttxt");
+    close(&shell, &mut cx);
+}
+
+#[gpui::test]
+fn loop4_refresh_pending_rename_escape_first_cancels_marked_text(cx: &mut TestAppContext) {
+    let (shell, mut cx, mut lines) = super::ready_root(cx, "default");
+    let id = snapshot_pending(&shell, &mut cx, &mut lines);
+    cx.simulate_keystrokes("d r");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.replace_and_mark_text_in_range(None, "\u{306b}\u{307b}", Some(1..1), window, cx);
+        });
+    });
+    cx.simulate_keystrokes("escape");
+    assert!(!closed(&mut lines, id));
+    receive(
+        &shell,
+        &mut cx,
+        Event::Operations(format!(
+            r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
+        )),
+    );
+    super::draw(&mut cx);
+    assert_eq!(editing(&shell, &mut cx).unwrap().1, "dr.txt");
+    cx.simulate_keystrokes("escape");
+    assert!(editing(&shell, &mut cx).is_none());
+    close(&shell, &mut cx);
+}

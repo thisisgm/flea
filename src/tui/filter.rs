@@ -17,8 +17,14 @@ pub struct Matches {
     refreshed: bool,
     // A committed line's Enter that acts on the highlighted row once the answer lands (enter_once.rs).
     pub enter_after: bool,
+    // A located restore_path index that arrived before this filter's matches, so filtered-out targets resolve cleanly.
+    pub(super) located_restore: Option<usize>,
 }
 impl Matches {
+    pub(in crate::tui) fn request_id(&self) -> usize {
+        self.id
+    }
+
     // A renumbered listing or a cleared query leaves no answer standing.
     pub fn reset(&mut self) {
         self.rows = None;
@@ -27,6 +33,7 @@ impl Matches {
         self.top = 0;
         self.refreshed = false;
         self.enter_after = false;
+        self.located_restore = None;
     }
 }
 // Until the answer to the current query arrives, the query narrows the held rows, the same substring the backend matches.
@@ -108,10 +115,30 @@ pub fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<()> {
     if m.find.active.as_ref().is_some_and(|q| q.contents) && count(value, "listing") != m.find.listing { return Ok(()); }
     let rows: Vec<usize> = value.get("rows").and_then(Json::as_array).unwrap_or(&[]).iter()
         .filter_map(Json::as_f64).map(|i| i as usize).filter(|&i| i < m.total).collect();
+    let located = m.name_filter.located_restore.take();
+    if rows.is_empty() || located.is_some_and(|idx| rows.binary_search(&idx).is_err()) {
+        m.restore_path = None;
+    } else if let Some(idx) = located
+        && let Some(path) = &m.restore_path
+        && m.rows.get(&idx).is_some_and(|row| m.row_path(row) == *path)
+    {
+        m.restore_path = None;
+    }
+    let selected_before = m.selected.len();
+    let cursor_before = m.cursor;
     m.selected.retain(|i| rows.binary_search(i).is_ok());
+    if m.selected.len() != selected_before {
+        m.relist.input.sync_marks(&m.selected);
+    }
     if rows.binary_search(&m.cursor).is_err() { m.cursor = rows.first().copied().unwrap_or(m.top); }
+    if m.selected.len() != selected_before || m.cursor != cursor_before {
+        m.clear_key_arm();
+    }
     // A hidden row leaves the held rows, and actions.rs refuses a row action at a cursor it does not hold, so no action reaches a row the filter does not draw.
     m.rows.retain(|i, _| rows.binary_search(i).is_ok());
+    m.row_sources.retain(|i, _| rows.binary_search(i).is_ok());
+    m.rows_rev = m.rows_rev.wrapping_add(1);
+    m.revalidate_key_arm();
     m.name_filter.rows = Some(rows);
     m.name_filter.waiting = false;
     if std::mem::take(&mut m.name_filter.refreshed) {

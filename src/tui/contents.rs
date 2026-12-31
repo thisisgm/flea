@@ -332,6 +332,7 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
         let start = count(value, "start");
         let extra = !replacing && m.find.refresh.takes_page(start);
         if !replacing && !extra && m.filter.is_empty() && start != m.top {
+            m.check_discarded_reply_rows(start, value, |_| false);
             m.find.block.matches.clear();
             return Ok(true);
         }
@@ -340,13 +341,12 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
             return Ok(true);
         }
         let kinds = value.get("kinds").and_then(Json::as_array).unwrap_or(&[]);
-        let rows: BTreeMap<_, _> = values
-            .iter()
-            .enumerate()
-            .map(|(i, row)| (start + i, Row::parse(row, kinds)))
-            .collect();
+        let rows: Vec<_> = values.iter().enumerate().map(|(i, row)| {
+            let (parsed, source) = Row::parse_with_source(row, kinds);
+            (start + i, parsed, source)
+        }).collect();
         if ask.contents
-            && rows.iter().any(|(i, row)| {
+            && rows.iter().any(|(i, row, _)| {
                 !m.find
                     .block
                     .matches
@@ -373,20 +373,18 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
         if replacing {
             refresh::replace(m, &ask, (total, listing), refresh, wire)?;
         }
-        let visible = m.visible();
-        m.rows
-            .retain(|i, _| !replacing && (*i == m.cursor || (extra || !m.filter.is_empty()) && visible.contains(i)));
-        m.rows.extend(rows);
+        let (visible, cursor, keep_visible) = (m.visible(), m.cursor, extra || !m.filter.is_empty());
         m.find
             .matches
             .extend(std::mem::take(&mut m.find.block.matches));
-        m.find
-            .matches
-            .retain(|i, _| m.rows.contains_key(i));
+        m.publish_rows(
+            |i| !replacing && (i == cursor || keep_visible && visible.contains(&i)),
+            rows,
+        );
+        m.find.matches.retain(|i, _| m.rows.contains_key(i));
         m.find.waiting = false;
         m.search = super::prompts::found(m, 0);
         m.remember_visible_selection();
-        m.detail.invalidate();
         if m.cursor >= m.total {
             m.cursor = m.total.saturating_sub(1);
         }

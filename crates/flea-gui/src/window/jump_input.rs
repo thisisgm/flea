@@ -39,16 +39,14 @@ impl Shell {
             && crate::window::input::modifiers(stroke.modifiers) == 0
             && !self.keyboard.composing(event)
         {
-            if host.jump.owner.oldest().is_none() {
-                self.jump_update(
-                    side,
-                    |jump, pane| {
-                        jump.step_match(stroke.key == "down", pane);
-                        None
-                    },
-                    cx,
-                );
-            }
+            self.jump_update(
+                side,
+                |jump, pane| {
+                    jump.step_match(stroke.key == "down", pane);
+                    None
+                },
+                cx,
+            );
             return true;
         }
         if self.jump_entry_key(event, cx) {

@@ -10,6 +10,10 @@ use gpui::{KeyDownEvent, Modifiers};
 mod paste;
 pub use paste::*;
 
+#[path = "keyboard_sequence.rs"]
+mod row_sequence;
+use row_sequence::SequenceRow;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dispatch {
     Unbound,
@@ -27,18 +31,10 @@ pub struct Keyboard {
     composing: bool,
     owner: Option<crate::window::text_input::Owner>,
     sequence_path: String,
+    sequence_row: Option<SequenceRow>,
 }
 
 impl Keyboard {
-    pub(crate) fn capture_sequence_path(&mut self, path: &str) {
-        self.sequence_path.clear();
-        self.sequence_path.push_str(path);
-    }
-
-    pub(crate) fn sequence_path(&self) -> &str {
-        &self.sequence_path
-    }
-
     /// A composing field holds every key the window would read; an xkb dead key arrives with `prefer_character_input` instead.
     pub fn set_composing(&mut self, composing: bool) {
         self.composing = composing;
@@ -62,6 +58,7 @@ impl Keyboard {
 
     pub fn disarm(&mut self) {
         self.sequence.clear();
+        self.sequence_row = None;
     }
 
     /// Whether a pair arm is live for this seat; read it before `resolve`, which disarms on any other key.

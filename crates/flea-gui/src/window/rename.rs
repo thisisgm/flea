@@ -122,16 +122,29 @@ impl Shell {
             && !event.prefer_character_input
             && super::input::modifiers(event.keystroke.modifiers) == flea::keys::CONTROL
             && event.keystroke.key.eq_ignore_ascii_case("q");
-        if self.rename.opening.is_some() {
+        if let Some(open) = &mut self.rename.opening {
             if quit_chord {
                 return false;
             }
             let stroke = &event.keystroke;
-            if stroke.key == "escape" && !event.is_held {
-                self.rename_abandon(cx);
-                self.rename_sync_gate(window, cx);
-            } else if stroke.key_char.is_some() || stroke.is_ime_in_progress() {
-                return true;
+            match stroke.key.as_str() {
+                "escape" if !event.is_held => {
+                    if open.draft.ime_key("escape") {
+                        cx.notify();
+                    } else {
+                        self.rename_abandon(cx);
+                        self.rename_sync_gate(window, cx);
+                    }
+                }
+                "backspace" | "delete"
+                    if super::input::modifiers(stroke.modifiers) == 0
+                        && !stroke.modifiers.function =>
+                {
+                    open.draft.erase(stroke.key == "delete");
+                }
+                "enter" | "return" | "kp_enter" if open.draft.marked.is_none() => {}
+                _ if stroke.key_char.is_some() || stroke.is_ime_in_progress() => return true,
+                _ => {}
             }
             cx.stop_propagation();
             return true;

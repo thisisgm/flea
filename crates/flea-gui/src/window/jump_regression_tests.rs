@@ -372,3 +372,6 @@ fn grid_view_excludes_non_matching_typo_rows_from_jump_highlights(cx: &mut TestA
         );
     });
 }
+
+#[path = "jump_refresh_steps_tests.rs"]
+mod refresh_steps;

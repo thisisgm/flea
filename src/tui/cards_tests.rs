@@ -135,6 +135,144 @@ fn enter_and_space_press_the_focused_button_and_an_unchecked_delete_never_runs()
 }
 
 #[test]
+fn loop4_r7_tui_hidden_delete_card_rejects_confirm_until_painted() {
+    let theme = Theme::from_text("");
+    let map = Map::load();
+    let now = std::time::Instant::now();
+    for activator in ["Return", "Space"] {
+        for cancel_while_hidden in [true, false] {
+            let (mut w, reader) = wire::echo_wire();
+            let mut m = Model::new(std::path::PathBuf::from("/w"), &Json::Null);
+            m.track_paint();
+            m.resize_body(render::body_height(24));
+            m.columns = 80;
+            m.open(std::path::PathBuf::from("/w"), &mut w).unwrap();
+            m.receive(
+                crate::jsondoc::parse(r#"{"t":"listed","path":"/w","listing":1,"n":1}"#).unwrap(),
+                &mut w,
+            )
+            .unwrap();
+            m.receive(
+                crate::jsondoc::parse(
+                    r#"{"t":"rows","listing":1,"start":0,"rows":[{"n":"a.txt","source":"1:10:32768"}]}"#,
+                )
+                .unwrap(),
+                &mut w,
+            )
+            .unwrap();
+            let mut screen = render::Screen::new();
+            let mut out = Vec::new();
+            screen
+                .draw_to(
+                    &m,
+                    &theme,
+                    &map,
+                    render::TerminalSize {
+                        columns: 80,
+                        lines: 24,
+                    },
+                    Duration::ZERO,
+                    now,
+                    &mut out,
+                )
+                .unwrap();
+            m.note_painted_surface(screen.drawn_surface());
+            drain(&mut w);
+
+            // Start Shift+Delete on the painted file at 80x24.
+            press(&mut m, Key::named("Delete", "shift"), &mut w);
+            let snap_req = drain(&mut w);
+            assert_eq!(sent(&snap_req, "menuaction", "snapshot").len(), 1);
+            let id = m.action_id;
+
+            // Resize to 80x4 before snapshot and prepareDelete return.
+            m.resize_body(render::body_height(4));
+            m.columns = 80;
+            m.receive(
+                crate::jsondoc::parse(&format!(
+                    r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true}}"#
+                ))
+                .unwrap(),
+                &mut w,
+            )
+            .unwrap();
+            assert_eq!(sent(&drain(&mut w), "menuaction", "prepareDelete").len(), 1);
+            m.receive(
+                crate::jsondoc::parse(&format!(
+                    r#"{{"t":"menuaction","op":"prepareDelete","id":{id},"ok":true,"count":1,"token":9}}"#
+                ))
+                .unwrap(),
+                &mut w,
+            )
+            .unwrap();
+
+            // Draw the 80x4 resize notice (Hidden) and publish its surface.
+            out.clear();
+            screen
+                .draw_to(
+                    &m,
+                    &theme,
+                    &map,
+                    render::TerminalSize {
+                        columns: 80,
+                        lines: 4,
+                    },
+                    Duration::ZERO,
+                    now,
+                    &mut out,
+                )
+                .unwrap();
+            m.note_painted_surface(screen.drawn_surface());
+
+            // Tab then Return/Space must NOT focus Delete or send menuaction op=delete while hidden.
+            press(&mut m, Key::named("Tab", ""), &mut w);
+            press(&mut m, Key::named(activator, ""), &mut w);
+            let hidden_sent = drain(&mut w);
+            assert!(
+                sent(&hidden_sent, "menuaction", "delete").is_empty(),
+                "activator={activator}: unseen Delete card on 80x4 notice must not send delete"
+            );
+            assert!(m.deletion.is_some(), "unseen Delete card stays open until Escape or paint");
+
+            if cancel_while_hidden {
+                press(&mut m, Key::named("Escape", ""), &mut w);
+                let values = drain(&mut w);
+                assert!(m.deletion.is_none());
+                assert!(sent(&values, "menuaction", "delete").is_empty());
+                assert_eq!(sent(&values, "menuaction", "close").len(), 1);
+            } else {
+                // Resize back to 80x24, paint the Delete card, and confirm normally.
+                m.resize_body(render::body_height(24));
+                m.columns = 80;
+                out.clear();
+                screen
+                    .draw_to(
+                        &m,
+                        &theme,
+                        &map,
+                        render::TerminalSize {
+                            columns: 80,
+                            lines: 24,
+                        },
+                        Duration::ZERO,
+                        now,
+                        &mut out,
+                    )
+                    .unwrap();
+                m.note_painted_surface(screen.drawn_surface());
+                press(&mut m, Key::named("Tab", ""), &mut w);
+                press(&mut m, Key::named(activator, ""), &mut w);
+                let values = drain(&mut w);
+                let delete = sent(&values, "menuaction", "delete");
+                assert_eq!(delete.len(), 1, "activator={activator}: visible Delete card confirms");
+                assert_eq!(count(delete[0], "token"), 9);
+            }
+            wire::finish(w, reader);
+        }
+    }
+}
+
+#[test]
 fn pointer_hover_focuses_a_button_and_a_click_presses_it_or_cancels_outside() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = deleting(1, 4);

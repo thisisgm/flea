@@ -1,12 +1,122 @@
 //! The open folder's re-list after another program changed it: at once after quiet, rested while changes keep coming.
-use super::{model::Model, wire::Wire};
+use super::{fuzzy_jump, input::Key, keymap::Map, model::Model, wire::Wire};
 use flea::relistpace::Pace;
 use std::{
     io,
     time::{Duration, Instant},
 };
 
+#[path = "relist_input.rs"]
+mod input;
+pub(super) use input::{buffer_key, replay_keys, Input};
+
+#[path = "relist_targets.rs"]
+mod targets;
+pub(in crate::tui) use targets::{
+    arm_still_valid, arm_targets, arm_targets_match, same_proven_target, target_snapshot,
+    ArmTargets, RowIdentity, TargetSnapshot,
+};
+
+/// Shared context-aware listing action resolver used by direct dispatch and relist replay.
+pub(in crate::tui) fn resolve_listing_action(
+    model: &Model,
+    key: &Key,
+    map: &Map,
+    armed: &str,
+    jump_standing: bool,
+) -> String {
+    let action_key = key.for_action();
+    let key = action_key.as_ref();
+    let line_feed = key.name == "LineFeed";
+    let legacy_ctrl_h = key.name == "LegacyCtrlH";
+    let legacy_jump = (line_feed && !model.choosing).then(|| Key::named("J", "ctrl"));
+    let legacy_return = (line_feed && model.choosing).then(|| Key::named("Return", ""));
+    let legacy_hidden = (legacy_ctrl_h && !armed.starts_with("prefix:"))
+        .then(|| Key::character('H', "ctrl"))
+        .filter(|ctrl_h| !map.action(ctrl_h, &model.preset).is_empty());
+    let legacy_backspace =
+        (legacy_ctrl_h && legacy_hidden.is_none()).then(|| Key::named("Backspace", ""));
+    let key = legacy_jump
+        .as_ref()
+        .or(legacy_return.as_ref())
+        .or(legacy_hidden.as_ref())
+        .or(legacy_backspace.as_ref())
+        .unwrap_or(key);
+    if key.name == "Paste" {
+        return String::new();
+    }
+    if let Some(prefix) = armed.strip_prefix("prefix:") {
+        return map.sequence(prefix, key, &model.preset, "listing");
+    }
+    let mut action = if model.choosing
+        && key.mods.is_empty()
+        && matches!(key.name.as_str(), "Return" | "Enter")
+    {
+        "open".into()
+    } else {
+        fuzzy_jump::cycle_when(model, key, map, armed, jump_standing)
+            .unwrap_or_else(|| map.action(key, &model.preset))
+    };
+    if action.is_empty() && key.text == "F" && matches!(key.mods.as_str(), "" | "shift") {
+        action = "convert".into();
+    }
+    action
+}
+
+pub(super) fn editor_kind(action: &str) -> Option<&'static str> {
+    match action {
+        "filter" => Some("filter"),
+        "jumpTo" => Some("jump"),
+        "search" | "searchContents" => Some("search"),
+        "pathBar" => Some("path"),
+        "rename" => Some("rename"),
+        "newFolder" => Some("mkdir"),
+        "newFile" => Some("newfile"),
+        "findPrevious" => Some("findPrevious"),
+        _ => None,
+    }
+}
+
+pub(super) fn is_destructive_action(action: &str) -> bool {
+    matches!(
+        action,
+        "trash"
+            | "trashArm"
+            | "deletePermanently"
+            | "cut"
+            | "cutArm"
+            | "paste"
+            | "pasteArm"
+            | "movePaste"
+    )
+}
+
+pub(super) fn is_movement_or_selection(action: &str) -> bool {
+    matches!(
+        action,
+        "cursorDown"
+            | "cursorUp"
+            | "extendDown"
+            | "extendUp"
+            | "pageDown"
+            | "pageUp"
+            | "halfPageDown"
+            | "halfPageUp"
+            | "first"
+            | "cursorFirst"
+            | "cursorFirstArm"
+            | "last"
+            | "cursorLast"
+            | "toggleSelect"
+            | "selectNext"
+            | "clearSelection"
+            | "invertSelection"
+            | "selectAll"
+    )
+}
+
 pub struct Relist {
+    pub(super) input: Input,
     pub clock: fn() -> Instant,
     origin: Instant,
     pace: Pace,
@@ -18,6 +128,7 @@ pub struct Relist {
 impl Default for Relist {
     fn default() -> Self {
         Self {
+            input: Input::default(),
             clock: Instant::now,
             origin: Instant::now(),
             pace: Pace::default(),
@@ -72,6 +183,7 @@ impl Model {
 
     fn relist_waits(&self) -> bool {
         self.relist.owed
+            && self.relist.input.is_empty()
             && self.pending.is_none()
             && !self.choose_pending
             && self.search.is_empty()

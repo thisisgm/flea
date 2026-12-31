@@ -186,3 +186,44 @@ fn a_failed_navigation_preserves_the_current_folders_owed_relist() {
     assert_eq!(m.pending.as_deref(), Some(Path::new("/w")));
     wire::finish(wire, reader);
 }
+
+#[path = "relist_input_tests.rs"]
+mod input;
+#[path = "relist_r2_tests.rs"]
+mod r2;
+#[path = "relist_fixture_tests.rs"]
+mod fixture;
+#[path = "relist_r3_tests.rs"]
+mod r3;
+#[path = "relist_r4_tests.rs"]
+mod r4;
+#[path = "relist_r4_jump_tests.rs"]
+mod r4_jump;
+#[path = "relist_r5_tests.rs"]
+mod r5;
+#[path = "relist_r6_tests.rs"]
+mod r6;
+#[path = "relist_r6_surface_tests.rs"]
+mod r6_surface;
+#[path = "relist_r7_tests.rs"]
+mod r7;
+#[path = "relist_r8_tests.rs"]
+mod r8;
+#[path = "relist_r8_cursor_tests.rs"]
+mod r8_cursor;
+#[path = "relist_r8_modal_tests.rs"]
+mod r8_modal;
+#[path = "relist_r9_tests.rs"]
+mod r9;
+#[path = "relist_r9_overlay_tests.rs"]
+mod r9_overlay;
+#[path = "relist_r10_tests.rs"]
+mod r10;
+#[path = "relist_r10_menu_tests.rs"]
+mod r10_menu;
+#[path = "relist_r12_tests.rs"]
+mod r12;
+#[path = "relist_r13_tests.rs"]
+mod r13;
+#[path = "relist_r18_tests.rs"]
+mod r18;

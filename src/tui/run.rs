@@ -1,7 +1,7 @@
 use super::{
     actions, combine, completion, convert, cwd, detail, drain_wire_events, external_editor,
     frame_image, graphics, hold, hover, jump, keycaps, keymap, launch_notice, layout, media, model, places, preview,
-    render, settings, stage, taildrop, terminal, tmux, wait, warm, winsize, wire,
+    relist, render, settings, stage, taildrop, terminal, tmux, wait, warm, winsize, wire,
 };
 use flea::bytename::{exact, ExactText as _};
 use std::io;
@@ -54,6 +54,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         model.columns = size.0;
         model.restore_path = select.map(exact);
         // The listing goes out before the terminal is entered, so gio runs beside raw mode, keymap and theme.
+        model.track_paint();
+        model.held = true;
         model.open(path, &mut wire)?;
         let mut terminal = terminal::Terminal::enter()?;
         // Rebound after the terminal so it drops first on every exit: mpv's relay writes before the screen is restored.
@@ -101,6 +103,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                         }
                     }
                     hover.reset();
+                    model.clear_painted();
                     model.refresh(&mut wire)?;
                     window.changed();
                     frame.clear();
@@ -137,6 +140,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     hover.reset();
                     window.changed();
                     frame.clear();
+                    model.clear_painted();
                     shown.forget();
                     model.capabilities = terminal.decoder.negotiation.detected;
                     graphics.protocol = model.capabilities.graphics;
@@ -209,6 +213,9 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                 let frame_at = std::time::Instant::now();
                 let held = hold.hold(&model, frame_at, started);
                 model.held = held;
+                if !held && relist::replay_keys(&mut model, &map, &mut wire)? {
+                    continue;
+                }
                 if !held {
                     let writing = !overlay || model.combining.card.is_some();
                     let (image, thumbnail) =
@@ -256,6 +263,9 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                         )?;
                     }
                     hold.mark_painted();
+                    if !model.find.waiting && !model.find.cancelling {
+                        model.note_painted_surface(frame.drawn_surface());
+                    }
                 }
                 let now = std::time::Instant::now();
                 let input_wait = wait::poll_wait_ms(
@@ -281,6 +291,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     hover.reset();
                     window.changed();
                     frame.clear();
+                    model.clear_painted();
                     keycaps.resume();
                 }
                 wire.drain_wake();
@@ -291,11 +302,6 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     &bytes,
                     wait::escape_due(bytes.is_empty(), last_input.elapsed(), timeout),
                 )? {
-                    let key = if model.editor.is_some() {
-                        std::borrow::Cow::Borrowed(&key)
-                    } else {
-                        key.for_action()
-                    };
                     if let Err(e) = actions::key(&mut model, &key, &map, &mut wire) {
                         model.fail_io(&e);
                     }

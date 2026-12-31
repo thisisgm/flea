@@ -246,6 +246,7 @@ impl PaneHost {
 impl Shell {
     /// Puts a returned row on its line in the view its folder is about to be drawn in, not the one just left.
     pub(crate) fn land_line(&mut self, side: usize, window: &Window) {
+        self.sync_sequence_after_listing(side);
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };

@@ -46,6 +46,32 @@ struct Pending {
     intent: Intent,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum PendingSteps {
+    #[default]
+    None,
+    Forward(i32),
+    Backward(i32),
+}
+
+impl PendingSteps {
+    fn push(&mut self, forward: bool) {
+        let delta = if forward { 1 } else { -1 };
+        match self {
+            Self::None => {
+                *self = if forward {
+                    Self::Forward(0)
+                } else {
+                    Self::Backward(0)
+                };
+            }
+            Self::Forward(offset) | Self::Backward(offset) => {
+                *offset = offset.saturating_add(delta);
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Jump {
     pub entry: Rc<RefCell<crate::path::entry::Entry>>,
@@ -54,6 +80,7 @@ pub struct Jump {
     next_id: u64,
     asked: Vec<Pending>,
     drawn: Option<Rc<Drawn>>,
+    pending_steps: PendingSteps,
 }
 
 impl Jump {
@@ -113,6 +140,7 @@ impl Jump {
     }
 
     pub fn cancel_pending_moves(&mut self) {
+        self.pending_steps = PendingSteps::None;
         for pending in &mut self.asked {
             pending.intent = Intent::Refresh;
         }
@@ -123,6 +151,7 @@ impl Jump {
         self.hold = Hold::Idle;
         self.asked.clear();
         self.drawn = None;
+        self.pending_steps = PendingSteps::None;
         self.sync_entry();
     }
 
@@ -159,6 +188,7 @@ impl Jump {
         self.query =
             query_input::settled(&self.entry.borrow(), self.typing(), generation, &self.query)?;
         self.sync_entry();
+        self.pending_steps = PendingSteps::None;
         self.dispatch_ask(
             pane,
             Intent::Jump {
@@ -192,6 +222,7 @@ impl Jump {
     pub fn backspace(&mut self, pane: &dyn PaneSeam) -> Option<Asked> {
         if !self.typing() {
             self.query.pop()?;
+            self.pending_steps = PendingSteps::None;
             return self.dispatch_ask(
                 pane,
                 Intent::Jump {
@@ -278,22 +309,49 @@ impl Jump {
                 self.cancel_pending_moves();
             }
         }
+        if self.asked.is_empty() {
+            let steps = std::mem::take(&mut self.pending_steps);
+            self.apply_steps(steps, pane);
+        }
         Ok(())
     }
 
     pub fn step_match(&mut self, forward: bool, pane: &mut dyn PaneSeam) -> bool {
+        let pending_for_query = self
+            .asked
+            .last()
+            .is_some_and(|p| p.asked.query == self.query);
+        let has_buffered_steps = self.pending_steps != PendingSteps::None;
+        if pending_for_query
+            && (self.typing() || self.drawn(pane.listing()).is_none() || has_buffered_steps)
+        {
+            self.pending_steps.push(forward);
+            return true;
+        }
         self.cancel_pending_moves();
+        let step = if forward {
+            PendingSteps::Forward(0)
+        } else {
+            PendingSteps::Backward(0)
+        };
+        self.apply_steps(step, pane)
+    }
+
+    fn apply_steps(&self, steps: PendingSteps, pane: &mut dyn PaneSeam) -> bool {
+        let (forward, offset) = match steps {
+            PendingSteps::None => return false,
+            PendingSteps::Forward(offset) => (true, offset),
+            PendingSteps::Backward(offset) => (false, offset),
+        };
         let Some(drawn) = self.drawn(pane.listing()) else {
             return false;
         };
-        let next = if forward {
-            next_match(&drawn.rows, pane.cursor())
-        } else {
-            prev_match(&drawn.rows, pane.cursor())
+        let first = if forward { next_match } else { prev_match };
+        let Some((_, index)) = first(&drawn.rows, pane.cursor()) else {
+            return false;
         };
-        next.is_some_and(|(row, _)| {
-            pane.jump_to(row);
-            true
-        })
+        let next = (index as i64 + i64::from(offset)).rem_euclid(drawn.rows.len() as i64) as usize;
+        pane.jump_to(drawn.rows[next]);
+        true
     }
 }

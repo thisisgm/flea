@@ -337,3 +337,6 @@ fn tui_contents_find_error_routing_preserves_unrelated_failures() {
     assert!(m.error.contains("unrelated operation failed"));
     wire::finish(w, reader);
 }
+
+#[path = "contents_r5_tests.rs"]
+mod r5;

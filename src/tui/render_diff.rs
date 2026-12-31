@@ -1,6 +1,7 @@
-use super::{CHROME_ROWS, TerminalSize, cells, layout, render_rows};
+use super::{CHROME_ROWS, DrawnSurface, TerminalSize, cells, layout, render_rows};
 use crate::tui::{keymap::Map, model::Model, prompts::write_caret, theme::Theme};
 use std::io::{self, Write};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 // Frame inputs bundled once so draw helpers avoid repeated long signatures.
@@ -45,6 +46,9 @@ pub struct Screen {
     prev_caret: Option<usize>,
     prev_full: String,
     force_full: bool,
+    surface: DrawnSurface,
+    slots_buf: Vec<Option<usize>>,
+    last_slots: Arc<[Option<usize>]>,
 }
 
 impl Default for Screen {
@@ -64,16 +68,23 @@ impl Screen {
             prev_caret: None,
             prev_full: String::new(),
             force_full: true,
+            surface: DrawnSurface::Hidden,
+            slots_buf: Vec::new(),
+            last_slots: Arc::from([]),
         }
     }
 
+    pub(crate) fn drawn_surface(&self) -> DrawnSurface { self.surface.clone() }
+    #[cfg(test)]
+    pub(crate) fn drawn_slots(&self) -> &[Option<usize>] { self.surface.slots() }
     pub fn invalidate(&mut self) {
         self.force_full = true;
         self.prev_rows.clear();
         self.prev_full.clear();
     }
-
     pub fn clear(&mut self) {
+        self.surface = DrawnSurface::Hidden;
+        self.slots_buf.clear();
         self.invalidate();
     }
 
@@ -109,6 +120,8 @@ impl Screen {
     ) -> io::Result<bool> {
         let TerminalSize { columns, lines } = input.size;
         if columns < 12 || lines <= CHROME_ROWS {
+            self.surface = DrawnSurface::Hidden;
+            self.slots_buf.clear();
             self.out_buf.clear();
             self.out_buf.push_str(&layout::small_localized(
                 columns,
@@ -122,7 +135,20 @@ impl Screen {
 
         prepare_rows(&mut self.curr_rows, lines);
         self.overlay_buf.clear();
-        let caret = render_rows(&input, true, &mut self.curr_rows, &mut self.overlay_buf);
+        let (caret, meta) = render_rows(
+            &input,
+            true,
+            &mut self.curr_rows,
+            &mut self.overlay_buf,
+            &mut self.slots_buf,
+        );
+        if self.last_slots.as_ref() != self.slots_buf.as_slice() {
+            self.last_slots = Arc::from(self.slots_buf.as_slice());
+        }
+        self.surface = DrawnSurface::Visible {
+            meta,
+            slots: Arc::clone(&self.last_slots),
+        };
         let routed = self.overlay_buf.is_empty()
             || route_overlay_rows(&self.overlay_buf, &mut self.curr_rows);
         self.out_buf.clear();
@@ -198,7 +224,8 @@ pub(super) fn build_full(input: &DrawInput<'_>, include_quicklook: bool) -> Stri
     }
     let mut rows = vec![String::new(); lines];
     let mut overlay = String::new();
-    let caret = render_rows(input, include_quicklook, &mut rows, &mut overlay);
+    let mut slots = Vec::new();
+    let (caret, _) = render_rows(input, include_quicklook, &mut rows, &mut overlay, &mut slots);
     let cap: usize = rows.iter().map(String::len).sum::<usize>() + overlay.len() + 32;
     let mut out = String::with_capacity(cap);
     for row in &rows {
@@ -229,14 +256,14 @@ fn emit(frame: &str, writer: &mut impl Write) -> io::Result<bool> {
 }
 
 // Sample input: "\x1b[0;7m" returns ("0;7", b'm').
-fn parse_csi(text: &str) -> Option<(&str, u8)> {
+pub(super) fn parse_csi(text: &str) -> Option<(&str, u8)> {
     let body = text.strip_prefix("\x1b[")?;
     let end = body.bytes().position(|b| (0x40..=0x7e).contains(&b))?;
     Some((&body[..end], body.as_bytes()[end]))
 }
 
 // Sample input: "\x1b[12;5H" returns (row 12, length 7).
-fn parse_csi_h(text: &str) -> Option<(usize, usize)> {
+pub(super) fn parse_csi_h(text: &str) -> Option<(usize, usize)> {
     let (params, b'H') = parse_csi(text)? else {
         return None;
     };
