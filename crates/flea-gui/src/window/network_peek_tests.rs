@@ -1,62 +1,13 @@
-//! SMB repair peek runs on a dedicated OS thread rather than GPUI's shared background executor.
+//! SMB repair peek runs on a dedicated OS thread with bounded permits rather than GPUI's shared background executor.
 use super::*;
 use crate::backend::Backend;
 use crate::g2::device_rail::process::{Event, Handle, Job, Outcome, Runner};
 use crate::state::tests::shell_with;
+use crate::window::network_peek::{self, test_support};
 use crate::window::rail::mount_with_source;
 use gpui::{AnyView, TestAppContext};
-use std::ffi::CString;
-use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
-
-const IN_NONBLOCK: i32 = 0o4000;
-const IN_CLOEXEC: i32 = 0o2000000;
-const IN_OPEN: u32 = 0x0000_0020;
-
-unsafe extern "C" {
-    fn inotify_init1(flags: i32) -> i32;
-    fn inotify_add_watch(fd: i32, pathname: *const std::ffi::c_char, mask: u32) -> i32;
-    fn read(fd: i32, buf: *mut std::ffi::c_void, count: usize) -> isize;
-    fn close(fd: i32) -> i32;
-}
-
-struct Inotify(i32);
-
-impl Inotify {
-    fn watch_open(path: &std::path::Path) -> Self {
-        // SAFETY: inotify_init1 takes plain flag integers and returns a new fd or -1.
-        let fd = unsafe { inotify_init1(IN_NONBLOCK | IN_CLOEXEC) };
-        assert!(fd >= 0, "inotify_init1 failed");
-        let cpath = CString::new(path.as_os_str().as_bytes()).unwrap();
-        // SAFETY: fd is a valid inotify descriptor and cpath is NUL-terminated.
-        let wd = unsafe { inotify_add_watch(fd, cpath.as_ptr(), IN_OPEN) };
-        assert!(wd >= 0, "inotify_add_watch failed");
-        Self(fd)
-    }
-
-    fn wait_open(&self, limit: Duration) -> bool {
-        let mut buf = [0u8; 4096];
-        let started = Instant::now();
-        while started.elapsed() < limit {
-            // SAFETY: fd is a valid nonblocking inotify descriptor and buf is writable.
-            let n = unsafe { read(self.0, buf.as_mut_ptr().cast(), buf.len()) };
-            if n > 0 {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        false
-    }
-}
-
-impl Drop for Inotify {
-    fn drop(&mut self) {
-        // SAFETY: fd was opened by inotify_init1 and is closed once on Drop.
-        unsafe { close(self.0) };
-    }
-}
 
 struct IdleRunner;
 
@@ -81,12 +32,13 @@ fn scratch_dir(tag: &str) -> PathBuf {
 
 #[gpui::test]
 fn l8_network_peek_runs_off_shared_background_executor(cx: &mut TestAppContext) {
+    let guard = test_support::lock();
+    let hook = guard.intercept();
     cx.scheduler().allow_parking();
     let root = scratch_dir("off-bg");
     let target = root.join("share");
     std::fs::create_dir(&target).unwrap();
     std::fs::write(target.join("hello.txt"), "ok").unwrap();
-    let watch = Inotify::watch_open(&target);
 
     let (backend, _lines) = Backend::test_lines();
     let runner: Rc<dyn Runner> = Rc::new(IdleRunner);
@@ -109,6 +61,7 @@ fn l8_network_peek_runs_off_shared_background_executor(cx: &mut TestAppContext) 
     });
     cx.run_until_parked();
 
+    let main_thread = std::thread::current().id();
     let path = target.to_string_lossy().into_owned();
     shell.update_in(&mut cx, |shell, window, cx| {
         shell.network_service(
@@ -122,14 +75,78 @@ fn l8_network_peek_runs_off_shared_background_executor(cx: &mut TestAppContext) 
         );
     });
 
-    // Without running GPUI's background executor, a dedicated OS thread must already open the directory.
-    let opened_off_executor = watch.wait_open(Duration::from_millis(500));
+    // Without running GPUI's background executor, a dedicated OS thread must already have read the directory.
+    let paused = hook.try_wait_ready(test_support::WATCHDOG);
+    let opened_off_executor = match paused {
+        Some(paused) => {
+            assert_ne!(paused.thread_id(), main_thread);
+            assert_eq!(paused.thread_name(), "flea-net-peek");
+            assert_eq!(paused.path(), path);
+            assert!(!paused.failed());
+            assert_eq!(paused.entries(), ["hello.txt"]);
+            assert!(paused.release_and_wait());
+            true
+        }
+        None => false,
+    };
+    drop(hook);
     cx.run_until_parked();
     shell.update(&mut cx, |shell, cx| shell.quit(cx));
+    guard.wait_idle();
+    assert_eq!(test_support::active_threads(), 0);
     assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
     let _ = std::fs::remove_dir_all(&root);
     assert!(
         opened_off_executor,
         "network_peek must run std::fs::read_dir on a dedicated OS thread, not GPUI's shared background executor"
     );
+}
+
+#[test]
+fn network_peek_permit_bound_rejects_fifth_and_reuses_after_release() {
+    let guard = test_support::lock();
+    let hook = guard.intercept();
+    let root = scratch_dir("permits");
+    let target = root.join("share");
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("ok.txt"), "ok").unwrap();
+    let path = target.to_string_lossy().into_owned();
+
+    let mut receivers = Vec::new();
+    let mut paused = Vec::new();
+    for _ in 0..4 {
+        receivers.push(network_peek::read_dir(path.clone(), 8));
+        paused.push(hook.wait_ready());
+    }
+    assert_eq!(test_support::active_threads(), 4);
+
+    // The 5th concurrent peek must immediately receive a closed channel without blocking or leaking a permit.
+    let fifth = network_peek::read_dir(path.clone(), 8);
+    assert!(fifth.is_closed());
+    assert!(fifth.try_recv().is_err());
+    assert_eq!(test_support::active_threads(), 4);
+
+    for worker in paused {
+        assert!(!worker.is_receiver_closed());
+        assert!(worker.release_and_wait());
+    }
+    for receiver in receivers {
+        let (names, failed) = receiver.recv_blocking().expect("held permit must deliver");
+        assert!(!failed);
+        assert_eq!(names, ["ok.txt"]);
+    }
+    guard.wait_idle();
+    assert_eq!(test_support::active_threads(), 0);
+
+    // Once permits return to zero, a subsequent peek succeeds cleanly.
+    drop(hook);
+    let reused = network_peek::read_dir(path, 8);
+    let (names, failed) = reused.recv_blocking().expect("reused permit must deliver");
+    assert!(!failed);
+    assert_eq!(names, ["ok.txt"]);
+    guard.wait_idle();
+    assert_eq!(test_support::active_threads(), 0);
+
+    assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
+    let _ = std::fs::remove_dir_all(&root);
 }

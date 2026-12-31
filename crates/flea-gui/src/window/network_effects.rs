@@ -1,8 +1,6 @@
 //! What the service and the card ask of the window: navigation, status, share browsing, peeks and bookmark writes.
 use super::*;
 
-#[path = "network_peek.rs"]
-mod peek;
 #[cfg(test)]
 #[path = "network_peek_tests.rs"]
 mod peek_tests;
@@ -227,7 +225,7 @@ impl Shell {
             return;
         };
         let service = network.service.clone();
-        let ready = peek::read_dir(path.clone(), count);
+        let ready = crate::window::network_peek::read_dir(path.clone(), count);
         let task = cx.spawn(async move |_, cx| {
             let (names, failed) = ready.recv().await.unwrap_or_else(|_| (Vec::new(), true));
             let login = std::env::var("USER").unwrap_or_default();

@@ -47,6 +47,7 @@ pub(crate) mod motion_frame;
 mod name_tip_tests;
 pub mod navigate;
 pub mod network;
+pub(crate) mod network_peek;
 pub(crate) mod open_with;
 pub(crate) mod outline;
 pub(crate) mod output;
