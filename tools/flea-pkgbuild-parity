@@ -4,6 +4,7 @@ from difflib import unified_diff
 from pathlib import Path
 import re
 import sys
+import tomllib
 
 sys.dont_write_bytecode = True
 from determinism import BIN_PACKAGE, ROOT_PACKAGE, Input, InputError, line_at, package_array, read
@@ -109,10 +110,33 @@ def nix_pin_differs():
     return True
 
 
+def nix_duplicate_sources():
+    # Sample input: two [[package]] entries with the same name and version, one from
+    # registry+https://github.com/rust-lang/crates.io-index and one from git+https://...
+    sources = {}
+    for package in tomllib.loads(read(LOCK)).get("package", []):
+        if "source" not in package:
+            continue
+        sources.setdefault((package["name"], package["version"]), set()).add(package["source"])
+    duplicated = sorted(key for key, found in sources.items() if len(found) > 1)
+    if not duplicated:
+        return False
+    text = read(NIX_PACKAGE)
+    # Sample input: cargoLock = { lockFile = ../../Cargo.lock; outputHashes = { ... }; };
+    locked = re.search(r"(?m)^[ \t]*cargoLock\b", text)
+    if not locked:
+        return False
+    name, version = duplicated[0]
+    print(Input(NIX_PACKAGE, line_at(text, locked.start())).fail(
+        RULE, f"use cargoHash for Nix: Cargo.lock pins {name} {version} from more than one source"))
+    return True
+
+
 def main():
     failed = False
     try:
         failed |= nix_pin_differs()
+        failed |= nix_duplicate_sources()
         source = read(ROOT_PACKAGE)
         make_recipe = make_install()
         failed |= compare("package() install commands", make_recipe, package_install(ROOT_PACKAGE, source, make_recipe))

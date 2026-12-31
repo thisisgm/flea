@@ -288,6 +288,17 @@ class DeterminismTools(unittest.TestCase):
         self.write(NIX_PACKAGE, nix.replace(pin, ""))
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "name the gpui-omarchy commit beside its hash")
 
+    def test_pkgbuild_parity_rejects_cargo_lock_with_duplicate_crate_sources(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        self.assert_result("flea-pkgbuild-parity", self.root, 0)
+        nix = (ROOT / NIX_PACKAGE).read_text()
+        locked = re.sub(r"(?m)^  cargoHash = .*$", "  cargoLock = {\n    lockFile = ../../Cargo.lock;\n  };", nix)
+        self.assertNotEqual(locked, nix)
+        self.write(NIX_PACKAGE, locked)
+        self.assert_result("flea-pkgbuild-parity", self.root, 1,
+                           "use cargoHash for Nix: Cargo.lock pins async-task 4.8.0 from more than one source")
+
     def test_pkgbuild_parity_requires_the_makefile_catalog_guard(self):
         for path in PARITY_INPUTS:
             self.write(path, (ROOT / path).read_text())
