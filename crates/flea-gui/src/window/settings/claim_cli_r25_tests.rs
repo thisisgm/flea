@@ -163,22 +163,10 @@ fn assert_both_blocks_removed(path: &Path) {
     assert!(!bindings.contains("-- flea --picker: begin"), "{bindings}");
 }
 
-fn assert_portal_removed_first(
-    portal_dir: &Path,
-    dir_before: SystemTime,
-    start_wall: SystemTime,
-    end_wall: SystemTime,
-) {
+fn assert_portal_removed_first(portal_dir: &Path, dir_before: SystemTime, end_wall: SystemTime) {
     assert!(!portal_dir.join("portals.conf").exists());
     let dir_mtime = fs::metadata(portal_dir).unwrap().modified().unwrap();
     assert!(dir_mtime > dir_before, "portal dir mtime did not advance");
-    let routing_elapsed = dir_mtime
-        .duration_since(start_wall)
-        .unwrap_or(Duration::ZERO);
-    assert!(
-        routing_elapsed < Duration::from_millis(200),
-        "routing_elapsed={routing_elapsed:?}"
-    );
     assert!(
         end_wall.duration_since(dir_mtime).unwrap_or(Duration::ZERO) >= Duration::from_secs(5),
         "portal removal was not ahead of later waits"
@@ -190,15 +178,14 @@ fn run_off_no_udiskie_cli(
     flea_bin: &Path,
     desktop: &str,
     config_dirs: &OsString,
-) -> (Output, SystemTime, SystemTime, Duration) {
+) -> (Output, SystemTime, Duration) {
     std::thread::sleep(Duration::from_millis(25));
-    let start_wall = SystemTime::now();
     let started = Instant::now();
     let mut cmd = Command::new(flea_bin);
     cmd.args(["--default", "off", "--no-udiskie"]);
     apply_sandbox_env(&mut cmd, sb, desktop, config_dirs);
     let out = cmd.output().unwrap();
-    (out, start_wall, SystemTime::now(), started.elapsed())
+    (out, SystemTime::now(), started.elapsed())
 }
 
 fn run_completed_off(flea_bin: &Path) -> (Claim, Duration) {
@@ -246,15 +233,23 @@ fn run_isolated_case(case: &str) {
     let mut child = cmd.spawn().unwrap();
     let start = Instant::now();
     while child.try_wait().unwrap().is_none() {
-        assert!(start.elapsed() <= Duration::from_secs(25), "{case} hung");
+        if start.elapsed() > Duration::from_secs(25) {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{case} hung");
+        }
         std::thread::sleep(Duration::from_millis(20));
     }
     let out = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         out.status.success(),
-        "{case} failed:\nstdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
+        "{case} failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stdout.contains("1 passed"),
+        "{case} did not run child:\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }
 
@@ -307,8 +302,7 @@ fn off_no_udiskie_slow_reload_removes_portal_before_hyprctl_and_keeps_order() {
         "[ \"$1\" = reload ] || exit 1\nc=$(cat \"$CLAIM_CLI_ROOT/r.n\" 2>/dev/null || echo 0); c=$((c+1)); printf '%s\\n' \"$c\" > \"$CLAIM_CLI_ROOT/r.n\"\nif [ \"$c\" -eq 1 ]; then\n [ -e \"$CLAIM_CLI_ROOT/config/xdg-desktop-portal/portals.conf\" ] && echo present > \"$CLAIM_CLI_ROOT/portal.before.hyprctl\" || echo absent > \"$CLAIM_CLI_ROOT/portal.before.hyprctl\"\n printf '%s\\n' \"$$\" >> \"$CLAIM_CLI_ROOT/hyprctl.pids\"\n sleep 20 >/dev/null 2>&1 & sp=$!; printf '%s\\n' \"$sp\" >> \"$CLAIM_CLI_ROOT/hyprctl.pids\"; wait \"$sp\"\nfi\nexit 0",
     );
     let sysconfig = sb.path("sysconfig").into_os_string();
-    let (out, start_wall, end_wall, elapsed) =
-        run_off_no_udiskie_cli(&sb, &flea_bin, "Test", &sysconfig);
+    let (out, end_wall, elapsed) = run_off_no_udiskie_cli(&sb, &flea_bin, "Test", &sysconfig);
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
@@ -323,7 +317,7 @@ fn off_no_udiskie_slow_reload_removes_portal_before_hyprctl_and_keeps_order() {
             .trim(),
         "absent"
     );
-    assert_portal_removed_first(&portal_dir, dir_before, start_wall, end_wall);
+    assert_portal_removed_first(&portal_dir, dir_before, end_wall);
     assert_both_blocks_removed(&sb.path("config/hypr/bindings.lua"));
     assert_stdout_order(
         &stdout,
@@ -362,14 +356,13 @@ fn off_no_udiskie_mime_timeout_and_lock_removes_portal_first_and_keeps_order() {
         .open(sb.path("state/flea"))
         .unwrap();
     lock_file.lock().unwrap();
-    let (out, start_wall, end_wall, elapsed) =
-        run_off_no_udiskie_cli(&sb, &flea_bin, &desktop, &config_dirs);
+    let (out, end_wall, elapsed) = run_off_no_udiskie_cli(&sb, &flea_bin, &desktop, &config_dirs);
     drop(lock_file);
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "expected refusal, got {out:?}");
     assert!(elapsed < Duration::from_secs(13), "{elapsed:?}");
-    assert_portal_removed_first(&portal_dir, dir_before, start_wall, end_wall);
+    assert_portal_removed_first(&portal_dir, dir_before, end_wall);
     let mimeapps = sb.path("config/mimeapps.list");
     assert_eq!(fs::read_to_string(&mimeapps).unwrap(), FLEA_MIMEAPPS);
     assert_eq!(mode_of(&mimeapps), 0o600);

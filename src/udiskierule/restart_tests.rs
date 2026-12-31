@@ -95,3 +95,82 @@ fn restart_before_bounds_hung_helper_expired_deadline_and_poll_wait() {
     assert!(poll_start.elapsed() < Duration::from_secs(2), "{:?}", poll_start.elapsed());
     assert!(poll_err.contains("did not come back"), "{poll_err}");
 }
+
+#[test]
+fn restart_before_succeeds_promptly_when_helper_spawns_background_daemon() {
+    let home = TestDir::new("udiskierule-daemon-fds");
+    let pid_file = home.join("daemon.pid");
+    let daemon = home.script(
+        "daemon-restart",
+        &format!("#!/bin/sh\nsleep 30 &\necho $! > '{}'\nexit 0\n", pid_file.display()),
+    );
+    let reads = Cell::new(0);
+    let processes = || {
+        reads.set(reads.get() + 1);
+        vec![started(reads.get())]
+    };
+    let start = Instant::now();
+    let res = restart_before(
+        &[started(1)],
+        daemon.to_str().unwrap(),
+        processes,
+        start + Duration::from_secs(2),
+    );
+    let pid: i32 = fs::read_to_string(&pid_file)
+        .unwrap_or_default()
+        .trim()
+        .parse()
+        .expect("daemon pid recorded");
+    let proc_path = Path::new("/proc").join(pid.to_string());
+    let alive = proc_path.exists();
+    let _ = crate::procsignal::signal_process(pid, crate::forkjail::SIGKILL);
+    assert_eq!(res, Ok(", and udiskie restarted".to_string()));
+    assert_eq!(reads.get(), 2);
+    assert!(start.elapsed() < Duration::from_millis(1500), "{:?}", start.elapsed());
+    assert!(alive, "background udiskie daemon should stay alive after helper exits");
+}
+
+#[test]
+fn restart_before_bounds_manual_display_command_without_truncating_helper_exec_args() {
+    let home = TestDir::new("udiskierule-display-bound");
+    let many = Running {
+        pid: 1,
+        args: vec!["--automount".to_string(); 1400],
+        config: omarchy().config,
+    };
+    let manual = restart(&[many], "missing-omarchy-restart-app", || vec![started(1)]).unwrap();
+    let shown = manual
+        .split_once(RESTART_YOURSELF)
+        .map(|(_, tail)| tail)
+        .expect("manual restart command");
+    assert!(shown.len() <= 1024, "len={}", shown.len());
+    assert!(shown.starts_with("udiskie --automount"), "{shown}");
+    assert!(shown.ends_with("..."), "{shown}");
+
+    let mut utf8_arg = "a".repeat(1012);
+    utf8_arg.push('\u{20AC}');
+    utf8_arg.push_str("tail");
+    let utf8_running = Running { pid: 1, args: vec![utf8_arg], config: omarchy().config };
+    let utf8_manual = restart(&[utf8_running], "missing-omarchy-restart-app", || vec![started(1)]).unwrap();
+    let utf8_shown = utf8_manual.split_once(RESTART_YOURSELF).unwrap().1;
+    assert!(utf8_shown.len() <= 1024, "len={}", utf8_shown.len());
+    assert!(utf8_shown.ends_with("...") && !utf8_shown.contains('\u{20AC}'), "{utf8_shown}");
+
+    let count_file = home.join("argc.txt");
+    let spy = home.script(
+        "spy-restart",
+        &format!("#!/bin/sh\nprintf '%s\\n' \"$#\" > '{}'\nexit 0\n", count_file.display()),
+    );
+    let many_exec = Running {
+        pid: 1,
+        args: vec!["--automount".to_string(); 1400],
+        config: omarchy().config,
+    };
+    let reads = Cell::new(0);
+    let res = restart(&[many_exec], spy.to_str().unwrap(), || {
+        reads.set(reads.get() + 1);
+        vec![started(reads.get())]
+    });
+    assert_eq!(res, Ok(", and udiskie restarted".to_string()));
+    assert_eq!(fs::read_to_string(&count_file).unwrap().trim(), "1401");
+}

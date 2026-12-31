@@ -63,6 +63,7 @@ fn open_about_at_make_default(
         probed: true,
         packaged: true,
         handler: DESKTOP.into(),
+        trash_handler: DESKTOP.into(),
         ..Claim::default()
     };
     let facts = Facts {

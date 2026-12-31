@@ -138,10 +138,7 @@ pub fn float_release_before(deadline: Instant) -> Result<String, String> {
 
 fn check_bindings_size(path: &Path, proposed: &str) -> Result<(), String> {
     if proposed.len() as u64 > LOADER_MAX_BYTES {
-        return Err(format!(
-            "{} would exceed the 1 MiB ({LOADER_MAX_BYTES}-byte) bindings.lua size limit, so nothing was changed.",
-            shown_path(path)
-        ));
+        return Err(format!("{} would exceed the 1 MiB ({LOADER_MAX_BYTES}-byte) bindings.lua size limit, so nothing was changed.", shown_path(path)));
     }
     Ok(())
 }
@@ -190,15 +187,11 @@ fn bindings_error(path: &Path, error: ReadTextError) -> String {
 
 // Sample input: `-- o.rebind("SUPER + F", "Files", { launch = "flea" })`.
 fn omarchy_bindings(text: &str) -> bool {
-    begin_at(text, BEGIN).is_some()
-        || begin_at(text, FLOAT_BEGIN).is_some()
-        || text.lines().any(|line| {
-            let line = line.trim_start();
-            let example = line.strip_prefix("--").unwrap_or(line).trim_start();
-            ["o.bind(", "o.rebind(", "o.window("]
-                .iter()
-                .any(|call| example.starts_with(call))
-        })
+    begin_at(text, BEGIN).is_some() || begin_at(text, FLOAT_BEGIN).is_some() || text.lines().any(|line| {
+        let line = line.trim_start();
+        let example = line.strip_prefix("--").unwrap_or(line).trim_start();
+        ["o.bind(", "o.rebind(", "o.window("].iter().any(|call| example.starts_with(call))
+    })
 }
 
 // Sample input: `dofile((os.getenv("OMARCHY_PATH") or "/usr/share/omarchy") .. "/default/hypr/bootstrap.lua")`.
@@ -287,16 +280,10 @@ pub fn descriptions(binds: &str) -> [Option<String>; 2] {
     let mut found: [Option<String>; 2] = [None, None];
     for record in binds.split("\n\n") {
         let field = |name: &str| record.lines().find_map(|l| l.trim().strip_prefix(name).map(|v| v.trim().to_string()));
-        if field("key:").as_deref() != Some("F") {
-            continue;
-        }
-        let Some(mask) = field("modmask:").and_then(|m| m.parse::<u32>().ok()) else {
-            continue;
-        };
+        if field("key:").as_deref() != Some("F") { continue; }
+        let Some(mask) = field("modmask:").and_then(|m| m.parse::<u32>().ok()) else { continue; };
         for (slot, wanted) in MODMASKS.iter().enumerate() {
-            if mask == *wanted && found[slot].is_none() {
-                found[slot] = Some(field("description:").unwrap_or_default());
-            }
+            if mask == *wanted && found[slot].is_none() { found[slot] = Some(field("description:").unwrap_or_default()); }
         }
     }
     found
@@ -313,9 +300,7 @@ fn ensure_reversible_window(deadline: Instant) -> Result<(), String> {
     Ok(())
 }
 
-fn bound_text(text: &str, max: usize) -> Cow<'_, str> {
-    crate::claims::bound_utf8(text, max)
-}
+fn bound_text(text: &str, max: usize) -> Cow<'_, str> { crate::claims::bound_utf8(text, max) }
 
 fn bound_error(errors: &str) -> Cow<'_, str> { bound_text(errors, HYPRCTL_ERROR_DISPLAY_MAX) }
 
@@ -329,6 +314,17 @@ fn check_preexisting_errors(deadline: Instant) -> Result<(), String> {
 }
 
 fn restore_bindings(guard: &WriteGuard<'_>, deadline: Instant, cause: &str, removed_msg: String, detail: Option<&str>) -> Result<bool, String> {
+    restore_bindings_with(guard, deadline, cause, removed_msg, detail, |dl| run_hyprctl("reload", false, dl))
+}
+
+fn restore_bindings_with(
+    guard: &WriteGuard<'_>,
+    deadline: Instant,
+    cause: &str,
+    removed_msg: String,
+    detail: Option<&str>,
+    reload: impl FnOnce(Instant) -> Hyprctl,
+) -> Result<bool, String> {
     let suffix = detail.map(|d| format!(" Hyprland said: {d}")).unwrap_or_default();
     let shown = shown_path(guard.path);
     let conflict = || format!("{cause}, and {shown} was modified concurrently, so it was left untouched.{suffix}");
@@ -339,7 +335,11 @@ fn restore_bindings(guard: &WriteGuard<'_>, deadline: Instant, cause: &str, remo
         Err(err) => return Err(format!("{cause}, and {shown} could not be verified ({}), so it was left untouched.{suffix}", err.message())),
     }
     match replace_file_versioned(guard.path, guard.published, &guard.prior.text, Some(guard.prior.mode)) {
-        Ok(_) => { let _ = run_hyprctl("reload", false, deadline); Err(removed_msg) }
+        Ok(_) => Err(match reload(deadline) {
+            Hyprctl::Ok(_) => removed_msg,
+            Hyprctl::TimedOut => format!("{removed_msg} Hyprland reload timed out after restoring bindings.lua, so run hyprctl reload inside the session."),
+            Hyprctl::Unavailable | Hyprctl::Inconclusive => format!("{removed_msg} Hyprland could not be reached after restoring bindings.lua, so run hyprctl reload inside the session."),
+        }),
         Err(err) if err.is_conflict() => Err(conflict()),
         Err(err) => Err(format!("{cause}, and {shown} could not be restored ({}), so it was left untouched.{suffix}", err.into_message())),
     }

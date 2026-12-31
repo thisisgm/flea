@@ -220,7 +220,9 @@ fn chooser_inherited_lookup_fails_closed_on_deadline_expiry() {
     assert!(err.contains("timed out"), "{err}");
     assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
 
-    let err = release_chooser_before(dir.path(), Some(Instant::now())).unwrap_err();
+    let routing = release_chooser_before(dir.path(), Some(Instant::now()));
+    assert!(routing.report.is_none());
+    let err = routing.error.expect("timed out");
     assert!(err.contains("timed out"), "{err}");
 }
 
@@ -289,4 +291,65 @@ fn padded_vendor_root_does_not_suppress_short_spelling_for_portal_lookup() {
     assert!(!claimed.contains("fallback_secret"), "{claimed}");
     release_chooser(&user).unwrap();
     assert!(!user.join("test-portals.conf").exists());
+}
+
+#[test]
+fn release_both_reserves_partial_portal_stdout_across_oversized_defaults_and_skips_zero_change() {
+    use crate::claims::{release_both_with_steps, StreamBudget, STDOUT_CAP};
+    let dir = TestDir::new("chooser-release-both-reserve");
+    let first = dir.file("a-portals.conf", CLAIMED_FOLIO);
+    let second = dir.file("b-portals.conf", CLAIMED_FOLIO);
+    let mut budget = StreamBudget::buffered();
+    let status = release_both_with_steps(
+        true,
+        &mut budget,
+        |routing_dl| {
+            let mut ticks = 0usize;
+            release_chooser_with(dir.path(), Some(routing_dl), || {
+                ticks += 1;
+                if ticks == 1 { routing_dl - Duration::from_secs(1) } else { routing_dl }
+            })
+        },
+        |_, _, budget| {
+            budget.println(&format!("udiskie: {}", "d".repeat(17_000)));
+            0
+        },
+        |routing, op_dl, budget| {
+            report_with(routing, Ok("window: skipped".into()), op_dl, budget, false)
+        },
+    );
+    let (stdout, stderr) = budget.take_captured();
+    assert_eq!(status, 1);
+    assert_eq!(fs::read_to_string(&first).unwrap(), FOLIO_OMARCHY);
+    assert_eq!(fs::read_to_string(&second).unwrap(), CLAIMED_FOLIO);
+    assert!(stdout.len() <= STDOUT_CAP, "len={}", stdout.len());
+    let defaults_pos = stdout.find("udiskie: dddd").expect("defaults line");
+    let report_pos = stdout.find("folio;gtk put back in").expect("partial portal report");
+    let file_pos = stdout.find("a-portals.conf").expect("restored portal filename");
+    let restart_pos = stdout
+        .find("xdg-desktop-portal reads this at startup")
+        .expect("portal restart guidance");
+    assert!(defaults_pos < report_pos && report_pos < file_pos && file_pos < restart_pos, "{stdout}");
+    assert!(stdout.contains(AT_STARTUP) || stdout.contains(SESSION_RESTART), "{stdout}");
+    assert!(stderr.contains("flea: portal configuration cleanup timed out"), "{stderr}");
+
+    let mut zero_budget = StreamBudget::buffered();
+    let zero_status = release_both_with_steps(
+        true,
+        &mut zero_budget,
+        |routing_dl| release_chooser_with(dir.path(), Some(routing_dl), || routing_dl),
+        |_, _, budget| {
+            budget.println("udiskie: nothing to undo");
+            0
+        },
+        |routing, op_dl, budget| {
+            report_with(routing, Ok("window: skipped".into()), op_dl, budget, false)
+        },
+    );
+    let (zero_out, zero_err) = zero_budget.take_captured();
+    assert_eq!(zero_status, 1);
+    assert!(zero_out.len() <= STDOUT_CAP, "len={}", zero_out.len());
+    assert!(!zero_out.contains(IFACE), "{zero_out}");
+    assert!(!zero_out.contains("xdg-desktop-portal reads this at startup"), "{zero_out}");
+    assert!(zero_err.contains("flea: portal configuration cleanup timed out"), "{zero_err}");
 }

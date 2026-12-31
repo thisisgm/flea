@@ -147,16 +147,14 @@ fn expect_error(case: &str, claim: &Claim) -> String {
     }
 }
 
-fn run_picker_cli(sb: &Sandbox, flea_bin: &Path, config_dirs: &OsString) -> Output {
+fn apply_sandbox_env(cmd: &mut Command, sb: &Sandbox, desktop: &str, config_dirs: &OsString) {
     let inherited = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_string());
     let bus = format!("unix:path={}/no-bus", sb.path("run").display());
-    Command::new(flea_bin)
-        .arg("--picker")
-        .env_clear()
+    cmd.env_clear()
         .envs([
             ("PATH", format!("{}:{inherited}", sb.path("bin").display())),
             ("DBUS_SESSION_BUS_ADDRESS", bus),
-            ("XDG_CURRENT_DESKTOP", "Test".to_string()),
+            ("XDG_CURRENT_DESKTOP", desktop.to_string()),
             ("LC_ALL", "C.UTF-8".to_string()),
         ])
         .envs([
@@ -172,17 +170,20 @@ fn run_picker_cli(sb: &Sandbox, flea_bin: &Path, config_dirs: &OsString) -> Outp
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .unwrap()
+        .stderr(Stdio::piped());
+}
+
+fn run_picker_cli(sb: &Sandbox, flea_bin: &Path, config_dirs: &OsString) -> Output {
+    let mut cmd = Command::new(flea_bin);
+    cmd.arg("--picker");
+    apply_sandbox_env(&mut cmd, sb, "Test", config_dirs);
+    cmd.output().unwrap()
 }
 
 fn run_isolated_case(case: &str) {
     let flea_bin = crate::cargo_artifacts::binary("flea");
     assert!(flea_bin.is_file(), "missing {}", flea_bin.display());
     let sb = Sandbox::new(case);
-    let inherited = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_string());
-    let bus = format!("unix:path={}/no-bus", sb.path("run").display());
     let mut desktop = "Test".to_string();
     let mut config_dirs = sb.path("sysconfig").into_os_string();
     match case {
@@ -241,45 +242,34 @@ fn run_isolated_case(case: &str) {
         }
         other => panic!("unknown case: {other}"),
     }
-    let mut child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", CHILD, "--nocapture"])
-        .env_clear()
-        .envs([
-            ("PATH", format!("{}:{inherited}", sb.path("bin").display())),
-            ("DBUS_SESSION_BUS_ADDRESS", bus),
-            ("XDG_CURRENT_DESKTOP", desktop),
-            ("LC_ALL", "C.UTF-8".to_string()),
-            ("CLAIM_CLI_CASE", case.to_string()),
-        ])
-        .envs([
-            ("HOME", sb.path("home").into_os_string()),
-            ("TMPDIR", sb.path("tmp").into_os_string()),
-            ("XDG_CONFIG_HOME", sb.path("config").into_os_string()),
-            ("XDG_CONFIG_DIRS", config_dirs),
-            ("XDG_DATA_HOME", sb.path("data").into_os_string()),
-            ("XDG_DATA_DIRS", sb.path("sysdata").into_os_string()),
-            ("XDG_STATE_HOME", sb.path("state").into_os_string()),
-            ("XDG_RUNTIME_DIR", sb.path("run").into_os_string()),
-            ("OMARCHY_PATH", sb.path("missing").into_os_string()),
-            ("CLAIM_CLI_ROOT", sb.0.clone().into_os_string()),
-            ("CLAIM_CLI_FLEA_BIN", flea_bin.into_os_string()),
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.args(["--exact", CHILD, "--nocapture"]);
+    apply_sandbox_env(&mut cmd, &sb, &desktop, &config_dirs);
+    let mut child = cmd
+        .env("CLAIM_CLI_CASE", case)
+        .env("CLAIM_CLI_ROOT", &sb.0)
+        .env("CLAIM_CLI_FLEA_BIN", &flea_bin)
         .spawn()
         .unwrap();
     let start = Instant::now();
     while child.try_wait().unwrap().is_none() {
-        assert!(start.elapsed() <= Duration::from_secs(25), "{case} hung");
+        if start.elapsed() > Duration::from_secs(25) {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{case} hung");
+        }
         std::thread::sleep(Duration::from_millis(20));
     }
     let out = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         out.status.success(),
-        "{case} failed:\nstdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
+        "{case} failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stdout.contains("1 passed"),
+        "{case} did not run child:\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }
 

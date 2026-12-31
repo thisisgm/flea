@@ -287,7 +287,7 @@ fn restore_bindings_restores_unchanged_and_preserves_concurrent_edits() {
     let published = replace_file_versioned(&path, &snap.version, &claimed, Some(snap.mode)).unwrap();
     let guard = WriteGuard { path: &path, prior: &snap, published: &published, claimed: &claimed };
     let err = restore_bindings(&guard, Instant::now(), "cause", "cause, so the new block was removed.".into(), None).unwrap_err();
-    assert_eq!(err, "cause, so the new block was removed.");
+    assert_eq!(err, "cause, so the new block was removed. Hyprland reload timed out after restoring bindings.lua, so run hyprctl reload inside the session.");
     assert_eq!(fs::read_to_string(&path).unwrap(), OMARCHY_45);
     assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
 
@@ -354,4 +354,42 @@ fn bindings_size_guard_allows_exact_1_mib_and_refuses_one_byte_over_for_both_blo
     let timed_out = reload_removed("window", &path, "so the picker tiles like any other window", Instant::now());
     assert!(timed_out.contains("Hyprland reload timed out"), "{timed_out}");
     assert!(timed_out.contains("run hyprctl reload inside the session"), "{timed_out}");
+}
+
+#[test]
+fn restore_bindings_reports_failed_rollback_reload_guidance() {
+    let dir = crate::backend::testdir::TestDir::new("hyprkeys-rollback-reload");
+    let path = dir.file("bindings.lua", OMARCHY_45);
+    let snap = read_versioned(&path).unwrap().unwrap();
+    let claimed = with_block(&snap.text);
+    let published = replace_file_versioned(&path, &snap.version, &claimed, Some(snap.mode)).unwrap();
+    let guard = WriteGuard { path: &path, prior: &snap, published: &published, claimed: &claimed };
+    let base = "The new block caused a Hyprland config error, so it was removed. Hyprland said: bad";
+    let err = restore_bindings(&guard, Instant::now(), "cause", base.into(), Some("bad")).unwrap_err();
+    assert_eq!(fs::read_to_string(&path).unwrap(), OMARCHY_45);
+    assert!(err.starts_with(base), "{err}");
+    assert!(err.contains("Hyprland reload timed out after restoring bindings.lua"), "{err}");
+    assert!(err.contains("run hyprctl reload inside the session"), "{err}");
+}
+
+#[test]
+fn restore_bindings_with_keeps_ok_unchanged_and_reports_unreachable_reload() {
+    let dir = crate::backend::testdir::TestDir::new("hyprkeys-rollback-reload-modes");
+    let path = dir.file("bindings.lua", OMARCHY_45);
+    let base = "cause, so the new block was removed.";
+    for (outcome, expected) in [
+        (Hyprctl::Ok(String::new()), base.to_string()),
+        (Hyprctl::Unavailable, format!("{base} Hyprland could not be reached after restoring bindings.lua, so run hyprctl reload inside the session.")),
+        (Hyprctl::Inconclusive, format!("{base} Hyprland could not be reached after restoring bindings.lua, so run hyprctl reload inside the session.")),
+        (Hyprctl::TimedOut, format!("{base} Hyprland reload timed out after restoring bindings.lua, so run hyprctl reload inside the session.")),
+    ] {
+        let snap = read_versioned(&path).unwrap().unwrap();
+        let claimed = with_block(&snap.text);
+        let published = replace_file_versioned(&path, &snap.version, &claimed, Some(snap.mode)).unwrap();
+        let guard = WriteGuard { path: &path, prior: &snap, published: &published, claimed: &claimed };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let err = restore_bindings_with(&guard, deadline, "cause", base.into(), None, |dl| { assert_eq!(dl, deadline); outcome }).unwrap_err();
+        assert_eq!(err, expected);
+        assert_eq!(fs::read_to_string(&path).unwrap(), OMARCHY_45);
+    }
 }

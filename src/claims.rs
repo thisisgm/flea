@@ -15,35 +15,25 @@ pub(crate) const PATH_DISPLAY_MAX: usize = 256;
 const PORTAL_RELEASE_BUDGET: Duration = Duration::from_secs(2);
 
 pub(crate) fn bound_utf8(text: &str, max: usize) -> Cow<'_, str> {
-    if text.len() <= max {
-        return Cow::Borrowed(text);
-    }
+    if text.len() <= max { return Cow::Borrowed(text); }
     if max <= 3 {
         let mut end = max;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
+        while !text.is_char_boundary(end) { end -= 1; }
         return Cow::Borrowed(&text[..end]);
     }
     let mut end = max - 3;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
+    while !text.is_char_boundary(end) { end -= 1; }
     Cow::Owned(format!("{}...", &text[..end]))
 }
 
 pub(crate) fn bound_path(path: &Path, max: usize) -> Cow<'_, str> {
-    if let Some(text) = path.to_str() {
-        bound_utf8(text, max)
-    } else {
-        let shown = path.display().to_string();
-        Cow::Owned(bound_utf8(&shown, max).into_owned())
+    match path.to_str() {
+        Some(text) => bound_utf8(text, max),
+        None => Cow::Owned(bound_utf8(&path.display().to_string(), max).into_owned()),
     }
 }
 
-pub(crate) fn shown_path(path: &Path) -> Cow<'_, str> {
-    bound_path(path, PATH_DISPLAY_MAX)
-}
+pub(crate) fn shown_path(path: &Path) -> Cow<'_, str> { bound_path(path, PATH_DISPLAY_MAX) }
 
 // Nonblocking regular-file text read preserving NotFound, regular symlinks, and directory errors.
 pub(crate) fn read_regular_text(path: &Path, limit: u64) -> Result<Option<String>, String> {
@@ -64,13 +54,8 @@ pub(crate) fn read_regular_text(path: &Path, limit: u64) -> Result<Option<String
         return Err(format!("larger than {limit} bytes"));
     }
     let mut text = String::new();
-    let read_len = file
-        .take(limit + 1)
-        .read_to_string(&mut text)
-        .map_err(|e| crate::error::io_message(&e))?;
-    if read_len as u64 > limit {
-        return Err(format!("larger than {limit} bytes"));
-    }
+    let read_len = file.take(limit + 1).read_to_string(&mut text).map_err(|e| crate::error::io_message(&e))?;
+    if read_len as u64 > limit { return Err(format!("larger than {limit} bytes")); }
     Ok(Some(text))
 }
 
@@ -78,6 +63,8 @@ pub(crate) struct StreamBudget {
     stdout_rem: usize,
     stderr_rem: usize,
     warning_rem: usize,
+    #[cfg(test)]
+    captured: Option<(Vec<u8>, Vec<u8>)>,
 }
 
 impl StreamBudget {
@@ -86,35 +73,55 @@ impl StreamBudget {
             stdout_rem: STDOUT_CAP,
             stderr_rem: STDERR_CAP - PORTAL_WARNING_RESERVE,
             warning_rem: PORTAL_WARNING_RESERVE,
+            #[cfg(test)]
+            captured: None,
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn buffered() -> Self { Self { captured: Some((Vec::new(), Vec::new())), ..Self::new() } }
+
+    #[cfg(test)]
+    pub(crate) fn take_captured(&mut self) -> (String, String) {
+        let (out, err) = self.captured.take().unwrap_or_default();
+        (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+    }
+
     pub(crate) fn println(&mut self, text: &str) {
+        #[cfg(test)]
+        if let Some((out, _)) = &mut self.captured {
+            let cap = self.stdout_rem;
+            write_capped_line(&mut self.stdout_rem, "", text, cap, out);
+            return;
+        }
         self.write_stdout(text, &mut std::io::stdout());
     }
 
     pub(crate) fn refusal(&mut self, text: &str) {
+        #[cfg(test)]
+        if let Some((_, err)) = &mut self.captured {
+            let cap = self.stderr_rem.min(MAX_REFUSAL_LINE);
+            write_capped_line(&mut self.stderr_rem, "flea: ", text, cap, err);
+            return;
+        }
         self.write_refusal(text, &mut std::io::stderr());
     }
 
     pub(crate) fn portal_warning(&mut self, text: &str) {
+        #[cfg(test)]
+        if let Some((_, err)) = &mut self.captured {
+            let cap = self.warning_rem;
+            write_capped_line(&mut self.warning_rem, "flea: ", text, cap, err);
+            return;
+        }
         self.write_portal_warning(text, &mut std::io::stderr());
     }
 
-    fn write_stdout(&mut self, text: &str, out: &mut impl Write) {
-        let line_cap = self.stdout_rem;
-        write_capped_line(&mut self.stdout_rem, "", text, line_cap, out);
-    }
-
-    fn write_refusal(&mut self, text: &str, out: &mut impl Write) {
-        let line_cap = self.stderr_rem.min(MAX_REFUSAL_LINE);
-        write_capped_line(&mut self.stderr_rem, "flea: ", text, line_cap, out);
-    }
-
-    fn write_portal_warning(&mut self, text: &str, out: &mut impl Write) {
-        let line_cap = self.warning_rem;
-        write_capped_line(&mut self.warning_rem, "flea: ", text, line_cap, out);
-    }
+    pub(crate) fn reserve_stdout(&mut self, bytes: usize) -> usize { let n = bytes.min(self.stdout_rem); self.stdout_rem -= n; n }
+    pub(crate) fn restore_stdout(&mut self, reserved: usize) { self.stdout_rem += reserved; }
+    fn write_stdout(&mut self, text: &str, out: &mut impl Write) { let cap = self.stdout_rem; write_capped_line(&mut self.stdout_rem, "", text, cap, out); }
+    fn write_refusal(&mut self, text: &str, out: &mut impl Write) { let cap = self.stderr_rem.min(MAX_REFUSAL_LINE); write_capped_line(&mut self.stderr_rem, "flea: ", text, cap, out); }
+    fn write_portal_warning(&mut self, text: &str, out: &mut impl Write) { let cap = self.warning_rem; write_capped_line(&mut self.warning_rem, "flea: ", text, cap, out); }
 }
 
 fn write_capped_line(
@@ -132,15 +139,8 @@ fn write_capped_line(
     let body_cap = cap - prefix.len() - 1;
     let body = bound_utf8(text, body_cap);
     let written = prefix.len() + body.len() + 1;
-    let _ = out
-        .write_all(prefix.as_bytes())
-        .and_then(|()| out.write_all(body.as_bytes()))
-        .and_then(|()| out.write_all(b"\n"));
-    if text.len() > body_cap && cap == *remaining {
-        *remaining = 0;
-    } else {
-        *remaining = remaining.saturating_sub(written);
-    }
+    let _ = out.write_all(prefix.as_bytes()).and_then(|()| out.write_all(body.as_bytes())).and_then(|()| out.write_all(b"\n"));
+    if text.len() > body_cap && cap == *remaining { *remaining = 0; } else { *remaining = remaining.saturating_sub(written); }
 }
 
 // --default owns both per-user steps, because a user updating from 0.1.3 has no picker routing yet.
@@ -176,14 +176,8 @@ fn udiskie_flag(rest: &[String]) -> i32 {
 fn report(done: Result<String, String>) -> i32 {
     let mut budget = StreamBudget::new();
     match done {
-        Ok(line) => {
-            budget.println(&line);
-            0
-        }
-        Err(error) => {
-            budget.refusal(&error);
-            REFUSED
-        }
+        Ok(line) => { budget.println(&line); 0 }
+        Err(error) => { budget.refusal(&error); REFUSED }
     }
 }
 
@@ -235,25 +229,28 @@ fn release_both_without_udiskie() -> i32 {
 fn release_both_with(udiskie: bool) -> i32 {
     release_both_with_steps(
         udiskie,
+        &mut StreamBudget::new(),
         chooser::release_routing_before,
         defaults::release_before,
         chooser::finish_release_before,
     )
 }
 
-fn release_both_with_steps(
+pub(crate) fn release_both_with_steps(
     udiskie: bool,
-    release_routing: impl FnOnce(Instant) -> Result<String, String>,
+    budget: &mut StreamBudget,
+    release_routing: impl FnOnce(Instant) -> chooser::ReleaseRouting,
     release_defaults: impl FnOnce(Instant, bool, &mut StreamBudget) -> i32,
-    finish_chooser: impl FnOnce(Result<String, String>, Instant, &mut StreamBudget) -> i32,
+    finish_chooser: impl FnOnce(chooser::ReleaseRouting, Instant, &mut StreamBudget) -> i32,
 ) -> i32 {
     let now = Instant::now();
     let op_deadline = now + defaults::DEFAULT_OP_BUDGET;
     let routing_deadline = (now + PORTAL_RELEASE_BUDGET).min(op_deadline);
-    let mut budget = StreamBudget::new();
     let routing = release_routing(routing_deadline);
-    let handler = release_defaults(op_deadline, udiskie, &mut budget);
-    let picker = finish_chooser(routing, op_deadline, &mut budget);
+    let reserved = budget.reserve_stdout(routing.stdout_reserve());
+    let handler = release_defaults(op_deadline, udiskie, budget);
+    budget.restore_stdout(reserved);
+    let picker = finish_chooser(routing, op_deadline, budget);
     handler.max(picker)
 }
 
@@ -354,12 +351,13 @@ mod tests {
             let (start, order, stdout) = (Instant::now(), RefCell::new(Vec::new()), RefCell::new(Vec::new()));
             let status = release_both_with_steps(
                 want_udiskie,
+                &mut StreamBudget::new(),
                 |routing_dl| {
                     let rem = routing_dl.saturating_duration_since(Instant::now());
                     assert!(start.elapsed() < Duration::from_millis(200));
                     assert!(rem >= Duration::from_millis(1800) && rem <= PORTAL_RELEASE_BUDGET, "rem={rem:?}");
                     order.borrow_mut().push("routing");
-                    Ok("org.freedesktop.impl.portal.FileChooser: removed".into())
+                    chooser::ReleaseRouting { report: Some("org.freedesktop.impl.portal.FileChooser: removed".into()), error: None }
                 },
                 |op_dl, udiskie, budget| {
                     assert_eq!(udiskie, want_udiskie);
@@ -375,7 +373,7 @@ mod tests {
                     assert!(op_dl.saturating_duration_since(Instant::now()) >= Duration::from_secs(11));
                     order.borrow_mut().push("chooser");
                     let mut out = stdout.borrow_mut();
-                    budget.write_stdout(&routing.unwrap(), &mut *out);
+                    budget.write_stdout(&routing.report.unwrap(), &mut *out);
                     budget.write_stdout("window: removed", &mut *out);
                     budget.write_stdout("xdg-desktop-portal reads this at startup", &mut *out);
                     0

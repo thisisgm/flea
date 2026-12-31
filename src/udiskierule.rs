@@ -79,7 +79,7 @@ fn claim_for(dir: &Path, installed: bool, running: &[Running]) -> Result<Outcome
         return Ok(Outcome::Unchanged(format!(
             "{}: skipped, it runs as \"{}\", which reads no {}; add this rule to its own config instead:\n{}",
             PROGRAM,
-            command_line(other),
+            restart::display_command_line(other),
             shown(&dir.join(YAML)),
             rule_body()
         )));
@@ -345,13 +345,6 @@ fn processes() -> Vec<Running> {
 fn on_path(program: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
-}
-
-fn command_line(running: &Running) -> String {
-    std::iter::once(PROGRAM)
-        .chain(running.args.iter().map(String::as_str))
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 // pkill -x would also stop a udiskie that reads another config, which this step leaves running.

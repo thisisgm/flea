@@ -359,3 +359,29 @@ fn stderr_only_descendant_sleeper_and_diagnostics_are_bounded() {
     assert_eq!(off.status.code(), Some(4), "{diag_err}");
     assert!(diag_err.contains("xdg-mime diag line") && diag_err.contains("exit status 2"), "{diag_err}");
 }
+
+#[test]
+fn partial_portal_cleanup_emits_report_and_restart_guidance_while_zero_file_failure_skips_restart() {
+    let sb = XdgSandbox::new("partial-portal", false);
+    let claimed = "[preferred]\ndefault=hyprland;gtk\n# flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.FileChooser=flea;gtk\n";
+    let restored = "[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.FileChooser=folio;gtk\n";
+    let desktop = sb.write_file("config/xdg-desktop-portal/hyprland-portals.conf", claimed);
+    fs::create_dir_all(sb.path("config/xdg-desktop-portal/portals.conf")).unwrap();
+
+    let partial = sb.run_flea(&["--picker", "off"], None, "");
+    let p_out = String::from_utf8_lossy(&partial.stdout);
+    let p_err = String::from_utf8_lossy(&partial.stderr);
+    assert_eq!(partial.status.code(), Some(1), "stdout={p_out}\nstderr={p_err}");
+    assert_eq!(fs::read_to_string(&desktop).unwrap(), restored);
+    assert!(p_out.contains("folio;gtk put back in") && p_out.contains("hyprland-portals.conf"), "{p_out}");
+    assert!(p_out.contains("xdg-desktop-portal reads this at startup"), "{p_out}");
+    assert!(p_err.contains("portals.conf") && p_err.contains("item is a folder"), "{p_err}");
+
+    fs::remove_file(&desktop).unwrap();
+    let zero = sb.run_flea(&["--picker", "off"], None, "");
+    let z_out = String::from_utf8_lossy(&zero.stdout);
+    let z_err = String::from_utf8_lossy(&zero.stderr);
+    assert_eq!(zero.status.code(), Some(1), "stdout={z_out}\nstderr={z_err}");
+    assert!(!z_out.contains("xdg-desktop-portal reads this at startup"), "{z_out}");
+    assert!(z_err.contains("portals.conf") && z_err.contains("item is a folder"), "{z_err}");
+}
