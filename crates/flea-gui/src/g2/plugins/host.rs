@@ -161,7 +161,10 @@ impl Host {
     }
 
     pub(crate) fn startup_settled(&self) -> bool {
-        self.startup_done && !self.initial_list_pending && self.pending.is_empty()
+        self.startup_done
+            && !self.initial_list_pending
+            && self.pending.is_empty()
+            && self.mark_reads.iter().all(Task::is_ready)
     }
 
     pub(crate) fn is_request_pending(&self, request_id: u64) -> bool {
@@ -385,15 +388,12 @@ impl Host {
     }
 }
 
-#[path = "host_startup.rs"]
-mod startup;
-
 #[path = "host_events.rs"]
 mod events;
-
 #[path = "host_restart.rs"]
 pub(super) mod restart;
-
+#[path = "host_startup.rs"]
+mod startup;
 #[cfg(test)]
 #[path = "host_tests.rs"]
 mod tests;

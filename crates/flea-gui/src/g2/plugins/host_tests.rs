@@ -255,3 +255,44 @@ fn l8_a_lost_owner_keeps_the_built_in_providers_and_drops_its_own_plugins(cx: &m
         assert_eq!(kept, before);
     });
 }
+
+#[gpui::test]
+fn plugin_host_startup_settled_waits_for_in_flight_mark_reads(cx: &mut TestAppContext) {
+    let dir = crate::dirwake::tests::scratch("plugin-mark-settled");
+    let mark_path = dir.path().join("mark.svg");
+    std::fs::write(
+        &mark_path,
+        b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='9'/></svg>",
+    )
+    .unwrap();
+    let f = fixture(cx);
+    let mut plugin = builtin::plugins(&Json::Null).next().unwrap();
+    plugin.mark_path = mark_path.to_str().unwrap().to_owned();
+    let listing = wire::listing_line(&wire::Listing {
+        id: 1,
+        plugins: vec![plugin],
+    });
+    f.host.update(cx, |host, cx| {
+        host.initial_list_pending = true;
+        host.receive(&listing, cx);
+        assert!(
+            !host.initial_list_pending && host.pending.is_empty() && !host.mark_reads.is_empty(),
+            "listing reply must clear initial_list_pending and start async mark_reads"
+        );
+        assert!(
+            !host.startup_settled(),
+            "startup_settled must stay false while a mark_reads task is in flight"
+        );
+    });
+    cx.run_until_parked();
+    f.host.read_with(cx, |host, _| {
+        assert!(
+            host.marks.contains_key(mark_path.to_str().unwrap()),
+            "completed mark read must populate host.marks"
+        );
+        assert!(
+            host.startup_settled(),
+            "startup_settled must flip true once all mark_reads finish"
+        );
+    });
+}

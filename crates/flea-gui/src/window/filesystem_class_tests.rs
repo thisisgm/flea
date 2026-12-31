@@ -261,7 +261,7 @@ fn delayed_first_listing_usb_keeps_ext_thumbs_and_reload_guard(cx: &mut TestAppC
         "USB extThumbs offered"
     );
 
-    // Genuine same-path reload must preserve the existing USB class against a busy local reply.
+    // A stale pre-reload reply arriving before the reload's listing must preserve the USB class.
     nav(&shell, &mut cx, 0, "/files");
     tx.try_send(fs_details("/files", "")).unwrap();
     cx.run_until_parked();
@@ -395,3 +395,6 @@ fn grid_dest_fsinfo_then_source_fsinfo_before_commit_keeps_dest_class(cx: &mut T
         "Grid pictures must keep destination local class (cacheOnly:false): {lines:?}"
     );
 }
+
+#[path = "filesystem_reload_class_tests.rs"]
+mod reload_tests;

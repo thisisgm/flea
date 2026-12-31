@@ -64,9 +64,12 @@ impl Shell {
         let first_landing = facts.path == host.path
             && filesystem.accepted_class(&host.path).is_none()
             && host.sizes.class().is_none();
+        let reload_reply = facts.path == host.path
+            && host.pane.swap.has_ready()
+            && filesystem.requested_for_place(&host.pane);
         if host.pane.busy()
             && facts.path == host.pane.place()
-            && (facts.path != host.path || first_landing)
+            && (facts.path != host.path || first_landing || reload_reply)
         {
             filesystem.stage(host.pane.list_requests, facts, class, system);
         } else {

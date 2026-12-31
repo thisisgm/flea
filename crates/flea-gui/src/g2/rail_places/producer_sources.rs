@@ -2,6 +2,14 @@
 use super::*;
 use flea::ui_logic_rail_places::order::with_statuses;
 
+pub(crate) fn dirs_text(home: &str) -> String {
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(home).join(".config"));
+    std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default()
+}
+
 impl Producer {
     pub fn set_locale(&mut self, catalog: Arc<I18n>, cx: &mut Context<Self>) {
         self.catalog = Arc::clone(&catalog);
@@ -119,10 +127,12 @@ impl Producer {
             // A viewport change during an inspect must still permit its next read after timeout.
             if self.places.read(cx).favourites.inspecting {
                 self.inspected_visible.clear();
+                self.inspect_deferred = !visible.is_empty();
                 return;
             }
             let indices: Vec<_> = visible.iter().map(|(index, _)| *index).collect();
             self.inspected_visible = visible;
+            self.inspect_deferred = false;
             self.places
                 .update(cx, |places, cx| places.inspect(&indices, cx));
         }
@@ -261,13 +271,22 @@ impl Producer {
         let service = self.places.read(cx);
         let reads = service.history_reads;
         let visits = service.history.clone();
+        let retry_inspect = self.polling && self.inspect_deferred && !service.favourites.inspecting;
         self.rebuild(cx);
+        let mut notify = false;
         if reads > self.history_seen {
             self.history_seen = reads;
             if let Some(mut request) = self.recent_pending.take() {
                 request.event = Event::Recent(visits);
                 self.events.borrow_mut().push(request);
             }
+            notify = true;
+        }
+        if retry_inspect {
+            self.inspect_deferred = false;
+            notify = true;
+        }
+        if notify {
             cx.notify();
         }
     }

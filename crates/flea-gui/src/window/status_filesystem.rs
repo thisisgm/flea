@@ -121,7 +121,9 @@ impl Filesystem {
         {
             self.system = system;
             self.facts = Some(facts);
-            self.class = class.map(|class| (path.to_owned(), class));
+            if let Some(class) = class {
+                self.class = Some((path.to_owned(), class));
+            }
             self.answered = true;
         }
     }
@@ -160,6 +162,12 @@ impl Filesystem {
             .is_some_and(|(request, path)| *request == pane.list_requests && path == pane.path())
     }
 
+    pub(crate) fn requested_for_place(&self, pane: &crate::pane::Pane) -> bool {
+        self.requested
+            .as_ref()
+            .is_some_and(|(request, path)| *request == pane.list_requests && path == pane.place())
+    }
+
     pub(crate) fn stage(
         &mut self,
         request: usize,
@@ -167,6 +175,12 @@ impl Filesystem {
         class: Option<String>,
         system: bool,
     ) {
+        let class = class.or_else(|| {
+            self.early
+                .as_ref()
+                .filter(|(staged, prev, _, _)| *staged == request && prev.path == facts.path)
+                .and_then(|(_, _, prev_class, _)| prev_class.clone())
+        });
         self.early = Some((request, facts, class, system));
     }
 
