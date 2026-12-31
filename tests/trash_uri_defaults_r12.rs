@@ -160,22 +160,24 @@ fn release_refuses_padded_handlers_both_directions_with_controls() {
             "release-padded-trash",
             "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;backup.desktop;\nx-scheme-handler/trash= chosen.desktop;backup.desktop;com.thisisgm.flea.desktop;\ntext/plain=backup.desktop\n",
             "x-scheme-handler/trash",
-            "com.thisisgm.flea.desktop",
-            "backup.desktop",
+            &["com.thisisgm.flea.desktop"][..],
+            &["backup.desktop", "folio.desktop"][..],
         ),
         (
             "release-padded-dir",
             "[Default Applications]\ninode/directory= chosen.desktop;backup.desktop;com.thisisgm.flea.desktop;\nx-scheme-handler/trash=com.thisisgm.flea.desktop;backup.desktop;\ntext/plain=backup.desktop\n",
             "inode/directory",
-            "backup.desktop",
-            "com.thisisgm.flea.desktop",
+            &["backup.desktop", "folio.desktop"][..],
+            &["com.thisisgm.flea.desktop"][..],
         ),
     ];
-    for (tag, seed, bad_mime, expect_dir, expect_trash) in padded_cases {
+    for (tag, seed, bad_mime, allowed_dir, allowed_trash) in padded_cases {
         let sb = XdgSandbox::new(tag);
         let (target, before_ino) = sb.seed_mimeapps(seed);
-        assert_eq!(sb.query_default("inode/directory", ""), expect_dir, "{tag}");
-        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), expect_trash, "{tag}");
+        let before_dir = sb.query_default("inode/directory", "");
+        let before_trash = sb.query_default("x-scheme-handler/trash", "");
+        assert!(allowed_dir.contains(&before_dir.as_str()), "{tag}: dir={before_dir:?}");
+        assert!(allowed_trash.contains(&before_trash.as_str()), "{tag}: trash={before_trash:?}");
         assert_eq!(sb.query_default("text/plain", ""), "backup.desktop", "{tag}");
         let gio_before = (
             sb.query_gio_default("inode/directory", ""),
@@ -187,8 +189,8 @@ fn release_refuses_padded_handlers_both_directions_with_controls() {
         assert!(!out.status.success(), "{tag}: release must refuse: {stderr}");
         assert!(stderr.contains(bad_mime), "{tag}: stderr must name {bad_mime}: {stderr}");
         assert_file_untouched(&target, seed, before_ino, tag);
-        assert_eq!(sb.query_default("inode/directory", ""), expect_dir, "{tag}");
-        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), expect_trash, "{tag}");
+        assert_eq!(sb.query_default("inode/directory", ""), before_dir, "{tag}");
+        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), before_trash, "{tag}");
         assert_eq!(sb.query_default("text/plain", ""), "backup.desktop", "{tag}");
         assert_eq!(sb.query_gio_default("inode/directory", ""), gio_before.0, "{tag}");
         assert_eq!(sb.query_gio_default("x-scheme-handler/trash", ""), gio_before.1, "{tag}");
@@ -219,11 +221,13 @@ fn release_refuses_padded_handlers_both_directions_with_controls() {
         let sb = XdgSandbox::new("release-no-flea-padded-noop");
         let seed = "[Default Applications]\ninode/directory=chosen.desktop\nx-scheme-handler/trash= chosen.desktop;backup.desktop;\ntext/plain=backup.desktop\n";
         let (target, before_ino) = sb.seed_mimeapps(seed);
+        let before_trash = sb.query_default("x-scheme-handler/trash", "");
+        assert!(matches!(before_trash.as_str(), "backup.desktop" | "folio.desktop"), "{before_trash}");
         let out = sb.run_flea_umask_022(&["--default", "off", "--no-udiskie"], "");
         assert!(out.status.success(), "no-Flea off must be a no-op: {}", String::from_utf8_lossy(&out.stderr));
         assert_file_untouched(&target, seed, before_ino, "no-flea-noop");
         assert_eq!(sb.query_default("inode/directory", ""), "chosen.desktop");
-        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), "backup.desktop");
+        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), before_trash);
     }
 }
 
@@ -243,9 +247,11 @@ fn escaped_semicolon_refuses_claim_and_release_with_dedup_control() {
             &format!("if [ \"$1\" = \"default\" ]; then : > '{}'; fi\nexec '{real}' \"$@\"\n", setter_called.display()),
         );
         assert_eq!(sb.query_default("inode/directory", ""), "chosen.desktop");
-        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), "backup.desktop");
+        let before_trash = sb.query_default("x-scheme-handler/trash", "");
+        assert!(matches!(before_trash.as_str(), "backup.desktop" | "folio.desktop"), "{before_trash}");
         assert_eq!(sb.query_default("text/plain", ""), "backup.desktop");
-        if let Some(gio_trash) = sb.query_gio_default("x-scheme-handler/trash", "") {
+        let gio_before = sb.query_gio_default("x-scheme-handler/trash", "");
+        if let Some(ref gio_trash) = gio_before {
             assert_eq!(gio_trash, "backup.desktop");
         }
         let out = sb.run_flea_umask_022(&["--default", "--no-udiskie"], "");
@@ -255,11 +261,9 @@ fn escaped_semicolon_refuses_claim_and_release_with_dedup_control() {
         assert!(!setter_called.exists(), "must refuse before xdg-mime default");
         assert_file_untouched(&target, seed, before_ino, "claim-escaped");
         assert_eq!(sb.query_default("inode/directory", ""), "chosen.desktop");
-        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), "backup.desktop");
+        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), before_trash);
         assert_eq!(sb.query_default("text/plain", ""), "backup.desktop");
-        if let Some(gio_trash) = sb.query_gio_default("x-scheme-handler/trash", "") {
-            assert_eq!(gio_trash, "backup.desktop");
-        }
+        assert_eq!(sb.query_gio_default("x-scheme-handler/trash", ""), gio_before);
     }
 
     // Release refusal: escaped semicolon on a line naming Flea must refuse upfront without writing.
@@ -267,6 +271,8 @@ fn escaped_semicolon_refuses_claim_and_release_with_dedup_control() {
         let sb = XdgSandbox::new("release-escaped-semi");
         let seed = "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;backup.desktop;\nx-scheme-handler/trash=missing\\;backup.desktop;com.thisisgm.flea.desktop;backup.desktop;\ntext/plain=backup.desktop\n";
         let (target, before_ino) = sb.seed_mimeapps(seed);
+        let before_trash = sb.query_default("x-scheme-handler/trash", "");
+        assert!(matches!(before_trash.as_str(), "backup.desktop" | "folio.desktop"), "{before_trash}");
         let gio_before = (
             sb.query_gio_default("inode/directory", ""),
             sb.query_gio_default("x-scheme-handler/trash", ""),
@@ -277,7 +283,7 @@ fn escaped_semicolon_refuses_claim_and_release_with_dedup_control() {
         assert!(stderr.contains("x-scheme-handler/trash"), "{stderr}");
         assert_file_untouched(&target, seed, before_ino, "release-escaped");
         assert_eq!(sb.query_default("inode/directory", ""), "com.thisisgm.flea.desktop");
-        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), "backup.desktop");
+        assert_eq!(sb.query_default("x-scheme-handler/trash", ""), before_trash);
         assert_eq!(sb.query_gio_default("inode/directory", ""), gio_before.0);
         assert_eq!(sb.query_gio_default("x-scheme-handler/trash", ""), gio_before.1);
     }

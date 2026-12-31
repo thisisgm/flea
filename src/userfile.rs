@@ -1,8 +1,12 @@
 // The per-user preference files flea --default touches: where they are, and the one way they are rewritten.
+use std::ffi::OsString;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 // How a variable is read: production reads the process environment, a test names its own values.
 type Get<'a> = &'a dyn Fn(&str) -> Option<std::ffi::OsString>;
@@ -233,68 +237,115 @@ pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
     replace_resolved(&real, text, mode, None).map(|_| ()).map_err(VersionError::into_message)
 }
 
-// Atomic symlink-preserving replacement that revalidates expected target identity before rename.
+/// Symlink-preserving atomic replacement that revalidates the expected target identity
+/// before `rename(2)`. Detection of concurrent edits by uncoordinated external editors is
+/// best-effort: POSIX provides no atomic compare-and-rename syscall across the final
+/// check-to-rename window.
 pub fn replace_file_versioned(path: &Path, expected: &FileVersion, text: &str, mode: Option<u32>) -> Result<FileVersion, VersionError> {
     let (real, current_mode) = verify_version(path, expected)?;
     replace_resolved(&real, text, mode.unwrap_or(current_mode) & 0o7777, Some((path, expected)))
 }
 
-// Atomically creates `path` via O_CREAT|O_EXCL, refusing with Conflict if it already exists.
-pub fn create_file_versioned(path: &Path, text: &str) -> Result<FileVersion, VersionError> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent)
-            .map_err(|e| VersionError::Io(format!("{} could not be created ({:?})", parent.display(), e.kind())))?;
-    }
-    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o644).open(path).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::AlreadyExists {
-            VersionError::Conflict("file was created concurrently; left untouched".to_string())
-        } else {
-            VersionError::Io(format!("{} could not be created ({:?})", path.display(), e.kind()))
-        }
-    })?;
-    if let Err(e) = file.write_all(text.as_bytes()) {
-        if let Ok(fd_meta) = file.metadata()
-            && fs::symlink_metadata(path).is_ok_and(|m| m.dev() == fd_meta.dev() && m.ino() == fd_meta.ino())
-        {
-            let _ = fs::remove_file(path);
-        }
-        return Err(VersionError::Io(format!("{} could not be written ({:?})", path.display(), e.kind())));
-    }
-    let meta = file.metadata()
-        .map_err(|e| VersionError::Io(format!("{} could not be read ({:?})", path.display(), e.kind())))?;
-    let real_path = match (path.parent().filter(|p| !p.as_os_str().is_empty()).and_then(|p| fs::canonicalize(p).ok()), path.file_name()) {
-        (Some(parent), Some(name)) => parent.join(name),
-        _ => fs::canonicalize(path)
-            .map_err(|e| VersionError::Io(format!("{} could not be resolved ({:?})", path.display(), e.kind())))?,
-    };
-    Ok(version_from_meta(real_path, &meta, false))
+struct TempGuard(Option<PathBuf>);
+impl TempGuard {
+    fn as_path(&self) -> &Path { self.0.as_deref().unwrap_or(Path::new("")) }
+    fn disarm(&mut self) { self.0 = None; }
+}
+impl Drop for TempGuard {
+    fn drop(&mut self) { if let Some(p) = self.0.take() { let _ = fs::remove_file(p); } }
 }
 
-// Removes `path` only if its current identity still matches `expected`.
+fn sibling_temp(target: &Path, seq: u64) -> PathBuf {
+    let mut raw = OsString::from(target.as_os_str());
+    raw.push(format!(".{}.{seq}.tmp", std::process::id()));
+    PathBuf::from(raw)
+}
+
+fn finish_new(file: &mut fs::File, path: &Path, mode: u32, exact_mode: bool, text: &str) -> Result<fs::Metadata, String> {
+    if exact_mode {
+        file.set_permissions(fs::Permissions::from_mode(mode))
+            .map_err(|e| format!("{} mode could not be set ({:?})", path.display(), e.kind()))?;
+    }
+    file.write_all(text.as_bytes()).map_err(|e| format!("{} could not be written ({:?})", path.display(), e.kind()))?;
+    file.metadata().map_err(|e| format!("{} could not be read ({:?})", path.display(), e.kind()))
+}
+
+fn create_sibling_temp(target: &Path, mode: u32, exact_mode: bool, text: &str) -> Result<(TempGuard, fs::Metadata), VersionError> {
+    for _ in 0..32 {
+        let tmp = sibling_temp(target, TEMP_SEQ.fetch_add(1, Ordering::Relaxed));
+        match fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(VersionError::Io(format!("{} could not be created ({:?})", tmp.display(), e.kind()))),
+            Ok(mut file) => {
+                let guard = TempGuard(Some(tmp));
+                let meta = finish_new(&mut file, guard.as_path(), mode, exact_mode, text).map_err(VersionError::Io)?;
+                drop(file);
+                return Ok((guard, meta));
+            }
+        }
+    }
+    Err(VersionError::Io(format!("{} could not allocate a unique temporary file", target.display())))
+}
+
+/// Atomically publishes an absent `path` via an exclusive sibling temporary file and
+/// `hard_link` (falling back to Linux `RENAME_NOREPLACE`, then direct `O_CREAT|O_EXCL`
+/// only when neither is supported by the filesystem), returning `Conflict` if `path` exists.
+pub fn create_file_versioned(path: &Path, text: &str) -> Result<FileVersion, VersionError> {
+    let name = path.file_name().ok_or_else(|| VersionError::Io(format!("{} has no file name", path.display())))?;
+    let parent_dir = match path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        Some(parent) => {
+            fs::create_dir_all(parent).map_err(|e| VersionError::Io(format!("{} could not be created ({:?})", parent.display(), e.kind())))?;
+            fs::canonicalize(parent).map_err(|e| VersionError::Io(format!("{} could not be resolved ({:?})", parent.display(), e.kind())))?
+        }
+        None => fs::canonicalize(".").map_err(|e| VersionError::Io(format!("current directory could not be resolved ({:?})", e.kind())))?,
+    };
+    let real = parent_dir.join(name);
+    let (mut guard, meta) = create_sibling_temp(&real, 0o644, false, text)?;
+    let conflict = || VersionError::Conflict("file was created concurrently; left untouched".to_string());
+    let io_create = |kind| VersionError::Io(format!("{} could not be created ({kind:?})", path.display()));
+    match fs::hard_link(guard.as_path(), &real) {
+        Ok(()) => return Ok(version_from_meta(real, &meta, false)),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(conflict()),
+        Err(e) if matches!(e.raw_os_error(), Some(libc::EPERM | libc::EOPNOTSUPP | libc::EXDEV | libc::ENOSYS)) => {}
+        Err(e) => return Err(io_create(e.kind())),
+    }
+    match rustix::fs::renameat_with(rustix::fs::CWD, guard.as_path(), rustix::fs::CWD, &real, rustix::fs::RenameFlags::NOREPLACE) {
+        Ok(()) => { guard.disarm(); return Ok(version_from_meta(real, &meta, false)); }
+        Err(rustix::io::Errno::EXIST) => return Err(conflict()),
+        Err(rustix::io::Errno::INVAL | rustix::io::Errno::NOSYS | rustix::io::Errno::OPNOTSUPP | rustix::io::Errno::PERM | rustix::io::Errno::XDEV) => {}
+        Err(e) => return Err(io_create(std::io::Error::from(e).kind())),
+    }
+    drop(guard);
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o644).open(&real)
+        .map_err(|e| if e.kind() == ErrorKind::AlreadyExists { conflict() } else { io_create(e.kind()) })?;
+    let meta = finish_new(&mut file, path, 0o644, false, text).map_err(|msg| {
+        if let Ok(fd_meta) = file.metadata()
+            && fs::symlink_metadata(&real).is_ok_and(|m| m.dev() == fd_meta.dev() && m.ino() == fd_meta.ino())
+        { let _ = fs::remove_file(&real); }
+        VersionError::Io(msg)
+    })?;
+    Ok(version_from_meta(real, &meta, false))
+}
+
+/// Unlinks `path` after revalidating that its identity still matches `expected`.
+/// Detection of concurrent edits by uncoordinated external editors is best-effort: POSIX
+/// provides no atomic compare-and-unlink syscall across the final check-to-unlink window.
 pub fn remove_file_versioned(path: &Path, expected: &FileVersion) -> Result<(), VersionError> {
     verify_version(path, expected)?;
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
         Err(e) => Err(VersionError::Io(format!("{} could not be removed ({:?})", path.display(), e.kind()))),
     }
 }
 
 fn replace_resolved(real: &Path, text: &str, mode: u32, check: Option<(&Path, &FileVersion)>) -> Result<FileVersion, VersionError> {
-    let tmp = PathBuf::from(format!("{}.{}.tmp", real.display(), std::process::id()));
-    let _ = fs::remove_file(&tmp);
-    let written = write_new(&tmp, mode, true, text)
-        .map_err(VersionError::Io)
-        .and_then(|meta| check.map_or(Ok(()), |(p, v)| verify_version(p, v).map(|_| ())).map(|()| meta))
-        .and_then(|meta| {
-            fs::rename(&tmp, real)
-                .map(|()| version_from_meta(real.to_path_buf(), &meta, check.is_some_and(|(_, v)| v.was_symlink)))
-                .map_err(|e| VersionError::Io(format!("{} could not replace {} ({:?})", tmp.display(), real.display(), e.kind())))
-        });
-    if written.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    written
+    let (mut guard, meta) = create_sibling_temp(real, mode, true, text)?;
+    if let Some((p, v)) = check { verify_version(p, v)?; }
+    fs::rename(guard.as_path(), real)
+        .map_err(|e| VersionError::Io(format!("{} could not replace {} ({:?})", guard.as_path().display(), real.display(), e.kind())))?;
+    guard.disarm();
+    Ok(version_from_meta(real.to_path_buf(), &meta, check.is_some_and(|(_, v)| v.was_symlink)))
 }
 
 // The most dashes that split independently: 2^8 readings is 256 probes, where one more dash each doubles them.
@@ -327,24 +378,9 @@ pub fn desktop_spellings(id: &str) -> Vec<String> {
 // A file this process is creating for the first time: O_EXCL, so a symlink planted at the path is
 // refused rather than followed, and an existing file is a failure and not a silent overwrite.
 pub fn create_file(path: &Path, text: &str) -> Result<(), String> {
-    write_new(path, 0o644, false, text).map(|_| ())
-}
-
-fn write_new(tmp: &Path, mode: u32, exact_mode: bool, text: &str) -> Result<fs::Metadata, String> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
-        .open(tmp)
-        .map_err(|e| format!("{} could not be created ({:?})", tmp.display(), e.kind()))?;
-    if exact_mode {
-        file.set_permissions(fs::Permissions::from_mode(mode))
-            .map_err(|e| format!("{} mode could not be set ({:?})", tmp.display(), e.kind()))?;
-    }
-    file.write_all(text.as_bytes())
-        .map_err(|e| format!("{} could not be written ({:?})", tmp.display(), e.kind()))?;
-    file.metadata()
-        .map_err(|e| format!("{} could not be read ({:?})", tmp.display(), e.kind()))
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o644).open(path)
+        .map_err(|e| format!("{} could not be created ({:?})", path.display(), e.kind()))?;
+    finish_new(&mut file, path, 0o644, false, text).map(|_| ())
 }
 
 #[cfg(test)]

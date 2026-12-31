@@ -121,3 +121,69 @@ fn versioned_create_and_replace_detect_conflicts_and_track_published_version() {
     assert_eq!(fs::metadata(&path).expect("meta2").permissions().mode() & 0o777, 0o640);
     assert!(matches!(read_text_versioned(&path, 3), Err(ReadTextError::TooLarge(3))));
 }
+
+#[test]
+fn replace_and_create_preserve_non_utf8_parent_bytes() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let d = TestDir::new("non-utf8-parent");
+    let parent = d.path().join(OsStr::from_bytes(b"cfg-\xff-dir"));
+    let target = parent.join("mimeapps.list");
+    let v1 = create_file_versioned(&target, "initial\n").expect("create in non-utf8 parent");
+    assert_eq!(fs::read_to_string(&target).expect("read initial"), "initial\n");
+    assert_eq!(fs::read_dir(&parent).expect("dir after create").count(), 1);
+
+    let v2 = replace_file_versioned(&target, &v1, "updated\n", Some(0o600))
+        .expect("versioned replace in non-utf8 parent");
+    assert_eq!(fs::read_to_string(&target).expect("read updated"), "updated\n");
+    assert_eq!(v2.mode & 0o777, 0o600);
+    assert_eq!(fs::metadata(&target).expect("meta updated").permissions().mode() & 0o777, 0o600);
+    assert_eq!(fs::read_dir(&parent).expect("dir after versioned replace").count(), 1);
+
+    replace_file(&target, "plain\n").expect("replace_file in non-utf8 parent");
+    assert_eq!(fs::read_to_string(&target).expect("read plain"), "plain\n");
+    assert_eq!(fs::metadata(&target).expect("meta plain").permissions().mode() & 0o777, 0o600);
+    assert_eq!(fs::read_dir(&parent).expect("dir after replace_file").count(), 1);
+}
+
+#[test]
+fn create_file_versioned_publishes_atomically_and_cleans_temp_on_conflict() {
+    let d = TestDir::new("atomic-create");
+    let dir = d.dir("clean");
+    let target = dir.join("mimeapps.list");
+    let body = "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\n";
+
+    let ver = create_file_versioned(&target, body).expect("atomic absent create");
+    assert_eq!(fs::read_to_string(&target).expect("read published"), body);
+    let meta = fs::metadata(&target).expect("published meta");
+    let disk_mode = meta.permissions().mode() & 0o777;
+    assert_eq!(ver.mode & 0o777, disk_mode);
+    assert_eq!(disk_mode & 0o600, 0o600);
+    assert_eq!(disk_mode & 0o133, 0);
+    let (_, _, read_ver) = read_text_versioned(&target, 1024).expect("read version");
+    assert_eq!(ver, read_ver);
+    assert_eq!(fs::read_dir(&dir).expect("no stray temp files").count(), 1);
+
+    // Existing destination: returns Conflict, leaves original untouched, and removes temp file.
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).expect("mode 0600");
+    let before_ino = fs::metadata(&target).expect("before meta").ino();
+    let err = create_file_versioned(&target, "overwrite\n").expect_err("existing must conflict");
+    assert!(err.is_conflict(), "{err:?}");
+    let after_meta = fs::metadata(&target).expect("after meta");
+    assert_eq!(after_meta.ino(), before_ino);
+    assert_eq!(after_meta.permissions().mode() & 0o777, 0o600);
+    assert_eq!(fs::read_to_string(&target).expect("unchanged body"), body);
+    assert_eq!(fs::read_dir(&dir).expect("temp cleaned on conflict").count(), 1);
+
+    // Dangling symlink at destination: also conflicts without creating target or leaving temp files.
+    let link_dir = d.dir("dangling");
+    let link_path = link_dir.join("mimeapps.list");
+    let missing_target = link_dir.join("does-not-exist");
+    std::os::unix::fs::symlink(&missing_target, &link_path).expect("dangling symlink");
+    let link_err = create_file_versioned(&link_path, "payload\n").expect_err("dangling conflict");
+    assert!(link_err.is_conflict(), "{link_err:?}");
+    assert!(!missing_target.exists());
+    assert!(fs::symlink_metadata(&link_path).expect("link kept").file_type().is_symlink());
+    assert_eq!(fs::read_dir(&link_dir).expect("no temp in link_dir").count(), 1);
+}

@@ -60,6 +60,8 @@ fi
 echo ANSWERED >> "$GH123_ROOT/events.log"
 if [ "$GH123_CASE" = release ]; then
     printf '%s\n' org.example.Files.desktop
+elif [ "$GH123_CASE" = trash_mismatch ] && [ "$3" = x-scheme-handler/trash ]; then
+    printf '%s\n' org.gnome.Nautilus.desktop
 else
     printf '%s\n' com.thisisgm.flea.desktop
 fi"#,
@@ -75,7 +77,7 @@ fi"#,
         "busctl",
         r#"printf '%s\n' "$@" > "$GH123_ROOT/busctl.args"
 case "$GH123_CASE" in
-    ready|release) printf 'u 4\n' ;;
+    ready|release|trash_mismatch) printf 'u 4\n' ;;
     malformed) printf 's 4\n' ;;
     zero) printf 'u 0\n' ;;
     stalled) printf '%s\n' "$$" > "$GH123_ROOT/probe.pid"; exec /bin/sleep 30 ;;
@@ -159,7 +161,7 @@ fn isolated_completed() {
     assert_eq!(claim.claiming, case != "release");
     assert_eq!(claim.packaged, case != "uninstalled");
     let expected = match case.as_str() {
-        "ready" | "release" => None,
+        "ready" | "release" | "trash_mismatch" => None,
         "partial" => Some((Text::Key("settings.default.partly"), Role::Foreground)),
         "uninstalled" => Some((Text::Key("settings.default.uninstalled"), Role::Foreground)),
         "child_error" => Some((Text::data("routing refused"), Role::Error)),
@@ -198,8 +200,22 @@ fn isolated_completed() {
     } else {
         DESKTOP
     };
+    let expected_trash_handler = if case == "trash_mismatch" {
+        "org.gnome.Nautilus.desktop"
+    } else {
+        expected_handler
+    };
     assert_eq!(claim.handler, expected_handler);
-    assert_eq!(claim.trash_handler, expected_handler);
+    assert_eq!(claim.trash_handler, expected_trash_handler);
+    if case == "trash_mismatch" {
+        assert!(!claim.claimed());
+        let make_default = claim
+            .rows()
+            .into_iter()
+            .find(|row| row.id == "makeDefault")
+            .expect("makeDefault row");
+        assert!(!make_default.on);
+    }
     let child_failed = matches!(
         case.as_str(),
         "uninstalled" | "child_error" | "child_status"
@@ -291,6 +307,7 @@ macro_rules! cases {
 cases! {
     successful_restart_without_filechooser_retains_portal_note => "absent",
     ready_unsigned_version_completes_claim => "ready",
+    distinct_trash_handler_keeps_make_default_unchecked => "trash_mismatch",
     release_uses_the_same_readiness_path => "release",
     stopped_frontend_is_never_auto_started => "stopped",
     refused_restart_retains_portal_note => "refused",

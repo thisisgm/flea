@@ -287,46 +287,47 @@ fn malformed_claimed_tokens_reject_surgical_rollback() {
             Some(mixed_seed),
             None,
             "[Default Applications]\ninode/directory= com.thisisgm.flea.desktop; backup.desktop;\nx-scheme-handler/trash=com.thisisgm.flea.desktop;chosen.desktop;\ntext/plain=backup.desktop\n",
-            "folio.desktop",
+            &["folio.desktop"][..],
         ),
         (
             "absent-prefix-space-after-eq",
             None,
             None,
             "[Default Applications]\ninode/directory= com.thisisgm.flea.desktop\nx-scheme-handler/trash=com.thisisgm.flea.desktop\ntext/plain=backup.desktop\n",
-            "folio.desktop",
+            &["folio.desktop"][..],
         ),
         (
+            // xdg-mime 1.2.1 skips the padded first token to chosen.desktop; 1.1.3 falls back to folio.desktop.
             "present-prefix-space-after-eq",
             Some(present_seed),
             None,
             "[Default Applications]\ninode/directory= com.thisisgm.flea.desktop;chosen.desktop;\nx-scheme-handler/trash=com.thisisgm.flea.desktop;chosen.desktop;\ntext/plain=backup.desktop\n",
-            "chosen.desktop",
+            &["chosen.desktop", "folio.desktop"][..],
         ),
         (
             "present-prefix-interior-empty",
             Some(present_seed),
             Some(trash_hypr),
             "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;;chosen.desktop;\nx-scheme-handler/trash=com.thisisgm.flea.desktop;chosen.desktop;\ntext/plain=backup.desktop\n",
-            "com.thisisgm.flea.desktop",
+            &["com.thisisgm.flea.desktop"][..],
         ),
         (
             "absent-prefix-cr-on-claimed",
             None,
             None,
             "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\r\nx-scheme-handler/trash=com.thisisgm.flea.desktop\ntext/plain=backup.desktop\n",
-            "folio.desktop",
+            &["folio.desktop"][..],
         ),
         (
             "present-prefix-cr-on-claimed",
             Some(present_seed),
             Some(trash_hypr),
             "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;chosen.desktop\r\nx-scheme-handler/trash=com.thisisgm.flea.desktop;chosen.desktop;\ntext/plain=backup.desktop\n",
-            "com.thisisgm.flea.desktop",
+            &["com.thisisgm.flea.desktop"][..],
         ),
     ];
 
-    for (tag, seed, hypr_override, replacement, expect_dir) in cases {
+    for (tag, seed, hypr_override, replacement, allowed_dir) in cases {
         let (dir_def, trash_def, _) = run_swap_conflict_case(
             tag,
             seed,
@@ -334,7 +335,10 @@ fn malformed_claimed_tokens_reject_surgical_rollback() {
             hypr_override,
             replacement,
         );
-        assert_eq!(dir_def, expect_dir, "{tag}");
+        assert!(
+            allowed_dir.contains(&dir_def.as_str()),
+            "{tag}: expected inode/directory in {allowed_dir:?}, got {dir_def:?}"
+        );
         assert_eq!(trash_def, "com.thisisgm.flea.desktop", "{tag}");
     }
 }

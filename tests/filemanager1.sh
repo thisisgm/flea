@@ -344,14 +344,30 @@ RIVAL
 exit 0
 STUB
     # xdg-mime's own state, so the read-back defaults.rs makes has something honest to answer with.
-    cat > "$home/stubs/xdg-mime" <<STUB
+    cat > "$home/stubs/xdg-mime" <<'STUB'
 #!/bin/sh
-state="$home/mime-default"
-case "\$1 \$2" in
-  "query default") cat "\$state" 2>/dev/null; exit 0 ;;
-  "default "*) printf '%s' "\$2" > "\$state"; exit 0 ;;
+file="$XDG_CONFIG_HOME/mimeapps.list"
+nl='
+'
+case "$1" in
+  query)
+    [ "$2" = default ] || exit 1
+    [ -f "$file" ] || exit 0
+    while IFS== read -r k v; do
+      if [ "$k" = "$3" ]; then printf '%s\n' "${v%%;*}"; exit 0; fi
+    done < "$file"
+    ;;
+  default)
+    out="[Default Applications]$nl"
+    if [ -f "$file" ]; then
+      while IFS= read -r line; do
+        case "$line" in '[Default Applications]'|"$3="*) ;; *) out="$out$line$nl" ;; esac
+      done < "$file"
+    fi
+    printf '%s%s=%s\n' "$out" "$3" "$2" > "$file"
+    ;;
+  *) exit 1 ;;
 esac
-exit 1
 STUB
     chmod +x "$home/stubs/hyprctl" "$home/stubs/xdg-mime"
 }
