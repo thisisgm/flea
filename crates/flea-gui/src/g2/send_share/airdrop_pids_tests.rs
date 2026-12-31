@@ -1,6 +1,7 @@
 use super::*;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 // RAII guard so no spawned test child can ever survive an assertion failure or unwind.
 struct ChildGuard(Option<std::process::Child>);
@@ -322,53 +323,13 @@ fn a_stop_after_the_reap_never_signals_the_pids_next_owner() {
     );
 }
 
-#[test]
-fn l8_late_spawn_after_close_grace_escalates_to_sigkill() {
-    for fallback in [false, true] {
-        let mut pids = Pids::default();
-        let run = pids.claim(Proc::Radio, 1);
-        let (send, let_go) = std::sync::mpsc::channel();
-        pids.close_within(Duration::from_millis(100), move || {
-            Lease(send, "/nonexistent".into())
-        });
-        std::thread::sleep(Duration::from_millis(200));
-
-        let child = term_ignoring_shell();
-        let pid = child.id();
-        if fallback {
-            started_fallback(&run, pid);
-        } else {
-            started(&run, pid);
-        }
-
-        // Exercise real wait_and_reap concurrently while close_within waits on gone(&run).
-        let worker_run = run.clone();
-        let worker = std::thread::spawn(move || {
-            let mut child = child;
-            wait_and_reap_status(&worker_run, child.child_mut())
-        });
-
-        let released = let_go.recv_timeout(Duration::from_secs(3));
-        if released.is_err() {
-            // Reap unconditionally before asserting so zero fixture shells can leak on failure.
-            send_pid(pid, SIGKILL);
-        }
-        let status = worker.join().expect("wait_and_reap worker joined");
-        let exited = is_exited(&run);
-        // SAFETY: kill(pid, 0) checks liveness only and sends no signal.
-        let alive = unsafe { kill(pid as i32, 0) == 0 };
-        assert!(!alive, "fallback={fallback}: fixture shell survived reap");
-        assert!(
-            released.is_ok(),
-            "fallback={fallback}: radio lock must release after late-spawned child is SIGKILLed"
-        );
-        assert_eq!(status.and_then(|s| s.signal()), Some(SIGKILL));
-        assert!(exited, "fallback={fallback}: run must be marked exited");
-    }
-}
+#[path = "airdrop_pids_reap_tests.rs"]
+mod reap_tests;
 
 pub(in super::super) fn held_run(pids: &Pids, proc: Proc) -> Option<Held> {
-    pids.0[proc as usize].as_ref().map(|(_, run)| run.clone())
+    pids.live[proc as usize]
+        .as_ref()
+        .map(|(_, run)| run.clone())
 }
 
 pub(in super::super) fn force_pid_fallback(run: &Held, pid: u32) {

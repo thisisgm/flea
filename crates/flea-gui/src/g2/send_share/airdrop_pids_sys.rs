@@ -34,12 +34,52 @@ unsafe extern "C" {
     pub(super) fn waitid(kind: i32, id: u32, info: *mut std::ffi::c_void, options: i32) -> i32;
 }
 
+#[cfg(test)]
+type SignalHook = Box<dyn Fn(Option<i32>, Option<u32>, i32)>;
+
+#[cfg(test)]
+thread_local! {
+    static SIGNAL_HOOK: std::cell::RefCell<Option<SignalHook>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) struct SignalHookGuard;
+
+#[cfg(test)]
+impl Drop for SignalHookGuard {
+    fn drop(&mut self) {
+        SIGNAL_HOOK.with(|hook| {
+            *hook.borrow_mut() = None;
+        });
+    }
+}
+
+#[cfg(test)]
+pub(super) fn set_signal_hook(
+    callback: impl Fn(Option<i32>, Option<u32>, i32) + 'static,
+) -> SignalHookGuard {
+    SIGNAL_HOOK.with(|hook| {
+        *hook.borrow_mut() = Some(Box::new(callback));
+    });
+    SignalHookGuard
+}
+
 // SIGTERM lets `flea-airdrop radio up` give Wi-Fi back; a pidfd never names a reused pid, and a process already gone answers ESRCH.
 pub(super) fn terminate(pidfd: i32) {
     send(pidfd, SIGTERM);
 }
 
 pub(super) fn send(pidfd: i32, signum: i32) {
+    #[cfg(test)]
+    if SIGNAL_HOOK.with(|hook| {
+        if let Some(callback) = hook.borrow().as_ref() {
+            callback(Some(pidfd), None, signum);
+            return true;
+        }
+        false
+    }) {
+        return;
+    }
     // SAFETY: pidfd_send_signal takes the descriptor, the signal, a null info and no flags.
     unsafe {
         syscall(
@@ -57,6 +97,16 @@ pub(super) fn terminate_pid(pid: u32) {
 }
 
 pub(super) fn send_pid(pid: u32, signum: i32) {
+    #[cfg(test)]
+    if SIGNAL_HOOK.with(|hook| {
+        if let Some(callback) = hook.borrow().as_ref() {
+            callback(None, Some(pid), signum);
+            return true;
+        }
+        false
+    }) {
+        return;
+    }
     let Ok(pid) = i32::try_from(pid) else {
         return;
     };

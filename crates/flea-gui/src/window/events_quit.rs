@@ -26,10 +26,7 @@ impl Shell {
                 .update(cx, |source, _| source.stop_for_shutdown());
         }
         self.stop_for_app_quit();
-        if let Some(drain) = unlock {
-            drain.run_blocking();
-        }
-        crate::g2::device_rail::view::teardown_rollbacks();
+        crate::g2::device_rail::view::teardown_rollbacks_with(unlock);
     }
 
     // Platform quit closes each backend's stdin and lets go of it, so its EOF cleanup outlives this process.

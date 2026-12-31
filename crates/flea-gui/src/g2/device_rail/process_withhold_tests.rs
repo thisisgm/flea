@@ -114,6 +114,35 @@ fn l8_kill_retries_shortly_when_child_lock_is_contended_mid_spawn() {
     );
 }
 
+struct WorkerCleanupGuard<'a> {
+    control: Arc<Control>,
+    held: Option<std::sync::MutexGuard<'a, Option<u32>>>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+impl<'a> WorkerCleanupGuard<'a> {
+    fn release_held(&mut self) {
+        self.held.take();
+    }
+
+    fn join(&mut self) {
+        if let Some(worker) = self.worker.take() {
+            worker.join().unwrap();
+        }
+    }
+}
+
+impl Drop for WorkerCleanupGuard<'_> {
+    fn drop(&mut self) {
+        // Signals strictly through Control's synchronized child lock (zero signals once worker clears pid on reap).
+        self.control.kill();
+        self.held.take();
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
 #[test]
 fn l8_worker_kills_child_immediately_when_cancelled_during_spawn() {
     let output = Command::new("mktemp")
@@ -144,6 +173,11 @@ fn l8_worker_kills_child_immediately_when_cancelled_during_spawn() {
         run(Job::plain(&["sh", "-c", &script]), &control, &send);
         let _ = done_tx.send(());
     });
+    let mut cleanup = WorkerCleanupGuard {
+        control: handle.control.clone(),
+        held: Some(held),
+        worker: Some(worker),
+    };
 
     // Wait until the child has spawned while the worker is blocked waiting on `control.child()`.
     let started = Instant::now();
@@ -159,16 +193,6 @@ fn l8_worker_kills_child_immediately_when_cancelled_during_spawn() {
         );
         std::thread::sleep(Duration::from_millis(10));
     };
-    struct PidGuard(i32);
-    impl Drop for PidGuard {
-        fn drop(&mut self) {
-            if self.0 > 1 {
-                // SAFETY: kill(-pid, SIGKILL) cleans up our test child group on unexpected unwind.
-                unsafe { kill(-self.0, 9) };
-            }
-        }
-    }
-    let _pid_guard = PidGuard(pid);
 
     // Synchronize deterministically on the kill flag while PID publication is still held.
     let kill_started = Instant::now();
@@ -182,11 +206,24 @@ fn l8_worker_kills_child_immediately_when_cancelled_during_spawn() {
         "kill flag must be set before releasing PID publication"
     );
 
-    drop(held);
+    cleanup.release_held();
     done_rx
         .recv_timeout(Duration::from_secs(3))
         .expect("worker must exit promptly after post-spawn cancellation");
-    worker.join().unwrap();
+    cleanup.join();
+
+    // Verify dropping the cleanup guard after worker reap emits zero further signals.
+    let post_reap_signals = Arc::new(Mutex::new(Vec::new()));
+    let recorded = post_reap_signals.clone();
+    let _hook = set_signal_hook(move |signalled_pid| {
+        recorded.lock().unwrap().push(signalled_pid);
+    });
+    drop(cleanup);
+    assert!(
+        post_reap_signals.lock().unwrap().is_empty(),
+        "dropping test cleanup guard after worker reap must emit zero signals: {:?}",
+        *post_reap_signals.lock().unwrap()
+    );
 
     let mut events = Vec::new();
     while let Ok(event) = handle.events.try_recv() {

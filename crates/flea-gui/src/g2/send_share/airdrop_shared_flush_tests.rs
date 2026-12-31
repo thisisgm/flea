@@ -1,7 +1,9 @@
 use super::super::super::airdrop::Proc;
-use super::super::super::airdrop_pids::{reaped, Pids};
+use super::super::super::airdrop_pids::{force_kill, reaped, started, wait_and_reap_status, Pids};
 use super::super::*;
 use super::dir;
+use std::os::unix::process::ExitStatusExt;
+use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -151,4 +153,226 @@ fn l8_let_go_keeps_lock_on_flush_spawn_error_until_writes_and_run_finish() {
         }
         fx.claim_new_card();
     }
+}
+
+fn pump_until(
+    cx: &mut gpui::TestAppContext,
+    limit: Duration,
+    mut ready: impl FnMut() -> bool,
+) -> bool {
+    let started = Instant::now();
+    while started.elapsed() < limit {
+        cx.run_until_parked();
+        if ready() {
+            return true;
+        }
+        cx.advance_clock(Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    cx.run_until_parked();
+    ready()
+}
+
+struct TermIgnoringChild(Option<std::process::Child>);
+
+impl TermIgnoringChild {
+    fn spawn() -> Self {
+        let mut child = Command::new("sh")
+            .args([
+                "-c",
+                "trap '' TERM; echo ready; while :; do sleep 0.05; done",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("sh starts");
+        let mut ready = [0u8; 6];
+        std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut ready).unwrap();
+        Self(Some(child))
+    }
+
+    fn id(&self) -> u32 {
+        self.0.as_ref().expect("live test child").id()
+    }
+
+    fn child_mut(&mut self) -> &mut std::process::Child {
+        self.0.as_mut().expect("live test child")
+    }
+}
+
+impl Drop for TermIgnoringChild {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+#[gpui::test]
+fn l8_reaper_and_flush_spawn_failure_fall_back_to_background_executor_for_both_orders(
+    cx: &mut gpui::TestAppContext,
+) {
+    cx.scheduler().allow_parking();
+    let executor = cx.background_executor().clone();
+    for release_writer_first in [true, false] {
+        let tag = if release_writer_first {
+            "l6-reap-exec-w"
+        } else {
+            "l6-reap-exec-r"
+        };
+        let mut fx = GatedOwner::new(tag);
+        fx.owner.executor = Some(executor.clone());
+        let mut radio = fx.owner.let_go();
+        let flush_failed = Arc::new(AtomicBool::new(false));
+        let reap_failed = Arc::new(AtomicBool::new(false));
+        radio.fail_flush_spawn(flush_failed.clone());
+
+        let mut pids = Pids::default();
+        pids.fail_reap_spawn(reap_failed.clone());
+        let run = pids.claim(Proc::Radio, 1);
+        let close_started = Instant::now();
+        pids.close_with_executor(radio.executor(), move || radio.announced());
+        assert!(
+            close_started.elapsed() < Duration::from_millis(100),
+            "reaper fallback to BackgroundExecutor must not block caller"
+        );
+        assert!(
+            reap_failed.load(Ordering::SeqCst),
+            "injected reaper spawn failure must execute"
+        );
+        assert!(
+            pump_until(cx, Duration::from_secs(3), || {
+                flush_failed.load(Ordering::SeqCst)
+            }),
+            "BackgroundExecutor reaper fallback must invoke radio.announced() and hit flush fallback"
+        );
+        assert!(
+            fx.peer.probe().claim().is_none(),
+            "lock released while both writer and run were active under dual spawn failure"
+        );
+
+        if release_writer_first {
+            fx.release_writer();
+            for _ in 0..5 {
+                cx.advance_clock(Duration::from_millis(20));
+                cx.run_until_parked();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(
+                fx.peer.probe().claim().is_none(),
+                "lock released after writer finished while live run was still active"
+            );
+            reaped(&run);
+        } else {
+            reaped(&run);
+            for _ in 0..5 {
+                cx.advance_clock(Duration::from_millis(20));
+                cx.run_until_parked();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(
+                fx.peer.probe().claim().is_none(),
+                "lock released after run exited while queued state write was still gated"
+            );
+            fx.release_writer();
+        }
+
+        assert!(
+            pump_until(cx, Duration::from_secs(5), || fx.peer.claim("New Card")),
+            "peer must acquire lock once both queued writes and live run finish on BackgroundExecutor"
+        );
+        let seen = Shared::at(fx.root.clone()).probe().seen();
+        assert_eq!(
+            seen.card, "New Card",
+            "late owner state write overwrote peer after dual spawn-failure fallback"
+        );
+        fx.peer.release();
+    }
+}
+
+struct RunWorkerGuard {
+    run: super::super::super::airdrop_pids::Held,
+    worker: Option<std::thread::JoinHandle<Option<std::process::ExitStatus>>>,
+}
+
+impl RunWorkerGuard {
+    fn finish(&mut self) -> (bool, Option<std::process::ExitStatus>) {
+        let already_exited = super::super::super::airdrop_pids::tests::is_exited(&self.run);
+        if !already_exited {
+            force_kill(&self.run);
+        }
+        let status = self
+            .worker
+            .take()
+            .and_then(|worker| worker.join().ok())
+            .flatten();
+        (already_exited, status)
+    }
+}
+
+impl Drop for RunWorkerGuard {
+    fn drop(&mut self) {
+        if self.worker.is_some() {
+            let _ = self.finish();
+        }
+    }
+}
+
+#[gpui::test]
+fn l8_reaper_spawn_failure_still_escalates_sigterm_ignoring_run_on_executor(
+    cx: &mut gpui::TestAppContext,
+) {
+    cx.scheduler().allow_parking();
+    let executor = cx.background_executor().clone();
+    let mut fx = GatedOwner::new("l6-reap-esc");
+    fx.owner.executor = Some(executor.clone());
+    let mut radio = fx.owner.let_go();
+    let flush_failed = Arc::new(AtomicBool::new(false));
+    let reap_failed = Arc::new(AtomicBool::new(false));
+    radio.fail_flush_spawn(flush_failed.clone());
+
+    let mut pids = Pids::default();
+    pids.fail_reap_spawn(reap_failed.clone());
+    let run = pids.claim(Proc::Radio, 1);
+    let child = TermIgnoringChild::spawn();
+    started(&run, child.id());
+
+    let worker_run = run.clone();
+    let mut worker_guard = RunWorkerGuard {
+        run: run.clone(),
+        worker: Some(std::thread::spawn(move || {
+            let mut child = child;
+            wait_and_reap_status(&worker_run, child.child_mut())
+        })),
+    };
+
+    pids.close_within_with_executor(Duration::from_millis(120), radio.executor(), move || {
+        radio.announced()
+    });
+    assert!(reap_failed.load(Ordering::SeqCst));
+    assert!(pump_until(cx, Duration::from_secs(3), || {
+        flush_failed.load(Ordering::SeqCst)
+    }));
+    fx.release_writer();
+    cx.run_until_parked();
+    assert!(
+        fx.peer.probe().claim().is_none(),
+        "lock must stay held while SIGTERM-ignoring run is still alive"
+    );
+
+    let claimed = pump_until(cx, Duration::from_secs(5), || fx.peer.claim("New Card"));
+    let (exited_before_claim, status) = worker_guard.finish();
+    assert!(
+        claimed,
+        "BackgroundExecutor reaper fallback must escalate SIGTERM-ignoring run to SIGKILL and release lock"
+    );
+    assert!(
+        exited_before_claim,
+        "peer acquired lock while SIGTERM-ignoring child had not exited yet"
+    );
+    assert_eq!(status.and_then(|s| s.signal()), Some(9));
+    let seen = Shared::at(fx.root.clone()).probe().seen();
+    assert_eq!(seen.card, "New Card");
+    fx.peer.release();
 }

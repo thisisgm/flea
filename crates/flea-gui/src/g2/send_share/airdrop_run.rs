@@ -92,6 +92,7 @@ impl Shell {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         let (lines, heard) = async_channel::bounded::<Result<String, i32>>(16);
+        self.menu.providers.airdrop.shared.executor = Some(cx.background_executor().clone());
         let run = self.menu.providers.airdrop_pids.claim(proc, generation);
         let catalog = self.locale.catalog.clone();
         std::thread::spawn(move || {

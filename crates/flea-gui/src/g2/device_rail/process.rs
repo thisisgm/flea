@@ -12,9 +12,9 @@ use async_channel::{Receiver, Sender};
 use input::Input;
 use output::Pipe;
 pub(crate) use slot::Cancel;
-#[cfg(test)]
-pub use slot::KillProbe;
 pub use slot::Slot;
+#[cfg(test)]
+pub use slot::{HeldSpawn, KillProbe};
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::process::CommandExt;
@@ -157,6 +157,26 @@ impl Handle {
                 control: control.clone(),
             },
             send,
+            KillProbe(control),
+        )
+    }
+
+    /// A handle whose in-flight spawn guard remains held until the returned guard is dropped.
+    #[cfg(test)]
+    pub fn with_held_spawn() -> (Self, Sender<Event>, HeldSpawn, KillProbe) {
+        let (send, events) = async_channel::unbounded();
+        let control = Arc::<Control>::default();
+        *control
+            .spawning
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+        (
+            Self {
+                events,
+                control: control.clone(),
+            },
+            send,
+            HeldSpawn(control.clone()),
             KillProbe(control),
         )
     }

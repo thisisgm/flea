@@ -230,6 +230,10 @@ impl Shared {
 }
 
 impl LetGo {
+    pub(crate) fn executor(&self) -> Option<gpui::BackgroundExecutor> {
+        self.executor.clone()
+    }
+
     #[cfg(test)]
     pub(crate) fn fail_flush_spawn(&mut self, triggered: Arc<std::sync::atomic::AtomicBool>) {
         self.fail_flush_spawn = Some(triggered);

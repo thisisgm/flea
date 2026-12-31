@@ -382,3 +382,6 @@ fn l8_sole_window_close_completes_luks_lock_rollback_past_quit_timeout(cx: &mut 
         ["udisksctl", "lock", "--block-device", "/dev/sdb1"]
     );
 }
+
+#[path = "unlock_rollback_tests.rs"]
+mod rollback_tests;

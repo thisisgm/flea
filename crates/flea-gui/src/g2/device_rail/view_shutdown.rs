@@ -128,23 +128,35 @@ async fn drive_async(shared: SharedDrain) {
         drain.advance(proc, event);
     }
     let mut guard = shared.borrow_mut();
-    guard.drain = None;
+    let expired = guard.drain.take();
     guard.task = None;
     drop(guard);
+    drop(expired);
     prune_rollbacks();
 }
 
 /// Synchronously drains every active unlock rollback within its 5 s bound, independent of GPUI's 200 ms quit timeout.
 pub fn teardown_rollbacks() {
+    teardown_rollbacks_with(None);
+}
+
+/// Synchronously drains all registered rollbacks plus an optional direct quit drain in one shared event loop.
+pub fn teardown_rollbacks_with(extra: Option<RollbackDrain>) {
     let entries = ACTIVE_ROLLBACKS.with(|list| std::mem::take(&mut *list.borrow_mut()));
+    let mut drains = Vec::with_capacity(entries.len() + usize::from(extra.is_some()));
     for entry in entries {
-        // Cancel the async foreground task first so it unregisters its channel waiter before blocking drain starts.
+        // Cancel each async foreground task first so it unregisters its channel waiter before blocking drain starts.
         let task = entry.borrow_mut().task.take();
         drop(task);
-        let drain = entry.borrow_mut().drain.take();
-        if let Some(drain) = drain {
-            drain.run_blocking();
+        if let Some(drain) = entry.borrow_mut().drain.take() {
+            drains.push(drain);
         }
+    }
+    if let Some(drain) = extra {
+        drains.push(drain);
+    }
+    if !drains.is_empty() {
+        RollbackDrain::drain_batch_blocking(drains);
     }
 }
 
@@ -179,37 +191,58 @@ impl RollbackDrain {
         shared.borrow_mut().task = Some(task);
     }
 
-    /// Drains pending unmount-and-lock legs synchronously up to the 5 s rollback bound.
-    pub fn run_blocking(mut self) {
-        while let Some(proc) = active_proc(&self.handles) {
-            let Some(events) = self.handles[proc as usize]
-                .handle()
-                .map(|h| h.events.clone())
-            else {
-                break;
-            };
-            match events.try_recv() {
-                Ok(event) => {
-                    self.advance(proc, event);
+    /// Drains all active rollback legs concurrently in one shared loop up to each drain's 5 s bound.
+    fn drain_batch_blocking(mut drains: Vec<Self>) {
+        loop {
+            let mut idx = 0;
+            while idx < drains.len() {
+                let mut closed = false;
+                while let Some(proc) = active_proc(&drains[idx].handles) {
+                    let Some(events) = drains[idx].handles[proc as usize]
+                        .handle()
+                        .map(|h| h.events.clone())
+                    else {
+                        break;
+                    };
+                    match events.try_recv() {
+                        Ok(event) => drains[idx].advance(proc, event),
+                        Err(async_channel::TryRecvError::Empty) => break,
+                        Err(async_channel::TryRecvError::Closed) => {
+                            closed = true;
+                            break;
+                        }
+                    }
+                }
+                if active_proc(&drains[idx].handles).is_none() {
+                    drains.swap_remove(idx);
                     continue;
                 }
-                Err(async_channel::TryRecvError::Closed) => break,
-                Err(async_channel::TryRecvError::Empty) => {}
+                if closed || Instant::now() >= drains[idx].deadline {
+                    let mut expired = drains.swap_remove(idx);
+                    expired.expire_for_shutdown();
+                    continue;
+                }
+                idx += 1;
             }
-            let left = self.deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
+            if drains.is_empty() {
                 break;
             }
-            let wait = left.min(ROLLBACK_POLL_SLICE);
-            let next = future::block_on(future::or(async { Some(events.recv().await) }, async {
-                Timer::after(wait).await;
-                None
-            }));
-            match next {
-                Some(Ok(event)) => self.advance(proc, event),
-                Some(Err(_)) => break,
-                None => {}
+            let earliest = drains
+                .iter()
+                .map(|drain| drain.deadline.saturating_duration_since(Instant::now()))
+                .min()
+                .unwrap_or(Duration::ZERO);
+            if earliest.is_zero() {
+                continue;
             }
+            let wait = earliest.min(ROLLBACK_POLL_SLICE);
+            future::block_on(Timer::after(wait));
+        }
+    }
+
+    fn expire_for_shutdown(&mut self) {
+        for slot in &mut self.handles {
+            slot.kill_for_shutdown();
         }
     }
 }
@@ -217,7 +250,7 @@ impl RollbackDrain {
 impl Drop for RollbackDrain {
     fn drop(&mut self) {
         for slot in &mut self.handles {
-            slot.kill_for_shutdown();
+            slot.kill();
         }
     }
 }

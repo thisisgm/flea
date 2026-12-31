@@ -151,3 +151,20 @@ impl KillProbe {
         self.0.kill.load(Ordering::SeqCst)
     }
 }
+
+/// Test-only owned spawn guard that keeps `Control::spawning` active until dropped.
+#[cfg(test)]
+pub struct HeldSpawn(pub(super) Arc<Control>);
+
+#[cfg(test)]
+impl Drop for HeldSpawn {
+    fn drop(&mut self) {
+        let mut active = self
+            .0
+            .spawning
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *active = false;
+        self.0.spawn_done.notify_all();
+    }
+}

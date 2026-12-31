@@ -1,18 +1,20 @@
 //! Each AirDrop long run under its generation, held by a pidfd, so Stop signals only the run still current.
+#[path = "airdrop_pids_reap.rs"]
+mod reap;
 #[path = "airdrop_pids_sys.rs"]
 mod sys;
 use super::airdrop::Proc;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, Once, PoisonError};
-use std::time::{Duration, Instant};
-#[cfg(test)]
-use sys::kill;
+use std::time::Duration;
 pub(super) use sys::SIGTERM;
 use sys::{
     close, getpid, gettid, poll, raise, send, send_pid, signal, syscall, terminate, terminate_pid,
     tgkill, wait_all, waitid, PollFd, POLLIN, SIGHUP, SIGINT, SIGKILL, SIG_DFL, SLOTS,
     SYS_PIDFD_OPEN,
 };
+#[cfg(test)]
+use sys::{kill, set_signal_hook};
 
 // How long a quit or a SIGTERM waits for the CLI to release its lease before Flea goes on.
 pub const TEARDOWN: Duration = Duration::from_secs(5);
@@ -41,20 +43,30 @@ pub(crate) type Held = Arc<Mutex<Run>>;
 
 // The current run of each kind, then the radio a Stop sent into its give-back, held until its exit.
 #[derive(Default)]
-pub(crate) struct Pids([Option<(u64, Held)>; Proc::ALL.len()], Option<(u64, Held)>);
+pub(crate) struct Pids {
+    live: [Option<(u64, Held)>; Proc::ALL.len()],
+    stopping_radio: Option<(u64, Held)>,
+    #[cfg(test)]
+    fail_reap_spawn: Option<Arc<std::sync::atomic::AtomicBool>>,
+}
 
 impl Pids {
+    #[cfg(test)]
+    pub(crate) fn fail_reap_spawn(&mut self, triggered: Arc<std::sync::atomic::AtomicBool>) {
+        self.fail_reap_spawn = Some(triggered);
+    }
+
     // Claimed before the spawn, so a Stop that comes first still reaches the run.
     pub(super) fn claim(&mut self, proc: Proc, generation: u64) -> Held {
         let run = Held::default();
-        self.0[proc as usize] = Some((generation, run.clone()));
+        self.live[proc as usize] = Some((generation, run.clone()));
         run
     }
 
     pub(super) fn stop(&mut self, proc: Proc) {
-        if let Some((generation, held)) = self.0[proc as usize].take() {
+        if let Some((generation, held)) = self.live[proc as usize].take() {
             if proc == Proc::Radio {
-                self.1 = Some((generation, held.clone()));
+                self.stopping_radio = Some((generation, held.clone()));
             }
             let mut run = held.lock().unwrap_or_else(PoisonError::into_inner);
             run.stopped = true;
@@ -67,14 +79,19 @@ impl Pids {
     }
 
     pub(super) fn ended(&mut self, proc: Proc, generation: u64) {
-        if self.0[proc as usize]
+        if self.live[proc as usize]
             .as_ref()
             .is_some_and(|(held, _)| *held == generation)
         {
-            self.0[proc as usize] = None;
+            self.live[proc as usize] = None;
         }
-        if proc == Proc::Radio && self.1.as_ref().is_some_and(|(held, _)| *held == generation) {
-            self.1 = None;
+        if proc == Proc::Radio
+            && self
+                .stopping_radio
+                .as_ref()
+                .is_some_and(|(held, _)| *held == generation)
+        {
+            self.stopping_radio = None;
         }
     }
 }
@@ -262,7 +279,7 @@ fn gone(held: &Held) -> bool {
 }
 
 // Escalates to SIGKILL through the run's pidfd (or pid fallback) if SIGTERM did not exit it within its close grace.
-fn force_kill(held: &Held) {
+pub(super) fn force_kill(held: &Held) {
     let mut run = held.lock().unwrap_or_else(PoisonError::into_inner);
     run.escalated = true;
     if run.exited {
@@ -279,45 +296,57 @@ impl Pids {
     // A closing window signals its runs and goes on at once. What `leave` returns, the radio's lock, is held off this
     // thread until every run has exited, one already stopping included.
     pub(super) fn close<T: Send + 'static>(&mut self, leave: impl FnOnce() -> T + Send + 'static) {
-        self.close_within(CLOSE_GRACE, leave);
+        self.close_within_with_executor(CLOSE_GRACE, None, leave);
     }
 
-    fn close_within<T: Send + 'static>(
+    pub(super) fn close_with_executor<T: Send + 'static>(
+        &mut self,
+        executor: Option<gpui::BackgroundExecutor>,
+        leave: impl FnOnce() -> T + Send + 'static,
+    ) {
+        self.close_within_with_executor(CLOSE_GRACE, executor, leave);
+    }
+
+    #[cfg(test)]
+    pub(super) fn close_within<T: Send + 'static>(
         &mut self,
         grace: Duration,
         leave: impl FnOnce() -> T + Send + 'static,
     ) {
-        let mut runs: Vec<Held> = self.1.take().into_iter().map(|(_, run)| run).collect();
-        runs.extend(self.0.iter().flatten().map(|(_, run)| run.clone()));
+        self.close_within_with_executor(grace, None, leave);
+    }
+
+    pub(super) fn close_within_with_executor<T: Send + 'static>(
+        &mut self,
+        grace: Duration,
+        executor: Option<gpui::BackgroundExecutor>,
+        leave: impl FnOnce() -> T + Send + 'static,
+    ) {
+        let mut runs: Vec<Held> = self
+            .stopping_radio
+            .take()
+            .into_iter()
+            .map(|(_, run)| run)
+            .collect();
+        runs.extend(self.live.iter().flatten().map(|(_, run)| run.clone()));
         for proc in Proc::ALL {
             self.stop(proc);
         }
-        self.1 = None;
+        self.stopping_radio = None;
         if runs.is_empty() {
             drop(leave());
             return;
         }
-        let reaper = move || {
-            let held = leave();
-            let kill_at = Instant::now() + grace;
-            let mut killed = false;
-            while !runs.iter().all(gone) {
-                if !killed && Instant::now() >= kill_at {
-                    killed = true;
-                    for run in &runs {
-                        if !gone(run) {
-                            force_kill(run);
-                        }
-                    }
-                }
-                std::thread::sleep(REAP);
-            }
-            drop(held);
-        };
-        let spawned = std::thread::Builder::new().name("flea-airdrop-reap".into());
-        if let Err(error) = spawned.spawn(reaper) {
-            eprintln!("flea: AirDrop could not wait for its radio: {error}");
-        }
+        #[cfg(test)]
+        let fail_spawn = self.fail_reap_spawn.take();
+        reap::dispatch(
+            runs,
+            grace,
+            executor,
+            leave,
+            #[cfg(test)]
+            fail_spawn,
+        );
     }
 }
 

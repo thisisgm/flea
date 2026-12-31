@@ -39,7 +39,9 @@ impl Drop for Senders {
     // The radio's lock leaves with its runs, so no other window claims it while this one's still gives Wi-Fi back.
     fn drop(&mut self) {
         let radio = self.airdrop.shared.let_go();
-        self.airdrop_pids.close(move || radio.announced());
+        let executor = radio.executor();
+        self.airdrop_pids
+            .close_with_executor(executor, move || radio.announced());
     }
 }
 
