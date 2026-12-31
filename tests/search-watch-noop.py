@@ -98,9 +98,12 @@ def _defer_signals():
 
 def _cleanup_all():
     with _defer_signals():
-        for backend in list(_ACTIVE_BACKENDS):
-            backend.close()
         errors = []
+        for backend in list(_ACTIVE_BACKENDS):
+            try:
+                backend.close()
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                errors.append(exc)
         for root in list(_ACTIVE_SANDBOXES):
             try:
                 remove_sandbox(root)
@@ -180,10 +183,11 @@ class Backend:
                 for sig in (signal.SIGCONT, signal.SIGKILL):
                     with contextlib.suppress(OSError):
                         self.process.send_signal(sig)
-            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            try:
                 self.process.wait(timeout=10)
-            if self.process.poll() is not None:
-                _ACTIVE_BACKENDS.discard(self)
+            finally:
+                if self.process.poll() is not None:
+                    _ACTIVE_BACKENDS.discard(self)
 
     def read(self):
         for line in self.process.stdout:
@@ -449,10 +453,12 @@ def run(root, case):
             backend.send(c="searchquery", query="tag:work xyz-tagged", gen=2, count=40)
             backend.answer(1, gen=2)
     finally:
-        if backend is not None:
-            backend.close()
-        if blocked.exists():
-            _chmod_owner_rwx(blocked)
+        try:
+            if backend is not None:
+                backend.close()
+        finally:
+            if blocked.exists():
+                _chmod_owner_rwx(blocked)
 
 
 def main(argv=None):

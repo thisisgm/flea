@@ -735,6 +735,135 @@ class SearchWatchNoopCleanupTests(unittest.TestCase):
         self.assertNotIn(root_path, mod._ACTIVE_SANDBOXES)
         self.assertNotIn(root_abs, mod._VERIFIED_DIRS)
 
+    def test_backend_close_timeout_propagates_after_cleanup(self):
+        mod = load_module()
+        self.addCleanup(mod._ACTIVE_BACKENDS.clear)
+        self.addCleanup(mod._ACTIVE_SANDBOXES.clear)
+        self.addCleanup(mod._VERIFIED_DIRS.clear)
+
+        events = []
+
+        class FakeProcess:
+            def __init__(self, name, *, hang=False, wait_error=None):
+                self.name = name
+                self.hang = hang
+                self.wait_error = wait_error
+                self.alive = True
+                self.signals = []
+                self.wait_timeouts = []
+
+            def poll(self):
+                return None if self.alive else -signal.SIGKILL
+
+            def send_signal(self, sig):
+                self.signals.append(sig)
+                if not self.hang and self.wait_error is None and sig == signal.SIGKILL:
+                    self.alive = False
+
+            def wait(self, timeout=None):
+                self.wait_timeouts.append(timeout)
+                events.append((self.name, "wait", timeout))
+                if self.wait_error is not None:
+                    raise self.wait_error
+                if self.alive:
+                    raise subprocess.TimeoutExpired(
+                        cmd=["flea", "--backend"], timeout=timeout
+                    )
+                return -signal.SIGKILL
+
+        class OrderedBackend(mod.Backend):
+            def __init__(self, process, order):
+                self.process = process
+                self._order = order
+
+            def __hash__(self):
+                return self._order
+
+        lingering = OrderedBackend(FakeProcess("lingering", hang=True), 0)
+        mod._ACTIVE_BACKENDS.add(lingering)
+
+        with self.subTest("backend_close"):
+            with self.assertRaises(subprocess.TimeoutExpired) as ctx:
+                lingering.close()
+            self.assertEqual(ctx.exception.timeout, 10)
+            self.assertEqual(lingering.process.signals, [signal.SIGCONT, signal.SIGKILL])
+            self.assertEqual(lingering.process.wait_timeouts, [10])
+            self.assertIn(lingering, mod._ACTIVE_BACKENDS)
+
+        with self.subTest("sandbox_exit_on_close_timeout"):
+            ctx_root = None
+            with self.assertRaises(subprocess.TimeoutExpired):
+                with mod.Sandbox(dir=self.base) as root:
+                    ctx_root = root
+                    (root / "payload").write_text("x", encoding="utf-8")
+                    lingering.close()
+            self.assertIsNotNone(ctx_root)
+            self.assertFalse(ctx_root.exists(), f"leaked sandbox: {ctx_root}")
+            self.assertNotIn(ctx_root, mod._ACTIVE_SANDBOXES)
+
+        with self.subTest("cleanup_all"):
+            events.clear()
+            exiting = OrderedBackend(FakeProcess("exiting", hang=False), 1)
+            mod._ACTIVE_BACKENDS.add(exiting)
+            self.assertIs(list(mod._ACTIVE_BACKENDS)[0], lingering)
+
+            sandbox_ctx = mod.Sandbox(dir=self.base)
+            sandbox_root = sandbox_ctx.__enter__()
+            (sandbox_root / "payload").write_text("x", encoding="utf-8")
+            self.assertTrue(sandbox_root.exists())
+            self.assertIn(sandbox_root, mod._ACTIVE_SANDBOXES)
+
+            with self.assertRaises(subprocess.TimeoutExpired) as cleanup_ctx:
+                mod._cleanup_all()
+            self.assertEqual(cleanup_ctx.exception.timeout, 10)
+            self.assertEqual(
+                events,
+                [("lingering", "wait", 10), ("exiting", "wait", 10)],
+            )
+            self.assertEqual(exiting.process.signals, [signal.SIGCONT, signal.SIGKILL])
+            self.assertEqual(exiting.process.wait_timeouts, [10])
+            self.assertNotIn(exiting, mod._ACTIVE_BACKENDS)
+            self.assertIn(lingering, mod._ACTIVE_BACKENDS)
+            self.assertFalse(sandbox_root.exists(), f"leaked sandbox: {sandbox_root}")
+            self.assertNotIn(sandbox_root, mod._ACTIVE_SANDBOXES)
+            self.assertNotIn(os.path.abspath(str(sandbox_root)), mod._VERIFIED_DIRS)
+
+            lingering.process.hang = False
+            mod._cleanup_all()
+            self.assertEqual(mod._ACTIVE_BACKENDS, set())
+            self.assertEqual(mod._ACTIVE_SANDBOXES, set())
+
+        with self.subTest("oserror_propagates_after_cleanup"):
+            mod._ACTIVE_BACKENDS.clear()
+            mod._ACTIVE_SANDBOXES.clear()
+            mod._VERIFIED_DIRS.clear()
+            events.clear()
+            err_backend = OrderedBackend(
+                FakeProcess("errored", wait_error=OSError(errno.EIO, "wait failed")), 0
+            )
+            exiting2 = OrderedBackend(FakeProcess("exiting2", hang=False), 1)
+            mod._ACTIVE_BACKENDS.add(err_backend)
+            mod._ACTIVE_BACKENDS.add(exiting2)
+            self.assertIs(list(mod._ACTIVE_BACKENDS)[0], err_backend)
+
+            sandbox_root2 = mod.Sandbox(dir=self.base).__enter__()
+            (sandbox_root2 / "payload").write_text("x", encoding="utf-8")
+            with self.assertRaises(OSError) as err_ctx:
+                mod._cleanup_all()
+            self.assertEqual(err_ctx.exception.errno, errno.EIO)
+            self.assertEqual(
+                events,
+                [("errored", "wait", 10), ("exiting2", "wait", 10)],
+            )
+            self.assertNotIn(exiting2, mod._ACTIVE_BACKENDS)
+            self.assertIn(err_backend, mod._ACTIVE_BACKENDS)
+            self.assertFalse(sandbox_root2.exists(), f"leaked sandbox: {sandbox_root2}")
+            self.assertNotIn(sandbox_root2, mod._ACTIVE_SANDBOXES)
+            err_backend.process.wait_error = None
+            mod._cleanup_all()
+            self.assertEqual(mod._ACTIVE_BACKENDS, set())
+            self.assertEqual(mod._ACTIVE_SANDBOXES, set())
+
 
 if __name__ == "__main__":
     unittest.main()
