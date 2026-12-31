@@ -226,6 +226,23 @@ impl Source {
         std::mem::take(&mut *self.events.borrow_mut())
     }
 
+    pub(crate) fn has_events(&self) -> bool {
+        !self.events.borrow().is_empty()
+    }
+
+    pub(crate) fn readers_idle(&self) -> bool {
+        self.readers.iter().all(Task::is_ready)
+    }
+
+    pub(crate) fn startup_settled(&self) -> bool {
+        self.hostname_ready
+            && self.devices.first_answered
+            && self.listing.answered
+            && self.plugins_ready
+            && (self.watch.is_none() || self.devices.event_driven)
+            && self.readers_idle()
+    }
+
     /// PickerPlaces shares one GIO poll between its network rows and phones.
     pub fn mount_listing(&self) -> &str {
         &self.listing.text

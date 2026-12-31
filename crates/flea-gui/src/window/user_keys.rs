@@ -55,6 +55,12 @@ pub(crate) struct Join {
     pub(crate) goto: super::user_key_goto::Pending,
 }
 
+impl Join {
+    pub(crate) fn startup_settled(&self) -> bool {
+        self.watch.is_none() || self.stamp.is_some()
+    }
+}
+
 /// What a bound key runs in the listing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Bound {

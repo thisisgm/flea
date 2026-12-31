@@ -179,6 +179,7 @@ struct Map {
     settled: bool,
     first_frame_presented: bool,
     class: Option<(String, String)>,
+    pending_class: Option<(String, String)>,
     asked_fs: usize,
     // The held window last checked, so a window replaced in place is compared once.
     seen: Weak<Held>,
@@ -201,10 +202,26 @@ struct Map {
 }
 
 impl Map {
+    fn set_class(&mut self, path: &str, class: &str) {
+        if self
+            .pending_class
+            .as_ref()
+            .is_some_and(|(pending, _)| pending == path)
+        {
+            self.pending_class = None;
+        }
+        self.class = Some((path.into(), class.into()));
+    }
+
     fn class_for(&self, path: &str) -> Option<&str> {
         self.class
             .as_ref()
             .filter(|(answered, _)| answered == path)
+            .or_else(|| {
+                self.pending_class
+                    .as_ref()
+                    .filter(|(answered, _)| answered == path)
+            })
             .map(|(_, class)| class.as_str())
     }
 

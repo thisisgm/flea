@@ -4,13 +4,14 @@ use gpui::{Context, Window};
 
 impl Shell {
     /// The clipboard's claim on one backend event, ahead of every other reader: clip lines, its own paths answers and their refusals; an ended backend drops its watch.
+    /// Returns `None` when unclaimed, `Some(true)` when a frame is needed, or `Some(false)` for a no-op reply.
     pub(crate) fn clipboard_receive(
         &mut self,
         side: usize,
         event: &crate::backend::Event,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) -> Option<bool> {
         use crate::backend::Event;
         let pending = self.panes[side]
             .as_ref()
@@ -23,16 +24,18 @@ impl Shell {
                     self.refresh_sheet_sources(cx);
                 }
                 self.carry_source_ended(side, window, cx);
-                false
+                None
             }
-            Event::Producer(line) => return self.clipboard_line(side, line, window, cx),
+            Event::Producer(line) => return self.clipboard_line_effect(side, line, window, cx),
             Event::Paths(paths) => {
                 if !self.drag_paths(side, paths, window, cx)
                     && !self.carry_paths(side, paths, window, cx)
                 {
-                    return self.clipboard_paths(side, paths, window, cx);
+                    return self
+                        .clipboard_paths(side, paths, window, cx)
+                        .then_some(true);
                 }
-                true
+                Some(true)
             }
             Event::Refused {
                 operation, path, ..
@@ -40,13 +43,15 @@ impl Shell {
                 if !self.drag_paths_failed(side, window, cx)
                     && !self.carry_paths_failed(side, window, cx)
                 {
-                    return self.clipboard_paths_failed(side, window, cx);
+                    return self
+                        .clipboard_paths_failed(side, window, cx)
+                        .then_some(true);
                 }
-                true
+                Some(true)
             }
-            _ => false,
+            _ => None,
         };
-        if taken
+        if taken.is_some()
             && pending
             && self.panes[side]
                 .as_ref()
@@ -58,6 +63,7 @@ impl Shell {
     }
 
     /// A backend clip line; true when the Clipboard took it.
+    #[cfg(test)]
     pub(crate) fn clipboard_line(
         &mut self,
         side: usize,
@@ -65,11 +71,21 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.clipboard_line_effect(side, line, window, cx).is_some()
+    }
+
+    fn clipboard_line_effect(
+        &mut self,
+        side: usize,
+        line: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<bool> {
         if !line.contains(r#""t":"clip""#) {
-            return false;
+            return None;
         }
         let line = line.to_owned();
-        self.clipboard_run(
+        let (taken, visual) = self.clipboard_run_effect(
             side,
             Box::new(
                 move |board, i18n, backend, take, landing, wire, sink, owner| {
@@ -78,7 +94,8 @@ impl Shell {
             ),
             window,
             cx,
-        )
+        );
+        taken.then_some(visual)
     }
 
     /// A paths answer, claimed only while this side's take or Copy As holds the shared slot.

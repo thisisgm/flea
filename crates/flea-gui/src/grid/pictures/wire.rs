@@ -181,7 +181,14 @@ impl Shell {
     /// The `listed` line named its folder's storage class, so the first ask needs no fsinfo round trip.
     pub(crate) fn listed_class(&self, side: usize, path: &str, class: &str) {
         if let Some(pictures) = self.grid_pictures(side) {
-            pictures.class(path, class);
+            let pending = self.panes[side].as_ref().is_some_and(|host| {
+                host.pane.busy() && path == host.pane.place() && path != host.path
+            });
+            if pending {
+                pictures.pending_class(path, class);
+            } else {
+                pictures.class(path, class);
+            }
         }
     }
 
@@ -239,9 +246,28 @@ impl Shell {
             }
             _ => return false,
         };
-        crate::g2::plugins::emblems::record_folder_class(path, class, cx);
-        if let Some(pictures) = self.grid_pictures(side) {
-            pictures.class(path, class);
+        let target = self.panes[side].as_ref().and_then(|host| {
+            if path.is_empty() {
+                Some((host.path.as_str(), false))
+            } else if host.pane.busy() && path == host.pane.place() && path != &host.path {
+                Some((path.as_str(), true))
+            } else if path == &host.path {
+                Some((path.as_str(), false))
+            } else if path == host.pane.place() {
+                Some((path.as_str(), true))
+            } else {
+                None
+            }
+        });
+        if let Some((folder, pending)) = target {
+            crate::g2::plugins::emblems::record_folder_class(folder, class, cx);
+            if let Some(pictures) = self.grid_pictures(side) {
+                if pending {
+                    pictures.pending_class(folder, class);
+                } else {
+                    pictures.class(folder, class);
+                }
+            }
         }
         false
     }

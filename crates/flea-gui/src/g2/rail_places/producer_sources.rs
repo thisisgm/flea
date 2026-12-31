@@ -268,8 +268,8 @@ impl Producer {
                 request.event = Event::Recent(visits);
                 self.events.borrow_mut().push(request);
             }
+            cx.notify();
         }
-        cx.notify();
     }
 }
 

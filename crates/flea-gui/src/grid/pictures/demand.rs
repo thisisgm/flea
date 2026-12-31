@@ -195,7 +195,11 @@ impl Pictures {
     }
 
     pub(crate) fn class(&self, path: &str, class: &str) {
-        self.map.borrow_mut().class = Some((path.into(), class.into()));
+        self.map.borrow_mut().set_class(path, class);
+    }
+
+    pub(crate) fn pending_class(&self, path: &str, class: &str) {
+        self.map.borrow_mut().pending_class = Some((path.into(), class.into()));
     }
 
     // The settle fired: Thumbs.plan over the visible rows, cancelling what left them and asking what never was.

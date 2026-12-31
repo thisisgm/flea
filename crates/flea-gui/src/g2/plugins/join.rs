@@ -80,14 +80,17 @@ impl Shell {
                 shell.plugin_rail_poll(cx);
                 shell.plugin_file_icons_sync(window, cx);
                 shell.plugin_emblems_sync(window, cx);
-                shell.plugin_places_changed(cx);
+                let failed_place = shell.plugin_places_changed(cx);
                 shell.refresh_menu(window, cx);
-                cx.notify();
+                if failed_place {
+                    cx.notify();
+                }
             }));
         self.settings.plugins.airdrop_enabled = airdrop_enabled(host.read(cx));
         self.plugins.tailnet = host.read(cx).tailnet.peers.clone();
         self.plugins.host = Some(host);
         self.rail_tail(cx);
+        self.plugin_rail_poll(cx);
         self.plugin_file_icons_sync(window, cx);
         self.plugin_emblems_sync(window, cx);
         self.user_keys_changed(window, cx);

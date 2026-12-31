@@ -2,6 +2,47 @@
 use super::*;
 
 impl Shell {
+    /// Archive format probe reply; returns `Some(true)` if an open menu on this side refreshed, `Some(false)` if only cached facts updated.
+    pub(crate) fn archive_formats_line(
+        &mut self,
+        side: usize,
+        line: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<bool> {
+        if !line.contains("\"t\":\"formats\"") {
+            return None;
+        }
+        let reply = jsondoc::parse(line).ok()?;
+        if text(&reply, "t") != "formats" {
+            return None;
+        }
+        let extract = reply.get("extract");
+        let flag =
+            |key: &str| extract.and_then(|e| e.get(key)).and_then(Json::as_bool) == Some(true);
+        let formats = &mut self.operations.archive.formats[side];
+        formats.known = true;
+        formats.archive = reply
+            .get("archive")
+            .and_then(Json::as_array)
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(Json::as_str)
+            .map(str::to_owned)
+            .collect();
+        formats.caps = archive::Caps {
+            seven_zip: flag("sevenZip"),
+            zip: flag("zip"),
+            archive: flag("archive"),
+        };
+        let refreshed = self.menu.captured.as_ref().is_some_and(|c| c.side == side);
+        if refreshed {
+            self.archive_menu_context(side);
+            self.refresh_menu(window, cx);
+        }
+        Some(refreshed)
+    }
+
     /// The archive and flash reply lines; true when this host took the line.
     pub(crate) fn archive_line(
         &mut self,
@@ -10,10 +51,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !line.contains("\"t\":\"formats\"")
-            && !line.contains("\"t\":\"archivedone\"")
-            && !line.contains("\"t\":\"flash")
-        {
+        if self.archive_formats_line(side, line, window, cx).is_some() {
+            return true;
+        }
+        if !line.contains("\"t\":\"archivedone\"") && !line.contains("\"t\":\"flash") {
             return false;
         }
         let Ok(reply) = jsondoc::parse(line) else {
@@ -23,33 +64,6 @@ impl Shell {
         let kind = text(&reply, "t").to_owned();
         let flash_side = self.operations.archive.flash_side == side;
         let effects = match kind.as_str() {
-            // Sample input: {"t":"formats","archive":["zip","tar","7z"],"extract":{"archive":true,"sevenZip":true,"zip":true}}.
-            "formats" => {
-                let extract = reply.get("extract");
-                let flag = |key: &str| {
-                    extract.and_then(|e| e.get(key)).and_then(Json::as_bool) == Some(true)
-                };
-                let formats = &mut self.operations.archive.formats[side];
-                formats.known = true;
-                formats.archive = reply
-                    .get("archive")
-                    .and_then(Json::as_array)
-                    .unwrap_or(&[])
-                    .iter()
-                    .filter_map(Json::as_str)
-                    .map(str::to_owned)
-                    .collect();
-                formats.caps = archive::Caps {
-                    seven_zip: flag("sevenZip"),
-                    zip: flag("zip"),
-                    archive: flag("archive"),
-                };
-                if self.menu.captured.as_ref().is_some_and(|c| c.side == side) {
-                    self.archive_menu_context(side);
-                    self.refresh_menu(window, cx);
-                }
-                return true;
-            }
             "archivedone" => {
                 let verified = reply.get("verified").and_then(Json::as_bool) != Some(false);
                 self.archive_done(side, &wire::parse_archivedone(&reply), verified, window, cx)

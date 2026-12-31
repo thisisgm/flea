@@ -301,6 +301,14 @@ impl Producer {
         std::mem::take(&mut *self.events.borrow_mut())
     }
 
+    pub(crate) fn has_events(&self) -> bool {
+        !self.events.borrow().is_empty()
+    }
+
+    pub(crate) fn is_loaded(&self) -> bool {
+        self.loaded
+    }
+
     pub(crate) fn entry(&self, index: usize) -> Option<RailEntry> {
         self.entry_at(index).cloned()
     }

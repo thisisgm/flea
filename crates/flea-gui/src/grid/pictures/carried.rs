@@ -46,6 +46,13 @@ impl Map {
         self.clear();
         self.listing = held.listing;
         self.path = path.to_owned();
+        if let Some(pending) = self
+            .pending_class
+            .take()
+            .filter(|(answered, _)| answered == path)
+        {
+            self.class = Some(pending);
+        }
         self.restore_records(held, kept);
         self.sweep_faded();
     }

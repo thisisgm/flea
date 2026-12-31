@@ -69,11 +69,12 @@ impl Shell {
         (*step == crate::window::navigate::Step::Up && root).then_some(Ok(false))
     }
 
-    pub(crate) fn plugin_places_changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn plugin_places_changed(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(service) = self.plugins.host.as_ref() else {
-            return;
+            return false;
         };
         let service = service.read(cx);
+        let mut changed = false;
         for pane in self.panes.iter_mut().flatten() {
             let Some((id, _)) = path(pane.pane.place()) else {
                 continue;
@@ -82,8 +83,10 @@ impl Shell {
                 pane.pane
                     .fail("backend", "", "Plugin is unavailable.", 0, pane.pane.now());
                 pane.changed(&self.locale);
+                changed = true;
             }
         }
+        changed
     }
     pub(crate) fn plugin_place_routes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(host) = self.plugins.host.clone() else {

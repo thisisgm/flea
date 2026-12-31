@@ -189,6 +189,10 @@ impl Shell {
             return;
         };
         if !visible || host.stopped || host.pane.state.search {
+            if !host.stopped && !host.pane.state.search && !host.pane.busy() {
+                let class = self.surfaces[side].filesystem.accepted_class(&host.path);
+                host.sizes.sync_path_class(&host.path, class);
+            }
             host.sizes.cancel(backend);
             host.sizes.discard_cancelled(&mut host.list.borrow_mut());
             return;
@@ -244,7 +248,7 @@ impl Shell {
             state.relisted(&host.pane, &host.path, cx.background_executor().now());
             state.cancel(backend);
             if state.path != host.path {
-                state.class = None;
+                state.sync_path_class(&host.path, None);
             }
             state.sizes = carried.unwrap_or_default();
             state.path = host.path.clone();
@@ -257,12 +261,17 @@ impl Shell {
         if host.pane.busy() {
             return;
         }
+        let class = self.surfaces[side].filesystem.accepted_class(&host.path);
+        state.adopt_class(&host.path, class);
         if !state.asked_fs {
-            if let Err(error) = backend.list_details(r#"{"c":"fsinfo"}"#) {
+            if self.surfaces[side].filesystem.requested(&host.pane) {
+                state.asked_fs = true;
+            } else if let Err(error) = backend.list_details(r#"{"c":"fsinfo"}"#) {
                 host.record_error(error, &self.locale);
                 return;
+            } else {
+                state.asked_fs = true;
             }
-            state.asked_fs = true;
         }
         if state.key.as_ref() == Some(&key) {
             return;

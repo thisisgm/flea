@@ -11,8 +11,8 @@ use flea_gui::{
     },
 };
 use gpui::{
-    div, prelude::*, px, size, AnyWindowHandle, AppContext, Context, Keystroke, Render, Window,
-    WindowAppearance,
+    div, prelude::*, px, size, AnyWindowHandle, AppContext, Context, Entity, Keystroke, Render,
+    Window, WindowAppearance,
 };
 use gpui_devtools::{
     inspect::Session,
@@ -134,9 +134,9 @@ fn audit_shell_matrix(root: &Path) -> TestResult {
             cx.set_global(theme);
             cx.set_reduce_motion(true);
         })?;
-        let window = open_shell(&mut host, root)?;
+        let (window, shell) = open_shell(&mut host, root)?;
         host.set_appearance(window, appearance)?;
-        wait_for_listing(&mut host, window)?;
+        wait_for_listing(&mut host, window, &shell)?;
         for (width, height) in [(1080., 700.), (560., 720.)] {
             host.resize(window, size(px(width), px(height)))?;
             let case = format!("{name} {width}x{height}");
@@ -162,12 +162,12 @@ fn audit_shell_matrix(root: &Path) -> TestResult {
                 );
             }
         }
-        record_shell_interaction(&mut host, window)?;
+        record_shell_interaction(&mut host, window, &shell)?;
     }
     Ok(())
 }
 
-fn open_shell(host: &mut Host, root: &Path) -> TestResult<AnyWindowHandle> {
+fn open_shell(host: &mut Host, root: &Path) -> TestResult<(AnyWindowHandle, Entity<Shell>)> {
     let home = root.join("files");
     let launch = Launch::resolve(
         Settings::from_json(flea::uistate::from_file(r#"{"view":"list"}"#)),
@@ -179,27 +179,34 @@ fn open_shell(host: &mut Host, root: &Path) -> TestResult<AnyWindowHandle> {
         catalog: Arc::new(test_catalogs::english()),
     };
     let (_sender, events) = async_channel::bounded(1);
-    Ok(host.open(size(px(1080.), px(700.)), |window, cx| {
+    let mut handle = None;
+    let window = host.open(size(px(1080.), px(700.)), |window, cx| {
         window.set_rem_size(Typeface::omarchy_default().body);
         let shell = cx.new(|cx| Shell::new(launch, locale, events, window, cx));
+        handle = Some(shell.clone());
         cx.new(|_| Root { shell })
-    })?)
+    })?;
+    Ok((window, handle.expect("opened shell entity")))
 }
 
-fn wait_for_listing(host: &mut Host, window: AnyWindowHandle) -> TestResult {
+fn wait_for_listing(host: &mut Host, window: AnyWindowHandle, shell: &Entity<Shell>) -> TestResult {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         host.settle()?;
-        if host
+        let painted = host
             .tree(window)?
             .nodes
             .iter()
-            .any(|node| node.name.as_deref() == Some(FIXTURE_FILE))
-        {
+            .any(|node| node.name.as_deref() == Some(FIXTURE_FILE));
+        let settled = host.read(|cx| shell.read(cx).startup_settled(0, cx));
+        if painted && settled {
             return Ok(());
         }
         if Instant::now() >= deadline {
-            return Err(io::Error::other("the Shell did not paint the fixture file").into());
+            return Err(io::Error::other(
+                "the Shell did not finish painting the fixture listing and filesystem facts",
+            )
+            .into());
         }
         thread::yield_now();
     }
@@ -257,7 +264,40 @@ fn audit_frame(host: &mut Host, window: AnyWindowHandle, case: &str) -> TestResu
     Ok(())
 }
 
-fn record_shell_interaction(host: &mut Host, window: AnyWindowHandle) -> TestResult {
+fn wait_for_path_queries(host: &mut Host, shell: &Entity<Shell>) -> TestResult {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        host.settle()?;
+        if host.read(|cx| shell.read(cx).path_queries_idle(0)) {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::other("address bar jump queries did not settle").into());
+        }
+        thread::yield_now();
+    }
+}
+
+fn wait_for_startup_settled(host: &mut Host, shell: &Entity<Shell>) -> TestResult {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        host.settle()?;
+        if host.read(|cx| shell.read(cx).startup_settled(0, cx)) {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::other("startup services did not settle").into());
+        }
+        thread::yield_now();
+    }
+}
+
+fn record_shell_interaction(
+    host: &mut Host,
+    window: AnyWindowHandle,
+    shell: &Entity<Shell>,
+) -> TestResult {
+    wait_for_startup_settled(host, shell)?;
     host.set_inspected(false)?;
     let mut tape = FrameTape::with_capacity(3);
     let edit_path = Keystroke::parse("ctrl-l")?;
@@ -265,8 +305,8 @@ fn record_shell_interaction(host: &mut Host, window: AnyWindowHandle) -> TestRes
     host.record(window, &mut tape, |window, cx| {
         window.dispatch_keystroke(edit_path, cx);
     })?;
-    // Drain updates the address field scheduled during the first dirty frame.
-    host.settle()?;
+    // Drain updates and backend jump replies scheduled by opening the address field.
+    wait_for_path_queries(host, shell)?;
     host.record(window, &mut tape, |_, _| {})?;
     let [idle, dirty, settled] = tape.steps() else {
         panic!("expected three tape steps");
@@ -281,6 +321,18 @@ fn record_shell_interaction(host: &mut Host, window: AnyWindowHandle) -> TestRes
         "{dirty:?}"
     );
     assert_eq!((idle.allocs, settled.allocs), (0, 0));
+    // Verify a spurious dirty event injected after startup_settled is still detected by FrameTape.
+    let mut probe = FrameTape::with_capacity(1);
+    host.record(window, &mut probe, |_, cx| {
+        shell.update(cx, |_, cx| cx.notify());
+    })?;
+    let [spurious] = probe.steps() else {
+        panic!("expected one probe step");
+    };
+    assert!(
+        spurious.drew,
+        "injected spurious dirty after startup_settled must draw: {spurious:?}"
+    );
     host.set_inspected(true)?;
     assert!(host
         .tree(window)?

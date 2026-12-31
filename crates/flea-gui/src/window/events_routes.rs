@@ -17,10 +17,17 @@ impl Shell {
         line: String,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> super::effect::Effect {
+        if let Some(refreshed) = self.archive_formats_line(side, &line, window, cx) {
+            return if refreshed {
+                super::effect::Effect::Frame
+            } else {
+                super::effect::Effect::Sheet
+            };
+        }
         self.slow_line(&line, cx);
         if self.open_with_line(side, &line, cx) || self.fileops_line(side, &line, window, cx) {
-            return;
+            return super::effect::Effect::Frame;
         }
         let menu_taken = self.menu_reply(side, &line, window, cx);
         if let Some(parsed) = flea::ui_logic_file_ops::parse(&line) {
@@ -33,6 +40,7 @@ impl Shell {
         if !menu_taken {
             cx.emit(crate::g2::context_menus::join::ProducerReply { side, line });
         }
+        super::effect::Effect::Frame
     }
 
     pub(super) fn route_surface_event(
@@ -41,14 +49,24 @@ impl Shell {
         event: &Event,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
-        self.opener_wire(side, event, window, cx)
+    ) -> Option<super::effect::Effect> {
+        if self.opener_wire(side, event, window, cx)
             || self.quick_look_line(side, event, window, cx)
             || self.selection_preview_event(side, event, window, cx)
             || self.grid_pictures_event(side, event, window, cx)
             || self.provider_event(side, event, window, cx)
-            || self.clipboard_receive(side, event, window, cx)
-            || self.nearby_event(side, event, window, cx)
+        {
+            return Some(super::effect::Effect::Frame);
+        }
+        if let Some(visual) = self.clipboard_receive(side, event, window, cx) {
+            return Some(if visual {
+                super::effect::Effect::Frame
+            } else {
+                super::effect::Effect::Sheet
+            });
+        }
+        self.nearby_event(side, event, window, cx)
+            .then_some(super::effect::Effect::Frame)
     }
 
     // A Trash line goes to the operation view first when one is open, then to the Trash pane.

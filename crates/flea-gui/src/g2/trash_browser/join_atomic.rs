@@ -65,6 +65,9 @@ impl Shell {
         let Some(host) = &mut self.trash else {
             return;
         };
+        if host.presentation.stage == Stage::Closed && self.slots.covers[host.side].is_none() {
+            return;
+        }
         let pane = host.pane.read(cx);
         let paint = pane.paint.borrow();
         let row = paint.board.row_h;

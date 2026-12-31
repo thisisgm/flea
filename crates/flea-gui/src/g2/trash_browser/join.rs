@@ -329,10 +329,12 @@ impl Shell {
         let Some(host) = &self.trash else {
             return;
         };
-        let (pane, side) = (host.pane.clone(), host.side);
-        let backend_side = host.backend_side;
+        let (pane, side, backend_side) = (host.pane.clone(), host.side, host.backend_side);
+        let stage_before = host.presentation.stage;
         let effects = std::mem::take(&mut *host.effects.borrow_mut());
+        let mut dirty = false;
         for effect in effects {
+            dirty |= !matches!(effect, Effect::Count(_));
             match effect {
                 Effect::Focus => self.focus_side = side,
                 Effect::Send(line) => {
@@ -367,32 +369,30 @@ impl Shell {
                 Effect::Swept(day) => self.record_trash_sweep(day, window, cx),
             }
         }
-        if self
-            .trash
-            .as_ref()
-            .is_some_and(|host| host.card_token.is_some())
+        if self.trash.as_ref().is_some_and(|h| h.card_token.is_some())
             && !pane.read(cx).view().confirming
         {
             self.trash_card(None, window, cx);
+            dirty = true;
         }
         let opened = pane.read(cx).view().opened;
         self.sync_trash_presentation(window, cx);
         let host = self.trash.as_mut().expect("mounted");
+        dirty |= opened || host.presentation.stage != stage_before;
         if !pane.read(cx).interaction_held()
             && host.presentation.stage != super::presentation::Stage::Holding
             && let Some(total) = host.pending_count.take()
         {
+            dirty |= host.count != total;
             host.count = total;
             cx.emit(TrashEvent::Count(total));
         }
         if !opened {
-            self.trash
-                .as_ref()
-                .expect("mounted")
-                .menu
-                .borrow_mut()
-                .close();
+            let host = self.trash.as_ref().expect("mounted");
+            host.menu.borrow_mut().close();
         }
-        cx.notify();
+        if dirty {
+            cx.notify();
+        }
     }
 }

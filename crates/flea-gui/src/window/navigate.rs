@@ -172,7 +172,7 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
-        self.surfaces[side].filesystem.enter(&host.path);
+        Self::enter_filesystem(host, &mut self.surfaces[side].filesystem);
         if host.path != before && !host.pane.busy() {
             crate::g2::plugins::custom_icons::refresh_folders(&host.path, cx);
         }

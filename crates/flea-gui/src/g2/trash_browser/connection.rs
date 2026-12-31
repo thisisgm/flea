@@ -10,6 +10,7 @@ impl TrashPane {
             let started = cx.background_executor().spawn(async move { start() }).await;
             let Ok((_monitor, heard)) = started else {
                 let _ = this.update(cx, |pane, cx| {
+                    pane.heard_count.get_or_insert(0);
                     pane.outside
                         .monitor_failed(pane.catalog.tr("trash.monitor.watch_failed"));
                     cx.notify();
@@ -21,6 +22,9 @@ impl TrashPane {
                     break;
                 }
             }
+            let _ = this.update(cx, |pane, _| {
+                pane.heard_count.get_or_insert(0);
+            });
         }));
     }
 

@@ -1,6 +1,16 @@
 //! The NETWORK rows: the gio listing polled while the rail polls, joined with mountinfo and saved places off the UI thread.
 use super::*;
 
+impl Network {
+    pub(crate) fn tasks_idle(&self) -> bool {
+        self.tasks.iter().all(Task::is_ready)
+    }
+
+    pub(crate) fn startup_settled(&self) -> bool {
+        self.built && self.tasks_idle()
+    }
+}
+
 impl Shell {
     /// Network and device rows consume the same complete gio listing, including its timeout verdict.
     pub(super) fn network_sync_mounts(&mut self, cx: &mut Context<Self>) {

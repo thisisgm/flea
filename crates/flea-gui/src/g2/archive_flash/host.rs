@@ -182,7 +182,9 @@ impl Shell {
             return;
         }
         self.operations.archive.formats[side].asked = true;
-        self.archive_send(side, "{\"c\":\"formats\",\"id\":1}".into(), cx);
+        if !self.archive_send(side, "{\"c\":\"formats\",\"id\":1}".into(), cx) {
+            self.operations.archive.formats[side].asked = false;
+        }
     }
 
     fn archive_menu_close(&mut self, side: usize, menu: u64, cx: &mut Context<Self>) {

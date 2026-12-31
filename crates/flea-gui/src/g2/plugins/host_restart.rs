@@ -85,6 +85,7 @@ impl Host {
         if self.backend.is_none() {
             return;
         }
+        self.initial_list_pending = false;
         self.ready.clear();
         self.answers.clear();
         self.last_file_icons.clear();
@@ -111,6 +112,7 @@ impl Host {
         let Some(backend) = self.launch() else {
             return false;
         };
+        self.initial_list_pending = true;
         self.attach(backend, cx);
         true
     }

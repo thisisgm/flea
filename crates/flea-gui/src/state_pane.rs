@@ -92,6 +92,8 @@ impl Shell {
                     side as u64,
                     &crate::g2::file_clipboard::join::PaneWire(Some(&backend)),
                 );
+                #[cfg(not(test))]
+                self.surfaces[side].filesystem.note_requested(&host.pane);
                 host.backend = Some(backend);
             }
             Err(error) => {
