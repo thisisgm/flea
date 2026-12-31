@@ -264,11 +264,16 @@ pub(super) fn render_rows(
         slots_hash = (slots_hash ^ word).wrapping_mul(0x100000001b3);
     }
     slots_hash = (slots_hash ^ (painted_slots.len() as u64)).wrapping_mul(0x100000001b3);
-    let status_covered = overlay_covers_row(overlay, lines)
-        || m.deletion.is_some()
+    let modal_card_open = m.deletion.is_some()
         || m.combining.card.is_some()
         || m.converting.card.is_some()
         || m.printing.card.is_some();
+    let question = m
+        .prompts
+        .question
+        .as_ref()
+        .filter(|_| !modal_card_open && !overlay_covers_row(overlay, lines))
+        .map(|q| q.id);
     let meta = SurfaceMeta {
         cursor: drew_cursor,
         marked: drew_marked,
@@ -279,9 +284,7 @@ pub(super) fn render_rows(
         delete: (!quicklook)
             .then(|| m.deletion.as_ref().map(|d| (m.action_id, d.token)))
             .flatten(),
-        question: (!status_covered)
-            .then(|| m.prompts.question.as_ref().map(|q| q.id))
-            .flatten(),
+        question,
     };
     (caret, meta)
 }

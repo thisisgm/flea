@@ -1,3 +1,6 @@
+#[path = "enter_once_r16_tests.rs"]
+mod r16;
+
 use crate::jsondoc;
 use crate::tui::{
     action_key_tests::{drain, listing},
