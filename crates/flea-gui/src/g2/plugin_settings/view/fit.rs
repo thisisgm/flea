@@ -3,7 +3,7 @@ use super::PluginsPane;
 use crate::controls::{even_px, SegmentedTrack};
 use crate::g2::plugin_settings::dropdown::{look, Look};
 use crate::g2::plugin_settings::mark::{chevron_bearing, metrics as m};
-use crate::g2::settings_pages::wrap::label::elide_wrapped_text;
+use crate::g2::settings_pages::wrap::{label::elide_wrapped_text, wrapped_line_count};
 use crate::g2::status_feedback::caption::{heading_for, tracking_for};
 use flea::ui_logic_plugin_settings::pages::Row;
 use gpui::{FontWeight, Pixels, TextRun, Window};
@@ -162,9 +162,23 @@ impl PluginsPane {
                                 MENU_VALUE_MAX_LINES,
                                 window,
                             );
-                            if elided_label.is_some() || elided_value.is_some() {
+                            let value_lines = labels
+                                .iter()
+                                .take(values.len())
+                                .map(|text| {
+                                    wrapped_line_count(
+                                        text,
+                                        &self.input_typeface.font,
+                                        self.input_typeface.caption,
+                                        col_w,
+                                        window,
+                                    )
+                                    .min(MENU_VALUE_MAX_LINES)
+                                })
+                                .fold(1usize, usize::max);
+                            if elided_label.is_some() || elided_value.is_some() || value_lines > 1 {
                                 self.bounded_choice_text
-                                    .insert(index, (elided_label, elided_value));
+                                    .insert(index, (elided_label, elided_value, value_lines));
                             }
                         }
                     }
@@ -190,10 +204,7 @@ impl PluginsPane {
                         }
                     } else {
                         let value_w = self.body_width(value, window);
-                        if label_w > label_cap
-                            || label_w + gap + value_w.min(min_value) > avail
-                            || (label_w + gap + value_w > avail && value_w <= avail)
-                        {
+                        if label_w > label_cap || label_w + gap + value_w > avail {
                             self.stacked_rows.insert(index);
                         }
                     }

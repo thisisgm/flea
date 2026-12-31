@@ -7,17 +7,26 @@ use crate::g2::plugin_settings::{
     view::PluginsPane,
 };
 use crate::list::bench;
-use gpui::{px, size};
+use flea::ui_logic_plugin_settings::pages::Row;
+use gpui::{point, px, size, Modifiers, ScrollDelta, ScrollEvent};
 use std::{borrow::Cow, rc::Rc};
 
 #[test]
 fn tall_stacked_menu_row_keeps_selection_and_chevron_in_viewport_on_keyboard_navigation() {
     let huge_label = "Preset ".repeat(300);
-    let text = EXAMPLE.replace(
-        r#""label": "Icon set""#,
-        &format!(r#""label": "{}""#, huge_label.trim()),
-    );
-    assert_ne!(text, EXAMPLE, "preset field label was replaced");
+    let long_desc = "word ".repeat(96);
+    let long_tela = "abcdefghijklmno abcdefghijklmno abcdefghijklmno";
+    let text = EXAMPLE
+        .replace(
+            r#""description": "File and folder icons from icon themes.""#,
+            &format!(r#""description": "{}""#, long_desc.trim()),
+        )
+        .replace(
+            r#""label": "Icon set""#,
+            &format!(r#""label": "{}""#, huge_label.trim()),
+        )
+        .replace(r#""label": "Tela""#, &format!(r#""label": "{long_tela}""#));
+    assert_ne!(text, EXAMPLE, "preset manifest fields were updated");
     let plugin = plugin_from(&text, Some(r#"{"preset":"papirus"}"#));
     let plugin_id = plugin.manifest.id.clone();
 
@@ -55,7 +64,7 @@ fn tall_stacked_menu_row_keeps_selection_and_chevron_in_viewport_on_keyboard_nav
     draw(&mut cx);
 
     let preset = index_of(&pane, &mut cx, PRESET);
-    // Navigate via keyboard from above onto the tall Preset menu row.
+    // Navigate via keyboard from above onto the tall Preset menu row so it lands at the foot.
     for _ in 0..10 {
         let cur = pane.read_with(&cx, |pane, _| pane.page().cursor());
         if cur == Some(preset) {
@@ -70,11 +79,26 @@ fn tall_stacked_menu_row_keeps_selection_and_chevron_in_viewport_on_keyboard_nav
         "keyboard cursor landed on Preset row"
     );
 
+    let selected_value = |pane: &gpui::Entity<PluginsPane>, cx: &mut gpui::VisualTestContext| {
+        pane.read_with(cx, |pane, _| match &pane.page().rows()[preset] {
+            Row::Choice { selected, .. } => selected.clone(),
+            other => panic!("expected Row::Choice at {preset}, got {other:?}"),
+        })
+    };
+
     let assert_visible =
         |pane: &gpui::Entity<PluginsPane>, cx: &mut gpui::VisualTestContext, step: &str| {
             let frame = drawn(pane, cx, "pane").expect("pane bounds");
             let val = drawn(pane, cx, &format!("value:{preset}")).expect("menu value bounds");
             let trig = drawn(pane, cx, &format!("trigger:{preset}")).expect("menu trigger bounds");
+            assert!(
+                val.size.width > px(0.) && val.size.height > px(0.),
+                "{step}: value box must be nonempty ({val:?})"
+            );
+            assert!(
+                trig.size.width > px(0.) && trig.size.height > px(0.),
+                "{step}: trigger box must be nonempty ({trig:?})"
+            );
             assert!(
                 val.top() >= frame.top() && val.bottom() <= frame.bottom(),
                 "{step}: selected value {val:?} left viewport {frame:?}"
@@ -89,16 +113,70 @@ fn tall_stacked_menu_row_keeps_selection_and_chevron_in_viewport_on_keyboard_nav
             );
         };
 
+    assert_eq!(selected_value(&pane, &mut cx), "papirus");
     assert_visible(&pane, &mut cx, "initial focus");
 
-    // Step selection right and left via keyboard and verify selection + chevron stay inside viewport.
+    // Step Right -> tela: verify wire request, deliver backend reply, check first changed frame AND settled frame.
     cx.simulate_keystrokes("right");
+    assert!(
+        wire.last().ends_with(r#""key":"preset","value":"tela"}"#),
+        "Right must request tela: {}",
+        wire.last()
+    );
+    let reply = listing(
+        wire.last_id(),
+        vec![plugin_from(&text, Some(r#"{"preset":"tela"}"#))],
+    );
+    cx.update(|_, cx| pane.update(cx, |pane, cx| pane.receive(&reply, cx)));
     draw(&mut cx);
-    assert_visible(&pane, &mut cx, "after right step");
+    assert_eq!(selected_value(&pane, &mut cx), "tela");
+    assert_visible(&pane, &mut cx, "after right reply (first changed frame)");
+    draw(&mut cx);
+    assert_visible(&pane, &mut cx, "after right reply (settled)");
 
+    // Step Left -> papirus: verify wire request, deliver backend reply, check first frame AND settled frame.
     cx.simulate_keystrokes("left");
+    assert!(
+        wire.last()
+            .ends_with(r#""key":"preset","value":"papirus"}"#),
+        "Left must request papirus: {}",
+        wire.last()
+    );
+    let back = listing(
+        wire.last_id(),
+        vec![plugin_from(&text, Some(r#"{"preset":"papirus"}"#))],
+    );
+    cx.update(|_, cx| pane.update(cx, |pane, cx| pane.receive(&back, cx)));
     draw(&mut cx);
-    assert_visible(&pane, &mut cx, "after left step");
+    assert_eq!(selected_value(&pane, &mut cx), "papirus");
+    assert_visible(&pane, &mut cx, "after left reply (first changed frame)");
+    draw(&mut cx);
+    assert_visible(&pane, &mut cx, "after left reply (settled)");
+
+    // Wheel-scroll non-snapping control: scrolling away must hold its offset across redraws.
+    let before_wheel = pane.read_with(&cx, |pane, _| pane.scroll);
+    assert!(
+        before_wheel > 60.,
+        "expected nonzero scroll at Preset foot, got {before_wheel}"
+    );
+    let center = drawn(&pane, &mut cx, "pane").expect("pane bounds").center();
+    cx.simulate_event(ScrollEvent {
+        position: center,
+        delta: ScrollDelta::Lines(point(0., 4.)),
+        modifiers: Modifiers::none(),
+        ..Default::default()
+    });
+    draw(&mut cx);
+    let after_wheel = pane.read_with(&cx, |pane, _| pane.scroll);
+    assert!(
+        after_wheel < before_wheel - 20.,
+        "wheel scroll up must move scroll ({after_wheel} vs {before_wheel})"
+    );
+    draw(&mut cx);
+    assert!(
+        (pane.read_with(&cx, |pane, _| pane.scroll) - after_wheel).abs() <= 0.5,
+        "wheel scroll must not snap back to focused row"
+    );
 
     cx.update(|window, _| window.remove_window());
 }

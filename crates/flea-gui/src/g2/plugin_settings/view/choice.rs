@@ -90,12 +90,17 @@ impl PluginsPane {
                     t.controls.disabled_ink
                 };
                 let row = if self.stacked_rows.contains(&index) {
-                    let (shown_label, shown_value) = self
+                    let (shown_label, shown_value, value_lines) = self
                         .bounded_choice_text
                         .get(&index)
-                        .map_or((label.as_str(), shown), |(l, v)| {
-                            (l.as_deref().unwrap_or(label), v.as_deref().unwrap_or(shown))
+                        .map_or((label.as_str(), shown, 1), |(l, v, n)| {
+                            (
+                                l.as_deref().unwrap_or(label),
+                                v.as_deref().unwrap_or(shown),
+                                *n,
+                            )
                         });
+                    let value_min_h = px(value_lines as f32 * self.scale().line(m::WRAP_LINE));
                     let col = div()
                         .flex_1()
                         .min_w_0()
@@ -103,10 +108,13 @@ impl PluginsPane {
                         .flex_col()
                         .gap(self.px(m::STACK_GAP))
                         .child(self.wrapped_label(shown_label, ink))
-                        .child(self.probe.attach(
-                            self.wrapped_value(shown_value, value_ink),
-                            format!("value:{index}"),
-                        ));
+                        .child(
+                            self.probe.attach(
+                                self.wrapped_value(shown_value, value_ink)
+                                    .min_h(value_min_h),
+                                format!("value:{index}"),
+                            ),
+                        );
                     let chevron = self
                         .probe
                         .attach(div().flex_none(), format!("trigger:{index}"))

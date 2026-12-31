@@ -42,7 +42,7 @@ pub struct PluginsPane {
     pub(super) overflow_choices: HashSet<usize>,
     pub(super) stacked_rows: HashSet<usize>,
     pub(super) stacked_headings: HashSet<usize>,
-    pub(super) bounded_choice_text: HashMap<usize, (Option<String>, Option<String>)>,
+    pub(super) bounded_choice_text: HashMap<usize, (Option<String>, Option<String>, usize)>,
     pub(super) last_inner_w: f32,
     pub(super) caption_space_w: f32,
     pub(super) heading_space_w: f32,
@@ -51,6 +51,8 @@ pub struct PluginsPane {
     pub probe: crate::g2::settings_pages::probe::Probe,
     /// How far the rows are scrolled up under the pane.
     pub scroll: f32,
+    /// Deferred keyboard-pick reveal consumed after prepaint if a backend reply grew the focused row.
+    pub(super) pending_reveal: Option<usize>,
     /// The icons the Icons page's preview strip drew in the latest frame, None where a built-in mark stood.
     #[cfg(test)]
     pub(super) previewed: Vec<Option<SharedString>>,
@@ -92,6 +94,7 @@ impl PluginsPane {
             focus,
             probe: Default::default(),
             scroll: 0.,
+            pending_reveal: None,
             #[cfg(test)]
             previewed: Vec::new(),
         }
@@ -253,6 +256,7 @@ impl Render for PluginsPane {
             .attach(div(), "pane")
             .id("st2-plugins")
             .role(gpui::Role::Group)
+            .font_family(self.input_typeface.font.family.clone())
             .size_full()
             .relative()
             .overflow_hidden()

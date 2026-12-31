@@ -95,6 +95,108 @@ pub(super) fn open_airdrop(
     (pane, wire, cx)
 }
 
+fn en_case(base: u32, width: f32) -> AirDropCase<'static> {
+    AirDropCase {
+        theme: "tokyo-night",
+        locale: "en",
+        base,
+        width,
+        enabled: true,
+        rtl: false,
+    }
+}
+
+fn shaped_w(
+    window: &gpui::Window,
+    pane: &PluginsPane,
+    text: &str,
+    size: gpui::Pixels,
+) -> gpui::Pixels {
+    let run = gpui::TextRun {
+        len: text.len(),
+        font: pane.input_typeface.font.clone(),
+        ..Default::default()
+    };
+    window
+        .text_system()
+        .layout_line(text, size, &[run], None)
+        .width
+}
+
+fn assert_folder_fit(
+    app: &mut TestAppContext,
+    tag: &str,
+    base: u32,
+    pane_w: f32,
+    folder: &str,
+    leaf: &str,
+    stacked: bool,
+) {
+    let (pane, _, mut cx) = open_airdrop(
+        app,
+        en_case(base, pane_w),
+        Page {
+            folder: folder.into(),
+            ..ready()
+        },
+    );
+    cx.update(|window, cx| {
+        let pane = pane.read(cx);
+        let row_h = crate::g2::settings_pages::geometry::Scale::at(&pane.input_typeface)
+            .row
+            .max(crate::controls::HIT_MIN);
+        let idx = pane
+            .page()
+            .rows()
+            .iter()
+            .position(|r| r.id() == FOLDER_ID)
+            .expect("folder row");
+        let row_box = pane.probe.bounds(&format!("row:{FOLDER_ID}")).unwrap();
+        let label_box = pane
+            .probe
+            .bounds(&format!("action-label:{idx}"))
+            .expect("label bounds");
+        let val_box = pane
+            .probe
+            .bounds(&format!("value:{idx}"))
+            .expect("value bounds");
+        if stacked {
+            assert!(
+                row_box.size.height > px(row_h),
+                "{tag} folder ({leaf}) must stack instead of eliding ({row_box:?})"
+            );
+        } else {
+            assert!(
+                (row_box.size.height - px(row_h)).abs() <= px(0.5),
+                "wide {tag} folder must stay single-line: {row_box:?}"
+            );
+        }
+        let label_w = shaped_w(
+            window,
+            pane,
+            "Save received files to",
+            pane.input_typeface.body,
+        );
+        let leaf_size = if stacked {
+            pane.input_typeface.caption
+        } else {
+            pane.input_typeface.body
+        };
+        let leaf_w = shaped_w(window, pane, leaf, leaf_size);
+        assert!(
+            label_box.size.width >= label_w,
+            "{tag} label clipped: {:?} < {label_w:?}",
+            label_box.size.width
+        );
+        assert!(
+            val_box.size.width >= leaf_w,
+            "{tag} leaf {leaf:?} clipped: {:?} < {leaf_w:?}",
+            val_box.size.width
+        );
+    });
+    cx.update(|window, _| window.remove_window());
+}
+
 #[test]
 fn airdrop_intermediate_widths_fit_fact_and_action_without_elision() {
     let mut app = app_with_mono();
@@ -102,14 +204,7 @@ fn airdrop_intermediate_widths_fit_fact_and_action_without_elision() {
     // 576x720 text 20 -> pane 318px: "Shown as" + 12-char "cbfe480fef01" must stack without elision.
     let (pane, _, mut cx) = open_airdrop(
         &mut app,
-        AirDropCase {
-            theme: "tokyo-night",
-            locale: "en",
-            base: 20,
-            width: 318.,
-            enabled: true,
-            rtl: false,
-        },
+        en_case(20, 318.),
         Page {
             shown_as: "cbfe480fef01".into(),
             ..ready()
@@ -117,124 +212,41 @@ fn airdrop_intermediate_widths_fit_fact_and_action_without_elision() {
     );
     cx.update(|window, cx| {
         let pane = pane.read(cx);
-        let fact_idx = pane
+        let idx = pane
             .page()
             .rows()
             .iter()
             .position(|r| matches!(r, Row::Fact { value, .. } if value == "cbfe480fef01"))
             .expect("Shown as fact row");
-        let val_box = pane
-            .probe
-            .bounds(&format!("value:{fact_idx}"))
-            .expect("stacked Shown as value bounds");
-        let run = gpui::TextRun {
-            len: "cbfe480fef01".len(),
-            font: pane.input_typeface.font.clone(),
-            color: Default::default(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let shaped = window
-            .text_system()
-            .layout_line("cbfe480fef01", pane.input_typeface.caption, &[run], None)
-            .width;
-        assert!(
-            val_box.size.width >= shaped,
-            "576px Shown as value clipped: {:?} < {:?}",
-            val_box.size.width,
-            shaped
-        );
+        let val_box = pane.probe.bounds(&format!("value:{idx}")).unwrap();
+        let shaped = shaped_w(window, pane, "cbfe480fef01", pane.input_typeface.caption);
+        assert!(val_box.size.width >= shaped, "576px Shown as clipped");
     });
     cx.update(|window, _| window.remove_window());
 
-    // 688x720 text 20 -> pane 430px: "Save received files to" + "/mnt/nas/in" ("in") must stack so label fits.
-    let (pane, _, mut cx) = open_airdrop(
-        &mut app,
-        AirDropCase {
-            theme: "tokyo-night",
-            locale: "en",
-            base: 20,
-            width: 430.,
-            enabled: true,
-            rtl: false,
-        },
-        Page {
-            folder: "/mnt/nas/in".into(),
-            ..ready()
-        },
-    );
-    cx.update(|window, cx| {
-        let pane = pane.read(cx);
-        let row_h = crate::g2::settings_pages::geometry::Scale::at(&pane.input_typeface)
-            .row
-            .max(crate::controls::HIT_MIN);
-        let folder_idx = pane
-            .page()
-            .rows()
-            .iter()
-            .position(|r| r.id() == FOLDER_ID)
-            .expect("AirDrop folder row");
-        let folder_row = pane.probe.bounds(&format!("row:{FOLDER_ID}")).unwrap();
-        let val_box = pane
-            .probe
-            .bounds(&format!("value:{folder_idx}"))
-            .expect("folder value bounds");
-        assert!(
-            folder_row.size.height > px(row_h),
-            "688px text-20 AirDrop folder should stack when 60% label cap would elide ({folder_row:?})"
-        );
-        let run = gpui::TextRun {
-            len: "Save received files to".len(),
-            font: pane.input_typeface.font.clone(),
-            color: Default::default(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let label_w = window
-            .text_system()
-            .layout_line(
-                "Save received files to",
-                pane.input_typeface.body,
-                &[run],
-                None,
-            )
-            .width;
-        assert!(
-            val_box.size.width >= label_w,
-            "688px stacked folder column too narrow for full label: {:?} < {:?}",
-            val_box.size.width,
-            label_w
-        );
-    });
-    cx.update(|window, _| window.remove_window());
+    // 688 ("in") plus 756/768/782 (34-char leaf) at text 20 stack without eliding label or leaf.
+    let leaf = "abcdefghijklmnopqrstuvwxyz12345678";
+    let folder = format!("/mnt/nas/{leaf}");
+    for (tag, pane_w, path, shown) in [
+        ("688/20", 430., "/mnt/nas/in", "in"),
+        ("756/20", 498., folder.as_str(), leaf),
+        ("768/20", 510., folder.as_str(), leaf),
+        ("782/20", 524., folder.as_str(), leaf),
+    ] {
+        assert_folder_fit(&mut app, tag, 20, pane_w, path, shown, true);
+    }
 
-    // Wide 1280x800 text 14 (pane 588px) keeps single-line folder control.
-    let (pane, _, mut cx) = open_airdrop(
+    // Wide controls (920x720 text 20 short folder AND 1280x800 text 14) stay single-line without elision.
+    assert_folder_fit(&mut app, "920/20", 20, 662., "/mnt/nas/in", "in", false);
+    assert_folder_fit(
         &mut app,
-        AirDropCase {
-            theme: "tokyo-night",
-            locale: "en",
-            base: 14,
-            width: 588.,
-            enabled: true,
-            rtl: false,
-        },
-        ready(),
+        "1280/14",
+        14,
+        588.,
+        "/home/u/Downloads",
+        "Downloads",
+        false,
     );
-    cx.update(|_, cx| {
-        let pane = pane.read(cx);
-        let row_h = crate::g2::settings_pages::geometry::Scale::at(&pane.input_typeface)
-            .row
-            .max(crate::controls::HIT_MIN);
-        let folder_row = pane.probe.bounds(&format!("row:{FOLDER_ID}")).unwrap();
-        assert!(
-            (folder_row.size.height - px(row_h)).abs() <= px(0.5),
-            "wide 1280 text-14 folder must remain single-line: {folder_row:?}"
-        );
-    });
-    cx.update(|window, _| window.remove_window());
 }
 
 #[test]

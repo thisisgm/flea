@@ -280,13 +280,16 @@ impl PluginsPane {
                     t.controls.disabled_ink
                 };
                 let line = if self.stacked_rows.contains(&index) {
+                    let label_el = self.wrapped_label(label, label_ink);
+                    #[cfg(test)]
+                    let label_el = self.probe.attach(label_el, format!("action-label:{index}"));
                     let col = div()
                         .flex_1()
                         .min_w_0()
                         .flex()
                         .flex_col()
                         .when(!value.is_empty(), |col| col.gap(self.px(m::STACK_GAP)))
-                        .child(self.wrapped_label(label, label_ink))
+                        .child(label_el)
                         .when(!value.is_empty(), |col| {
                             col.child(
                                 self.probe.attach(
@@ -310,16 +313,18 @@ impl PluginsPane {
                     .child(col)
                     .when(*chevron, |line| line.children(self.action_chevron()))
                 } else {
+                    let label_el = self
+                        .label(label, label_ink)
+                        .when(!value.is_empty(), |label| {
+                            label
+                                .flex_none()
+                                .max_w(gpui::relative(super::fit::ACTION_LABEL_SHARE))
+                        });
+                    #[cfg(test)]
+                    let label_el = self.probe.attach(label_el, format!("action-label:{index}"));
                     crate::accessibility::button(self.line(index), a11y_label, None, *available)
                         .children(self.slot(glyph, m::ROW_GLYPH))
-                        .child(
-                            self.label(label, label_ink)
-                                .when(!value.is_empty(), |label| {
-                                    label
-                                        .flex_none()
-                                        .max_w(gpui::relative(super::fit::ACTION_LABEL_SHARE))
-                                }),
-                        )
+                        .child(label_el)
                         .when(!value.is_empty(), |line| {
                             let val = if id == flea::ui_logic_plugin_settings::flux::FOLDER_ID {
                                 self.received_folder_value(value, value_ink)

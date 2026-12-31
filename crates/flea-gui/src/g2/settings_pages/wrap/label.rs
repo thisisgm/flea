@@ -30,9 +30,8 @@ impl SettingsView {
                         .room
                         .unwrap_or_else(|| self.room(row, line.segment, width, window));
                     let label = line.label_lines.max(1);
-                    if room.stacked {
-                        let value = row.value.resolve(&self.panel.catalog);
-                        return label + self.body_lines(&value, room.value, window);
+                    if let Some(extra) = self.stacked_lines(row, room, window) {
+                        return label + extra;
                     }
                     let summary = if matches!(row.value, Text::List(_)) {
                         line.summary

@@ -18,10 +18,22 @@ impl PluginsPane {
     pub(super) fn laid_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.scroll = self.scroll.min(self.most());
         self.probe.clear();
-        // Rows that shrink in this frame are measured only after prepaint: one more frame clamps against those boxes.
-        if self.scroll > 0. {
-            cx.on_next_frame(window, |pane, _, cx| {
-                if pane.scroll > pane.most() {
+        let pending = self.pending_reveal;
+        // Rows that shrink or grow in this frame are measured only after prepaint.
+        if self.scroll > 0. || pending.is_some() {
+            cx.on_next_frame(window, move |pane, _, cx| {
+                let mut changed = pane.scroll > pane.most();
+                if pending.is_some() && pane.pending_reveal == pending {
+                    pane.pending_reveal = None;
+                    if pane.page.cursor() == pending {
+                        let before = pane.scroll;
+                        pane.reveal();
+                        if (pane.scroll - before).abs() > 0.5 {
+                            changed = true;
+                        }
+                    }
+                }
+                if changed {
                     cx.notify();
                 }
             });
@@ -30,6 +42,7 @@ impl PluginsPane {
 
     /// After a key: a page opened or closed starts at its top, and a cursor move keeps its row in view.
     pub(super) fn keyed(&mut self, title: &str) {
+        self.pending_reveal = None;
         if self.page.title() != title {
             self.scroll = 0.;
         } else {
@@ -50,6 +63,7 @@ impl PluginsPane {
     pub(super) fn received(&mut self, before: Option<(usize, String)>) {
         if self.picked() != before {
             self.reveal();
+            self.pending_reveal = self.page.cursor();
         }
     }
 
@@ -119,6 +133,7 @@ impl PluginsPane {
         if *self.page.card() != Card::None {
             return;
         }
+        self.pending_reveal = None;
         let viewport = self
             .probe
             .bounds("pane")

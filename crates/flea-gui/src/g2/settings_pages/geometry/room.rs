@@ -18,6 +18,7 @@ pub struct Room {
     /// The caption's widest draw, under CAPTION_SHARE and never into the label's longest word.
     pub caption: f32,
     pub stacked: bool,
+    pub stacked_caption: bool,
 }
 
 /// A control row's room: the fixed parts come off first, then the value and the caption take what the label's longest `word` leaves, so a label wraps between words and never inside one.
@@ -64,6 +65,7 @@ pub fn control_room(
         value: 0.,
         caption: 0.,
         stacked: false,
+        stacked_caption: false,
     };
     // A clamped value or caption leaves the word plus the slack the label keeps in hand, so its box still holds the word.
     let word = word + 2. * LAYOUT_SLACK;
@@ -115,10 +117,17 @@ pub fn control_room(
         }
     }
     if !row.caption.is_empty() {
-        room.caption = (width * CAPTION_SHARE)
+        let inline = (width * CAPTION_SHARE)
             .round()
             .min((free - s.of(GAP) - word).max(0.));
-        free -= caption(&row.caption).min(room.caption) + s.of(GAP);
+        let cap_w = caption(&row.caption);
+        if !row.elide_right && !room.stacked && cap_w > inline {
+            room.stacked_caption = true;
+            room.caption = (free - LAYOUT_SLACK).floor().max(1.);
+        } else {
+            room.caption = inline;
+            free -= cap_w.min(room.caption) + s.of(GAP);
+        }
     }
     room.label = free - LAYOUT_SLACK;
     room
