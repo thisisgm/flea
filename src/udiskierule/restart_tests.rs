@@ -11,6 +11,11 @@ fn helper(home: &TestDir) -> String {
     path.to_str().expect("a UTF-8 sandbox").to_string()
 }
 
+fn proc_state(pid: i32) -> Option<u8> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(") ").and_then(|(_, rest)| rest.bytes().next())
+}
+
 #[test]
 fn a_udiskie_that_does_not_come_back_fails_after_the_rule_is_written() {
     let home = TestDir::new("udiskierule-unreturned");
@@ -121,13 +126,16 @@ fn restart_before_succeeds_promptly_when_helper_spawns_background_daemon() {
         .trim()
         .parse()
         .expect("daemon pid recorded");
-    let proc_path = Path::new("/proc").join(pid.to_string());
-    let alive = proc_path.exists();
+    let state = proc_state(pid);
+    let alive = matches!(state, Some(b) if b != b'Z' && b != b'X' && b != b'x');
     let _ = crate::procsignal::signal_process(pid, crate::forkjail::SIGKILL);
     assert_eq!(res, Ok(", and udiskie restarted".to_string()));
     assert_eq!(reads.get(), 2);
     assert!(start.elapsed() < Duration::from_millis(1500), "{:?}", start.elapsed());
-    assert!(alive, "background udiskie daemon should stay alive after helper exits");
+    assert!(
+        alive,
+        "background udiskie daemon should stay alive after helper exits (state={state:?})"
+    );
 }
 
 #[test]
