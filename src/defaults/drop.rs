@@ -22,6 +22,7 @@ fn mime_value<'a>(body: &'a str, mime: &str) -> Option<&'a str> {
 // Explicit non-Flea handler ids in [Default Applications] for `mime`, in order and deduplicated.
 pub fn user_handlers(text: &str, mime: &str, exclude: &str) -> Vec<String> {
     let mut in_defaults = false;
+    let mut seen = std::collections::HashSet::new();
     let mut kept = Vec::new();
     for line in text.lines() {
         let body = line.trim_end_matches('\r');
@@ -30,7 +31,7 @@ pub fn user_handlers(text: &str, mime: &str, exclude: &str) -> Vec<String> {
         }
         if in_defaults && let Some(value) = mime_value(body, mime) {
             for item in value.split(';').map(str::trim).filter(|v| !v.is_empty()) {
-                if item != exclude && !kept.iter().any(|seen| seen == item) {
+                if item != exclude && seen.insert(item) {
                     kept.push(item.to_string());
                 }
             }

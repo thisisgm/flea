@@ -421,9 +421,11 @@ at the next login; `try-restart` leaves a portal that is not running alone. If t
 the switch still stands, and the line under it says "File dialogs follow after xdg-desktop-portal
 restarts." The command makes the same restart itself only when its output is a terminal, so the
 switch's run, whose output it reads, restarts nothing and the portal restarts once. The file manager
-switch is on when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.desktop`, and
-that answer is read again after every run, so the switch shows what the desktop will do rather than
-what was clicked. The line under it says what happened: that folders, Show in folder and file
+switch is on when both `xdg-mime query default inode/directory` and
+`xdg-mime query default x-scheme-handler/trash` answer `com.thisisgm.flea.desktop`, and those
+answers are read again after every run, so the switch shows what the desktop will do for folders
+and `trash://` rather than what was clicked (a partial claim shows unchecked so ticking repairs
+both). The line under it says what happened: that folders, Show in folder and file
 dialogs open Flea; that file dialogs were left out because the package's portal files are missing
 (step 7's skip); or the first line flea printed when a step failed. On a build with no Flea desktop
 entry installed the switch is grayed and asks you to install a package first, which is step 1's
@@ -456,8 +458,9 @@ does the same. `flea --icons` or `flea --default` turns them back on.
 flea --default off
 ```
 
-Removes Flea's `inode/directory` and `x-scheme-handler/trash` lines from `~/.config/mimeapps.list`,
-so both handlers fall back to whatever the system default is (Folio on stock Omarchy 4.6), deletes
+Removes `com.thisisgm.flea.desktop` from `inode/directory` and `x-scheme-handler/trash` in
+`~/.config/mimeapps.list`, restoring any preserved explicit handler list in order or falling back
+to the system default (Folio on stock Omarchy 4.6) when no user list existed, deletes
 `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service` and the two directories it
 created when nothing else is in them, so "Show in folder" goes back to whichever packaged
 registration D-Bus reads first, and removes the marked block from
@@ -489,10 +492,11 @@ Everything the package installed goes, as above. The edits `flea --default` made
 and pacman neither knows nor should know about them, so they stay. Its chooser edits are covered by
 the next section:
 
-- `inode/directory=com.thisisgm.flea.desktop` and `x-scheme-handler/trash=com.thisisgm.flea.desktop`
-  in `~/.config/mimeapps.list`. Once the binary is gone, `xdg-mime query default` skips the entry
-  when its `Exec` is missing from `PATH`. Delete those lines, or run
-  `xdg-mime default folio.desktop inode/directory` and
+- `inode/directory` and `x-scheme-handler/trash` entries naming `com.thisisgm.flea.desktop` in
+  `~/.config/mimeapps.list`. Once the binary is gone, `xdg-mime query default` skips the entry
+  when its `Exec` is missing from `PATH`. Remove only `com.thisisgm.flea.desktop` from a shared
+  semicolon-separated list to preserve existing handler choices (or delete the line if Flea is
+  its only entry), or run `xdg-mime default folio.desktop inode/directory` and
   `xdg-mime default folio.desktop x-scheme-handler/trash` on Omarchy 4.6.
 - The block between `-- flea --default: begin` and `-- flea --default: end` in
   `~/.config/hypr/bindings.lua`. With no `flea` on `PATH` the two keys would do nothing. Delete the

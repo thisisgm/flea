@@ -377,3 +377,14 @@ fn user_handlers_and_prepend_default_preserve_ordered_lists_and_release_detects_
         Some(hypr)
     );
 }
+
+#[test]
+fn user_handlers_deduplicates_many_distinct_ids_in_order() {
+    let ids: Vec<String> = (0..5_000).map(|i| format!("h{i}.desktop")).collect();
+    let list = format!(
+        "[Default Applications]\n{TRASH_MIME}={DESKTOP_ID};{};h0.desktop;h4999.desktop;\n",
+        ids.join(";")
+    );
+    let got = user_handlers(&list, TRASH_MIME, DESKTOP_ID);
+    assert_eq!(got, ids);
+}

@@ -1,8 +1,9 @@
 // Coordinated two-MIME default claiming and release over xdg-mime and ~/.config/mimeapps.list.
 use super::drop::{drop_default, prepend_default, user_handlers};
+use super::shadow::{override_mimeapps_for, shadowing_mimeapps_for};
 use super::{DESKTOP_ID, EXIT_XDG_MIME, MIME, MIMEAPPS_MAX, Refusal};
 use crate::error::io_message;
-use crate::userfile::{config_home, create_file, data_home, read_text, replace_file};
+use crate::userfile::{config_home, create_file, read_text, replace_file};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -11,6 +12,11 @@ use std::process::{Command, Stdio};
 // Trash scheme handler registered alongside inode/directory so trash:/// URIs open in Flea.
 pub(super) const TRASH_MIME: &str = "x-scheme-handler/trash";
 pub(super) const CLAIMED_MIMES: [&str; 2] = [MIME, TRASH_MIME];
+
+enum PriorMimeapps {
+    Absent { created: bool },
+    Existing { content: String, mutated: bool },
+}
 
 pub(super) fn claim_mimes() -> Vec<Result<String, Refusal>> {
     let path = match mimeapps_path() {
@@ -30,24 +36,30 @@ pub(super) fn claim_mimes() -> Vec<Result<String, Refusal>> {
             .map(|mime| Ok(format!("{mime}: already {DESKTOP_ID}")))
             .collect();
     }
-    let prior = match read_optional_mimeapps(&path) {
-        Ok(text) => text,
+    let mut prior = match read_optional_mimeapps(&path) {
+        Ok(Some(content)) => PriorMimeapps::Existing {
+            content,
+            mutated: false,
+        },
+        Ok(None) => PriorMimeapps::Absent { created: false },
         Err(refusal) => return vec![Err(refusal)],
     };
     let tails: [Vec<String>; 2] = std::array::from_fn(|i| {
         if was[i] == DESKTOP_ID {
             Vec::new()
         } else {
-            prior
-                .as_deref()
-                .map(|text| user_handlers(text, CLAIMED_MIMES[i], DESKTOP_ID))
-                .unwrap_or_default()
+            match &prior {
+                PriorMimeapps::Existing { content, .. } => {
+                    user_handlers(content, CLAIMED_MIMES[i], DESKTOP_ID)
+                }
+                PriorMimeapps::Absent { .. } => Vec::new(),
+            }
         }
     });
-    match apply_claim(&path, &was, &tails) {
+    match apply_claim(&path, &was, &tails, &mut prior) {
         Ok(lines) => lines.into_iter().map(Ok).collect(),
         Err(mut refusal) => {
-            if let Err(rb_err) = rollback_mimeapps(&path, prior.as_deref()) {
+            if let Err(rb_err) = rollback_mimeapps(&path, &prior) {
                 refusal
                     .text
                     .push_str(&format!("; rollback of {} failed: {}", path.display(), rb_err));
@@ -61,18 +73,45 @@ fn apply_claim(
     path: &Path,
     was: &[String],
     tails: &[Vec<String>; 2],
+    prior: &mut PriorMimeapps,
 ) -> Result<Vec<String>, Refusal> {
     for (i, mime) in CLAIMED_MIMES.iter().enumerate() {
         if was[i] != DESKTOP_ID {
-            xdg_mime(&["default", DESKTOP_ID, mime])?;
+            let absent_before = matches!(prior, PriorMimeapps::Absent { created: false })
+                && fs::symlink_metadata(path).is_err_and(|e| e.kind() == ErrorKind::NotFound);
+            if let PriorMimeapps::Existing { mutated, .. } = prior {
+                *mutated = true;
+            }
+            let res = xdg_mime(&["default", DESKTOP_ID, mime]);
+            if absent_before
+                && fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
+            {
+                *prior = PriorMimeapps::Absent { created: true };
+            }
+            res?;
         }
     }
+    // Always validate the written file against MIMEAPPS_MAX so every accepted claim stays undoable.
+    let post = read_optional_mimeapps(path)?;
     if tails.iter().any(|tail| !tail.is_empty()) {
-        let mut text = read_text(path, MIMEAPPS_MAX).map_err(|e| read_err(path, &e))?;
+        let mut text = post.ok_or_else(|| {
+            Refusal::from(format!(
+                "{} was not found after xdg-mime default",
+                path.display()
+            ))
+        })?;
         for (i, mime) in CLAIMED_MIMES.iter().enumerate() {
             if !tails[i].is_empty() {
                 text = prepend_default(&text, mime, DESKTOP_ID, &tails[i]);
             }
+        }
+        if text.len() as u64 > MIMEAPPS_MAX {
+            return Err(format!(
+                "{} would exceed {} bytes after claiming defaults",
+                path.display(),
+                MIMEAPPS_MAX
+            )
+            .into());
         }
         replace_file(path, &text)?;
     }
@@ -122,21 +161,35 @@ fn claim_mismatch(mime: &str, now: &str) -> Refusal {
     .into()
 }
 
-fn rollback_mimeapps(path: &Path, prior: Option<&str>) -> Result<(), String> {
+fn rollback_mimeapps(path: &Path, prior: &PriorMimeapps) -> Result<(), String> {
     match prior {
-        Some(old) => {
+        PriorMimeapps::Existing {
+            content,
+            mutated: true,
+        } => {
+            if read_text(path, MIMEAPPS_MAX).ok().as_deref() == Some(content.as_str()) {
+                return Ok(());
+            }
             if path.exists() {
-                replace_file(path, old)
+                replace_file(path, content)
             } else {
                 if let Some(dir) = path.parent() {
-                    fs::create_dir_all(dir)
-                        .map_err(|e| format!("{} could not be created: {}", dir.display(), io_message(&e)))?;
+                    fs::create_dir_all(dir).map_err(|e| {
+                        format!("{} could not be created: {}", dir.display(), io_message(&e))
+                    })?;
                 }
-                create_file(path, old)
+                create_file(path, content)
             }
         }
-        None => match fs::remove_file(path) {
-            Ok(()) => Ok(()),
+        PriorMimeapps::Existing { mutated: false, .. }
+        | PriorMimeapps::Absent { created: false } => Ok(()),
+        PriorMimeapps::Absent { created: true } => match fs::symlink_metadata(path) {
+            Ok(meta) if meta.file_type().is_file() => match fs::remove_file(path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(io_message(&e)),
+            },
+            Ok(_) => Err("path is no longer a regular file".to_string()),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
             Err(e) => Err(io_message(&e)),
         },
@@ -178,22 +231,24 @@ pub(super) fn release_mimes() -> Vec<Result<String, Refusal>> {
             }
         };
         if now == DESKTOP_ID {
-            if let Some(shadow) = override_mimeapps_for(&desktops, mime, DESKTOP_ID) {
-                out.push(Err(format!(
+            let text = if let Some(shadow) = override_mimeapps_for(&desktops, mime, DESKTOP_ID) {
+                format!(
                     "{mime}: still resolves to {DESKTOP_ID}; {} defines it in [Default Applications] and takes precedence over mimeapps.list",
                     shadow.display()
                 )
-                .into()));
-                continue;
-            }
-            if removed[i] {
-                out.push(Err(format!(
-                    "{mime}: removed {DESKTOP_ID} from {}, but {mime} still resolves to {DESKTOP_ID}",
+            } else if removed[i] {
+                format!(
+                    "{mime}: removed {DESKTOP_ID} from {}, but {mime} still resolves to {DESKTOP_ID} from another configuration file",
                     path.display()
                 )
-                .into()));
-                continue;
-            }
+            } else {
+                format!(
+                    "{mime}: still resolves to {DESKTOP_ID} from another configuration file outside {}",
+                    path.display()
+                )
+            };
+            out.push(Err(text.into()));
+            continue;
         }
         if removed[i] {
             out.push(Ok(format!(
@@ -221,10 +276,27 @@ fn read_err(path: &Path, e: &std::io::Error) -> String {
 }
 
 fn read_optional_mimeapps(path: &Path) -> Result<Option<String>, Refusal> {
-    match read_text(path, MIMEAPPS_MAX) {
-        Ok(text) => Ok(Some(text)),
+    match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(read_err(path, &e).into()),
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                match fs::metadata(path) {
+                    Err(e) if e.kind() == ErrorKind::NotFound => {
+                        return Err(format!(
+                            "{} is a dangling symlink; fix or remove it before changing defaults",
+                            path.display()
+                        )
+                        .into());
+                    }
+                    Err(e) => return Err(read_err(path, &e).into()),
+                    Ok(_) => {}
+                }
+            }
+            read_text(path, MIMEAPPS_MAX)
+                .map(Some)
+                .map_err(|e| read_err(path, &e).into())
+        }
     }
 }
 
@@ -280,94 +352,4 @@ pub(super) fn exited(args: &[&str], code: Option<i32>) -> Refusal {
 
 fn mimeapps_path() -> Result<PathBuf, String> {
     Ok(config_home()?.join("mimeapps.list"))
-}
-
-#[cfg(test)]
-pub(super) fn shadowing_mimeapps(config: &Path, desktops: &str, now: &str) -> Option<PathBuf> {
-    shadowing_mimeapps_for(config, desktops, MIME, now)
-}
-
-// Sample: hyprland-mimeapps.list has [Default Applications] with inode/directory=folio.desktop.
-pub(super) fn shadowing_mimeapps_for(
-    config: &Path,
-    desktops: &str,
-    mime: &str,
-    now: &str,
-) -> Option<PathBuf> {
-    if now.is_empty() || now == DESKTOP_ID {
-        return None;
-    }
-    desktop_mimeapps_for(config, desktops, mime, now)
-}
-
-// Finds the first `<desktop>-mimeapps.list` under `dir` whose [Default Applications] maps `mime` to `target`.
-pub(super) fn desktop_mimeapps_for(
-    dir: &Path,
-    desktops: &str,
-    mime: &str,
-    target: &str,
-) -> Option<PathBuf> {
-    if target.is_empty() {
-        return None;
-    }
-    for desktop in desktops
-        .split(':')
-        .filter(|name| !name.is_empty() && !name.contains('/'))
-    {
-        let path = dir.join(format!("{}-mimeapps.list", desktop.to_ascii_lowercase()));
-        if file_defaults_name(&path, mime, target) {
-            return Some(path);
-        }
-    }
-    None
-}
-
-// Finds any mimeapps.list other than ~/.config/mimeapps.list that still maps `mime` to `target`.
-fn override_mimeapps_for(desktops: &str, mime: &str, target: &str) -> Option<PathBuf> {
-    if let Ok(config) = config_home()
-        && let Some(found) = desktop_mimeapps_for(&config, desktops, mime, target)
-    {
-        return Some(found);
-    }
-    let config_dirs = std::env::var_os("XDG_CONFIG_DIRS")
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "/etc/xdg".into());
-    let data_dirs = std::env::var_os("XDG_DATA_DIRS")
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    let dirs = std::env::split_paths(&config_dirs)
-        .chain(data_home().ok().map(|d| d.join("applications")))
-        .chain(std::env::split_paths(&data_dirs).map(|d| d.join("applications")));
-    for dir in dirs {
-        if let Some(found) = desktop_mimeapps_for(&dir, desktops, mime, target) {
-            return Some(found);
-        }
-        let plain = dir.join("mimeapps.list");
-        if file_defaults_name(&plain, mime, target) {
-            return Some(plain);
-        }
-    }
-    None
-}
-
-fn file_defaults_name(path: &Path, mime: &str, target: &str) -> bool {
-    let Ok(text) = read_text(path, MIMEAPPS_MAX) else {
-        return false;
-    };
-    let mut in_defaults = false;
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') {
-            in_defaults = trimmed == "[Default Applications]";
-        } else if in_defaults {
-            let Some(value) = trimmed
-                .strip_prefix(mime)
-                .and_then(|rest| rest.strip_prefix('='))
-            else {
-                continue;
-            };
-            return value.split(';').any(|id| id.trim() == target);
-        }
-    }
-    false
 }

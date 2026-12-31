@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 mod bus;
 #[path = "defaults/mime.rs"]
 mod mime;
+#[path = "defaults/shadow.rs"]
+mod shadow;
 #[path = "omarchydock.rs"]
 mod omarchydock;
 #[path = "omarchyicons.rs"]
@@ -24,7 +26,9 @@ const MIME: &str = "inode/directory";
 #[cfg(test)]
 use drop::{drop_default, prepend_default, user_handlers};
 #[cfg(test)]
-use mime::{desktop_mimeapps_for, exited, missing_xdg_mime, shadowing_mimeapps, shadowing_mimeapps_for, TRASH_MIME};
+use mime::{exited, missing_xdg_mime, TRASH_MIME};
+#[cfg(test)]
+use shadow::{desktop_mimeapps_for, shadowing_mimeapps, shadowing_mimeapps_for};
 // The bus name a desktop's "Show in folder" calls, which folio, nautilus, dolphin, thunar and nemo register for too.
 const BUS_NAME: &str = "org.freedesktop.FileManager1";
 // Flea's own packaged registration, read for its Exec so this never invents an install path.

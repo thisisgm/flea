@@ -43,7 +43,28 @@ impl Sandbox {
         script(
             &root,
             "xdg-mime",
-            "case \"$1\" in\n  query) printf '%s\\n' com.thisisgm.flea.desktop ;;\n  default) exit 0 ;;\n  *) exit 1 ;;\nesac\n",
+            concat!(
+                "file=\"$XDG_CONFIG_HOME/mimeapps.list\"\n",
+                "nl='\n'\n",
+                "case \"$1\" in\n",
+                "  query)\n",
+                "    [ -f \"$file\" ] || exit 0\n",
+                "    while IFS== read -r k v; do\n",
+                "      if [ \"$k\" = \"$3\" ]; then printf '%s\\n' \"${v%%;*}\"; exit 0; fi\n",
+                "    done < \"$file\"\n",
+                "    ;;\n",
+                "  default)\n",
+                "    out=\"[Default Applications]$nl\"\n",
+                "    if [ -f \"$file\" ]; then\n",
+                "      while IFS= read -r line; do\n",
+                "        case \"$line\" in '[Default Applications]'|\"$3=\"*) ;; *) out=\"$out$line$nl\" ;; esac\n",
+                "      done < \"$file\"\n",
+                "    fi\n",
+                "    printf '%s%s=%s\\n' \"$out\" \"$3\" \"$2\" > \"$file\"\n",
+                "    ;;\n",
+                "  *) exit 1 ;;\n",
+                "esac\n",
+            ),
         );
         script(&root, "hyprctl", "exit 1\n");
         if with_udiskie {
