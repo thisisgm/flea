@@ -23,6 +23,7 @@ pub(super) use navigation::{navigate, other_tabs};
 pub(super) use run::{act, act_from_menu};
 
 pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Result<()> {
+    super::editor_input::enter_once::cancel(model, key);
     if super::relist::buffer_key(model, key, map) {
         return Ok(());
     }

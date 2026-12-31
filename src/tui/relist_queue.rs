@@ -114,6 +114,10 @@ impl Input {
         self.keys.is_empty()
     }
 
+    pub(in crate::tui) fn has_queued_non_pointer_key(&self) -> bool {
+        self.keys.iter().any(|queued| queued.key.pointer.is_none())
+    }
+
     pub(super) fn clear_queued_keys(&mut self) {
         self.keys.clear();
         self.queued_editor = None;

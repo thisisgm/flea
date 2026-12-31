@@ -4,6 +4,9 @@ use std::io;
 
 // The committed line's wait: a filter waits for its answer, a find for its own generation's rows.
 pub fn arm(m: &mut Model, kind: &str, w: &mut Wire) -> io::Result<()> {
+    if m.relist.input.has_queued_non_pointer_key() {
+        return Ok(());
+    }
     match kind {
         "filter" if !m.filter.is_empty() => m.name_filter.enter_after = true,
         "search" => m.find.enter_after = Some(m.find.next),
@@ -36,6 +39,7 @@ fn listing_has_keys(m: &Model) -> bool {
         && !m.preview_focus
         && !m.quicklook
         && m.pending.is_none()
+        && !m.relist.input.has_queued_non_pointer_key()
 }
 
 // After every reply: a waiting Enter whose answer is drawn acts on the highlighted row through the listing's own open.

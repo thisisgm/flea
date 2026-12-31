@@ -256,14 +256,14 @@ fn emit(frame: &str, writer: &mut impl Write) -> io::Result<bool> {
 }
 
 // Sample input: "\x1b[0;7m" returns ("0;7", b'm').
-fn parse_csi(text: &str) -> Option<(&str, u8)> {
+pub(super) fn parse_csi(text: &str) -> Option<(&str, u8)> {
     let body = text.strip_prefix("\x1b[")?;
     let end = body.bytes().position(|b| (0x40..=0x7e).contains(&b))?;
     Some((&body[..end], body.as_bytes()[end]))
 }
 
 // Sample input: "\x1b[12;5H" returns (row 12, length 7).
-fn parse_csi_h(text: &str) -> Option<(usize, usize)> {
+pub(super) fn parse_csi_h(text: &str) -> Option<(usize, usize)> {
     let (params, b'H') = parse_csi(text)? else {
         return None;
     };

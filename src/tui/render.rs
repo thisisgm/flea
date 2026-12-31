@@ -264,6 +264,11 @@ pub(super) fn render_rows(
         slots_hash = (slots_hash ^ word).wrapping_mul(0x100000001b3);
     }
     slots_hash = (slots_hash ^ (painted_slots.len() as u64)).wrapping_mul(0x100000001b3);
+    let status_covered = overlay_covers_row(overlay, lines)
+        || m.deletion.is_some()
+        || m.combining.card.is_some()
+        || m.converting.card.is_some()
+        || m.printing.card.is_some();
     let meta = SurfaceMeta {
         cursor: drew_cursor,
         marked: drew_marked,
@@ -274,9 +279,44 @@ pub(super) fn render_rows(
         delete: (!quicklook)
             .then(|| m.deletion.as_ref().map(|d| (m.action_id, d.token)))
             .flatten(),
-        question: m.prompts.question.as_ref().map(|q| q.id),
+        question: (!status_covered)
+            .then(|| m.prompts.question.as_ref().map(|q| q.id))
+            .flatten(),
     };
     (caret, meta)
+}
+fn overlay_covers_row(overlay: &str, target_row: usize) -> bool {
+    if overlay.is_empty() {
+        return false;
+    }
+    let bytes = overlay.as_bytes();
+    let mut pos = 0;
+    let mut positioned = false;
+    while pos < bytes.len() {
+        if bytes[pos] == 0x1b {
+            if let Some((row, seq_len)) = diff::parse_csi_h(&overlay[pos..]) {
+                if row == 0 || row >= target_row {
+                    return true;
+                }
+                positioned = true;
+                pos += seq_len;
+                continue;
+            }
+            if let Some((params, final_byte)) = diff::parse_csi(&overlay[pos..]) {
+                if final_byte != b'm' {
+                    return true;
+                }
+                pos += params.len() + 3;
+                continue;
+            }
+            return true;
+        }
+        if !positioned || matches!(bytes[pos], b'\n' | b'\r') {
+            return true;
+        }
+        pos += 1;
+    }
+    !positioned
 }
 fn contents_gutter(m: &Model) -> usize {
     m.find.matches.values().map(|hit| text_width(&m.prompts.i18n.locale().format_count(hit.line_no as i64)) + 1).max().unwrap_or(3).max(3)
