@@ -1,8 +1,9 @@
 // COPY-SRC (0.3.10): the sentences the top-level files print, pinned as written, for the lines no function can be called to reach.
-const SOURCES: [(&str, &str); 24] = [
+const SOURCES: [(&str, &str); 25] = [
     ("chooser.rs", include_str!("chooser.rs")),
     ("defaults.rs", include_str!("defaults.rs")),
     ("defaults/mime.rs", include_str!("defaults/mime.rs")),
+    ("defaults/rollback.rs", include_str!("defaults/rollback.rs")),
     ("favourites.rs", include_str!("favourites.rs")),
     ("gui.rs", include_str!("gui.rs")),
     ("gui/launch.rs", include_str!("gui/launch.rs")),
@@ -71,7 +72,7 @@ const WRITTEN: [(&str, &str, usize); 37] = [
     ("defaults.rs", "{}: Flea's registration and the folders it created removed from {}", 1),
     ("defaults.rs", "{}: Flea's registration removed from {}", 1),
     ("defaults.rs", "{} could not be read: {}", 3),
-    ("defaults/mime.rs", "{} could not be read: {}", 1),
+    ("defaults/rollback.rs", "{} could not be read: {}", 1),
     ("defaults.rs", "{} could not be created: {}", 1),
     ("defaults.rs", "{} could not be removed: {}", 1),
     ("favourites.rs", "A favorite name needs visible text.", 2),

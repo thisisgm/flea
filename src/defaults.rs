@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 mod bus;
 #[path = "defaults/mime.rs"]
 mod mime;
+#[path = "defaults/rollback.rs"]
+mod rollback;
 #[path = "defaults/shadow.rs"]
 mod shadow;
 #[path = "omarchydock.rs"]

@@ -127,10 +127,35 @@ pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
         .permissions()
         .mode()
         & 0o7777;
+    replace_resolved(&real, text, mode)
+}
+
+// Same atomic symlink-preserving replacement, forcing an explicit prior mode (e.g. after xdg-mime rewrote a 0600 target under umask 022).
+pub fn replace_file_with_mode(path: &Path, text: &str, mode: u32) -> Result<(), String> {
+    let real = fs::canonicalize(path).map_err(|e| format!("{} could not be resolved ({:?})", path.display(), e.kind()))?;
+    replace_resolved(&real, text, mode & 0o7777)
+}
+
+pub fn restore_file_mode(path: &Path, mode: u32) -> Result<(), String> {
+    let real = fs::canonicalize(path).map_err(|e| format!("{} could not be resolved ({:?})", path.display(), e.kind()))?;
+    let want = mode & 0o7777;
+    let current = fs::metadata(&real)
+        .map_err(|e| format!("{} could not be read ({:?})", real.display(), e.kind()))?
+        .permissions()
+        .mode()
+        & 0o7777;
+    if current != want {
+        fs::set_permissions(&real, fs::Permissions::from_mode(want))
+            .map_err(|e| format!("{} mode could not be restored ({:?})", real.display(), e.kind()))?;
+    }
+    Ok(())
+}
+
+fn replace_resolved(real: &Path, text: &str, mode: u32) -> Result<(), String> {
     let tmp = PathBuf::from(format!("{}.{}.tmp", real.display(), std::process::id()));
     let _ = fs::remove_file(&tmp);
-    let written = write_new(&tmp, mode, text).and_then(|()| {
-        fs::rename(&tmp, &real).map_err(|e| format!("{} could not replace {} ({:?})", tmp.display(), real.display(), e.kind()))
+    let written = write_new(&tmp, mode, true, text).and_then(|()| {
+        fs::rename(&tmp, real).map_err(|e| format!("{} could not replace {} ({:?})", tmp.display(), real.display(), e.kind()))
     });
     if written.is_err() {
         let _ = fs::remove_file(&tmp);
@@ -168,16 +193,20 @@ pub fn desktop_spellings(id: &str) -> Vec<String> {
 // A file this process is creating for the first time: O_EXCL, so a symlink planted at the path is
 // refused rather than followed, and an existing file is a failure and not a silent overwrite.
 pub fn create_file(path: &Path, text: &str) -> Result<(), String> {
-    write_new(path, 0o644, text)
+    write_new(path, 0o644, false, text)
 }
 
-fn write_new(tmp: &Path, mode: u32, text: &str) -> Result<(), String> {
+fn write_new(tmp: &Path, mode: u32, exact_mode: bool, text: &str) -> Result<(), String> {
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(mode)
         .open(tmp)
         .map_err(|e| format!("{} could not be created ({:?})", tmp.display(), e.kind()))?;
+    if exact_mode {
+        file.set_permissions(fs::Permissions::from_mode(mode))
+            .map_err(|e| format!("{} mode could not be set ({:?})", tmp.display(), e.kind()))?;
+    }
     file.write_all(text.as_bytes())
         .map_err(|e| format!("{} could not be written ({:?})", tmp.display(), e.kind()))
 }
