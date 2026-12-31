@@ -188,20 +188,60 @@ pub fn all_handlers(text: &str, mime: &str) -> Vec<String> {
     items
 }
 
-// Every raw line in [Default Applications] whose trimmed key matches `mime` (trailing `\r` stripped).
+// Every raw line in [Default Applications] whose trimmed key matches `mime`, preserving `\r`.
 pub(super) fn raw_default_entries(text: &str, mime: &str) -> Vec<String> {
     let mut in_defaults = false;
     let mut entries = Vec::new();
-    for line in text.lines() {
-        let body = line.trim_end_matches('\r');
-        if section_is_defaults(body, &mut in_defaults) {
+    for line in text.split('\n') {
+        if section_is_defaults(line, &mut in_defaults) {
             continue;
         }
-        if in_defaults && body.split_once('=').is_some_and(|(key, _)| key.trim() == mime) {
-            entries.push(body.to_string());
+        if in_defaults && line.split_once('=').is_some_and(|(key, _)| key.trim() == mime) {
+            entries.push(line.to_string());
         }
     }
     entries
+}
+
+// Strict unmodified handler tokens for a single `mime` entry in [Default Applications].
+// Rejects missing, duplicate, or padded keys, `\r`, empty tokens (`;;`), and token whitespace.
+pub(super) fn strict_claimed_handlers(text: &str, mime: &str) -> Option<Vec<String>> {
+    let mut in_defaults = false;
+    let mut found: Option<Vec<String>> = None;
+    for line in text.split('\n') {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            if trimmed.starts_with("[Default Applications]")
+                && line != "[Default Applications]"
+                && line != "[Default Applications]\r"
+            {
+                return None;
+            }
+            in_defaults = trimmed == "[Default Applications]";
+            continue;
+        }
+        if in_defaults && let Some((key, raw_val)) = line.split_once('=') {
+            if key.trim() != mime {
+                continue;
+            }
+            if found.is_some() || key != mime || raw_val.contains('\r') {
+                return None;
+            }
+            let body = raw_val.strip_suffix(';').unwrap_or(raw_val);
+            if body.is_empty() {
+                return None;
+            }
+            let mut tokens = Vec::new();
+            for tok in body.split(';') {
+                if tok.is_empty() || tok.chars().any(char::is_whitespace) {
+                    return None;
+                }
+                tokens.push(tok.to_string());
+            }
+            found = Some(tokens);
+        }
+    }
+    found
 }
 
 // True when the file holds any non-blank line beyond an empty [Default Applications] header.
@@ -321,4 +361,35 @@ pub fn rewrite_mime_handlers(text: &str, mime: &str, handlers: &[String]) -> Str
         out.push_str(line);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raw_entries_preserve_cr_and_strict_claimed_rejects_malformed() {
+        let lf = "[Default Applications]\ninode/directory=a.desktop\n";
+        let cr = "[Default Applications]\r\ninode/directory=a.desktop\r\n";
+        assert_eq!(raw_default_entries(lf, "inode/directory"), ["inode/directory=a.desktop"]);
+        assert_eq!(raw_default_entries(cr, "inode/directory"), ["inode/directory=a.desktop\r"]);
+        assert_eq!(strict_claimed_handlers(lf, "inode/directory"), Some(vec!["a.desktop".into()]));
+        assert_eq!(
+            strict_claimed_handlers("[Default Applications]\ninode/directory=a.desktop;b.desktop;\n", "inode/directory"),
+            Some(vec!["a.desktop".into(), "b.desktop".into()])
+        );
+        let bad_lines = [
+            "inode/directory= a.desktop", "inode/directory=a.desktop; b.desktop;",
+            "inode/directory=a.desktop ;b.desktop;", "inode/directory=a.desktop;;b.desktop;",
+            "inode/directory=;a.desktop;", "inode/directory=a.desktop;;",
+            "inode/directory=a.desktop\r", "inode/directory=a.desktop;\r",
+            " inode/directory=a.desktop", "inode/directory =a.desktop",
+            "inode/directory=a.desktop\ninode/directory=b.desktop",
+        ];
+        for line in bad_lines {
+            let doc = format!("[Default Applications]\n{line}\n");
+            assert_eq!(strict_claimed_handlers(&doc, "inode/directory"), None, "{line:?}");
+        }
+        assert_eq!(strict_claimed_handlers(" [Default Applications]\ninode/directory=a.desktop\n", "inode/directory"), None);
+    }
 }

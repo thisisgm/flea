@@ -1,7 +1,7 @@
 // Snapshot and single-stage, concurrent-edit-safe post-publish rollback for ~/.config/mimeapps.list.
 use super::drop::{
-    all_handlers, has_indented_mime_entry, has_meaningful_content, mime_entry_count,
-    raw_default_entries, rewrite_mime_handlers,
+    all_handlers, has_meaningful_content, raw_default_entries, rewrite_mime_handlers,
+    strict_claimed_handlers,
 };
 use super::{DESKTOP_ID, MIMEAPPS_MAX, Refusal};
 use crate::error::io_message;
@@ -149,10 +149,7 @@ fn surgical_plan_absent(
     }
     let mut plan = Vec::with_capacity(published.expected_keys.len());
     for (mime, expected_list) in &published.expected_keys {
-        if has_indented_mime_entry(current, mime) || mime_entry_count(current, mime) != 1 {
-            return None;
-        }
-        let curr = all_handlers(current, mime);
+        let curr = strict_claimed_handlers(current, mime)?;
         if !curr.starts_with(expected_list) {
             return None;
         }
@@ -172,10 +169,7 @@ fn surgical_plan_present(
     }
     let mut plan = Vec::with_capacity(published.expected_keys.len());
     for (mime, expected_list) in &published.expected_keys {
-        if has_indented_mime_entry(current, mime) || mime_entry_count(current, mime) != 1 {
-            return None;
-        }
-        let curr = all_handlers(current, mime);
+        let curr = strict_claimed_handlers(current, mime)?;
         let prior_all = all_handlers(prior_text, mime);
         if curr.starts_with(expected_list) {
             let mut restored = prior_all;

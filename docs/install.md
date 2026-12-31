@@ -277,7 +277,8 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
 1. **The `inode/directory` and `x-scheme-handler/trash` handlers.** Flea stages `xdg-mime default
    com.thisisgm.flea.desktop inode/directory` and `xdg-mime default com.thisisgm.flea.desktop
    x-scheme-handler/trash` privately, validates the staged result, and publishes the updated
-   `~/.config/mimeapps.list` directly in one atomic step.
+   `~/.config/mimeapps.list` directly via atomic replacement when present and exclusive creation
+   when absent.
    Each line printed names the previous handler, `folio.desktop` on stock Omarchy 4.6, which comes
    from `/usr/share/omarchy/default/applications/mimeapps.list`. Only folders and `trash:///` URIs:
    a file manager that takes image or archive types is a bad citizen. Each answer is read back with
