@@ -86,13 +86,12 @@ impl PluginsPane {
                 } => {
                     let upper = heading_for(label, &language);
                     let heading_w = self.tracked_width(&upper, &language, true, window);
-                    let overflows = if let Some(on) = switch {
-                        let word = self.page.catalog().tr(if *on {
-                            "plugins.switch.on"
-                        } else {
-                            "plugins.switch.off"
-                        });
-                        let word_w = self.tracked_width(&word, &language, false, window);
+                    let overflows = if switch.is_some() {
+                        let on_word = self.page.catalog().tr("plugins.switch.on");
+                        let off_word = self.page.catalog().tr("plugins.switch.off");
+                        let word_w = self
+                            .tracked_width(&on_word, &language, false, window)
+                            .max(self.tracked_width(&off_word, &language, false, window));
                         let switch_w = (even_px(scale.of(m::BOX)) * 1.6).round();
                         heading_w + gap + word_w + gap + switch_w > inner_w
                     } else if let Some(action) = action {

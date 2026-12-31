@@ -79,7 +79,18 @@ impl Panel {
         let relocated = next != cursor;
         self.cursor = next;
         self.grip = grip;
-        if relocated && self.side == Side::Pane {
+        if relocated {
+            if self.side == Side::Pane {
+                self.reveal();
+            } else {
+                self.pending_reveal = true;
+            }
+        }
+    }
+
+    fn enter_pane(&mut self) {
+        self.side = Side::Pane;
+        if std::mem::take(&mut self.pending_reveal) {
             self.reveal();
         }
     }
@@ -176,11 +187,11 @@ impl Panel {
             return self.requests.push(Request::Close);
         }
         if matches!(key, "tab" | "backtab") {
-            self.side = if self.side == Side::Rail {
-                Side::Pane
+            if self.side == Side::Rail {
+                self.enter_pane();
             } else {
-                Side::Rail
-            };
+                self.side = Side::Rail;
+            }
             return;
         }
         if text == "/" {
@@ -232,7 +243,7 @@ impl Panel {
             }
             ("right", _) | (_, "l") if self.side == Side::Pane => self.step(self.cursor, 1),
             ("left", _) | (_, "h") if self.side == Side::Pane => self.step(self.cursor, -1),
-            ("enter" | "space", _) if self.side == Side::Rail => self.side = Side::Pane,
+            ("enter" | "space", _) if self.side == Side::Rail => self.enter_pane(),
             ("enter", _) => self.activate(self.cursor),
             // Space toggles a check or a master, and never walks a choice.
             ("space", _)

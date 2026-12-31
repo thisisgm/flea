@@ -44,6 +44,8 @@ pub struct Panel {
     pub cursor: usize,
     /// The pane's scroll, moved only as far as the cursor row needs.
     pub scroll: f32,
+    /// Set when a cursor relocates while the rail holds focus; consumed when focus returns to the pane.
+    pending_reveal: bool,
     /// None while the search field is closed; Some with the typed text while it is open.
     pub query: Option<String>,
     /// Active inline tag-name edit in Settings > Places, if any.
@@ -89,6 +91,7 @@ impl Panel {
             side: Side::Pane,
             cursor: 0,
             scroll: 0.,
+            pending_reveal: false,
             query: None,
             tag_edit: None,
             tag_notice: None,
@@ -220,6 +223,7 @@ impl Panel {
     pub fn show_section(&mut self, id: &'static str) {
         // A grip still held from another section or showing never lands on this one's rows.
         self.grip = None;
+        self.pending_reveal = false;
         self.leave_tag_edit();
         self.section = id;
         self.rebuild();
@@ -247,6 +251,7 @@ impl Panel {
     }
 
     pub(crate) fn reveal(&mut self) {
+        self.pending_reveal = false;
         self.scroll = geometry::reveal(
             &self.rows,
             &self.heights(),
@@ -257,14 +262,20 @@ impl Panel {
         );
     }
 
+    /// Takes pane focus for an explicit pointer target, clearing any stale rail-relocation reveal.
+    pub(in crate::g2::settings_pages) fn focus_pane_row(&mut self, index: usize) {
+        self.pending_reveal = false;
+        self.side = Side::Pane;
+        self.cursor = index;
+    }
+
     /// A press on a row, a chevron, a segment cell or a ruler tick, each the writer its key reaches.
     pub fn press(&mut self, index: usize, target: Press) {
         if !self.rows.get(index).is_some_and(focusable) {
             return;
         }
         self.commit_other_tag_edit(index);
-        self.side = Side::Pane;
-        self.cursor = index;
+        self.focus_pane_row(index);
         match target {
             Press::Row => self.activate(index),
             Press::Step => self.step(index, 1),

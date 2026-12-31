@@ -237,88 +237,108 @@ fn airdrop_intermediate_widths_fit_fact_and_action_without_elision() {
     }
 
     // Wide controls (920x720 text 20 short folder AND 1280x800 text 14) stay single-line without elision.
-    assert_folder_fit(&mut app, "920/20", 20, 662., "/mnt/nas/in", "in", false);
-    assert_folder_fit(
-        &mut app,
-        "1280/14",
-        14,
-        588.,
-        "/home/u/Downloads",
-        "Downloads",
-        false,
+    for (tag, base, pane_w, path, shown) in [
+        ("920/20", 20, 662., "/mnt/nas/in", "in"),
+        ("1280/14", 14, 588., "/home/u/Downloads", "Downloads"),
+    ] {
+        assert_folder_fit(&mut app, tag, base, pane_w, path, shown, false);
+    }
+}
+
+fn narrow_case<'a>(theme: &'a str, locale: &'a str, enabled: bool) -> AirDropCase<'a> {
+    AirDropCase {
+        theme,
+        locale,
+        base: 20,
+        width: 302.,
+        enabled,
+        rtl: false,
+    }
+}
+
+fn has_switch(r: &Row) -> bool {
+    matches!(
+        r,
+        Row::Group {
+            switch: Some(_),
+            ..
+        }
+    )
+}
+
+#[test]
+fn switch_heading_boundary_reserves_width_for_both_on_and_off_labels() {
+    let mut app = app_with_mono();
+    let (pane, _, mut cx) = open_airdrop(&mut app, en_case(20, 302.), ready());
+    let head_idx = pane.read_with(&cx, |p, _| {
+        p.page().rows().iter().position(has_switch).unwrap()
+    });
+    let mut stacked = [false; 2];
+    for (slot, on) in [false, true].into_iter().enumerate() {
+        pane.update(&mut cx, |pane, cx| {
+            if let Row::Group { label, switch, .. } = &mut pane.page.rows[head_idx] {
+                *label = "ABCDEFGHIJKLM".into();
+                *switch = Some(on);
+            }
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx));
+        stacked[slot] = pane.read_with(&cx, |p, _| p.stacked_headings.contains(&head_idx));
+    }
+    assert!(stacked[0], "off boundary at 302px / text 20 must stack");
+    assert_eq!(
+        stacked[0], stacked[1],
+        "toggling switch on/off must not flip stacked_headings ({stacked:?})"
     );
+    cx.update(|window, _| window.remove_window());
 }
 
 #[test]
 fn narrow_560_text20_airdrop_switch_headings_and_access_facts_never_clip() {
     let mut app = app_with_mono();
-    for theme_name in ["tokyo-night", "catppuccin-latte"] {
+    for theme in ["tokyo-night", "catppuccin-latte"] {
         for enabled in [false, true] {
-            let (pane, _, mut cx) = open_airdrop(
-                &mut app,
-                AirDropCase {
-                    theme: theme_name,
-                    locale: "pseudo",
-                    base: 20,
-                    width: 302.,
-                    enabled,
-                    rtl: false,
-                },
-                ready(),
-            );
+            let (pane, _, mut cx) =
+                open_airdrop(&mut app, narrow_case(theme, "pseudo", enabled), ready());
             cx.update(|_, cx| {
                 let pane = pane.read(cx);
                 let scale = crate::g2::settings_pages::geometry::Scale::at(&pane.input_typeface);
                 let pad_x = px(scale.of(m::PAD_X));
                 let frame = pane.probe.bounds("pane").expect("pane bounds");
-                let head_idx = pane
-                    .page()
-                    .rows()
+                let rows = pane.page().rows();
+                let head_idx = rows
                     .iter()
-                    .position(|r| matches!(r, Row::Group { switch: Some(_), .. }))
+                    .position(has_switch)
                     .expect("AirDrop switch heading");
-                let head_id = pane.page().rows()[head_idx].id();
-                let title = pane
-                    .probe
-                    .bounds(&format!("heading:{head_id}"))
-                    .expect("heading bounds");
-                let track = pane
-                    .probe
-                    .bounds(&format!("switch:{head_idx}"))
-                    .expect("switch track bounds");
+                let head_id = rows[head_idx].id();
+                let title = pane.probe.bounds(&format!("heading:{head_id}")).unwrap();
+                let track = pane.probe.bounds(&format!("switch:{head_idx}")).unwrap();
                 let thumb = pane
                     .probe
                     .bounds(&format!("switch-thumb:{head_idx}"))
-                    .expect("switch thumb bounds");
-                let expected_w =
-                    px((crate::controls::even_px(scale.of(m::BOX)) * 1.6).round());
+                    .unwrap();
+                let expected_w = px((crate::controls::even_px(scale.of(m::BOX)) * 1.6).round());
                 assert!(
                     title.size.width > px(40.) && title.right() <= frame.right() - pad_x + px(0.5),
-                    "{theme_name} enabled={enabled}: AirDrop title clipped ({title:?} in {frame:?})"
+                    "{theme} enabled={enabled}: AirDrop title clipped ({title:?} in {frame:?})"
                 );
                 assert!(
                     (track.size.width - expected_w).abs() <= px(0.5),
-                    "{theme_name} enabled={enabled}: switch width clipped ({:?} vs {expected_w:?})",
+                    "{theme} enabled={enabled}: switch width ({:?} vs {expected_w:?})",
                     track.size.width
                 );
                 assert!(
                     track.left() >= frame.left() + pad_x - px(0.5)
                         && track.right() <= frame.right() - pad_x + px(0.5),
-                    "{theme_name} enabled={enabled}: switch escapes content bounds ({track:?} in {frame:?})"
+                    "{theme} enabled={enabled}: switch escapes bounds ({track:?} in {frame:?})"
                 );
                 assert!(
                     thumb.left() >= track.left() && thumb.right() <= track.right(),
-                    "{theme_name} enabled={enabled}: thumb escapes track ({thumb:?} in {track:?})"
+                    "{theme} enabled={enabled}: thumb escapes track ({thumb:?} in {track:?})"
                 );
-                let on_right = thumb.center().x > track.center().x;
-                assert_eq!(
-                    on_right, enabled,
-                    "{theme_name} enabled={enabled}: thumb side mismatch"
-                );
-                // Wrapped group heading ("THIS COMPUTER") stays inside content bounds.
-                let comp_id = pane
-                    .page()
-                    .rows()
+                assert_eq!(thumb.center().x > track.center().x, enabled);
+                let comp_id = rows
                     .iter()
                     .find_map(|r| match r {
                         Row::Group {
@@ -327,68 +347,43 @@ fn narrow_560_text20_airdrop_switch_headings_and_access_facts_never_clip() {
                         _ => None,
                     })
                     .expect("This Computer group");
-                let comp_head = pane
-                    .probe
-                    .bounds(&format!("heading:{comp_id}"))
-                    .expect("This Computer heading bounds");
+                let comp = pane.probe.bounds(&format!("heading:{comp_id}")).unwrap();
                 assert!(
-                    comp_head.right() <= frame.right() - pad_x + px(0.5)
-                        && comp_head.size.height > px(scale.line(18.)),
-                    "{theme_name}: pseudo This Computer heading should wrap inside pane ({comp_head:?})"
+                    comp.right() <= frame.right() - pad_x + px(0.5)
+                        && comp.size.height > px(scale.line(18.)),
+                    "{theme}: pseudo This Computer heading should wrap ({comp:?})"
                 );
             });
             cx.update(|window, _| window.remove_window());
         }
 
-        // Empty-value ACCESS facts wrap cleanly in both en and pseudo at 560x720 text 20.
         for locale in ["en", "pseudo"] {
-            let (pane, _, mut cx) = open_airdrop(
-                &mut app,
-                AirDropCase {
-                    theme: theme_name,
-                    locale,
-                    base: 20,
-                    width: 302.,
-                    enabled: true,
-                    rtl: false,
-                },
-                ready(),
-            );
+            let (pane, _, mut cx) =
+                open_airdrop(&mut app, narrow_case(theme, locale, true), ready());
             cx.update(|_, cx| {
                 let pane = pane.read(cx);
                 let scale = crate::g2::settings_pages::geometry::Scale::at(&pane.input_typeface);
                 let pad_x = px(scale.of(m::PAD_X));
                 let frame = pane.probe.bounds("pane").expect("pane bounds");
-                let access_indices: Vec<usize> = pane
+                let access: Vec<usize> = pane
                     .page()
                     .rows()
                     .iter()
                     .enumerate()
                     .filter_map(|(i, r)| match r {
-                        Row::Fact { text, value }
-                            if value.is_empty() && !text.is_empty() =>
-                        {
+                        Row::Fact { text, value } if value.is_empty() && !text.is_empty() => {
                             Some(i)
                         }
                         _ => None,
                     })
                     .collect();
-                assert!(
-                    access_indices.len() >= 3,
-                    "{theme_name} {locale}: expected ACCESS facts"
-                );
-                for idx in access_indices {
-                    let col = pane
-                        .probe
-                        .bounds(&format!("fact-test:{idx}:2"))
-                        .expect("wrapped ACCESS text bounds");
+                assert!(access.len() >= 3, "{theme} {locale}: expected ACCESS facts");
+                for idx in access {
+                    let col = pane.probe.bounds(&format!("fact-test:{idx}:2")).unwrap();
                     assert!(
-                        col.size.height >= px(scale.line(m::WRAP_LINE) * 1.8),
-                        "{theme_name} {locale}: ACCESS fact {idx} did not wrap ({col:?})"
-                    );
-                    assert!(
-                        col.right() <= frame.right() - pad_x + px(0.5),
-                        "{theme_name} {locale}: ACCESS fact {idx} overflows pane ({col:?} vs {frame:?})"
+                        col.size.height >= px(scale.line(m::WRAP_LINE) * 1.8)
+                            && col.right() <= frame.right() - pad_x + px(0.5),
+                        "{theme} {locale}: ACCESS fact {idx} wrap/fit ({col:?} vs {frame:?})"
                     );
                 }
             });
