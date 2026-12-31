@@ -93,3 +93,33 @@ fn focused_preview_section_wraps_without_displacing_the_next_hit_target() {
         assert!(row.bottom() <= next.origin.y);
     });
 }
+
+#[test]
+fn tamil_plugins_rail_label_fits_on_one_line_without_orphan_wrap() {
+    let platform = gpui_platform::current_platform(true).text_system();
+    let mut app = gpui::TestAppContext::builder()
+        .with_seed(0)
+        .with_text_system(platform)
+        .build();
+    let (view, mut cx) = app.add_window_view(|_, cx| SettingsView::new(settings_in("ta"), cx));
+    cx.simulate_resize(gpui::size(gpui::px(1120.), gpui::px(720.)));
+    cx.update(|window, cx| window.draw(cx));
+    let label = cx
+        .debug_bounds("settings-rail-label-plugins")
+        .expect("Tamil plugins rail label bounds");
+    view.read_with(&cx, |view, _| {
+        let row = view
+            .probe
+            .bounds("rail:plugins")
+            .expect("Tamil plugins rail row bounds");
+        let single_row = gpui::px(view.panel.scale.rail_row);
+        assert!(
+            (row.size.height - single_row).abs() <= gpui::px(0.5),
+            "Tamil plugins rail row wrapped past one line: row={row:?}, rail_row={single_row:?}, label={label:?}"
+        );
+        assert!(
+            label.size.height <= single_row,
+            "Tamil plugins rail label wrapped onto multiple lines: {label:?}"
+        );
+    });
+}

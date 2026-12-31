@@ -280,7 +280,7 @@ fn settings_tag_name_exposes_saved_alias_and_named_reset(cx: &mut TestAppContext
     let saved = a11y_tree(&mut cx);
     let buttons = node_labels(&saved, "Button");
     assert!(buttons.contains(&"Red (Urgent)"), "{buttons:?}");
-    assert!(buttons.contains(&"Reset Name (Red)"), "{buttons:?}");
+    assert!(buttons.contains(&"Reset name (Red)"), "{buttons:?}");
 
     view.update(&mut cx, |view, cx| {
         view.panel.reset_tag_name(0);
@@ -292,7 +292,7 @@ fn settings_tag_name_exposes_saved_alias_and_named_reset(cx: &mut TestAppContext
     assert!(reset_buttons.contains(&"Red"), "{reset_buttons:?}");
     assert!(!reset_buttons
         .iter()
-        .any(|b| b.contains("Urgent") || b.contains("Reset Name")));
+        .any(|b| b.contains("Urgent") || b.contains("Reset name") || b.contains("Reset Name")));
 }
 
 #[test]

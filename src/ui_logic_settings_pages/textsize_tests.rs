@@ -144,8 +144,8 @@ fn rescaled_padding_reaches_every_board_row() {
 fn announce_names_the_size_and_the_way_back() {
     let override_text = announce_for(Stored::Stop(16), 14, "default");
     assert_eq!(override_text.key(), Some("settings.textsize.override"));
-    assert_eq!(say(&override_text), "Text size 16px. Ctrl+Shift+0 follows system again");
-    assert_eq!(say(&announce_for(Stored::Follow, 14, "default")), "Text size follows system, 14px");
+    assert_eq!(say(&override_text), "Text size 16 px. Ctrl+Shift+0 follows system again");
+    assert_eq!(say(&announce_for(Stored::Follow, 14, "default")), "Text size follows system, 14 px");
     assert_eq!(announce_for(Stored::Follow, 14, "default").key(), Some("settings.textsize.follows_omarchy"));
 }
 
@@ -153,7 +153,47 @@ fn announce_names_the_size_and_the_way_back() {
 fn announce_drops_the_way_back_when_no_key_is_bound() {
     let alone = announce(Stored::Stop(16), 14, "");
     assert_eq!(alone.key(), Some("settings.textsize.override_alone"));
-    assert_eq!(say(&alone), "Text size 16px");
+    assert_eq!(say(&alone), "Text size 16 px");
+}
+
+#[test]
+fn announce_uses_localized_digits_and_unit_in_persian() {
+    use crate::i18n::{I18n, Paths};
+    use std::path::PathBuf;
+
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let fa = I18n::load_with_session(
+        Paths {
+            omarchy: root.join("src/i18n/fixtures/omarchy"),
+            language_file: PathBuf::from("/nonexistent/flea-textsize-fa-language"),
+            catalogs: vec![root.join("i18n")],
+        },
+        vec![("LANG".into(), "fa_IR.UTF-8".into())],
+    );
+    assert_eq!(fa.language(), "fa");
+
+    let override_msg = announce_for(Stored::Stop(16), 14, "default").resolve(&fa);
+    let alone_msg = announce(Stored::Stop(16), 14, "").resolve(&fa);
+    let follow_msg = announce_for(Stored::Follow, 14, "default").resolve(&fa);
+
+    for (label, msg, digits) in [
+        ("override", &override_msg, "\u{06f1}\u{06f6}"),
+        ("alone", &alone_msg, "\u{06f1}\u{06f6}"),
+        ("follow", &follow_msg, "\u{06f1}\u{06f4}"),
+    ] {
+        assert!(
+            msg.contains(digits),
+            "{label}: expected Persian digits {digits:?} in {msg:?}"
+        );
+        assert!(
+            msg.contains("\u{067e}\u{06cc}\u{06a9}\u{0633}\u{0644}"),
+            "{label}: expected localized px unit in {msg:?}"
+        );
+        assert!(
+            !msg.contains("16px") && !msg.contains("14px"),
+            "{label}: raw ASCII px leaked into Persian announcement: {msg:?}"
+        );
+    }
 }
 
 #[test]

@@ -6,40 +6,9 @@ use crate::g2::plugin_settings::dropdown::{look, Look};
 use crate::g2::plugin_settings::mark::{metrics as m, swatch_metrics, value as row_value, Mark};
 use crate::g2::plugin_settings::recipe::corners;
 use flea::ui_logic_plugin_settings::pages::Row;
-use gpui::{div, prelude::*, px, rgb, Context, Div, Hsla, Stateful, Window};
+use gpui::{div, prelude::*, px, rgb, Context, Div, Hsla, Stateful};
 
 impl PluginsPane {
-    pub(super) fn measure_choice_fit(&mut self, window: &Window) {
-        let scale = self.scale();
-        let metrics = scale.segments();
-        let width = self
-            .pane_width
-            .unwrap_or_else(|| window.viewport_size().width.into());
-        let chrome = 2. * scale.of(m::PAD_X) + scale.of(m::GAP) + f32::from(self.indent());
-        let label_floor =
-            f32::from(self.input_typeface.body) * crate::g2::settings_pages::geometry::LABEL_FLOOR;
-        self.overflow_choices.clear();
-        for (index, row) in self.page.rows().iter().enumerate() {
-            if let Row::Choice {
-                labels,
-                values,
-                swatches,
-                ..
-            } = row
-                && look(values.len(), swatches) == Look::Inline
-            {
-                let widths = labels
-                    .iter()
-                    .take(values.len())
-                    .map(|label| SegmentedTrack::label_width(label, &self.input_typeface, window));
-                let needed = SegmentedTrack::width(metrics, widths, labels.len().min(values.len()));
-                if needed + chrome + label_floor > width {
-                    self.overflow_choices.insert(index);
-                }
-            }
-        }
-    }
-
     pub(in crate::g2::plugin_settings) fn choice_look(
         &self,
         index: usize,
@@ -110,18 +79,40 @@ impl PluginsPane {
                     .child(track.well().children(chips))
             }
             Look::Menu => {
-                let row = self
-                    .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH))
-                    .child(self.label(
-                        label,
-                        if *available {
-                            t.fg
-                        } else {
-                            t.controls.disabled_ink
-                        },
-                    ))
-                    .child(self.trigger(index, shown));
+                let ink = if *available {
+                    t.fg
+                } else {
+                    t.controls.disabled_ink
+                };
+                let row = if self.stacked_rows.contains(&index) {
+                    let col = div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(self.wrapped_label(label, ink))
+                        .child(
+                            self.probe
+                                .attach(self.wrapped_label(shown, ink), format!("value:{index}")),
+                        );
+                    let chevron = self
+                        .probe
+                        .attach(div().flex_none(), format!("trigger:{index}"))
+                        .children(Mark::trailing_chevron(
+                            "chevron-down",
+                            self.scale().of(m::DROP_CHEVRON),
+                            t.muted_frame,
+                        ));
+                    self.stacked_line(index)
+                        .children(self.slot(glyph, m::ROW_GLYPH))
+                        .child(col)
+                        .child(chevron)
+                } else {
+                    self.line(index)
+                        .children(self.slot(glyph, m::ROW_GLYPH))
+                        .child(self.label(label, ink))
+                        .child(self.trigger(index, shown))
+                };
                 crate::accessibility::button(row, format!("{label}: {shown}"), None, *available)
                     .when(*available && cursor, |row| row.aria_active_descendant())
             }

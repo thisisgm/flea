@@ -38,6 +38,65 @@ fn greyed_row_icons_stay_visible_and_dimmer_than_enabled_ones() {
     assert!(grounds.iter().all(|themes| *themes > 0), "{grounds:?}");
 }
 
+#[test]
+fn focused_tag_swatches_clear_three_to_one_and_stay_distinct_across_all_stock_themes() {
+    use flea::ui_logic_rail_places::tagtheme::{oklab_distance, DISTINCT_OKLAB, ROLES};
+
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap().as_object().unwrap();
+    assert!(palettes.len() >= 23, "stock palette coverage shrank");
+    let mut saw_latte = false;
+    let mut saw_tokyo = false;
+    for (name, palette) in palettes {
+        let theme = Theme::from_text(palette.as_str().unwrap());
+        let resting = Ink::inherited(&Default::default(), theme);
+        let focused = resting.focused_row();
+        assert_eq!(
+            resting.tags, theme.tag_menu_inks,
+            "{name}: resting tag inks must stay untouched"
+        );
+        let ground = color(resting.foreground.opacity(crate::controls::ROW_FOCUS))
+            .over(color(resting.surface))
+            .quantized();
+        let hexes: Vec<String> = focused
+            .tags
+            .iter()
+            .enumerate()
+            .map(|(slot, ink)| {
+                let c = color(*ink).quantized();
+                let cr = ratio(c, ground);
+                assert!(
+                    cr >= 3.0,
+                    "{name} {}: focused tag swatch {} on {} contrast {cr:.3} < 3.0",
+                    ROLES[slot],
+                    c.hex(),
+                    ground.hex()
+                );
+                c.hex()
+            })
+            .collect();
+        for i in 0..hexes.len() {
+            for j in (i + 1)..hexes.len() {
+                let apart = oklab_distance(&hexes[i], &hexes[j]);
+                assert!(
+                    apart >= DISTINCT_OKLAB,
+                    "{name}: focused tags {} ({}) and {} ({}) sit only {apart:.4} apart",
+                    ROLES[i],
+                    hexes[i],
+                    ROLES[j],
+                    hexes[j]
+                );
+            }
+        }
+        saw_latte |= name == "catppuccin-latte";
+        saw_tokyo |= name == "tokyo-night";
+    }
+    assert!(saw_latte && saw_tokyo);
+}
+
 #[gpui::test]
 fn matched_headings_clear_both_grounds_on_search_and_reopen(cx: &mut TestAppContext) {
     for language in ["en", "ar"] {

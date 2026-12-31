@@ -337,7 +337,7 @@ fn an_unbound_key_leaves_its_hint_out_and_no_sentence_is_holed() {
             14,
             ""
         )),
-        "Text size 16px"
+        "Text size 16 px"
     );
 }
 

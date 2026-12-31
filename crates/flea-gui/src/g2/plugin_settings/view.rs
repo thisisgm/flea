@@ -16,6 +16,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod choice;
+mod fit;
 mod parts;
 mod preview;
 mod rows;
@@ -38,6 +39,7 @@ pub struct PluginsPane {
     /// A long choice's open menu.
     pub(super) menu: super::dropdown::ChoiceMenu,
     pub(super) overflow_choices: HashSet<usize>,
+    pub(super) stacked_rows: HashSet<usize>,
     pub(crate) pane_width: Option<f32>,
     focus: FocusHandle,
     pub probe: crate::g2::settings_pages::probe::Probe,
@@ -74,6 +76,7 @@ impl PluginsPane {
             marks: HashMap::new(),
             menu: Default::default(),
             overflow_choices: HashSet::new(),
+            stacked_rows: HashSet::new(),
             pane_width: None,
             focus,
             probe: Default::default(),

@@ -47,6 +47,9 @@ pub mod metrics {
     /// A menu choice's trigger: the chevron and its gap after the value.
     pub const DROP_CHEVRON: f32 = 16.;
     pub const TRIGGER_GAP: f32 = 6.;
+    pub const MIN_VALUE: f32 = 80.;
+    pub const ROW_PAD_Y: f32 = 8.;
+    pub const WRAP_LINE: f32 = 17.5;
     pub const DESCRIPTION: [f32; 3] = [15., 14., 4.];
     /// A hint hangs under its own row: nothing above, the block gap below, and the label column on a gutter page.
     pub const HINT: [f32; 4] = [0., 14., 10., 42.];

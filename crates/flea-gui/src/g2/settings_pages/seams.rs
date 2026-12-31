@@ -8,6 +8,8 @@ use gpui::{Hsla, TextStyle};
 pub(crate) const FOCUSED_FRAME_CONTRAST: f64 = 3.8;
 /// Contrast floor for muted text on a keyboard-focused settings row.
 pub(crate) const FOCUSED_TEXT_CONTRAST: f64 = 4.6;
+/// Contrast floor for tag color swatches on a keyboard-focused settings row.
+pub(crate) const FOCUSED_TAG_CONTRAST: f64 = 3.05;
 
 /// Contrast floor for the icon of an unavailable settings row.
 const GREYED_FRAME_CONTRAST: f64 = 3.;
@@ -79,10 +81,27 @@ impl Ink {
             .over(color(self.surface))
             .quantized();
         let lift = |ink, floor| on_ground(ink, ground, floor);
+        let resting_hex = self.tags.map(|ink| color(ink).quantized().hex());
+        let lifted_hex = flea::ui_logic_rail_places::tagtheme::lift_on_ground(
+            &resting_hex,
+            &ground.hex(),
+            FOCUSED_TAG_CONTRAST,
+        );
+        let tags = std::array::from_fn(|at| {
+            if lifted_hex[at] == resting_hex[at] {
+                self.tags[at]
+            } else {
+                u32::from_str_radix(lifted_hex[at].trim_start_matches('#'), 16).map_or_else(
+                    |_| lift(self.tags[at], FOCUSED_TAG_CONTRAST),
+                    |v| gpui::rgb(v).into(),
+                )
+            }
+        });
         Self {
             // Small outlined glyphs lose coverage when rasterized between pixels.
             muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
             muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
+            tags,
             ..self
         }
     }

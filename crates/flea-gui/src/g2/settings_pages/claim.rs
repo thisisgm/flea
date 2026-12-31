@@ -149,7 +149,6 @@ impl Claim {
         if let Some((label, role)) = note {
             out.push(Row {
                 role,
-                elide_right: true,
                 ..Row::hint(label)
             });
         }

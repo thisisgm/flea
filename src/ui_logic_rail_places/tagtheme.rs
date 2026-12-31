@@ -308,13 +308,28 @@ fn keep_apart(theme: &mut TagTheme, bg: &str, surface: &str) {
     }
 }
 
+/// Lift an existing seven-tag palette to `need` on `ground`, separating any pair that collides after lifting.
+pub fn lift_on_ground(inks: &[String; 7], ground: &str, need: f64) -> [String; 7] {
+    let mut lifted = std::array::from_fn(|at| ensure_ratio(&inks[at], ground, need));
+    if separate_collisions_at(&mut lifted, ground, need) {
+        let mut canonical = CANONICAL.map(|ink| ensure_ratio(ink, ground, need));
+        separate_collisions_at(&mut canonical, ground, need);
+        lifted = canonical;
+    }
+    lifted
+}
+
 // Report any collision that exhausts the candidates so this ground can retry with canonical inks.
 fn separate_collisions(inks: &mut [String; 7], ground: &str) -> bool {
+    separate_collisions_at(inks, ground, MIN_RATIO)
+}
+
+fn separate_collisions_at(inks: &mut [String; 7], ground: &str, need: f64) -> bool {
     let Some(under) = parse(ground) else {
         return false;
     };
     let opposite = contrast_pole(under).map(|channel| 1.0 - channel);
-    let opposite_reaches_ratio = ratio_of(opposite, under) >= MIN_RATIO;
+    let opposite_reaches_ratio = ratio_of(opposite, under) >= need;
     let mut unresolved = false;
     for (later, seeds) in (1..NAMES.len()).zip(COLLISION_SEEDS) {
         if inks[..later]
@@ -324,16 +339,14 @@ fn separate_collisions(inks: &mut [String; 7], ground: &str) -> bool {
             continue;
         }
 
-        let default_inks = seeds
-            .iter()
-            .map(|seed| ensure_ratio(seed, ground, MIN_RATIO));
+        let default_inks = seeds.iter().map(|seed| ensure_ratio(seed, ground, need));
         let opposite_inks = seeds
             .iter()
             .filter(|_| opposite_reaches_ratio)
             .filter_map(|seed| parse(seed))
-            .map(|seed| lift_toward(seed, under, MIN_RATIO, opposite));
+            .map(|seed| lift_toward(seed, under, need, opposite));
         if let Some(ink) = default_inks.chain(opposite_inks).find(|ink| {
-            parse(ink).is_some_and(|rgb| ratio_of(rgb, under) >= MIN_RATIO)
+            parse(ink).is_some_and(|rgb| ratio_of(rgb, under) >= need)
                 && inks
                     .iter()
                     .enumerate()
