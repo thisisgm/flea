@@ -337,6 +337,11 @@ pub(crate) fn writable(folder: &Path) -> io::Result<()> {
 
 // Opens a folder whose path may be longer than PATH_MAX, a stretch of components at a time.
 pub(crate) fn open_long(path: &Path) -> io::Result<File> {
+    match crate::backend::opsreq::destdir::resolve_held_dir(path) {
+        Ok(crate::backend::opsreq::destdir::HeldTarget::Pinned { dir, .. }) => return Ok(dir),
+        Ok(crate::backend::opsreq::destdir::HeldTarget::Direct(_)) => {}
+        Err(error) => return Err(error.into_io()),
+    }
     if path.as_os_str().len() < PATH_MAX {
         return File::open(path);
     }

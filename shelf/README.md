@@ -165,6 +165,9 @@ The plugin's files:
 | `Panel.qml` | the bar presence, and the card hosted in the shell's own popup host |
 | `ShelfService.qml` | the only thing that touches the outside world: the pile's file and `flea shelf` |
 | `Model.js` | pure functions, no QML imports: what the file's bytes mean |
+| `Summon.js` | shared summon-ring coordinator so one toggle closes any open card or opens one monitor |
+| `SummonDoc.js` | pure `summon.json` schema validation and rollover parity math shared by `Summon.js` |
+| `SummonConfirm.qml` | fresh ordered `summon.json` reader that confirms ambiguous sequence transitions |
 | `ShelfCard.qml` | the card: the pile, the pins, the captures and downloads as one list of rows |
 | `ShelfMenu.qml` | the card's own menu: the last five piles, and the way back to one |
 | `ShelfRail.qml` | the screen edge you throw a drag at, and the notch that says what is held |

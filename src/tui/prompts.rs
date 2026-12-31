@@ -42,7 +42,7 @@ impl Prompts {
     }
 }
 pub struct Paste {
-    id: usize,
+    pub(in crate::tui) id: usize,
     op: &'static str,
     paths: Vec<String>,
     dest: PathBuf,

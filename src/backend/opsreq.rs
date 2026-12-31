@@ -442,7 +442,7 @@ fn run_transfer_into(
         // An item dropped into the folder it already lives in: copy_file would truncate it onto itself.
         let here = super::collide::already_there_in(&src, &name, &dst, &dest_real, &mut parents);
         // A folder landing on a folder folds in, closing any open batch first so earlier items report first; files take the second card's answer.
-        let (mut folded_top, mut kept_top) = (false, false);
+        let (mut folded_top, mut kept_top, mut folded_failed) = (false, false, false);
         enum Landed { Now(Result<(), FleaError>), Later }
         let landed = if merging && !here && !src_is_link && metadata.is_dir() && super::merge::is_mergeable(&src, &dst) && policy.covers_in(&src, &dst, &table) {
             merged_names.push(flea::bytename::display(&name).into_owned());
@@ -454,7 +454,8 @@ fn run_transfer_into(
             merged_total += counts.merged;
             kept_total += counts.kept_both;
             skipped += counts.skipped;
-            folded_top = true;
+            was_cancelled |= counts.cancelled;
+            (folded_top, folded_failed) = (true, !counts.failed.is_empty());
             Landed::Now(outcome)
         } else {
         let placed = if merging && !here { super::merge::merge_place(&policy, &src, dst, moving, &table, table.dest_remote()) }
@@ -506,7 +507,7 @@ fn run_transfer_into(
             Landed::Now(Err(e)) => {
                 // A failure closes the open batch first, so earlier items keep their order on the wire.
                 if moving {
-                    if cancel.load(Ordering::Relaxed) || cancelled(&e.msg) {
+                    if cancel.load(Ordering::Relaxed) || (!folded_top && cancelled(&e.msg)) {
                         let (closed, retried) = super::movebatch::close_cancelled(&mut batch, id, &tx, &mut steps, &mut durability);
                         close_merged(&closed, merging, &mut merged_total, &mut kept_total);
                         ok += closed.ok;
@@ -519,9 +520,9 @@ fn run_transfer_into(
                         close_merged(&closed, merging, &mut merged_total, &mut kept_total);
                     }
                 }
-                // A cancel whose put-back failed left the old item in Trash, so it stops the batch but is a failure, not a skip.
-                was_cancelled |= cancelled(&e.msg);
-                if cancelled_without_failed_restore(&e.msg) {
+                // A cancel with a failed put-back or folded sibling failure stops the batch when cancelled, but always fails and retries.
+                was_cancelled |= !folded_top && cancelled(&e.msg);
+                if !folded_failed && cancelled_without_failed_restore(&e.msg) {
                     skipped += 1;
                 } else {
                     failed += 1;
@@ -561,8 +562,8 @@ fn run_transfer_into(
     // The bytes the throttled lines left unreported go out before the drive flush, which the card shows as copied.
     pace.close(&tx, id, &settled);
     // A batch that replaced nothing lists nothing; every Replace settles here, cancel included.
-    if let Some(slot) = deferred.as_mut() {
-        slot.settle(&mut steps);
+    if let Some(slot) = deferred.as_mut() && let Err(e) = slot.settle(&mut steps) {
+        durability.note_deferred_sync_error(&e);
     }
     run.finish(&mut steps);
     durability.manifests.persist(history.as_deref(), &mut steps);

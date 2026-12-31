@@ -366,19 +366,16 @@ Item {
   }
 
   // Summon: keybind, CLI and card meet in the state directory; every write is one ring.
-  signal summoned()
+  signal summoned(string text)
+  signal summonMissing()
+  signal summonChecked(int id, string kind, string text)
   signal cleared(int count)
-  property int rings: -1
+  function confirmBell(id) { bellConfirm.request(id) }
 
-  function rang(text) {
-    var now = Model.ringsOf(text)
-    if (now < 0) {
-      return
-    }
-    if (root.rings >= 0 && now !== root.rings) {
-      root.summoned()
-    }
-    root.rings = now
+  SummonConfirm {
+    id: bellConfirm
+    path: root.stateDir + "/summon.json"
+    onFinished: function (id, kind, text) { root.summonChecked(id, kind, text) }
   }
 
   FileView {
@@ -387,8 +384,12 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.rang(bell.text())
-    onLoadFailed: root.rang("")
+    onLoaded: root.summoned(bell.text())
+    onLoadFailed: function (error) {
+      if (error === FileViewError.FileNotFound) {
+        root.summonMissing()
+      }
+    }
   }
 
   // The verbs that change the pile and answer with one number: how many the shelf cleared or put back.

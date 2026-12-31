@@ -1,6 +1,7 @@
 // The copy primitives every transfer is built from: streaming, symlink-preserving, and refusing to overwrite.
 use crate::error::{from_io, FleaError};
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
@@ -11,9 +12,9 @@ pub(super) use super::copyread::test_take_buffers;
 #[cfg(test)]
 use super::copyread::CHUNK;
 pub use movement::move_any;
-pub(crate) use movement::{finish_published_move, movable, move_cross_device_checked, remove_moved, take_back_copy, Made, Unmoved, Unremoved};
+pub(crate) use movement::{finish_published_move, movable, move_any_at, move_cross_device_checked_at, remove_moved, take_back_copy, Made, Unmoved, Unremoved};
 #[cfg(test)]
-pub(crate) use movement::finish_move;
+pub(crate) use movement::{finish_move, move_cross_device_checked, test_before_confirm};
 pub(crate) use movement::force_exdev;
 #[cfg(test)]
 pub(crate) use movement::{move_cross_device, test_before_remove, test_force_exdev};
@@ -64,11 +65,16 @@ impl Progress<'_> {
     }
 }
 
+pub(crate) fn is_fd_path(path: &Path) -> bool { path.as_os_str().as_bytes().starts_with(b"/proc/self/fd/") }
+
 // The one durable call every copy path makes: a no-op unless the destination needs confirming.
-fn touch(p: &mut Progress, dir: &Path) {
-    if let Some(durability) = p.durability.as_mut() {
-        durability.touch(dir);
-    }
+fn touch(p: &mut Progress, dir: &Path) { if let Some(d) = p.durability.as_mut() { d.touch(dir); } }
+fn touch_pinned_file(p: &mut Progress, dir: &std::fs::File, named: &Path) { if let Some(d) = p.durability.as_mut() { d.touch_pinned_file(dir, named); } }
+
+fn touch_parent(p: &mut Progress, dst: At<'_>) {
+    if dst.at != dst.named && is_fd_path(dst.named) {
+        if let (Some(pin), Some(named)) = (dst.at.parent(), dst.named.parent()) && let Some(d) = p.durability.as_mut() { d.touch_pinned_path(pin, named); }
+    } else if let Some(parent) = if p.tree.is_none() { dst.at } else { dst.named }.parent() { touch(p, parent); }
 }
 
 // A path the filesystem is asked about, beside the path an error names. Inside a tree the first is a
@@ -79,12 +85,7 @@ pub struct At<'a> {
     pub named: &'a Path,
 }
 
-fn here(path: &Path) -> At<'_> {
-    At {
-        at: path,
-        named: path,
-    }
-}
+fn here(path: &Path) -> At<'_> { At { at: path, named: path } }
 
 #[cfg(test)]
 fn copy_file_at(
@@ -191,12 +192,12 @@ pub fn copy_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaErro
 }
 
 // The same for a source the caller just saw to be a regular file of this length; its open checks that again.
-pub(crate) fn copy_seen(
-    src: &Path,
-    dst: &Path,
-    p: &mut Progress,
-    file: Option<u64>,
-) -> Result<(), FleaError> {
+pub(crate) fn copy_seen(src: &Path, dst: &Path, p: &mut Progress, file: Option<u64>) -> Result<(), FleaError> {
+    let pinned = crate::backend::opsreq::destdir::resolve_held_existing(dst).map_err(|e| e.to_write_error("copy", dst))?;
+    copy_seen_at(src, At { at: pinned.path(), named: dst }, p, file)
+}
+
+pub(crate) fn copy_seen_at(src: &Path, dst: At<'_>, p: &mut Progress, file: Option<u64>) -> Result<(), FleaError> {
     if let Some(durability) = p.durability.as_mut() {
         durability.unverified_remnant = false;
         durability.landed = None;
@@ -209,8 +210,8 @@ pub(crate) fn copy_seen(
     }
     super::unheld::begin(p.durability.as_ref().is_some_and(|d| d.rename_fat));
     let copied = match file {
-        Some(len) => copy_alone(here(src), here(dst), len, p, false),
-        None => copy_at(here(src), here(dst), p, false),
+        Some(len) => copy_alone(here(src), dst, len, p, false),
+        None => copy_at(here(src), dst, p, false),
     };
     if let Err(e) = copied {
         // An item that ends on its own error counts none of its refusals, so none of them reaches the done line.
@@ -219,10 +220,10 @@ pub(crate) fn copy_seen(
         return Err(super::unheld::plain(e));
     }
     // A tree that landed without what the drive refused is a partial copy: journaled as one, and named.
-    match super::unheld::summary(dst, p.for_move) {
+    match super::unheld::summary(dst.named, p.for_move) {
         Some(e) => {
             stamps::take();
-            p.partial = Some(dst.to_path_buf());
+            p.partial = Some(dst.named.to_path_buf());
             root::want_records(p);
             Err(e)
         }
@@ -296,9 +297,7 @@ fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaE
         let same = made.file_type() == meta.file_type() && made.rdev() == meta.rdev();
         if same { link::Seen::Ours } else { link::Seen::Replaced }
     })?;
-    if let Some(parent) = dst.named.parent() {
-        touch(p, parent);
-    }
+    touch_parent(p, dst);
     Ok(())
 }
 

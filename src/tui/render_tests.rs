@@ -127,3 +127,73 @@ action = "keymapSheet"
         let (start, end) = match_range(text, "i").unwrap();
         assert_eq!(&text[start..end], "İ");
     }
+
+    #[test]
+    fn loop4_r16_tui_overlay_covers_row_isolates_status_row_scan() {
+        assert!(!overlay_covers_row("", 5));
+        assert!(!overlay_covers_row("\x1b[2;1H\x1b[7mcard\x1b[0m\x1b[4;1Hfoot", 5));
+        assert!(overlay_covers_row("\x1b[2;1Htop\x1b[5;1Hstatus", 5));
+        assert!(overlay_covers_row("\x1b[6;1Hbelow", 5));
+        assert!(overlay_covers_row("\x1b[0;1Hinvalid", 5));
+        assert!(overlay_covers_row("unpositioned", 5));
+        assert!(overlay_covers_row("\x1b[2;1Ha\nb", 5));
+        assert!(overlay_covers_row("\x1b[2;1H\x1b[2J", 5));
+        assert!(overlay_covers_row("\x1b[2;1H\x1b]0;osc\x07", 5));
+
+        let (mut w, reader) = crate::tui::wire::echo_wire();
+        let mut m = Model::new(std::path::PathBuf::from("/listing"), &crate::jsondoc::Json::Null);
+        m.clipboard = vec!["/src/notes.txt".into()];
+        crate::tui::prompts::paste(&mut m, "paste", &mut w).unwrap();
+        let sent = crate::tui::action_key_tests::drain(&mut w);
+        let qid = crate::tui::wire::count(
+            sent.iter()
+                .find(|v| crate::tui::wire::text(v, "c") == "collisions")
+                .expect("paste asks collisions"),
+            "id",
+        );
+        m.receive(
+            crate::jsondoc::parse(&format!(
+                r#"{{"t":"collisions","id":{qid},"total":1,"names":[{{"n":"notes.txt","d":false,"i":"text-plain"}}],"mergeable":false}}"#
+            ))
+            .unwrap(),
+            &mut w,
+        )
+        .unwrap();
+        assert!(m.prompts.question.is_some());
+        assert!(m.deletion.is_none() && m.combining.card.is_none() && m.converting.card.is_none() && m.printing.card.is_none());
+        m.properties = Some(vec![("Name".into(), "notes.txt".into())]);
+
+        let theme = Theme::from_text("");
+        let map = Map::load();
+        let now = std::time::Instant::now();
+        let mut rows = vec![String::new(); 5];
+        let mut overlay = String::new();
+        let mut slots = Vec::new();
+        m.resize_body(body_height(5));
+        m.columns = 50;
+        let (_, covered) = render_rows(
+            &DrawInput { m: &m, theme: &theme, map: &map, size: TerminalSize { columns: 50, lines: 5 }, elapsed: std::time::Duration::ZERO, now },
+            true,
+            &mut rows,
+            &mut overlay,
+            &mut slots,
+        );
+        assert!(overlay_covers_row(&overlay, 5));
+        assert_eq!(covered.question, None, "non-modal overlay covering row 5 must withhold question id");
+
+        let mut rows = vec![String::new(); 24];
+        overlay.clear();
+        slots.clear();
+        m.resize_body(body_height(24));
+        m.columns = 80;
+        let (_, uncovered) = render_rows(
+            &DrawInput { m: &m, theme: &theme, map: &map, size: TerminalSize { columns: 80, lines: 24 }, elapsed: std::time::Duration::ZERO, now },
+            true,
+            &mut rows,
+            &mut overlay,
+            &mut slots,
+        );
+        assert!(!overlay.is_empty() && !overlay_covers_row(&overlay, 24));
+        assert_eq!(uncovered.question, Some(qid), "non-modal overlay strictly above row 24 must preserve question id");
+        crate::tui::wire::finish(w, reader);
+    }

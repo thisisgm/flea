@@ -131,8 +131,10 @@ impl Shell {
             .clone();
         let (ended, receive_end) = async_channel::unbounded();
         cx.spawn_in(window, async move |this, cx| {
-            while receive_end.recv().await.is_ok() {
-                let _ = this.update_in(cx, |shell, window, cx| shell.settle_row_drag(window, cx));
+            while let Ok(serial) = receive_end.recv().await {
+                let _ = this.update_in(cx, |shell, window, cx| {
+                    shell.retire_source_drag(serial, window, cx)
+                });
             }
         })
         .detach();

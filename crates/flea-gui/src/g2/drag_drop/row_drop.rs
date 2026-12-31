@@ -55,6 +55,58 @@ impl Shell {
         }
     }
 
+    /// Retires an outgoing native lift whose platform session ended without disturbing a newer lift or an active incoming drag.
+    pub(super) fn retire_source_drag(
+        &mut self,
+        serial: u64,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = window_key(window);
+        if cx
+            .default_global::<Drags>()
+            .retire_lift(key, serial)
+            .is_none()
+        {
+            return;
+        }
+        let (own_cue, incoming_line) = cx.try_global::<Drags>().map_or((false, false), |drags| {
+            let cue = drags
+                .cue
+                .as_ref()
+                .filter(|(owner, _)| *owner == key)
+                .map(|(_, cue)| cue.own);
+            (
+                cue == Some(true),
+                cue == Some(false) && drags.said.contains_key(&key),
+            )
+        });
+        if own_cue {
+            self.clear_file_cue(window, cx);
+        }
+        if incoming_line {
+            let had_aim = cx
+                .try_global::<Drags>()
+                .is_some_and(|drags| drags.aims.contains_key(&key));
+            if had_aim {
+                cx.global_mut::<Drags>().aims.remove(&key);
+                self.strip.bar.hover_exited();
+                if let Some(join) = &self.rail {
+                    join.places.update(cx, |producer, cx| {
+                        let mut model = producer.model.borrow_mut();
+                        if model.drop_target.take().is_some() {
+                            drop(model);
+                            cx.notify();
+                        }
+                    });
+                }
+            }
+            cx.notify();
+        } else {
+            self.clear_rail_aim(window, cx);
+        }
+    }
+
     /// A release ends the drag: a lift that no target took and the platform does not hold goes with its line.
     pub(super) fn settle_release(&mut self, window: &Window, cx: &mut Context<Self>) {
         let key = window_key(window);

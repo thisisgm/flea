@@ -2,6 +2,7 @@
 .import "../../shelf/Run.js" as Run
 .import "shelf199.js" as Shelf199
 .import "shelf199fixes.js" as Shelf199Fixes
+.import "shelfsummon.js" as ShelfSummon
 
 // The shelf plugin's own pure half. It lives here while the plugin lives in this tree; it moves with
 // shelf/ when it is split into its own repository, which is why it imports across rather than up.
@@ -293,4 +294,5 @@ function run(check) {
     }
     Shelf199.run(check)
     Shelf199Fixes.run(check)
+    ShelfSummon.run(check)
 }

@@ -56,13 +56,13 @@ fn run_settle(
             }));
         });
         let _guard = crate::backend::collide::tests::StandIn;
-        deferred.settle(steps);
+        deferred.settle(steps).expect("deferred settle");
     } else {
         crate::backend::trash::STAND_IN.with(|slot| {
             *slot.borrow_mut() = Some(std::rc::Rc::new(|_: &[&str]| None));
         });
         let _guard = crate::backend::collide::tests::StandIn;
-        deferred.settle(steps);
+        deferred.settle(steps).expect("deferred settle");
     }
 }
 

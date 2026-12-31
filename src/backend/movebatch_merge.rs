@@ -1,9 +1,9 @@
 // Batched cross-device regular-file moves for folder merges.
 use super::stage::{
-    confirm_run, finish_staged, is_remote_mount, rename_or_stage, StagedFile, StagedFinish,
+    confirm_run, finish_staged, is_remote_mount, rename_or_stage_at, StagedFile, StagedFinish,
 };
 use super::BATCH_ITEMS;
-use crate::backend::copyfile::force_exdev;
+use crate::backend::copyfile::{force_exdev, is_fd_path, At};
 use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
 use crate::backend::mergeapply::{self, Counts, LandCtx};
 use crate::backend::renamecompat::{case_twin_move, is_same_item_for_move};
@@ -13,12 +13,16 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-fn touch_pair(durability: &mut Durability, src: &Path, dst: &Path) {
-    if let Some(parent) = dst.parent() {
+fn touch_pair(durability: &mut Durability, src: &Path, dst: At<'_>) {
+    if dst.at != dst.named && is_fd_path(dst.named) {
+        if let (Some(pinned), Some(named)) = (dst.at.parent(), dst.named.parent()) {
+            durability.touch_pinned_path(pinned, named);
+        }
+    } else if let Some(parent) = dst.named.parent() {
         durability.touch(parent);
     }
     if let Some(parent) = src.parent() {
-        durability.touch(parent);
+        durability.touch_source(parent);
     }
 }
 
@@ -54,6 +58,7 @@ impl MergeBatch {
     }
 
     // Stages one regular file moving inside a merge; same-fs renames answer immediately.
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn land_file(
         &mut self,
@@ -65,13 +70,35 @@ impl MergeBatch {
         land: &mut LandCtx<'_>,
         counts: &mut Counts,
     ) -> Result<(), FleaError> {
+        let pinned_to = match crate::backend::opsreq::destdir::resolve_held_existing(to) {
+            Ok(pinned) => pinned,
+            Err(err) => {
+                self.close(land.steps, land.ctx, counts);
+                counts.failed.push(format!("{rel}: {}", err.to_write_error("move", to).msg));
+                return Ok(());
+            }
+        };
+        self.land_file_at(src, At { at: pinned_to.path(), named: to }, rel, kept, meta, land, counts)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn land_file_at(
+        &mut self,
+        src: &Path,
+        to: At<'_>,
+        rel: String,
+        kept: bool,
+        meta: &std::fs::Metadata,
+        land: &mut LandCtx<'_>,
+        counts: &mut Counts,
+    ) -> Result<(), FleaError> {
         if self.pending.len() >= BATCH_ITEMS {
             self.close(land.steps, land.ctx, counts);
         }
         let source = ItemIdentity::record(meta);
-        if is_same_item_for_move(src, to) {
+        if is_same_item_for_move(src, to.at) {
             self.close(land.steps, land.ctx, counts);
-            match case_twin_move(src, to) {
+            match case_twin_move(src, to.at) {
                 Ok(()) => {
                     touch_pair(land.ctx, src, to);
                     record_moved(src, to, source, &rel, kept, land.steps, counts);
@@ -81,7 +108,7 @@ impl MergeBatch {
             return Ok(());
         }
         let ctx = &mut *land.ctx;
-        match rename_or_stage(
+        match rename_or_stage_at(
             src, to, source.clone(), force_exdev(), land.cancel, land.sink, Some(land.carried),
             || Ok(ctx),
         ) {
@@ -117,9 +144,9 @@ impl MergeBatch {
     }
 
     // Removes an emptied source subfolder now if no files wait on confirm, or right after close.
-    pub(crate) fn defer_emptied(&mut self, dir: PathBuf, steps: &mut Vec<Step>) {
+    pub(crate) fn defer_emptied(&mut self, dir: PathBuf, steps: &mut Vec<Step>, durability: &mut Durability) {
         if self.pending.is_empty() {
-            mergeapply::remove_emptied(&dir, steps);
+            mergeapply::remove_emptied(&dir, steps, durability);
         } else {
             self.emptied.push(dir);
         }
@@ -164,22 +191,22 @@ impl MergeBatch {
             }
         }
         for dir in self.emptied.drain(..) {
-            mergeapply::remove_emptied(&dir, steps);
+            mergeapply::remove_emptied(&dir, steps, durability);
         }
     }
 }
 
 fn record_moved(
     src: &Path,
-    to: &Path,
+    to: At<'_>,
     source: ItemIdentity,
     rel: &str,
     kept: bool,
     steps: &mut Vec<Step>,
     counts: &mut Counts,
 ) {
-    match undo::moved(src, to, source) {
-        Ok(step) => add_moved(step, kept, steps, counts),
+    match ItemIdentity::inspect(to.at) {
+        Ok(after) => add_moved(undo::moved_with_identity(src, to.named, source, after), kept, steps, counts),
         Err(e) => counts.failed.push(format!("{rel}: {}", e.msg)),
     }
 }

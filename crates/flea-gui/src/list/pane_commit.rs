@@ -70,6 +70,7 @@ impl Pane {
 
     pub(super) fn replace_listing(&mut self, held: Rc<Held>, leaving_folder: bool) {
         let previous = std::mem::replace(&mut self.held, held);
+        self.rows_rev = self.rows_rev.wrapping_add(1);
         let trim = leaving_folder && previous.total >= TRIM_MIN_ROWS;
         let Some(executor) = self.clock.executor().filter(|_| trim) else {
             return;
@@ -146,7 +147,7 @@ impl Pane {
             self.cursor = held.start;
             self.scroll_y = held.start as f32 * self.row_height;
         }
-        self.held = Rc::new(held);
+        self.set_held(Rc::new(held));
         self.swap.own_landings += 1;
         self.scroll_by(0.);
         self.requests.initial_first = Some((self.scroll_y / self.row_height).floor() as usize);

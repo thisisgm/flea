@@ -1,7 +1,8 @@
 use super::super::file_claim::{changed, FileClaim, InodeMarks};
 use super::*;
-use crate::backend::opsreq::destdir::is_held;
-use crate::backend::undo::privatedir::hold_folder;
+use crate::backend::opsreq::destdir::{
+    is_held, open_or_create_held_parent_tracking, WalkError, SYMLINK_REFUSED,
+};
 
 impl PathReview {
     // Moving a FUSE directory can replace every child's kernel inode, so only empty nodes are claimed.
@@ -163,10 +164,25 @@ impl Reviewed {
                 &e,
             )
         };
-        // A held folder is reached through its own descriptor, never again by its name.
+        // A held folder is reached through its own descriptor, walking child folders one by one without following links,
+        // and recording the deepest existing ancestor plus every newly created ancestor in the batch ticket.
         let directory = if is_held(original) {
-            hold_folder(original.parent().changed("Original parent is missing.")?)
-                .map_err(unopened)?
+            let mut touch = |dir: File| {
+                if let Some(ticket) = ticket {
+                    ticket.touch_dir_owned(dir);
+                }
+            };
+            let track = ticket.is_some_and(recovery::batch::Ticket::tracks_dirs);
+            let on_dir: Option<&mut dyn FnMut(File)> = track.then_some(&mut touch);
+            match open_or_create_held_parent_tracking(original, on_dir) {
+                Ok(Some((dir, _))) => dir,
+                Ok(None) => return Err(unopened(std::io::Error::from(std::io::ErrorKind::NotFound))),
+                Err(WalkError::Symlink) => return Err(Refusal::new(Outcome::Blocked, SYMLINK_REFUSED)),
+                Err(WalkError::NotFound) => {
+                    return Err(unopened(std::io::Error::from(std::io::ErrorKind::NotFound)))
+                }
+                Err(WalkError::Io(e)) => return Err(unopened(e)),
+            }
         } else {
             // Every folder made here is recorded before the move, so a refused item still leaves it for the batch to sync.
             let created = match ticket {

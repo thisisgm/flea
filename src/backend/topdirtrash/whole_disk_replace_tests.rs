@@ -74,7 +74,7 @@ fn replace_on_whole_disk_uses_disk_trash_skips_gio_and_undo_restores() {
         Ok(())
     })
     .expect("not-held replace succeeds on whole disk");
-    deferred.settle(&mut steps);
+    deferred.settle(&mut steps).expect("deferred settle");
     assert_eq!(
         test_take_folder_syncs(),
         (1, 3),
@@ -97,7 +97,7 @@ fn replace_on_whole_disk_uses_disk_trash_skips_gio_and_undo_restores() {
         },
     )
     .expect("held replace succeeds on whole disk");
-    held_deferred.settle(&mut held_steps);
+    held_deferred.settle(&mut held_steps).expect("held deferred settle");
     held_dir.respell(&mut held_steps);
     drop(held_dir);
     assert_eq!(test_take_folder_syncs(), (1, 3), "held replace syncs once");
@@ -251,7 +251,7 @@ fn whole_disk_respects_sticky_admin_trash_fallback_and_home_disk() {
         },
     )
     .expect("held replace falls back to home Trash when disk Trash cannot be made");
-    deferred.settle(&mut steps);
+    deferred.settle(&mut steps).expect("deferred settle");
     drop(held_dir);
     let kept = crate::backend::testdir::only_item(&home.join("files"));
     assert!(kept.is_file(), "fallback used home Trash");
@@ -288,7 +288,7 @@ fn replace(dst: &Path, held: bool, lands: bool) -> (bool, Vec<Step>) {
         std::fs::write(&target, "new").unwrap();
         Ok(())
     });
-    deferred.settle(&mut steps);
+    deferred.settle(&mut steps).expect("deferred settle");
     if let Some(folder) = &folder {
         folder.respell(&mut steps);
     }

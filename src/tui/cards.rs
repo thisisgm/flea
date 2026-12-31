@@ -194,12 +194,15 @@ pub fn draw_delete(out: &mut String, m: &Model, theme: &Theme) {
     buttons(out, theme, &card, &labels);
 }
 pub fn delete_key(m: &mut Model, key: &Key, wire: &mut Wire) -> io::Result<()> {
+    let token = m.deletion.as_ref().map_or(0, |d| d.token);
+    let mut cancel = key.name == "Escape";
+    if !cancel && !m.relist.input.delete_card_painted(m.action_id, token) {
+        return Ok(());
+    }
     let card = delete_card(m);
     let rtl = rtl(m) && crate::tui::cells::mirrors("navigation");
     let most = delete_text(m).1.len().saturating_sub(card.shown);
-    let token = m.deletion.as_ref().map_or(0, |d| d.token);
     let mut activate = false;
-    let mut cancel = key.name == "Escape";
     if let Some(pointer) = &key.pointer {
         if pointer.released { return Ok(()); }
         if matches!(pointer.button, WHEEL_UP | WHEEL_DOWN) {

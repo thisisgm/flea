@@ -1,3 +1,6 @@
+#[path = "enter_once_r16_tests.rs"]
+mod r16;
+
 use crate::jsondoc;
 use crate::tui::{
     action_key_tests::{drain, listing},
@@ -86,6 +89,130 @@ fn another_key_drops_a_waiting_enter_and_down_commits_without_acting() {
         "Down commits the filter"
     );
     assert!(m.pending.is_none(), "Down acts on no row");
+    wire::finish(w, reader);
+}
+
+fn filter_request_id(sent: &[crate::jsondoc::Json]) -> usize {
+    count(
+        sent.iter()
+            .rev()
+            .find(|v| text(v, "c") == "filter")
+            .expect("the filter asks the backend"),
+        "id",
+    )
+}
+
+fn land_same_folder_relist(m: &mut Model, w: &mut Wire) {
+    receive(m, w, r#"{"t":"listed","n":2,"listing":2}"#);
+    receive(
+        m,
+        w,
+        r#"{"t":"located","directory":"/listing","path":"/listing/folder","index":0}"#,
+    );
+    receive(
+        m,
+        w,
+        r#"{"t":"rows","start":0,"rows":[{"n":"folder","d":true},{"n":"fold2","d":false}],"listing":2}"#,
+    );
+}
+
+// During a same-folder re-list, a Down buffered by buffer_key after Return cancels the waiting Enter.
+#[test]
+fn loop4_r15_tui_buffered_down_after_return_cancels_waiting_filter_enter() {
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = listing(&mut w, "default");
+    let _ = typed_filter(&mut m, &mut w);
+    m.open(m.path.clone(), &mut w).unwrap();
+    drain(&mut w);
+    land_same_folder_relist(&mut m, &mut w);
+    let id = filter_request_id(&drain(&mut w));
+    assert!(m.relist.input.is_active() && m.name_filter.waiting);
+
+    press(&mut m, &mut w, Key::named("Return", ""));
+    assert!(m.editor.is_none() && m.name_filter.enter_after);
+    press(&mut m, &mut w, Key::named("Down", ""));
+    assert!(
+        !m.name_filter.enter_after,
+        "a buffered Down after Return must cancel enter_once"
+    );
+
+    receive(
+        &mut m,
+        &mut w,
+        &format!(r#"{{"t":"filtered","id":{id},"query":"fold","n":2,"rows":[0,1],"listing":2}}"#),
+    );
+    assert!(
+        m.pending.is_none(),
+        "buffered Down after Return must not open the filtered folder"
+    );
+    crate::tui::relist::replay_keys(&mut m, &Map::load(), &mut w).unwrap();
+    assert!(m.pending.is_none());
+    assert_eq!(m.cursor, 1);
+    wire::finish(w, reader);
+}
+
+// During a same-folder re-list, a queued Down behind a replayed Return cancels enter_once, while a lone queued Return still opens.
+#[test]
+fn loop4_r15_tui_queued_down_behind_replayed_return_cancels_waiting_filter_enter() {
+    // Negative case: queued "/fold<Return><Down>" must not open folder when the filter reply lands.
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = listing(&mut w, "default");
+    m.open(m.path.clone(), &mut w).unwrap();
+    drain(&mut w);
+    press(&mut m, &mut w, Key::character('/', ""));
+    for c in "fold".chars() {
+        press(&mut m, &mut w, Key::character(c, ""));
+    }
+    press(&mut m, &mut w, Key::named("Return", ""));
+    press(&mut m, &mut w, Key::named("Down", ""));
+    land_same_folder_relist(&mut m, &mut w);
+    drain(&mut w);
+
+    assert!(crate::tui::relist::replay_keys(&mut m, &Map::load(), &mut w).unwrap());
+    let id = filter_request_id(&drain(&mut w));
+    assert!(m.editor.is_none() && m.name_filter.waiting);
+
+    receive(
+        &mut m,
+        &mut w,
+        &format!(r#"{{"t":"filtered","id":{id},"query":"fold","n":2,"rows":[0,1],"listing":2}}"#),
+    );
+    assert!(
+        m.pending.is_none(),
+        "queued Down waiting behind replayed Return must not open the filtered folder"
+    );
+    assert!(crate::tui::relist::replay_keys(&mut m, &Map::load(), &mut w).unwrap());
+    assert!(m.pending.is_none());
+    assert_eq!(m.cursor, 1);
+    wire::finish(w, reader);
+
+    // Positive control: lone queued "/fold<Return>" with no following key opens the highlighted match.
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = listing(&mut w, "default");
+    m.open(m.path.clone(), &mut w).unwrap();
+    drain(&mut w);
+    press(&mut m, &mut w, Key::character('/', ""));
+    for c in "fold".chars() {
+        press(&mut m, &mut w, Key::character(c, ""));
+    }
+    press(&mut m, &mut w, Key::named("Return", ""));
+    land_same_folder_relist(&mut m, &mut w);
+    drain(&mut w);
+
+    assert!(crate::tui::relist::replay_keys(&mut m, &Map::load(), &mut w).unwrap());
+    let id = filter_request_id(&drain(&mut w));
+    assert!(m.editor.is_none() && m.name_filter.waiting && m.pending.is_none());
+
+    receive(
+        &mut m,
+        &mut w,
+        &format!(r#"{{"t":"filtered","id":{id},"query":"fold","n":2,"rows":[0,1],"listing":2}}"#),
+    );
+    assert_eq!(
+        m.pending.as_deref(),
+        Some(Path::new("/listing/folder")),
+        "a lone queued Return must still open the highlighted match"
+    );
     wire::finish(w, reader);
 }
 

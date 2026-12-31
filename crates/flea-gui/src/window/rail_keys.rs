@@ -81,13 +81,26 @@ impl Shell {
         let held = window.modifiers();
         let action = self.keyboard.lookup(name, context, event, held, mirrored);
         let owns = rail_owns(action.action());
-        let listing = (self.view == crate::window::startup::View::Dual && !owns)
-            .then(|| self.listing_shortcut(event, window));
+        let listing = (!owns).then(|| self.listing_shortcut(event, window));
         let listing_custom = listing.and_then(|table| self.shortcut_override(table, event, held));
         if let Some(table) = listing {
             let pane = shortcut_action(table, listing_custom.as_ref());
-            if crate::dual::focuses_pane(pane) {
+            if self.view == crate::window::startup::View::Dual && crate::dual::focuses_pane(pane) {
+                if let Some(join) = &mut self.rail {
+                    join.focus_pending = None;
+                    join.focus_on_open = None;
+                    join.ranks.keep_keyboard();
+                }
                 self.focus_drawn_pane(pane, window, cx);
+                return Some(true);
+            }
+            if crate::window::input::pane_action(pane) {
+                if let Some(join) = &mut self.rail {
+                    join.focus_pending = None;
+                    join.focus_on_open = None;
+                    join.ranks.keep_keyboard();
+                }
+                self.chrome_pane_action(pane, event, window, cx);
                 return Some(true);
             }
         }

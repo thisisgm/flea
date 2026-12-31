@@ -2,12 +2,17 @@
 use super::deep;
 use crate::backend::copyread::FUSE_MAGIC;
 use crate::backend::durable::{self, Durability};
+use crate::backend::opsreq::destdir::{self, HeldTarget, WalkError};
 use crate::backend::{fsinfo, regfile};
 use crate::oflags::O_NOFOLLOW;
 use std::collections::HashSet;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+
+fn resolve_landed(path: &Path) -> io::Result<HeldTarget<'_>> {
+    destdir::resolve_held_existing(path).map_err(WalkError::into_io)
+}
 
 // A durable copy confirmed its files as it wrote them and owes only its folders; any other destination confirms the bytes here.
 pub(crate) fn settle<P: AsRef<Path>>(
@@ -21,8 +26,28 @@ pub(crate) fn settle<P: AsRef<Path>>(
         }
         // Rclone holds the bytes in its own cache, and an fsync there would wait for the upload.
         Some(held) if held.rclone => {
-            let folders: HashSet<&Path> = landed.iter().map(|at| folder_of(at.as_ref())).collect();
-            folders.into_iter().try_for_each(durable::fsync_dir)
+            let mut synced_paths: HashSet<PathBuf> = HashSet::new();
+            let mut synced_ids: HashSet<(u64, u64)> = HashSet::new();
+            for at in landed {
+                let target = resolve_landed(at.as_ref())?;
+                let folder = folder_of(target.path());
+                if !target.is_pinned() {
+                    if synced_paths.contains(folder) {
+                        continue;
+                    }
+                    let meta = folder.metadata()?;
+                    synced_paths.insert(folder.to_path_buf());
+                    if synced_ids.insert((meta.dev(), meta.ino())) {
+                        durable::fsync_dir(folder)?;
+                    }
+                } else if let Some(dir) = target.pinned_dir() {
+                    let meta = dir.metadata()?;
+                    if synced_ids.insert((meta.dev(), meta.ino())) {
+                        durable::fsync_dir_file(dir)?;
+                    }
+                }
+            }
+            Ok(())
         }
         _ => confirm(landed),
     }
@@ -30,18 +55,20 @@ pub(crate) fn settle<P: AsRef<Path>>(
 
 // One item is synced by itself. Several items, or a folder, take one syncfs per filesystem, since a sync per file would cost a large tree minutes.
 fn confirm<P: AsRef<Path>>(landed: &[P]) -> io::Result<()> {
-    if let [only] = landed
-        && !only.as_ref().symlink_metadata()?.is_dir()
-    {
-        return sync_tree(only.as_ref())
-            .and_then(|()| durable::fsync_dir(folder_of(only.as_ref())));
+    if let [only] = landed {
+        let target = resolve_landed(only.as_ref())?;
+        if !target.path().symlink_metadata()?.is_dir() {
+            return sync_tree(target.path())
+                .and_then(|()| durable::fsync_dir(folder_of(target.path())));
+        }
     }
     let mut confirmed = HashSet::new();
     for at in landed {
-        let folder = folder_of(at.as_ref());
+        let target = resolve_landed(at.as_ref())?;
+        let folder = folder_of(target.path());
         // The kernel answers a FUSE syncfs without asking the daemon, so what landed there is synced one by one.
         if fsinfo::magic_of(folder) == Some(FUSE_MAGIC) {
-            sync_tree(at.as_ref())?;
+            sync_tree(target.path())?;
             durable::fsync_dir(folder)?;
         } else if confirmed.insert(folder.metadata()?.dev()) {
             durable::syncfs_at(folder)?;

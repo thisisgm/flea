@@ -78,12 +78,13 @@ pub(crate) struct Deferred {
     newest: HashMap<PathBuf, String>,
     // The Trash and parent folders an in-process rename left unsynced, synced once when the batch settles.
     unsynced: std::collections::BTreeSet<PathBuf>,
+    pinned_unsynced: crate::backend::homerestore::PinnedSyncSet,
     // Whether the first renamed item's folder, which shares the home Trash's filesystem, is on a drive Flea confirms.
     trash_durable: Option<bool>,
     // Mount table and per-mount checks reused across one Replace batch's topdir Trash renames.
     topdir: Option<crate::backend::topdirtrash::Batch>,
-    // Per-folder casefold flag keyed by live (path, dev, ino) so remounts or symlink swaps re-probe.
-    folds_cache: HashMap<(PathBuf, u64, u64), bool>,
+    // Per-folder casefold flag keyed by path and verified against live (dev, ino) so remounts or symlink swaps re-probe.
+    folds_cache: HashMap<PathBuf, (u64, u64, bool)>,
 }
 
 impl Deferred {
@@ -96,6 +97,7 @@ impl Deferred {
             home: HashMap::default(),
             newest: HashMap::default(),
             unsynced: std::collections::BTreeSet::new(),
+            pinned_unsynced: crate::backend::homerestore::PinnedSyncSet::default(),
             trash_durable: None,
             topdir: None,
             folds_cache: HashMap::default(),
@@ -103,19 +105,36 @@ impl Deferred {
     }
     // Resolves dst's on-disk spelling using a per-batch folds cache verified against parent's live (dev, ino).
     pub(crate) fn spelled(&mut self, dst: &Path) -> PathBuf {
-        crate::backend::fatnames::casefold::spelled_with(dst, |dir| self.folder_folds(dir))
-    }
-    fn folder_folds(&mut self, dir: &Path) -> bool {
-        use std::os::unix::fs::MetadataExt;
-        let Ok(meta) = dir.metadata() else {
-            return crate::backend::fatnames::casefold::folds(dir);
+        self.pinned_unsynced.reserve_for(dst.parent().unwrap_or(dst), 2);
+        let Ok(target) = destdir::resolve_held_existing(dst) else {
+            return dst.to_path_buf();
         };
-        let key = (dir.to_path_buf(), meta.dev(), meta.ino());
-        if let Some(&cached) = self.folds_cache.get(&key) {
+        let key_parent = dst.parent();
+        let resolved = crate::backend::fatnames::casefold::spelled_with(target.path(), |dir| {
+            self.folder_folds(key_parent.unwrap_or(dir), dir)
+        });
+        if target.path() == dst {
+            resolved
+        } else {
+            resolved
+                .file_name()
+                .map_or_else(|| dst.to_path_buf(), |leaf| dst.with_file_name(leaf))
+        }
+    }
+    fn folder_folds(&mut self, key_dir: &Path, live_dir: &Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(meta) = live_dir.metadata() else {
+            return crate::backend::fatnames::casefold::folds(live_dir);
+        };
+        let (dev, ino) = (meta.dev(), meta.ino());
+        if let Some(&(cached_dev, cached_ino, cached)) = self.folds_cache.get(key_dir)
+            && cached_dev == dev
+            && cached_ino == ino
+        {
             return cached;
         }
-        let value = crate::backend::fatnames::casefold::folds(dir);
-        self.folds_cache.insert(key, value);
+        let value = crate::backend::fatnames::casefold::folds(live_dir);
+        self.folds_cache.insert(key_dir.to_path_buf(), (dev, ino, value));
         value
     }
     // Trash one replaced file now, refusing a path already gone before gio runs, the Issue 88 rule.
@@ -124,10 +143,14 @@ impl Deferred {
         dst: &Path,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<(), String> {
+        self.pinned_unsynced.reserve_for(dst.parent().unwrap_or(dst), 2);
+        let target = destdir::resolve_held_existing(dst)
+            .map_err(|_| crate::backend::collide::TRASH_REFUSED.to_string())?;
         // A refusal for any other reason keeps today's message, whatever gio answered.
-        if dst.symlink_metadata().is_err() {
+        if target.path().symlink_metadata().is_err() {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
+        drop(target);
         // A folder the asker named by its identity keeps the shorter chain, which leaves a slow server's small items to the home Trash.
         let by_proof = destdir::is_proved(dst);
         if destdir::is_held(dst) && !by_proof {
@@ -135,6 +158,7 @@ impl Deferred {
                 dst,
                 cancel,
                 &mut self.unsynced,
+                Some(&mut self.pinned_unsynced),
                 &mut self.trash_durable,
                 &mut self.topdir,
             )
@@ -147,9 +171,10 @@ impl Deferred {
                 .map(|entry| self.keep_home(dst, entry));
         }
         // An item on the home Trash's own filesystem is renamed there in-process, which also names its own entry.
-        if let Some(moved) = crate::backend::hometrash::rename_to_home(
+        if let Some(moved) = crate::backend::hometrash::rename_to_home_batched(
             dst,
             &mut self.unsynced,
+            Some(&mut self.pinned_unsynced),
             &mut self.trash_durable,
         ) {
             return moved.map(|entry| self.keep_home(dst, entry));
@@ -158,9 +183,13 @@ impl Deferred {
         let topdir = self
             .topdir
             .get_or_insert_with(crate::backend::topdirtrash::Batch::read);
-        if let Some(moved) =
-            crate::backend::topdirtrash::rename_for_replace(topdir, dst, &mut self.unsynced, cancel)
-        {
+        if let Some(moved) = crate::backend::topdirtrash::rename_for_replace_batched(
+            topdir,
+            dst,
+            &mut self.unsynced,
+            Some(&mut self.pinned_unsynced),
+            cancel,
+        ) {
             return moved.map(|entry| self.keep_home(dst, entry));
         }
         if !self.listed {
@@ -173,12 +202,14 @@ impl Deferred {
         }
         // Stamped before gio runs, as a chunk is, so the deletion date falls after it and undo's window starts there.
         let began = crate::backend::hometrash::deletion_date_local();
+        self.pinned_unsynced.reserve_for(dst.parent().unwrap_or(dst), 2);
+        let target = destdir::resolve_held_existing(dst).map_err(|_| crate::backend::collide::TRASH_REFUSED.to_string())?;
         // gio takes the item by its name, so that name must still lead to the item in the held folder.
-        if by_proof && !same_place(dst, &shown) {
+        if by_proof && !same_place(target.path(), &shown) {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
         let _ = crate::backend::trash::gio(&["trash", "--", &shown.exact_text()]);
-        if !matches!(dst.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        if !matches!(target.path().symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
         self.newest.insert(dst.to_path_buf(), began.clone());
@@ -236,10 +267,11 @@ impl Deferred {
             .unwrap_or_else(crate::backend::hometrash::deletion_date_local)
     }
     // The renames' folders sync once, then one list-after attributes every trashed path whose step is still journaled.
-    pub(crate) fn settle(&mut self, steps: &mut [Step]) {
+    pub(crate) fn settle(&mut self, steps: &mut [Step]) -> std::io::Result<()> {
+        let sync_res = self.pinned_unsynced.sync_all();
         crate::backend::hometrash::sync_folders(&mut self.unsynced);
         if self.trashed.is_empty() {
-            return;
+            return sync_res;
         }
         let home = std::mem::take(&mut self.home);
         self.newest.clear();
@@ -302,6 +334,7 @@ impl Deferred {
                 }
             }
         }
+        sync_res
     }
 }
 
@@ -322,34 +355,28 @@ pub(crate) fn replacing_deferred(
     let held = deferred.spelled(dst);
     let dst = held.as_path();
     if let Err(reason) = deferred.trash_one(dst, cancel) {
-        return Err(FleaError {
-            where_: "transfer".into(),
-            path: dst.to_string_lossy().into(),
-            msg: reason,
-        });
+        return Err(FleaError { where_: "transfer".into(), path: dst.to_string_lossy().into(), msg: reason });
     }
     let at = steps.len();
-    steps.push(Step::Trashed(crate::backend::trash::Entry::unresolved(
-        dst.to_path_buf(),
-        Vec::new(),
-        String::new(),
-    )));
+    steps.push(Step::Trashed(crate::backend::trash::Entry::unresolved(dst.to_path_buf(), Vec::new(), String::new())));
     let mut outcome = land(steps);
-    if outcome.is_err() && crate::backend::collide::put_back_vacant(dst, steps, at) {
-        let entry = deferred.attribute(dst);
-        if let Step::Trashed(slot) = &mut steps[at] {
-            slot.uri.clone_from(&entry.uri);
-        }
-        match crate::backend::trash::restore(&entry) {
-            Ok(()) => steps.truncate(at),
-            Err(restore) => {
-                if let Err(error) = &mut outcome {
-                    error.msg.push_str(&format!(
-                        "{} ({})",
-                        crate::backend::collide::STILL_IN_TRASH,
-                        restore.msg
-                    ));
+    if outcome.is_err() {
+        deferred.pinned_unsynced.flush_retain_error();
+        if crate::backend::collide::put_back_vacant(dst, steps, at) {
+            let entry = deferred.attribute(dst);
+            if let Step::Trashed(slot) = &mut steps[at] { slot.uri.clone_from(&entry.uri); }
+            match crate::backend::trash::restore(&entry) {
+                Ok(()) => steps.truncate(at),
+                Err(restore) if restore.where_ == crate::backend::homerestore::RESTORED_UNCONFIRMED => {
+                    steps.truncate(at);
+                    deferred.pinned_unsynced.note_error(std::io::Error::other(restore.msg.clone()));
+                    if let Err(error) = &mut outcome && !crate::backend::collide::cancelled(&error.msg) {
+                        error.msg.push_str(&format!("; {}", restore.msg));
+                    }
                 }
+                Err(restore) => if let Err(error) = &mut outcome {
+                    error.msg.push_str(&format!("{} ({})", crate::backend::collide::STILL_IN_TRASH, restore.msg));
+                },
             }
         }
     }

@@ -33,7 +33,7 @@ fn grid(m: &Model, columns: usize, lines: usize) -> Vec<String> {
 
 fn painted(m: &Model, theme: &Theme, columns: usize, name: &str) -> String {
     let mut rows = vec![String::new(); 24];
-    assert!(super::super::draw(m, theme, columns, 24, &mut rows));
+    assert!(super::super::draw(m, theme, columns, 24, &mut rows) > 0);
     rows.into_iter()
         .find(|row| frame_tests::plain(row).contains(name))
         .expect("the folder has a row")

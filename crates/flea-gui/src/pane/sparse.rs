@@ -83,12 +83,12 @@ impl Pane {
             })
             .collect();
         self.requests.complete();
-        self.held = Rc::new(Held {
+        self.set_held(Rc::new(Held {
             listing,
             total: self.held.total,
             start: first,
             rows,
-        });
+        }));
         Ok(true)
     }
 }

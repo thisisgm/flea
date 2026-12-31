@@ -204,7 +204,6 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.cancel_pending_input();
-        self.commit_jump_typing(self.focus_side, cx);
         self.resample_shortcuts(window, cx);
         self.user_keys.goto.cancel();
         self.settle_settings_close(cx);

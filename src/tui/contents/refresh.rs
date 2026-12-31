@@ -110,6 +110,9 @@ pub(super) fn land(m: &mut Model, mut anchors: Anchors, wire: &mut Wire) -> io::
             m.selected.insert(index);
         }
     }
+    if !m.selected.is_empty() {
+        m.relist.input.mark_bulk_selection(false);
+    }
     m.remember_visible_selection();
     let pending = &mut anchors.pending;
     pending.shown_cursor = m.cursor;
@@ -171,6 +174,7 @@ pub(super) fn remapped(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resu
         m.selected = pending.mapped.rows;
         m.find.marks = pending.mapped.marks;
         m.selected_rows.clear();
+        m.relist.input.mark_bulk_selection(m.selected.is_empty());
         m.remember_visible_selection();
     }
     if std::mem::take(&mut m.find.refresh.reveal_after_remap) {
