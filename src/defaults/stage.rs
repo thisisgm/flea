@@ -139,7 +139,7 @@ pub(super) fn validate_prior_keys(path: &Path, content: &str) -> Result<(), Refu
         .collect();
     if !malformed.is_empty() {
         return Err(format!(
-            "{} has malformed or padded {} value in [Default Applications]; fix the entry before running flea --default",
+            "{} has malformed, padded, or escaped {} value in [Default Applications]; fix the entry before running flea --default",
             path.display(),
             malformed.join(", ")
         )

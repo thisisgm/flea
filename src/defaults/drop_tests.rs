@@ -37,6 +37,9 @@ fn raw_entries_preserve_cr_and_strict_claimed_rejects_malformed() {
         " inode/directory=a.desktop",
         "inode/directory =a.desktop",
         "inode/directory=a.desktop\ninode/directory=b.desktop",
+        r"inode/directory=missing\;backup.desktop;backup.desktop;chosen.desktop;",
+        r"inode/directory=a\b.desktop",
+        r"inode/directory=a.desktop\",
     ];
     for line in bad_lines {
         let doc = format!("[Default Applications]\n{line}\n");

@@ -221,7 +221,7 @@ pub(super) fn raw_default_entries(text: &str, mime: &str) -> Vec<String> {
 }
 
 // Strict unmodified handler tokens for a single `mime` entry in [Default Applications].
-// Rejects missing, duplicate, or padded keys, `\r`, empty tokens (`;;`), and token whitespace.
+// Rejects missing, duplicate, or padded keys, `\r`, `\`, empty tokens (`;;`), and token whitespace.
 pub(super) fn strict_claimed_handlers(text: &str, mime: &str) -> Option<Vec<String>> {
     if has_indented_section_header(text) {
         return None;
@@ -244,7 +244,7 @@ pub(super) fn strict_claimed_handlers(text: &str, mime: &str) -> Option<Vec<Stri
             if key.trim() != mime {
                 continue;
             }
-            if found.is_some() || key != mime || raw_val.contains('\r') {
+            if found.is_some() || key != mime || raw_val.contains('\r') || raw_val.contains('\\') {
                 return None;
             }
             let body = raw_val.strip_suffix(';').unwrap_or(raw_val);

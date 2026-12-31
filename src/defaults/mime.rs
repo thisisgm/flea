@@ -158,22 +158,28 @@ pub(super) fn release_mimes() -> Vec<Result<String, Refusal>> {
     let file_existed = matches!(prior, PriorMimeapps::Present { .. });
     let mut removed = [false; 2];
     if let PriorMimeapps::Present {
-        mut content,
+        content,
         mode,
         version,
     } = prior
     {
+        let mut updated: Option<String> = None;
         for (i, mime) in CLAIMED_MIMES.iter().enumerate() {
-            if let Some(without) = drop_default(&content, mime, DESKTOP_ID) {
-                content = without;
+            let current = updated.as_deref().unwrap_or(&content);
+            if let Some(without) = drop_default(current, mime, DESKTOP_ID) {
+                updated = Some(without);
                 removed[i] = true;
             }
         }
-        if removed.iter().any(|&changed| changed)
-            && let Err(e) = replace_file_versioned(&path, &version, &content, Some(mode))
+        if let Some(updated) = updated {
+            if let Err(refusal) = validate_prior_keys(&path, &content) {
+                return vec![Err(refusal)];
+            }
+            if let Err(e) = replace_file_versioned(&path, &version, &updated, Some(mode))
                 .map_err(VersionError::into_message)
-        {
-            return vec![Err(e.into())];
+            {
+                return vec![Err(e.into())];
+            }
         }
     }
     let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();

@@ -95,7 +95,9 @@ pub(super) fn published_matches_live(path: &Path, published: &PublishedMimeapps)
 }
 
 pub(super) fn post_setter_has_expected(text: &str, mime: &str, tail: &[String]) -> bool {
-    let curr = all_handlers(text, mime);
+    let Some(curr) = strict_claimed_handlers(text, mime) else {
+        return false;
+    };
     if curr.len() == 1 && curr[0] == DESKTOP_ID {
         return true;
     }
