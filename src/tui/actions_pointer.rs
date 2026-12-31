@@ -124,9 +124,8 @@ pub(super) fn pointer_key(
     if pointer.x == left + 1 || pointer.x > left + middle + 1 {
         return Ok(());
     }
-    let offset =
-        (pointer.y - super::super::render::BODY_ROW) / super::super::contents::row_height(m);
-    let Some(index) = m.relist.input.painted_hit_row(m, pointer.x, offset) else {
+    let body_y = pointer.y - super::super::render::BODY_ROW;
+    let Some(index) = m.relist.input.painted_hit_row(m, pointer.x, body_y) else {
         return Ok(());
     };
     if !super::super::contents::operable(m, index) {

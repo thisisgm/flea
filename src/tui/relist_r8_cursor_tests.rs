@@ -137,8 +137,7 @@ fn loop4_r8_tui_range_extend_and_unchanged_paint_stay_linear() {
         ),
     );
     let _ = draw_frame(&mut screen, &m, 80, 5);
-    let surface = screen.drawn_surface();
-    m.note_painted_surface(surface);
+    m.note_painted_surface(screen.drawn_surface());
     assert_eq!(m.relist.input.take_unseen_probes(), (0, 1));
     assert_eq!(m.relist.input.unseen_marks_len(), K - 1);
 
@@ -148,7 +147,7 @@ fn loop4_r8_tui_range_extend_and_unchanged_paint_stay_linear() {
 
     // Repeated unchanged paints with U = K - 1 offscreen unseen marks must hit O(1) reuse.
     for _ in 0..PAINTS {
-        m.note_painted_surface(surface);
+        m.note_painted_surface(screen.drawn_surface());
     }
     assert_eq!(
         m.relist.input.take_unseen_probes(),

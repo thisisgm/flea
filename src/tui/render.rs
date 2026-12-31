@@ -17,79 +17,57 @@ pub(super) mod menu_run;
 mod diff;
 pub(crate) use diff::{DrawInput, DrawState, Screen};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SurfaceMeta {
+    pub(crate) cursor: bool,
+    pub(crate) marked: bool,
+    pub(crate) uncovered_lines: usize,
+    pub(crate) pane_x_start: usize,
+    pub(crate) pane_x_end: usize,
+    pub(crate) slots_hash: u64,
+    pub(crate) delete: Option<(usize, usize)>,
+    pub(crate) question: Option<usize>,
+}
+
+impl SurfaceMeta {
+    pub(crate) fn contains_pane_x(self, x: usize) -> bool {
+        x >= self.pane_x_start && x < self.pane_x_end
+    }
+
+    pub(crate) fn delete_painted(self, action_id: usize, token: usize) -> bool {
+        matches!(self.delete, Some((id, tok)) if id == action_id && tok == token)
+    }
+
+    pub(crate) fn question_painted(self, question_id: usize) -> bool {
+        self.question == Some(question_id)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum DrawnSurface {
     #[default]
     Hidden,
     Visible {
-        cursor: bool,
-        marked: bool,
-        uncovered_slots: usize,
-        pane_x_start: usize,
-        pane_x_end: usize,
-        delete: Option<(usize, usize)>,
-        question: Option<usize>,
+        meta: SurfaceMeta,
+        slots: std::sync::Arc<[Option<usize>]>,
     },
 }
 
+#[cfg(test)]
 impl DrawnSurface {
-    pub(crate) fn cursor_drawn(self) -> bool {
-        matches!(self, Self::Visible { cursor: true, .. })
+    pub(crate) fn cursor_drawn(&self) -> bool {
+        matches!(self, Self::Visible { meta, .. } if meta.cursor)
     }
 
-    pub(crate) fn marked_drawn(self) -> bool {
-        matches!(self, Self::Visible { marked: true, .. })
+    pub(crate) fn marked_drawn(&self) -> bool {
+        matches!(self, Self::Visible { meta, .. } if meta.marked)
     }
 
-    pub(crate) fn uncovered_slots(self) -> usize {
+    pub(crate) fn slots(&self) -> &[Option<usize>] {
         match self {
-            Self::Hidden => 0,
-            Self::Visible {
-                uncovered_slots, ..
-            } => uncovered_slots,
+            Self::Hidden => &[],
+            Self::Visible { slots, .. } => slots,
         }
-    }
-
-    pub(crate) fn contains_pane_x(self, x: usize) -> bool {
-        matches!(
-            self,
-            Self::Visible {
-                pane_x_start,
-                pane_x_end,
-                ..
-            } if x >= pane_x_start && x < pane_x_end
-        )
-    }
-
-    pub(crate) fn pane_width(self) -> usize {
-        match self {
-            Self::Hidden => 0,
-            Self::Visible {
-                pane_x_start,
-                pane_x_end,
-                ..
-            } => pane_x_end.saturating_sub(pane_x_start),
-        }
-    }
-
-    pub(crate) fn delete_painted(self, action_id: usize, token: usize) -> bool {
-        matches!(
-            self,
-            Self::Visible {
-                delete: Some((id, tok)),
-                ..
-            } if id == action_id && tok == token
-        )
-    }
-
-    pub(crate) fn question_painted(self, question_id: usize) -> bool {
-        matches!(
-            self,
-            Self::Visible {
-                question: Some(id),
-                ..
-            } if id == question_id
-        )
     }
 }
 
@@ -134,7 +112,8 @@ pub(super) fn render_rows(
     include_quicklook: bool,
     rows: &mut [String],
     overlay: &mut String,
-) -> (Option<usize>, DrawnSurface) {
+    painted_slots: &mut Vec<Option<usize>>,
+) -> (Option<usize>, SurfaceMeta) {
     let DrawInput { m, theme, map, size: TerminalSize { columns, lines }, elapsed, now } = *input;
     // A card or the keys sheet is the one lit surface: everything behind it draws in the scrim's inks.
     let quicklook = include_quicklook && m.quicklook;
@@ -150,6 +129,7 @@ pub(super) fn render_rows(
     let visible = m.visible();
     let previewed = m.preview_visible && super::prompts::previewed(m);
     let row_height = super::contents::row_height(m);
+    let gutter = if row_height == 2 { contents_gutter(m) } else { 0 };
     let focused = layout::focused(m);
     let rtl = layout::rtl(m);
     let hides_parent = super::trashview::hides(m);
@@ -165,6 +145,8 @@ pub(super) fn render_rows(
     let thumb_col = layout::visual_start(m, left + middle + usize::from(m.preview_visible), 1) + 1;
     let blank_left = " ".repeat(left);
     let error = m.error_rows(columns.saturating_sub(2), body);
+    let slot_cap = body / row_height;
+    painted_slots.clear();
 
     rows[0].push_str("\x1b[H");
     rows[0].push_str(&layout::header(m, base_theme, columns));
@@ -183,35 +165,44 @@ pub(super) fn render_rows(
             line.push_str(&blank_left);
         }
         let _ = write!(line, "\x1b[{term_row};{left_sep_col}H{}\u{2502}{base}\x1b[{term_row};{middle_col}H", base_theme.border);
-        if let Some((index, entry)) = visible.get(y / row_height).filter(|_| y / row_height < body / row_height).and_then(|index| m.rows.get(index).map(|entry| (*index, entry))) {
+        let slot = y / row_height;
+        if let Some((index, entry)) = visible.get(slot).filter(|_| slot < slot_cap).and_then(|index| m.rows.get(index).map(|entry| (*index, entry))) {
             let marked = m.selected.contains(&index);
             let fuzzy = m.fuzzy_jump.matches(index);
             let style = RowStyle { cursor: index == m.cursor, focused, marked, dimmed: entry.mode == 0, rtl, fuzzy, ..Default::default() };
             if row_height == 2 && y % 2 == 1 {
-                line.push_str(&contents_line(m, index, middle, style, base_theme));
+                line.push_str(&contents_line(m, index, middle, gutter, style, base_theme));
             } else {
                 let query = if !m.filter.is_empty() { &m.filter } else if fuzzy { m.fuzzy_jump.query() } else if row_height == 1 { &m.search_query } else { "" };
-                if row_height == 2 {
-                    line.push_str(&contents_row(m, entry, middle, &super::trashview::detail(m, index, entry), style, base_theme));
+                let detail = super::trashview::detail(m, index, entry);
+                let (rendered, exposed) = if row_height == 2 {
+                    contents_row(m, entry, middle, &detail, gutter, style, base_theme)
                 } else {
-                    line.push_str(&cells::row(entry, middle, Some(&super::trashview::detail(m, index, entry)), marks, style, base_theme, query));
-                }
+                    cells::row_exposed(entry, middle, Some(&detail), marks, style, base_theme, query)
+                };
+                line.push_str(&rendered);
+                painted_slots.push(exposed.then_some(index));
             }
-        } else if let Some(error) = &trash_error {
-            let text = y.checked_sub(body.saturating_sub(error.len()) / 2).and_then(|row| error.get(row));
-            line.push_str(&base_theme.error);
-            line.push_str(&cells::centered(text.map_or("", String::as_str), middle));
-        } else if !m.search.is_empty() && !m.searching && m.total == 0 {
-            line.push_str(&base_theme.meta);
-            line.push_str(&super::empty::no_match(y, body, middle, marks, &m.prompts.i18n.tr_args("filter.nothing", &[&m.search_query])));
-        } else if empty_shown {
-            line.push_str(&base_theme.meta);
-            line.push_str(&super::empty::localized(y, body, middle, marks, now.saturating_duration_since(m.empty_at), &m.i18n));
-        } else if !m.filter.is_empty() && visible.is_empty() {
-            line.push_str(&base_theme.meta);
-            line.push_str(&super::empty::no_match(y, body, middle, marks, &m.prompts.i18n.tr_args("filter.nothing", &[&m.filter])));
         } else {
-            line.push_str(&fit(&if m.pending.is_some() && y == body / 2 { m.i18n.tr("preview.loading") } else { String::new() }, middle));
+            if y % row_height == 0 && slot < slot_cap && slot < visible.len() {
+                painted_slots.push(None);
+            }
+            if let Some(error) = &trash_error {
+                let text = y.checked_sub(body.saturating_sub(error.len()) / 2).and_then(|row| error.get(row));
+                line.push_str(&base_theme.error);
+                line.push_str(&cells::centered(text.map_or("", String::as_str), middle));
+            } else if !m.search.is_empty() && !m.searching && m.total == 0 {
+                line.push_str(&base_theme.meta);
+                line.push_str(&super::empty::no_match(y, body, middle, marks, &m.prompts.i18n.tr_args("filter.nothing", &[&m.search_query])));
+            } else if empty_shown {
+                line.push_str(&base_theme.meta);
+                line.push_str(&super::empty::localized(y, body, middle, marks, now.saturating_duration_since(m.empty_at), &m.i18n));
+            } else if !m.filter.is_empty() && visible.is_empty() {
+                line.push_str(&base_theme.meta);
+                line.push_str(&super::empty::no_match(y, body, middle, marks, &m.prompts.i18n.tr_args("filter.nothing", &[&m.filter])));
+            } else {
+                line.push_str(&fit(&if m.pending.is_some() && y == body / 2 { m.i18n.tr("preview.loading") } else { String::new() }, middle));
+            }
         }
         line.push_str(&base);
         if m.preview_visible {
@@ -252,96 +243,51 @@ pub(super) fn render_rows(
     } else {
         0
     };
-    let uncovered_slots = (body / row_height).min(visible_body.div_ceil(row_height));
-    let pad = if row_height == 2 {
-        contents_gutter(m).saturating_sub(3)
-    } else {
-        0
-    };
+    let uncovered_slots = slot_cap.min(visible_body.div_ceil(row_height));
+    painted_slots.truncate(uncovered_slots);
     let mut drew_cursor = false;
     let mut drew_marked = false;
-    for &index in visible.iter().take(uncovered_slots) {
-        if m.rows
-            .get(&index)
-            .is_some_and(|entry| row_name_identifiable(m, index, entry, middle, pad))
-        {
-            if index == m.cursor {
-                drew_cursor = true;
+    let mut slots_hash: u64 = 0xcbf29ce484222325;
+    for &slot in painted_slots.iter() {
+        let word = match slot {
+            Some(index) => {
+                if index == m.cursor {
+                    drew_cursor = true;
+                }
+                if m.selected.contains(&index) {
+                    drew_marked = true;
+                }
+                (index as u64).wrapping_add(1)
             }
-            if m.selected.contains(&index) {
-                drew_marked = true;
-            }
-        }
+            None => 0,
+        };
+        slots_hash = (slots_hash ^ word).wrapping_mul(0x100000001b3);
     }
-    let surface = DrawnSurface::Visible {
+    slots_hash = (slots_hash ^ (painted_slots.len() as u64)).wrapping_mul(0x100000001b3);
+    let meta = SurfaceMeta {
         cursor: drew_cursor,
         marked: drew_marked,
-        uncovered_slots,
+        uncovered_lines: visible_body,
         pane_x_start: middle_col,
         pane_x_end: middle_col.saturating_add(middle),
+        slots_hash,
         delete: (!quicklook)
             .then(|| m.deletion.as_ref().map(|d| (m.action_id, d.token)))
             .flatten(),
         question: m.prompts.question.as_ref().map(|q| q.id),
     };
-    (caret, surface)
-}
-pub(crate) fn row_name_pad(m: &Model, row_height: usize) -> usize {
-    if row_height == 2 {
-        contents_gutter(m).saturating_sub(3)
-    } else {
-        0
-    }
-}
-// Matches cells::row width math so narrow panes that render zero filename characters never certify a row.
-pub(crate) fn row_name_identifiable(
-    m: &Model,
-    index: usize,
-    entry: &super::model::Row,
-    columns: usize,
-    pad: usize,
-) -> bool {
-    let name_width = if columns == 0 || columns == 4 {
-        0
-    } else if columns < 4 {
-        columns - 1
-    } else {
-        let size_width = (columns >= 6)
-            .then(|| super::trashview::detail(m, index, entry))
-            .filter(|s| !s.is_empty())
-            .map(|s| text_width(&s))
-            .filter(|&w| w + 6 <= columns);
-        columns - 3 - size_width.map_or(1, |w| w + 3)
-    };
-    if name_width <= pad {
-        return false;
-    }
-    let available = name_width - pad;
-    let shown = entry.shown();
-    let leaf = if columns < 4 {
-        shown.as_ref()
-    } else {
-        shown.rsplit_once('/').map_or(shown.as_ref(), |(_, leaf)| leaf)
-    };
-    let mut chars = cells::characters(leaf).filter(|&(_, w)| w > 0);
-    let Some((_, first_w)) = chars.next() else {
-        return false;
-    };
-    if chars.next().is_none() {
-        return first_w <= available;
-    }
-    text_width(leaf) <= available || first_w < available
+    (caret, meta)
 }
 fn contents_gutter(m: &Model) -> usize {
     m.find.matches.values().map(|hit| text_width(&m.prompts.i18n.locale().format_count(hit.line_no as i64)) + 1).max().unwrap_or(3).max(3)
 }
-fn contents_line(m: &Model, index: usize, columns: usize, style: RowStyle, theme: &Theme) -> String {
+fn contents_line(m: &Model, index: usize, columns: usize, gutter: usize, style: RowStyle, theme: &Theme) -> String {
     let Some(hit) = m.find.matches.get(&index) else { return fit("", columns); };
     let fill = if style.cursor { if style.focused { &theme.cursor } else { &theme.selected } }
         else if style.marked { &theme.marked } else { &theme.background };
     let reset = format!("\x1b[0m{fill}{}{}", theme.meta, theme.depth.row_attribute(style.cursor, style.marked));
     let number = m.prompts.i18n.locale().format_count(hit.line_no as i64);
-    let gutter = contents_gutter(m).min(columns);
+    let gutter = gutter.min(columns);
     let prefix = format!("{}{} ", " ".repeat(gutter.saturating_sub(text_width(&number) + 1)), number);
     let line = cells::ellipsis(&hit.line, columns.saturating_sub(gutter));
     let query = m.find.active.as_ref().map_or("", |q| q.query.as_str());
@@ -359,12 +305,12 @@ fn contents_line(m: &Model, index: usize, columns: usize, style: RowStyle, theme
     out.push_str(&theme.base());
     out
 }
-fn contents_row(m: &Model, entry: &super::model::Row, columns: usize, size: &str, style: RowStyle, theme: &Theme) -> String {
-    let pad = contents_gutter(m).saturating_sub(3);
+fn contents_row(m: &Model, entry: &super::model::Row, columns: usize, size: &str, gutter: usize, style: RowStyle, theme: &Theme) -> (String, bool) {
+    let pad = gutter.saturating_sub(3);
     let mut entry = entry.clone();
     let (folder, leaf) = entry.name.rsplit_once('/').unwrap_or(("", &entry.name));
     entry.name = format!("{}{}{}", if folder.is_empty() { String::new() } else { format!("{folder}/") }, " ".repeat(pad), leaf);
-    cells::row(&entry, columns, Some(size), m.marks(), style, theme, "")
+    cells::row_exposed(&entry, columns, Some(size), m.marks(), style, theme, "")
 }
 #[cfg(test)]
 pub(super) fn selection_line(m: &Model, y: usize, _columns: usize) -> String {

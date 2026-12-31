@@ -262,6 +262,28 @@ pub struct RowStyle {
     // The query marks every stretch Fuzzy Jump matched, not one substring.
     pub fuzzy: bool,
 }
+fn fitted_exposed(text: &str, limit: usize, strip_folder: bool) -> bool {
+    if limit == 0 {
+        return false;
+    }
+    let fit_limit = if text_width(text) <= limit { limit } else { limit - 1 };
+    let mut slashes = if strip_folder { text.bytes().filter(|&b| b == b'/').count() } else { 0 };
+    let mut used = 0;
+    for (c, n) in characters(text) {
+        if used + n > fit_limit {
+            break;
+        }
+        used += n;
+        if slashes > 0 {
+            if c == '/' {
+                slashes -= 1;
+            }
+        } else if n > 0 && !c.is_whitespace() {
+            return true;
+        }
+    }
+    false
+}
 pub fn row(
     entry: &Row,
     columns: usize,
@@ -271,62 +293,40 @@ pub fn row(
     theme: &Theme,
     query: &str,
 ) -> String {
+    row_exposed(entry, columns, size, marks, style, theme, query).0
+}
+pub(super) fn row_exposed(
+    entry: &Row,
+    columns: usize,
+    size: Option<&str>,
+    marks: bool,
+    style: RowStyle,
+    theme: &Theme,
+    query: &str,
+) -> (String, bool) {
     let base = theme.base();
     let lifted = style.cursor || style.marked;
-    let fill = if style.cursor {
-        if style.focused {
-            &theme.cursor
-        } else {
-            &theme.selected
-        }
-    } else if style.marked {
-        &theme.marked
-    } else {
-        &theme.background
-    };
-    let on_cursor = style.cursor && style.focused;
-    let (lifted_ink, dimmed_ink) = if on_cursor { (&theme.cursor_ink, &theme.cursor_muted) } else { (&theme.foreground, &theme.muted) };
-    let ink = if style.dimmed {
-        dimmed_ink
-    } else if lifted {
-        lifted_ink
-    } else if style.parent {
-        &theme.muted
-    } else if style.quiet {
-        &theme.meta
-    } else if !entry.link.is_empty() {
-        &theme.symlink
-    } else if !entry.directory && entry.mode & 0o111 != 0 {
-        &theme.executable
-    } else {
-        &theme.foreground
-    };
-    let meta = if style.dimmed {
-        dimmed_ink
-    } else if lifted {
-        lifted_ink
-    } else {
-        &theme.meta
-    };
-    let reset = format!(
-        "\x1b[0m{fill}{ink}{}",
-        theme.depth.row_attribute(style.cursor, style.marked)
-    );
+    let fill = if style.cursor { if style.focused { &theme.cursor } else { &theme.selected } }
+        else if style.marked { &theme.marked } else { &theme.background };
+    let (lifted_ink, dimmed_ink) = if style.cursor && style.focused { (&theme.cursor_ink, &theme.cursor_muted) } else { (&theme.foreground, &theme.muted) };
+    let ink = if style.dimmed { dimmed_ink } else if lifted { lifted_ink }
+        else if style.parent { &theme.muted } else if style.quiet { &theme.meta }
+        else if !entry.link.is_empty() { &theme.symlink }
+        else if !entry.directory && entry.mode & 0o111 != 0 { &theme.executable }
+        else { &theme.foreground };
+    let meta = if style.dimmed { dimmed_ink } else if lifted { lifted_ink } else { &theme.meta };
+    let reset = format!("\x1b[0m{fill}{ink}{}", theme.depth.row_attribute(style.cursor, style.marked));
     let mut out = reset.clone();
     if columns == 0 {
-        return out;
+        return (out, false);
     }
-    let edge = if style.cursor && style.focused && !theme.depth.reverses() {
-        format!("{}{}{}", theme.accent, "▎", ink)
-    } else {
-        " ".into()
-    };
+    let edge = if style.cursor && style.focused && !theme.depth.reverses() { format!("{}{}{}", theme.accent, "▎", ink) } else { " ".into() };
     if columns < 4 {
-        let name = ellipsis(&entry.name, columns - 1);
+        let limit = columns - 1;
         out.push_str(&edge);
-        out.push_str(&name);
+        out.push_str(&ellipsis(&entry.name, limit));
         out.push_str(&base);
-        return out;
+        return (out, fitted_exposed(&entry.name, limit, true));
     }
     let mark = format!("{meta}{} {ink}", icons::row(entry, marks));
     let size = size.filter(|s| !s.is_empty() && text_width(s) + 6 <= columns);
@@ -336,6 +336,7 @@ pub fn row(
     let (folder, leaf) = shown.rsplit_once('/').unwrap_or(("", &shown));
     let display_name = fit(leaf, text_width(leaf));
     let name = ellipsis(&display_name, text_width(&display_name).min(name_width));
+    let exposed = fitted_exposed(&display_name, name_width, false);
     let target_width = name_width - text_width(&name);
     let target = if !folder.is_empty() {
         ellipsis(&format!(" {}", clean(folder)), target_width)
@@ -359,17 +360,13 @@ pub fn row(
         out.push_str(&target);
     }
     if let Some(size) = size {
-        let size = if style.rtl {
-            isolate(Run::Number, size)
-        } else {
-            size.into()
-        };
+        let size = if style.rtl { isolate(Run::Number, size) } else { size.into() };
         out.push_str(&format!(" {meta}{size}  "));
     } else {
         out.push(' ');
     }
     out.push_str(&base);
-    out
+    (out, exposed)
 }
 pub(super) fn match_range(text: &str, query: &str) -> Option<(usize, usize)> {
     if query.is_empty() {

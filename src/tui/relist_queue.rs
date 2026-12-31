@@ -153,13 +153,10 @@ impl Input {
 
 impl Model {
     pub(in crate::tui) fn capture_menu_target(&mut self) {
-        let target = self
-            .relist
-            .input
-            .menu_target_is_painted(self)
-            .then(|| arm_targets(self, "trashArm"))
-            .flatten();
-        self.relist.input.menu_target = target;
+        self.relist.input.menu_target = (self.selected.is_empty()
+            && self.relist.input.menu_target_is_painted(self))
+        .then(|| arm_targets(self, "trashArm"))
+        .flatten();
     }
 }
 

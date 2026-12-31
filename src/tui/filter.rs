@@ -25,12 +25,6 @@ impl Matches {
         self.id
     }
 
-    pub(in crate::tui) fn answered_rows<'a>(&'a self, query: &str) -> Option<&'a [usize]> {
-        self.rows
-            .as_deref()
-            .filter(|_| !query.is_empty() && !self.waiting)
-    }
-
     // A renumbered listing or a cleared query leaves no answer standing.
     pub fn reset(&mut self) {
         self.rows = None;

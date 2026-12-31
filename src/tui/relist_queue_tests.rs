@@ -50,6 +50,7 @@ fn screen_drawn_surface_and_note_painted_reuse_snapshot() {
         .unwrap();
     assert!(screen.drawn_surface().cursor_drawn());
     assert!(!screen.drawn_surface().marked_drawn());
+    assert_eq!(screen.drawn_slots(), &[Some(0)]);
     m.note_painted_surface(screen.drawn_surface());
     let first_ptr = m
         .relist
@@ -206,8 +207,7 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
             &mut out,
         )
         .unwrap();
-    let surface = screen.drawn_surface();
-    m.note_painted_surface(surface);
+    m.note_painted_surface(screen.drawn_surface());
     assert_eq!(
         m.relist.input.take_unseen_probes(),
         (0, 1),
@@ -217,7 +217,7 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
 
     // Repeated unchanged paints with K - 1 offscreen unseen marks must hit O(1) reuse.
     for _ in 0..50 {
-        m.note_painted_surface(surface);
+        m.note_painted_surface(screen.drawn_surface());
     }
     assert_eq!(
         m.relist.input.take_unseen_probes(),
@@ -249,15 +249,14 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
             &mut out,
         )
         .unwrap();
-    let waiting_surface = screen.drawn_surface();
-    m.note_painted_surface(waiting_surface);
+    m.note_painted_surface(screen.drawn_surface());
     assert_eq!(
         m.relist.input.take_unseen_probes(),
         (0, 1),
         "initial waiting-filter paint with matching slot must probe that 1 slot"
     );
     for _ in 0..20 {
-        m.note_painted_surface(waiting_surface);
+        m.note_painted_surface(screen.drawn_surface());
     }
     assert_eq!(
         m.relist.input.take_unseen_probes(),
@@ -267,7 +266,7 @@ fn unseen_marks_growth_and_unchanged_paint_never_walk_unseen_set() {
     // Negative control: forcing a FrameKey miss on each repeat must probe the 1 matching slot every time.
     for _ in 0..5 {
         m.rows_rev = m.rows_rev.wrapping_add(1);
-        m.note_painted_surface(waiting_surface);
+        m.note_painted_surface(screen.drawn_surface());
     }
     assert_eq!(
         m.relist.input.take_unseen_probes(),

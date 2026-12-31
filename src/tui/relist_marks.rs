@@ -23,6 +23,22 @@ pub(super) enum MarksPaint {
     Identified,
 }
 
+fn row_contradicts(
+    prev: &Row,
+    prev_source: Option<&str>,
+    next: &Row,
+    next_source: Option<&str>,
+) -> bool {
+    let same_facts = flea::bytename::text_path(&prev.name)
+        == flea::bytename::text_path(&next.name)
+        && prev.directory == next.directory
+        && prev.mode == next.mode
+        && prev.size == next.size
+        && prev.modified == next.modified
+        && prev.link == next.link;
+    !same_facts || (prev_source.is_some() && prev_source != next_source)
+}
+
 impl Input {
     pub(in crate::tui) fn is_tracking_paint(&self) -> bool {
         matches!(self.painted, Painted::Tracked(_))
@@ -103,14 +119,7 @@ impl Input {
         let contradicted = if let Some(seen) = self.seen_marks.get(&index) {
             source.is_none() || !seen.matches_row(path, row, source)
         } else if let Some(prev) = prev_row {
-            let same_facts = flea::bytename::text_path(&prev.name)
-                == flea::bytename::text_path(&row.name)
-                && prev.directory == row.directory
-                && prev.mode == row.mode
-                && prev.size == row.size
-                && prev.modified == row.modified
-                && prev.link == row.link;
-            !same_facts || (prev_source.is_some() && prev_source != source)
+            row_contradicts(prev, prev_source, row, source)
         } else {
             false
         };
@@ -197,7 +206,9 @@ impl Model {
         value: &Json,
         skip: impl Fn(usize) -> bool,
     ) {
-        if self.selected.is_empty() || !self.relist.input.is_tracking_paint() {
+        if (self.selected.is_empty() && self.rows.is_empty())
+            || !self.relist.input.is_tracking_paint()
+        {
             return;
         }
         let Some(values) = value.get("rows").and_then(Json::as_array) else {
@@ -208,20 +219,44 @@ impl Model {
         }
         let kinds = value.get("kinds").and_then(Json::as_array).unwrap_or(&[]);
         let mut invalidated = false;
+        let mut evicted = false;
         for (i, row) in values.iter().enumerate() {
             let index = start + i;
-            if skip(index) || !self.selected.contains(&index) {
+            let is_selected = self.selected.contains(&index);
+            let is_held = self.rows.contains_key(&index);
+            if (!is_selected && !is_held) || skip(index) {
                 continue;
             }
             let (parsed, source) = Row::parse_with_source(row, kinds);
-            invalidated |= self.relist.input.check_incoming_mark(
-                &self.path,
-                index,
-                &parsed,
-                source.as_deref(),
-                self.rows.get(&index).or_else(|| self.selected_rows.get(&index)),
-                self.row_sources.get(&index).map(String::as_str),
-            );
+            let prev_row = self.rows.get(&index).or_else(|| self.selected_rows.get(&index));
+            let prev_source = self.row_sources.get(&index).map(String::as_str);
+            let contradicted = if is_selected {
+                self.relist.input.check_incoming_mark(
+                    &self.path,
+                    index,
+                    &parsed,
+                    source.as_deref(),
+                    prev_row,
+                    prev_source,
+                )
+            } else {
+                prev_row.is_some_and(|prev| {
+                    row_contradicts(prev, prev_source, &parsed, source.as_deref())
+                })
+            };
+            if contradicted {
+                invalidated = true;
+                if self.rows.remove(&index).is_some() {
+                    evicted = true;
+                }
+                self.row_sources.remove(&index);
+                self.selected_rows.remove(&index);
+                self.find.matches.remove(&index);
+            }
+        }
+        if evicted {
+            self.rows_rev = self.rows_rev.wrapping_add(1);
+            self.detail.invalidate();
         }
         if invalidated {
             self.clear_key_arm();

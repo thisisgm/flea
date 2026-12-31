@@ -3,13 +3,16 @@ use super::{Input, Painted};
 use crate::tui::{
     model::Model,
     relist::{same_proven_target, target_snapshot, TargetSnapshot},
-    render::{row_name_identifiable, row_name_pad, DrawnSurface},
+    render::{DrawnSurface, SurfaceMeta},
 };
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct FrameKey {
-    surface: DrawnSurface,
+    surface: SurfaceMeta,
     rows_rev: u64,
     cursor: usize,
     top: usize,
@@ -28,7 +31,7 @@ pub(super) struct PaintedFrame {
     key: FrameKey,
     path: PathBuf,
     filter: String,
-    painted_slots: Vec<Option<usize>>,
+    painted_slots: Arc<[Option<usize>]>,
     snapshot: Option<TargetSnapshot>,
 }
 
@@ -50,7 +53,7 @@ impl Input {
             Painted::Tracked(None) => false,
             Painted::Tracked(Some(frame)) => {
                 frame.path == model.path
-                    && frame.key.surface.cursor_drawn()
+                    && frame.key.surface.cursor
                     && frame.key.cursor == model.cursor
                     && frame.key.rows_rev == model.rows_rev
             }
@@ -78,10 +81,11 @@ impl Input {
         &self,
         model: &Model,
         x: usize,
-        offset: usize,
+        body_y: usize,
     ) -> Option<usize> {
         match &self.painted {
             Painted::Untracked => {
+                let offset = body_y / crate::tui::contents::row_height(model);
                 let index = if model.filter.is_empty() {
                     model.top + offset
                 } else {
@@ -93,9 +97,11 @@ impl Input {
             Painted::Tracked(Some(frame)) => {
                 if !self.frame_viewport_matches(frame, model)
                     || !frame.key.surface.contains_pane_x(x)
+                    || body_y >= frame.key.surface.uncovered_lines
                 {
                     return None;
                 }
+                let offset = body_y / frame.key.row_height;
                 let index = frame.painted_slots.get(offset).copied().flatten()?;
                 model.rows.contains_key(&index).then_some(index)
             }
@@ -140,11 +146,21 @@ impl Input {
         }
     }
 
-    fn painted_matches(&self, key: FrameKey, path: &Path, filter: &str) -> bool {
+    fn painted_matches(
+        &self,
+        key: FrameKey,
+        path: &Path,
+        filter: &str,
+        slots: &Arc<[Option<usize>]>,
+    ) -> bool {
         matches!(
             &self.painted,
             Painted::Tracked(Some(frame))
-                if frame.key == key && frame.path == path && frame.filter == filter
+                if frame.key == key
+                    && frame.path == path
+                    && frame.filter == filter
+                    && (Arc::ptr_eq(&frame.painted_slots, slots)
+                        || frame.painted_slots.as_ref() == slots.as_ref())
         )
     }
 
@@ -185,7 +201,7 @@ impl Input {
 
     fn cursor_target_is_painted(&self, model: &Model, frame: &PaintedFrame) -> bool {
         frame.path == model.path
-            && frame.key.surface.cursor_drawn()
+            && frame.key.surface.cursor
             && if frame.key.rows_rev == model.rows_rev {
                 frame.key.cursor == model.cursor
             } else {
@@ -268,47 +284,15 @@ impl Model {
         self.relist.input.track_paint();
     }
 
-    fn collect_painted_slots(
-        &self,
-        filtered: bool,
-        top: usize,
-        capacity: usize,
-        slots: usize,
-        middle: usize,
-        row_height: usize,
-    ) -> Vec<Option<usize>> {
-        if slots == 0 {
-            return Vec::new();
-        }
-        let pad = row_name_pad(self, row_height);
-        let identifiable = |index: usize| {
-            self.rows
-                .get(&index)
-                .is_some_and(|entry| row_name_identifiable(self, index, entry, middle, pad))
-        };
-        let mut out = Vec::with_capacity(slots.min(capacity));
-        if !filtered {
-            for (&index, entry) in self.rows.range(top..top.saturating_add(capacity)).take(slots) {
-                out.push(row_name_identifiable(self, index, entry, middle, pad).then_some(index));
-            }
-        } else if let Some(rows) = self.name_filter.answered_rows(&self.filter) {
-            let start = top.min(rows.len());
-            for &index in rows[start..].iter().take(capacity.min(slots)) {
-                out.push(identifiable(index).then_some(index));
-            }
-        } else {
-            for index in self.visible().into_iter().take(slots) {
-                out.push(identifiable(index).then_some(index));
-            }
-        }
-        out
-    }
-
     pub(in crate::tui) fn note_painted_surface(&mut self, surface: DrawnSurface) {
-        if surface == DrawnSurface::Hidden {
+        let DrawnSurface::Visible {
+            meta,
+            slots: painted_slots,
+        } = surface
+        else {
             self.relist.input.note_painted_hidden();
             return;
-        }
+        };
         if self.selected.is_empty() {
             self.relist.input.clear_marks_paint();
         }
@@ -316,13 +300,13 @@ impl Model {
         let top = if filtered { self.name_filter.top } else { self.top };
         let capacity = self.file_capacity();
         let row_height = crate::tui::contents::row_height(self);
-        let eligible = surface.cursor_drawn()
+        let eligible = meta.cursor
             && self.selected.is_empty()
             && self.rows.contains_key(&self.cursor)
             && !crate::tui::trashview::hides(self)
             && crate::tui::contents::displayed_operable(self, self.cursor);
         let mut key = FrameKey {
-            surface,
+            surface: meta,
             rows_rev: self.rows_rev,
             cursor: self.cursor,
             top,
@@ -335,17 +319,13 @@ impl Model {
             selected_len: self.selected.len(),
             eligible,
         };
-        if self.relist.input.painted_matches(key, &self.path, &self.filter) {
+        if self
+            .relist
+            .input
+            .painted_matches(key, &self.path, &self.filter, &painted_slots)
+        {
             return;
         }
-        let painted_slots = self.collect_painted_slots(
-            filtered,
-            top,
-            capacity,
-            surface.uncovered_slots(),
-            surface.pane_width(),
-            row_height,
-        );
         if !self.selected.is_empty() {
             self.relist.input.note_painted_marks(
                 &self.path,
@@ -353,7 +333,7 @@ impl Model {
                 &self.rows,
                 &self.row_sources,
                 &painted_slots,
-                surface.marked_drawn(),
+                meta.marked,
             );
             key.marks_rev = self.relist.input.marks_rev;
         }
