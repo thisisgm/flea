@@ -2,15 +2,21 @@ use crate::{
     g2::settings_pages::claim::{Claim, Udiskie},
     state::Shell,
 };
+#[cfg(test)]
+use claim_probe::handlers;
+use claim_probe::{off_thread, packaged, probe_handlers, probe_handlers_if_current};
 use flea::ui_logic_settings_pages::{about::handler_name, rows::Role, Text};
 use gpui::{Context, Window};
 use std::{
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::Mutex,
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
+
+#[path = "claim_probe.rs"]
+mod claim_probe;
 
 #[cfg(test)]
 #[path = "claim_cli_r19_tests.rs"]
@@ -37,6 +43,12 @@ mod cli_r25_tests;
 #[path = "claim_cli_tests.rs"]
 mod cli_tests;
 #[cfg(test)]
+#[path = "claim_read_gen_b_tests.rs"]
+mod read_gen_b_tests;
+#[cfg(test)]
+#[path = "claim_read_gen_tests.rs"]
+mod read_gen_tests;
+#[cfg(test)]
 #[path = "claim_tests.rs"]
 mod tests;
 #[cfg(test)]
@@ -46,55 +58,8 @@ mod udiskie_shell_tests;
 #[path = "udiskie_claim_tests.rs"]
 mod udiskie_tests;
 
-// DefaultClaim.qml readBusy/readAgain: a claim's fresh read waits for the outstanding About read.
-static READ: Mutex<()> = Mutex::new(());
 const CLAIM_TIMEOUT: Duration = Duration::from_secs(15);
 const CLAIM_OUTPUT_MAX: usize = 64 * 1024;
-
-fn query_handler(mime: &str) -> String {
-    let mut command = Command::new("xdg-mime");
-    command
-        .args(["query", "default", mime])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0);
-    let Ok(child) = command.spawn() else {
-        return String::new();
-    };
-    let deadline = Instant::now() + Duration::from_secs(10);
-    flea::child_output::capture(child, deadline, 64 * 1024, &mut [0; 4096])
-        .ok()
-        .filter(|(_, status)| status.success())
-        .map(|(stdout, _)| String::from_utf8_lossy(&stdout).trim().into())
-        .unwrap_or_default()
-}
-
-fn handlers() -> (String, String) {
-    let _one = READ
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    (
-        query_handler("inode/directory"),
-        query_handler("x-scheme-handler/trash"),
-    )
-}
-fn packaged() -> bool {
-    let home = std::env::var_os("XDG_DATA_HOME")
-        .filter(|p| !p.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")));
-    let dirs = std::env::var_os("XDG_DATA_DIRS")
-        .filter(|p| !p.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    home.into_iter()
-        .chain(std::env::split_paths(&dirs))
-        .any(|dir| {
-            dir.join("applications")
-                .join(crate::g2::settings_pages::claim::DESKTOP)
-                .is_file()
-        })
-}
 fn unstarted(binary: &Path) -> (Text, Role) {
     let name = binary
         .file_name()
@@ -138,32 +103,32 @@ pub(super) fn completed(mut claim: Claim, binary: PathBuf) -> Claim {
                 [CLAIM_OUTPUT_MAX, CLAIM_OUTPUT_MAX],
             ) {
                 Err(err) => {
-                    let (directory, trash) = handlers();
+                    let (directory, trash, dock_unclaimed) = probe_handlers();
                     claim.handler = directory;
                     claim.trash_handler = trash;
+                    claim.dock_default_unclaimed = dock_unclaimed;
                     claim.name = handler_name(&claim.handler);
-                    let msg = if err.kind() == std::io::ErrorKind::TimedOut {
-                        if claim.claiming {
-                            "flea --default timed out"
-                        } else {
-                            "flea --default off timed out"
-                        }
-                    } else {
+                    let msg = if err.kind() != std::io::ErrorKind::TimedOut {
                         "flea --default output could not be read"
+                    } else if claim.claiming {
+                        "flea --default timed out"
+                    } else {
+                        "flea --default off timed out"
                     };
                     claim.note = Some((Text::data(msg), Role::Error));
                 }
                 Ok(output) => {
                     let status = output.status.code().unwrap_or(1);
                     let stderr = String::from_utf8_lossy(&output.stderr);
-                    let read = std::thread::spawn(handlers);
+                    let read = std::thread::spawn(probe_handlers);
                     let restart = output
                         .status
                         .success()
                         .then(|| std::thread::spawn(flea::chooser_startup::restart));
-                    let (directory, trash) = read.join().unwrap_or_default();
+                    let (directory, trash, dock_unclaimed) = read.join().unwrap_or_default();
                     claim.handler = directory;
                     claim.trash_handler = trash;
+                    claim.dock_default_unclaimed = dock_unclaimed;
                     claim.name = handler_name(&claim.handler);
                     let restarted = restart.is_none_or(|job| job.join().unwrap_or(false));
                     claim.note = if status == 3 {
@@ -219,6 +184,15 @@ pub(super) fn udiskie_completed(mut drive: Udiskie, binary: PathBuf) -> Udiskie 
     drive
 }
 
+fn complete_claim(claim: Claim, binary: PathBuf) -> Claim {
+    let mut claim = completed(claim, binary);
+    if claim.packaged {
+        claim.packaged = packaged();
+        claim.probed = true;
+    }
+    claim
+}
+
 impl Shell {
     pub(super) fn sync_settings_claim(&mut self, cx: &mut Context<Self>) {
         let claim = &self.settings.claim;
@@ -232,13 +206,72 @@ impl Shell {
         }
     }
 
+    fn start_settings_claim_reads(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let generation = self.settings.claim.read_generation;
+        self.settings
+            .about_read_latest
+            .store(generation, Ordering::Release);
+        let revision = self.settings.claim.revision;
+        let latest = std::sync::Arc::clone(&self.settings.about_read_latest);
+        // The entry probe lands on its own, while the row stays inert until handlers also settle.
+        cx.spawn_in(window, async move |this, cx| {
+            let packaged = cx
+                .background_executor()
+                .spawn(async move {
+                    off_thread(move || {
+                        (latest.load(Ordering::Acquire) == generation).then(packaged)
+                    })
+                    .await
+                    .flatten()
+                })
+                .await;
+            let Some(packaged) = packaged else { return };
+            let _ = this.update(cx, |shell, cx| {
+                let claim = &mut shell.settings.claim;
+                if claim.apply_packaged(generation, revision, packaged) {
+                    shell.sync_settings_claim(cx);
+                }
+            });
+        })
+        .detach();
+        let latest = std::sync::Arc::clone(&self.settings.about_read_latest);
+        cx.spawn_in(window, async move |this, cx| {
+            let handlers = cx
+                .background_executor()
+                .spawn(async move {
+                    off_thread(move || {
+                        let (handler, trash, dock) =
+                            probe_handlers_if_current(&latest, generation)?;
+                        let name = handler_name(&handler);
+                        Some((handler, trash, dock, name))
+                    })
+                    .await
+                    .flatten()
+                })
+                .await;
+            let Some((handler, trash, dock, name)) = handlers else {
+                return;
+            };
+            let _ = this.update(cx, |shell, cx| {
+                if shell
+                    .settings
+                    .claim
+                    .apply_handlers(generation, revision, handler, trash, dock, name)
+                {
+                    shell.sync_settings_claim(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn ensure_settings_claim(&mut self, window: &Window, cx: &mut Context<Self>) {
         let about = self.settings.opened
             && self
                 .settings
                 .panel
                 .as_ref()
-                .is_some_and(|view| view.read(cx).panel.section == "about");
+                .is_some_and(|v| v.read(cx).panel.section == "about");
         if !about {
             self.settings.about_open = false;
             return;
@@ -248,28 +281,23 @@ impl Shell {
         }
         self.settings.about_open = true;
         self.settings_update(false, window, cx);
-        let revision = self.settings.claim.revision;
-        // The entry probe lands on its own, so a handler read still out never keeps the row from About.
-        cx.spawn_in(window, async move |this, cx| {
-            let packaged = cx.background_executor().spawn(async { packaged() }).await;
-            let _ = this.update(cx, |shell, cx| {
-                if shell.settings.claim.revision != revision {
-                    return;
-                }
-                shell.settings.claim.packaged = packaged;
-                shell.settings.claim.probed = true;
-                shell.sync_settings_claim(cx);
-            });
-        })
-        .detach();
+        let generation = self.settings.claim.begin_read();
+        self.settings
+            .about_read_latest
+            .store(generation, Ordering::Release);
+        self.sync_settings_claim(cx);
+        if !self.settings.claim.running {
+            self.start_settings_claim_reads(window, cx);
+        }
         // A running switch reads the config itself when it finishes, so About never races it.
         if !self.settings.claim.udiskie.running {
             let drive_revision = self.settings.claim.udiskie.revision;
             cx.spawn_in(window, async move |this, cx| {
                 let facts = cx
                     .background_executor()
-                    .spawn(async { flea::udiskierule::inspect() })
+                    .spawn(async { off_thread(flea::udiskierule::inspect).await })
                     .await;
+                let Some(facts) = facts else { return };
                 let _ = this.update(cx, |shell, cx| {
                     if shell.settings.claim.udiskie.revision != drive_revision {
                         return;
@@ -283,23 +311,28 @@ impl Shell {
             })
             .detach();
         }
+        // Package provenance runs independently so a slow pacman never keeps the default switch inert.
+        let latest = std::sync::Arc::clone(&self.settings.about_read_latest);
         cx.spawn_in(window, async move |this, cx| {
-            let (handler, trash_handler, name, (owner, package, standalone)) = cx
+            let prov = cx
                 .background_executor()
-                .spawn(async {
-                    let (handler, trash_handler) = handlers();
-                    let name = handler_name(&handler);
-                    (handler, trash_handler, name, super::provenance::probe())
+                .spawn(async move {
+                    off_thread(move || {
+                        (latest.load(Ordering::Acquire) == generation)
+                            .then(super::provenance::probe)
+                    })
+                    .await
+                    .flatten()
                 })
                 .await;
+            let Some((owner, package, standalone)) = prov else {
+                return;
+            };
             let _ = this.update(cx, |shell, cx| {
-                shell.settings_owner(&owner, &package, standalone, cx);
-                if shell.settings.claim.revision == revision {
-                    shell.settings.claim.handler = handler;
-                    shell.settings.claim.trash_handler = trash_handler;
-                    shell.settings.claim.name = name;
+                if shell.settings.claim.read_generation != generation {
+                    return;
                 }
-                shell.sync_settings_claim(cx);
+                shell.settings_owner(&owner, &package, standalone, cx);
             });
         })
         .detach();
@@ -314,14 +347,20 @@ impl Shell {
         self.sync_settings_claim(cx);
         let binary = crate::window::startup::binary();
         cx.spawn_in(window, async move |this, cx| {
-            let claim = cx
+            let Some(claim) = cx
                 .background_executor()
-                .spawn(async move { completed(claim, binary) })
-                .await;
-            let _ = this.update(cx, |shell, cx| {
+                .spawn(async move { off_thread(move || complete_claim(claim, binary)).await })
+                .await
+            else {
+                return;
+            };
+            let _ = this.update_in(cx, |shell, window, cx| {
                 if shell.settings.claim.revision == revision {
-                    shell.settings.claim.land(claim);
+                    let superseded = shell.settings.claim.land(claim);
                     shell.sync_settings_claim(cx);
+                    if superseded && shell.settings.about_open {
+                        shell.start_settings_claim_reads(window, cx);
+                    }
                 }
             });
         })
@@ -337,10 +376,13 @@ impl Shell {
         self.sync_settings_claim(cx);
         let binary = crate::window::startup::binary();
         cx.spawn_in(window, async move |this, cx| {
-            let drive = cx
+            let Some(drive) = cx
                 .background_executor()
-                .spawn(async move { udiskie_completed(drive, binary) })
-                .await;
+                .spawn(async move { off_thread(move || udiskie_completed(drive, binary)).await })
+                .await
+            else {
+                return;
+            };
             let _ = this.update(cx, |shell, cx| {
                 if shell.settings.claim.udiskie.revision == revision {
                     shell.settings.claim.udiskie.land(drive);

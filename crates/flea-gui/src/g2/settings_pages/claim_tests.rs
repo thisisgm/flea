@@ -138,7 +138,7 @@ fn a_landed_default_run_keeps_the_drive_switch_as_it_stands_now() {
     });
     claim.udiskie.start();
     let now = claim.udiskie.clone();
-    claim.land(done);
+    assert!(!claim.land(done));
     assert!(!claim.running);
     assert_eq!(claim.handler, DESKTOP);
     assert_eq!(claim.trash_handler, DESKTOP);
@@ -185,10 +185,25 @@ fn make_default_surfaces_full_partial_and_unclaimed_states_honestly() {
     assert!(!partial_trash_only.rows()[0].on);
     assert_eq!(partial_trash_only.start(), Some(true));
 
-    // Full: both MIME types are Flea -> checked, toggling releases.
+    // Partial (MIME handlers claimed, Omarchy dock still pins folio/Nautilus):
+    // unchecked, toggling claims/repairs without first releasing.
+    let mut unclaimed_dock = Claim {
+        handler: DESKTOP.into(),
+        trash_handler: DESKTOP.into(),
+        dock_default_unclaimed: true,
+        packaged: true,
+        probed: true,
+        ..Claim::default()
+    };
+    assert!(!unclaimed_dock.claimed());
+    assert!(!unclaimed_dock.rows()[0].on);
+    assert_eq!(unclaimed_dock.start(), Some(true));
+
+    // Full: both MIME types are Flea and no default dock pin remains -> checked, toggling releases.
     let mut full = Claim {
         handler: DESKTOP.into(),
         trash_handler: DESKTOP.into(),
+        dock_default_unclaimed: false,
         packaged: true,
         probed: true,
         ..Claim::default()
@@ -216,4 +231,108 @@ fn a_landed_drive_run_makes_every_earlier_read_stale() {
         drive, done,
         "only the revision differs from the run's own result"
     );
+}
+
+#[test]
+fn per_open_read_generation_guards_stale_callbacks_and_pending_clicks() {
+    let mut claim = Claim {
+        handler: DESKTOP.into(),
+        trash_handler: DESKTOP.into(),
+        packaged: true,
+        probed: true,
+        ..Claim::default()
+    };
+    let rev = claim.revision;
+    let gen_a = claim.begin_read();
+    assert_eq!(
+        claim.revision, rev,
+        "begin_read must not advance action revision"
+    );
+    assert!(claim.read_pending() && claim.inert());
+    assert_eq!(claim.start(), None, "cannot click while read is pending");
+    assert!(claim.rows()[0].inert);
+
+    // Packaged landing alone must NOT enable the row before handler/dock facts arrive.
+    assert!(claim.apply_packaged(gen_a, rev, true));
+    assert!(claim.read_pending() && claim.inert());
+    assert_eq!(claim.start(), None);
+
+    // Reopen as B before A's handlers return.
+    let gen_b = claim.begin_read();
+    assert_ne!(gen_b, gen_a);
+    assert_eq!(claim.revision, rev);
+    assert!(claim.apply_packaged(gen_b, rev, true));
+    assert!(claim.apply_handlers(
+        gen_b,
+        rev,
+        DESKTOP.into(),
+        DESKTOP.into(),
+        true,
+        "Flea".into(),
+    ));
+    assert!(!claim.read_pending() && !claim.inert());
+    assert!(claim.dock_default_unclaimed && !claim.claimed());
+
+    // Stale A arriving after B is rejected and cannot flip the switch back ON.
+    assert!(!claim.apply_handlers(
+        gen_a,
+        rev,
+        DESKTOP.into(),
+        DESKTOP.into(),
+        false,
+        "Flea".into(),
+    ));
+    assert!(claim.dock_default_unclaimed && !claim.claimed());
+    assert_eq!(
+        claim.start(),
+        Some(true),
+        "click repairs instead of releasing"
+    );
+
+    // Reopening during a running action advances read_generation and forces a fresh read on land().
+    let running_rev = claim.revision;
+    let mut done = claim.clone();
+    done.running = false;
+    done.dock_default_unclaimed = false;
+    done.note = Some((Text::Key("settings.default.portal"), Role::Foreground));
+    let gen_c = claim.begin_read();
+    assert_eq!(claim.revision, running_rev);
+    assert!(
+        claim.land(done),
+        "reopen during running action must mark snapshot superseded"
+    );
+    assert!(!claim.running);
+    assert!(
+        claim.read_pending() && claim.inert(),
+        "row must stay inert until the fresh read for gen_c completes"
+    );
+    assert_eq!(
+        claim.note,
+        Some((Text::Key("settings.default.portal"), Role::Foreground)),
+        "action note is still delivered once"
+    );
+    assert_eq!(claim.read_generation, gen_c);
+    assert_eq!(claim.revision, running_rev + 1);
+
+    // Fresh read for gen_c lands and enables the row with current dock state while keeping note.
+    assert!(claim.apply_packaged(gen_c, running_rev + 1, true));
+    assert!(claim.inert());
+    assert!(claim.apply_handlers(
+        gen_c,
+        running_rev + 1,
+        DESKTOP.into(),
+        DESKTOP.into(),
+        true,
+        "Flea".into(),
+    ));
+    assert!(!claim.read_pending() && !claim.inert());
+    assert!(claim.dock_default_unclaimed && !claim.claimed());
+    assert_eq!(claim.start(), Some(true));
+
+    // Normal completion without reopen clears read_pending immediately.
+    let mut done_clean = claim.clone();
+    done_clean.running = false;
+    done_clean.dock_default_unclaimed = false;
+    assert!(!claim.land(done_clean));
+    assert!(!claim.running && !claim.read_pending() && !claim.inert() && claim.claimed());
 }

@@ -270,12 +270,6 @@ fn u11_a_default_command_that_never_starts_draws_its_error_without_saving_a_sett
     let (shell, mut cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.open_settings(window, cx);
-        shell.settings.claim = failed;
-        shell.settings.about_open = true;
-        shell.sync_settings_claim(cx);
-        shell
-    });
-    shell.update(&mut cx, |shell, cx| {
         shell
             .settings
             .panel
@@ -285,6 +279,10 @@ fn u11_a_default_command_that_never_starts_draws_its_error_without_saving_a_sett
                 view.panel.show_section("about");
                 cx.notify();
             });
+        shell.settings.claim = failed;
+        shell.settings.about_open = true;
+        shell.sync_settings_claim(cx);
+        shell
     });
     cx.update(|window, cx| window.draw(cx));
     shell.read_with(&cx, |shell, cx| {
