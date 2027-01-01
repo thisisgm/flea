@@ -2381,6 +2381,7 @@
     "zero": "وُجد ⁨%1⁩ · لا يزال الفحص جاريًا · تم تخطي الموارد المشتركة"
   },
   "search.nothing_matches": "لا شيء يطابق ⁨%1⁩",
+  "search.clear": "مسح البحث",
   "search.scope.contents_everywhere": "المحتويات في كل مكان",
   "search.scope.contents_in": "المحتويات في ⁨%1⁩",
   "search.scope.everywhere": "في كل مكان",

@@ -2211,6 +2211,7 @@
     "other": "Знайдено %1 · сканування триває · спільні ресурси пропущено"
   },
   "search.nothing_matches": "Немає збігів для %1",
+  "search.clear": "Очистити пошук",
   "search.scope.contents_everywhere": "вміст скрізь",
   "search.scope.contents_in": "вміст у %1",
   "search.scope.everywhere": "скрізь",

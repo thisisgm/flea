@@ -57,21 +57,23 @@ impl Rows<'_> {
                         index,
                         &row.id,
                         "remove",
-                        crate::controls::tooltip(
-                            self.remove_button(
-                                self.plate(
-                                    "settings-remove",
-                                    index,
-                                    "x",
-                                    (colors.urgent.opacity(0.16), colors.urgent_label),
-                                )
-                                .relative(),
-                                line,
-                                cx,
-                            ),
-                            format!("settings-favourite:{}", row.id),
-                            self.view.panel.catalog.tr("places.favorite.remove"),
-                        ),
+                        self.remove_button(
+                            self.plate(
+                                "settings-remove",
+                                index,
+                                "x",
+                                (colors.urgent.opacity(0.16), colors.urgent_label),
+                            )
+                            .relative(),
+                            line,
+                            cx,
+                        )
+                        .when(!self.view.choice_menu.opened(), |button| {
+                            crate::controls::tooltip(
+                                button,
+                                self.view.panel.catalog.tr("places.favorite.remove"),
+                            )
+                        }),
                     ),
                 ),
             )
@@ -109,8 +111,7 @@ impl Rows<'_> {
             self.ink.row_icon(self.ink.controls.idle, 3.5),
             hover,
         )
-        .h(px(self.s().even(24.)))
-        .w(px(self.s().even(g::GRIP_W)))
+        .size(px(self.s().action_slot()))
         .flex_none()
         .flex()
         .items_center()

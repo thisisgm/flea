@@ -353,3 +353,5 @@ fn an_unfocused_window_quiets_its_marks_and_keeps_them_readable(cx: &mut TestApp
 
 #[path = "window_controls_card_tests.rs"]
 mod cards;
+#[path = "window_controls_tip_tests.rs"]
+mod tips;

@@ -1539,6 +1539,7 @@
   "search.scope.contents_in": "%1 中的内容",
   "search.scope.contents_everywhere": "所有位置的内容",
   "search.nothing_matches": "没有与 %1 匹配的内容",
+  "search.clear": "清除搜索",
   "status.host.selected_count": {
     "other": "已选择 %1 个"
   },

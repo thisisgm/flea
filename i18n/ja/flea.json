@@ -1887,6 +1887,7 @@
     "other": "%1 件見つかりました · スキャン中 · 共有はスキップ"
   },
   "search.nothing_matches": "%1 に一致する項目はありません",
+  "search.clear": "検索を消去",
   "search.scope.contents_everywhere": "すべての場所の内容",
   "search.scope.contents_in": "%1 内の内容",
   "search.scope.everywhere": "すべての場所",

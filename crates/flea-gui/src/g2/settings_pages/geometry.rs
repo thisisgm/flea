@@ -27,8 +27,8 @@ pub const CHIP_H: f32 = 24.;
 // A key preview draws its examples in this many columns, as the board does at every width.
 pub const KEY_COLUMNS: usize = 2;
 pub const CHECK: f32 = 18.;
-// A grip or remove plate, the room a column's label gives up for its grip.
-pub const GRIP_W: f32 = 18.;
+// A grip, remove, or reset plate, meeting the 24x24 logical px hit floor.
+pub const GRIP_W: f32 = HIT_MIN;
 pub const FIELD_H: f32 = 30.;
 // The pane stops 8px above the card's foot.
 pub const PANE_FOOT: f32 = 8.;
@@ -90,6 +90,10 @@ impl Scale {
 
     pub(super) fn search_height(self) -> f32 {
         self.of(FIELD_H).max(HIT_MIN + 2.)
+    }
+
+    pub(super) fn action_slot(self) -> f32 {
+        self.even(GRIP_W).max(HIT_MIN)
     }
 
     pub fn even(self, board: f32) -> f32 {

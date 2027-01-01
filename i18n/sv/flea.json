@@ -2041,6 +2041,7 @@
     "other": "%1 hittade · söker fortfarande · utdelningar hoppades över"
   },
   "search.nothing_matches": "Inget matchar %1",
+  "search.clear": "Rensa sökning",
   "search.scope.contents_everywhere": "innehåll överallt",
   "search.scope.contents_in": "innehåll i %1",
   "search.scope.everywhere": "överallt",

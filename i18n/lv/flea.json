@@ -2084,6 +2084,7 @@
     "zero": "Atrasts %1 · vēl pārbauda · koplietojumi izlaisti"
   },
   "search.nothing_matches": "Nekas neatbilst %1",
+  "search.clear": "Notīrīt meklēšanu",
   "search.scope.contents_everywhere": "saturā visur",
   "search.scope.contents_in": "saturā mapē %1",
   "search.scope.everywhere": "visur",

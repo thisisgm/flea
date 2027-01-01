@@ -2194,6 +2194,7 @@
     "other": "%1 gevonden · scant nog · gedeelde mappen overgeslagen"
   },
   "search.nothing_matches": "Niets komt overeen met %1",
+  "search.clear": "Zoekopdracht wissen",
   "search.scope.contents_everywhere": "inhoud overal",
   "search.scope.contents_in": "inhoud in %1",
   "search.scope.everywhere": "overal",

@@ -239,7 +239,6 @@ pub(super) fn card_with_input(
                 .child(observe(
                     crate::controls::password_eye(
                         "unlock-eye",
-                        "unlock-eye",
                         text.show_password.clone(),
                         k(crate::controls::HIT_MIN),
                         ink.controls,

@@ -252,10 +252,8 @@ pub(crate) fn password_eye_ink(colors: Colors, resting: Hsla, focused: bool) -> 
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn password_eye(
     id: impl Into<gpui::ElementId>,
-    key: impl Into<String>,
     label: String,
     size: Pixels,
     colors: Colors,
@@ -274,7 +272,6 @@ pub(crate) fn password_eye(
         .overflow_hidden();
     tooltip(
         crate::accessibility::button(eye, label.clone(), None, enabled),
-        key,
         label,
     )
     .when(focused && enabled, |eye| {
@@ -304,6 +301,8 @@ pub(crate) use segments::{
 };
 pub(crate) use slider::{paint_slider, paint_slider_parts};
 mod tooltip;
+#[cfg(test)]
+pub(crate) use tooltip::live_anchor_count;
 pub(crate) use tooltip::{tip_plate, tooltip, TIP_GAP};
 
 pub(crate) fn cursor_wash(foreground: Hsla, focused: bool) -> Hsla {

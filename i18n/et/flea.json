@@ -1613,6 +1613,7 @@
   "search.scope.contents_in": "sisust asukohas %1",
   "search.scope.contents_everywhere": "sisust kõikjal",
   "search.nothing_matches": "Otsingule %1 pole vasteid",
+  "search.clear": "Tühjenda otsing",
   "status.host.selected_count": {
     "one": "%1 valitud",
     "other": "%1 valitud"

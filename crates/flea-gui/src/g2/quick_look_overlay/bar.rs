@@ -269,7 +269,7 @@ pub(super) fn focus_slot(
     if let Some(label) = label {
         let tip = label.clone();
         slot = accessible_control(slot, hit, label, focused, chrome, state, cx);
-        slot = crate::controls::tooltip(slot, format!("ql:{id}"), tip);
+        slot = crate::controls::tooltip(slot, tip);
     }
     match hit {
         Some(hit) => {

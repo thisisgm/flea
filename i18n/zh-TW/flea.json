@@ -1956,6 +1956,7 @@
     "other": "找到 %1 個 · 仍在掃描 · 已略過共用位置"
   },
   "search.nothing_matches": "沒有符合 %1 的項目",
+  "search.clear": "清除搜尋",
   "search.scope.contents_everywhere": "搜尋所有位置的內容",
   "search.scope.contents_in": "搜尋 %1 中的內容",
   "search.scope.everywhere": "所有位置",

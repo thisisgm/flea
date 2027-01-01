@@ -9,11 +9,10 @@ pub(crate) fn clear_button<T: Host>(
     cx: &Context<T>,
     clear: fn(&mut T, &mut Context<T>),
 ) -> Stateful<Div> {
-    let label = host.input_catalog().tr("jobs.button.dismiss");
+    let label = host.input_catalog().tr("search.clear");
     let enabled = can_clear(host);
     crate::controls::tooltip(
         crate::accessibility::button(control.relative(), label.clone(), None, enabled),
-        label.clone(),
         label,
     )
     .cursor(gpui::CursorStyle::Arrow)

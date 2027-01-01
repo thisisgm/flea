@@ -1629,6 +1629,7 @@
   "search.scope.contents_in": "contents in %1",
   "search.scope.contents_everywhere": "contents everywhere",
   "search.nothing_matches": "Nothing matches %1",
+  "search.clear": "Clear search",
   "status.host.selected_count": {
     "one": "%1 selected",
     "other": "%1 selected"

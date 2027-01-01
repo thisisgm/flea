@@ -8,7 +8,11 @@ use gpui::{
     accesskit::Action, canvas, div, prelude::*, px, AppContext, Context, MouseButton, Pixels,
     Render, SharedString, Window,
 };
-use std::sync::{Arc, Weak};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{Arc, Weak},
+};
 
 #[derive(Default)]
 pub(super) struct Labels {
@@ -16,6 +20,7 @@ pub(super) struct Labels {
     words: [SharedString; ACTIONS.len()],
     /// Maximize and Fullscreen name what the next press does, at rest and once toggled.
     window: [[SharedString; 2]; 2],
+    live: [Rc<RefCell<SharedString>>; ACTIONS.len()],
 }
 
 impl Labels {
@@ -128,24 +133,24 @@ impl ChromeView {
             .or_else(|| (index == SIDEBAR).then_some(self.inputs.sidebar).flatten());
         let label = self.labels.of(index, &self.inputs);
         let tip = if index >= MINIMIZE || index == PREVIEW {
-            live.then(|| label.clone())
+            live
         } else {
-            self.inputs.usable(index).then(|| label.clone())
+            self.inputs.usable(index)
         };
+        let live_tip = Rc::clone(&self.labels.live[index]);
+        *live_tip.borrow_mut() = label.clone();
         crate::accessibility::button(
-            div()
-                .id(("chrome-button", index))
-                .when_some(tip, |button, tip| {
-                    let frame = self.frame.clone();
-                    button.tooltip(move |window, cx| {
-                        // GPUI hangs a tooltip one pixel under the pointer; the rest of the way clears the toolbar.
-                        let button = frame.borrow().controls[index].bounds;
-                        let bottom = button.map_or(px(0.), |button| button.bottom());
-                        let drop = bottom + px(TIP_GAP - 1.) - window.mouse_position().y;
-                        let (words, drop) = (tip.clone(), drop.max(px(0.)));
-                        cx.new(|_| ButtonTip { words, drop }).into()
-                    })
-                }),
+            div().id(("chrome-button", index)).when(tip, |button| {
+                let frame = Rc::clone(&self.frame);
+                button.tooltip(move |window, cx| {
+                    // GPUI hangs a tooltip one pixel under the pointer; the rest of the way clears the toolbar.
+                    let button = frame.borrow().controls[index].bounds;
+                    let bottom = button.map_or(px(0.), |button| button.bottom());
+                    let drop = bottom + px(TIP_GAP - 1.) - window.mouse_position().y;
+                    let (words, drop) = (Rc::clone(&live_tip), drop.max(px(0.)));
+                    cx.new(|_| ButtonTip { words, drop }).into()
+                })
+            }),
             label,
             selected,
             live,
@@ -286,15 +291,16 @@ impl ChromeView {
 
 /// A toolbar button's name, hung below the whole toolbar so it never covers a mark.
 struct ButtonTip {
-    words: SharedString,
+    words: Rc<RefCell<SharedString>>,
     drop: Pixels,
 }
 
 impl Render for ButtonTip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let words = self.words.borrow().clone();
         div()
             .pt(self.drop)
-            .child(tip_plate(self.words.clone(), window, cx).debug_selector(|| "chrome-tip".into()))
+            .child(tip_plate(words, window, cx).debug_selector(|| "chrome-tip".into()))
     }
 }
 

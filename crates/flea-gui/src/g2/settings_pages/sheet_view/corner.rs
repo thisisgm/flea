@@ -53,7 +53,7 @@ impl SheetView {
                     .flex()
                     .items_center()
                     .justify_center();
-                crate::controls::tooltip(close, "sheet-close", label)
+                crate::controls::tooltip(close, label)
                     .child(mark("x", mark_size, ink.foreground).when(palette, |icon| {
                         // The SVG's visible stroke ends at about 81% of its view box.
                         icon.ml_auto().mr(px(-(mark_size * 0.19).round()))

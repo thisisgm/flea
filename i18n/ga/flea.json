@@ -1787,6 +1787,7 @@
   "search.scope.contents_in": "inneachar in %1",
   "search.scope.contents_everywhere": "inneachar i ngach áit",
   "search.nothing_matches": "Ní mheaitseálann aon rud %1",
+  "search.clear": "Glan an cuardach",
   "status.host.selected_count": {
     "few": "%1 roghnaithe",
     "many": "%1 roghnaithe",

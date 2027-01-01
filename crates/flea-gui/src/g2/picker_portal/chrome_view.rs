@@ -78,7 +78,6 @@ impl Render for ChromeView {
                 .justify_center();
             let mut control = crate::controls::tooltip(
                 crate::accessibility::button(slot, label.clone(), selected, enabled),
-                format!("picker:{id}"),
                 label,
             );
             let mark = crate::path::mark::mark(glyph, ink, frame.clone(), index);

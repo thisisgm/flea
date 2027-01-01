@@ -2000,6 +2000,7 @@
     "other": "%1 मिले · अभी स्कैन हो रहा है · साझा स्थान छोड़े गए"
   },
   "search.nothing_matches": "%1 से कुछ मेल नहीं खाता",
+  "search.clear": "खोज साफ़ करें",
   "search.scope.contents_everywhere": "हर जगह की सामग्री",
   "search.scope.contents_in": "%1 की सामग्री",
   "search.scope.everywhere": "हर जगह",
