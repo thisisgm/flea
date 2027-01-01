@@ -245,11 +245,15 @@ fn r7_low_fd_40_lists_rename_redo_undo_and_pending_recreate() {
         .env(LOW_FD_ENV, "1")
         .output()
         .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         out.status.success(),
-        "low-FD child failed ({:?}):\nstdout:\n{}\nstderr:\n{}",
-        out.status,
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
+        "low-FD child failed ({:?}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+        out.status
+    );
+    assert!(
+        stdout.contains("1 passed; 0 failed"),
+        "child must execute 1 passed test (no silent empty filter):\nstdout:\n{stdout}"
     );
 }

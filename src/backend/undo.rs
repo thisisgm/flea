@@ -231,28 +231,42 @@ impl Journal {
         changes: &[(ItemIdentity, ItemIdentity)],
         recreated: &[(super::undorebase::CompactPath, ItemIdentity, ItemIdentity)],
         hardlinks: &[(ItemIdentity, ItemIdentity)],
+        failed: bool,
     ) {
-        if changes.is_empty() && (recreated.is_empty() || self.redo.is_empty()) {
+        if changes.is_empty() && (failed || recreated.is_empty() || self.redo.is_empty()) {
             return;
         }
-        let (mut map, incomplete) =
-            super::undorebase::RebaseMap::for_local_redo(changes, recreated, hardlinks, &self.redo);
+        let (mut map, incomplete) = if failed {
+            (
+                super::undorebase::RebaseMap::split_compact_with_links(
+                    changes.iter().map(|(old, new)| (old, new)),
+                    std::iter::empty(),
+                    super::undorebase::DiskLinks::default(),
+                ),
+                true,
+            )
+        } else {
+            super::undorebase::RebaseMap::for_local_redo(changes, recreated, hardlinks, &self.redo)
+        };
         if map.has_changes() {
             for entry in &mut self.entries {
                 entry.rebase_with(&mut |identity| map.moved(identity));
             }
         }
         if incomplete {
-            for replay in self.redo.iter().flatten() {
-                for nonce in replay.lists() {
-                    map.mark_list_failed(Some(nonce));
-                }
-            }
             map.mark_list_failed(None);
         } else if !map.is_empty() {
             for replay in self.redo.iter_mut().rev().flatten() {
                 if replay.rebase_redo(&mut map).is_err() {
+                    map.mark_list_failed(None);
                     break;
+                }
+            }
+        }
+        if map.list_update_failed() {
+            for replay in self.redo.iter().flatten() {
+                for nonce in replay.lists() {
+                    map.mark_list_failed(Some(nonce));
                 }
             }
         }
@@ -286,7 +300,7 @@ impl Journal {
             .iter()
             .map(|(p, o, n)| (pool.intern(p), o.clone(), n.clone()))
             .collect();
-        self.rebase_redone(changes, &compact, &[]);
+        self.rebase_redone(changes, &compact, &[], false);
     }
 }
 

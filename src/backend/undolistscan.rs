@@ -1,5 +1,5 @@
 // Lock-free 1-FD copy-list directory opening, openat/fstat scanning, and metadata revalidation.
-use super::super::super::{FOLDER, REGULAR};
+use super::super::super::{list_entries_in, FOLDER, REGULAR};
 use super::super::{decode_name, identity, open_list, word, ID_BYTES, MAGIC, WORD};
 use crate::backend::manifestdir::current_uid;
 use crate::backend::trashmanifest::Manifest;
@@ -100,20 +100,6 @@ pub(super) fn openat_list_checked(
     (actual == expected).then_some(manifest)
 }
 
-fn list_names_in(folder: &Path) -> Vec<(u64, String)> {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter_map(|entry| {
-            let leaf = entry.file_name();
-            let name = leaf.to_str()?;
-            Some((u64::from_str_radix(name, 16).ok()?, name.to_owned()))
-        })
-        .collect()
-}
-
 // Scans known move-only lists one file at a time via openat + fstat, recording metadata without holding list fds.
 pub(crate) fn scan_known_lists_in(
     dir_path: &Path,
@@ -121,7 +107,7 @@ pub(crate) fn scan_known_lists_in(
     known: &mut HashMap<String, (u64, ExpectedListMeta)>,
     reuse: impl Fn(&str) -> Option<ExpectedListMeta>,
 ) {
-    for (nonce, name) in list_names_in(dir_path) {
+    for (nonce, name) in list_entries_in(dir_path, false) {
         if known.contains_key(&name) {
             continue;
         }

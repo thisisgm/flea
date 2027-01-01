@@ -1,6 +1,8 @@
 // Mutation, copy-on-write subtree sharing, and directory-symlink resolution for PathTrie.
 use super::super::sym::{push_components, MAX_SYMLINK_HOPS};
-use super::{attach, detach, note_link_visit, path_components, Node, Origin, PathTrie};
+use super::{
+    attach, detach, has_parent_dir, note_link_visit, path_components, Node, Origin, PathTrie,
+};
 use crate::backend::opsreq::destdir::spelled;
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -170,16 +172,17 @@ impl PathTrie {
         attach(&mut self.root, &to_comps, copied, true);
     }
 
-    // Resolves directory symlinks in O(depth) per hop using a live node cursor, capped at MAX_SYMLINK_HOPS.
+    // Resolves directory symlinks in O(depth) per hop using a live node cursor, capped at MAX_SYMLINK_HOPS,
+    // collapsing `..` only after any preceding symlink has been resolved.
     pub(in super::super) fn resolve_dir<'a>(&self, dir: &'a Path) -> Cow<'a, Path> {
         let norm = spelled(dir);
-        if !self.has_links() || !norm.is_absolute() {
+        if !norm.is_absolute() || (!self.has_links() && !has_parent_dir(norm.as_ref())) {
             return norm;
         }
         let mut init = Vec::new();
         push_components(norm.as_ref(), &mut init);
         let mut queue: VecDeque<OsString> = init.into();
-        let (mut cur, mut node, mut followed, mut hops) =
+        let (mut cur, mut node, mut changed, mut hops) =
             (PathBuf::new(), Some(self.root.as_ref()), false, 0usize);
         while let Some(part) = queue.pop_front() {
             if part == "/" {
@@ -188,8 +191,13 @@ impl PathTrie {
                 continue;
             }
             if part == ".." {
+                changed = true;
                 cur.pop();
-                node = self.get_node(&cur);
+                node = if self.has_links() {
+                    self.get_node(&cur)
+                } else {
+                    None
+                };
                 continue;
             }
             if part == "." || part.is_empty() {
@@ -202,7 +210,7 @@ impl PathTrie {
                 if hops > MAX_SYMLINK_HOPS {
                     return norm;
                 }
-                followed = true;
+                changed = true;
                 cur.pop();
                 if target.is_absolute() {
                     cur.clear();
@@ -219,7 +227,7 @@ impl PathTrie {
                 }
             }
         }
-        if followed {
+        if changed {
             Cow::Owned(cur)
         } else {
             norm

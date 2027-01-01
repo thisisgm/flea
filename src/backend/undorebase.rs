@@ -24,6 +24,7 @@ pub(crate) use path::{split_path, CompactPath, PathPool};
 pub(crate) use sym::{DiskLinks, ExpectedListMeta, ListStream};
 
 // Applies moved pairs in order and path-qualified recreated pairs at most once, keeping recreated items off undo entries.
+#[derive(Default)]
 pub(crate) struct RebaseMap {
     changes: Pairs,
     recreated: Recreated,
@@ -32,6 +33,7 @@ pub(crate) struct RebaseMap {
     list_stream: Option<ListStream>,
     rebases_lists: bool,
     list_update_failed: bool,
+    skip_redo: bool,
 }
 
 impl RebaseMap {
@@ -40,12 +42,7 @@ impl RebaseMap {
     ) -> RebaseMap {
         RebaseMap {
             changes: Pairs::new(pairs),
-            recreated: Recreated::default(),
-            rebased_lists: HashSet::new(),
-            failed_lists: HashSet::new(),
-            list_stream: None,
-            rebases_lists: false,
-            list_update_failed: false,
+            ..Self::default()
         }
     }
 
@@ -66,11 +63,9 @@ impl RebaseMap {
         RebaseMap {
             changes: Pairs::new(changes),
             recreated: Recreated::new(recreated, disk),
-            rebased_lists: HashSet::new(),
-            failed_lists: HashSet::new(),
             list_stream,
             rebases_lists: true,
-            list_update_failed: false,
+            ..Self::default()
         }
     }
 
@@ -83,11 +78,9 @@ impl RebaseMap {
         RebaseMap {
             changes: Pairs::new(changes),
             recreated: Recreated::new_compact(recreated, disk),
-            rebased_lists: HashSet::new(),
-            failed_lists: HashSet::new(),
             list_stream,
             rebases_lists: true,
-            list_update_failed: false,
+            ..Self::default()
         }
     }
 
@@ -113,15 +106,7 @@ impl RebaseMap {
 
     // The map of an operation that moved nothing.
     pub(crate) fn unmoved() -> RebaseMap {
-        RebaseMap {
-            changes: Pairs::default(),
-            recreated: Recreated::default(),
-            rebased_lists: HashSet::new(),
-            failed_lists: HashSet::new(),
-            list_stream: None,
-            rebases_lists: false,
-            list_update_failed: false,
-        }
+        Self::default()
     }
 
     // Whether any pair affecting undo entries starts at this item.
@@ -204,6 +189,12 @@ impl RebaseMap {
     }
     pub(crate) fn list_update_failed(&self) -> bool {
         self.list_update_failed
+    }
+    pub(crate) fn mark_skip_redo(&mut self) {
+        self.skip_redo = true;
+    }
+    pub(crate) fn skips_redo(&self) -> bool {
+        self.skip_redo
     }
     pub(crate) fn expire_in_dir_resolved(&mut self, resolved_dir: &Path, name: &OsStr) {
         self.recreated.expire_in_dir_resolved(resolved_dir, name);
@@ -384,3 +375,11 @@ mod r9_write_tests;
 #[cfg(test)]
 #[path = "undorebase_r10_local_tests.rs"]
 mod r10_local_tests;
+
+#[cfg(test)]
+#[path = "undorebase_r11_tests.rs"]
+mod r11_tests;
+
+#[cfg(test)]
+#[path = "undorebase_r11_dotdot_tests.rs"]
+mod r11_dotdot_tests;

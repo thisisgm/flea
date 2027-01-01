@@ -1,5 +1,5 @@
 // Lock-free disk symlink store and component-edge trie overlay for redo rebasing.
-use super::trie::PathTrie;
+use super::trie::{has_parent_dir, PathTrie};
 use crate::backend::iomount;
 use crate::backend::link::{relative_target, LinkKind};
 use crate::backend::mountinfo::MountTable;
@@ -250,12 +250,19 @@ impl SymlinkView {
     // Resolves ONLY parent directory components, preserving the final filename verbatim (never follows a leaf symlink).
     pub(super) fn resolve_parent_only<'a>(&self, path: &'a Path) -> Cow<'a, Path> {
         let norm = spelled(path);
-        if !self.has_links() {
+        if !norm.is_absolute() {
             return norm;
         }
         let (Some(parent), Some(name)) = (norm.parent(), norm.file_name()) else {
-            return norm;
+            return if has_parent_dir(norm.as_ref()) {
+                Cow::Owned(self.trie.resolve_dir(norm.as_ref()).into_owned())
+            } else {
+                norm
+            };
         };
+        if !self.has_links() && !has_parent_dir(parent) {
+            return norm;
+        }
         match self.trie.resolve_dir(parent) {
             Cow::Borrowed(resolved) if resolved == parent => norm,
             resolved => Cow::Owned(resolved.join(name)),

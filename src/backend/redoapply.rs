@@ -186,12 +186,12 @@ pub(super) fn apply(
         }
         Step::Tags {
             path,
-            before,
-            after,
             dev,
             ino,
             born,
             generation,
+            before,
+            after,
         } => super::super::tagsundo::replay(
             path,
             before,
@@ -211,13 +211,13 @@ pub(super) fn apply(
             path, source, kind, ..
         } => redolink::replay((saved, original), (path, source, kind), steps, notes),
         Step::Mode {
-            path,
-            before,
-            after,
             dev,
             ino,
             born,
             generation,
+            path,
+            before,
+            after,
         } => {
             super::super::permissions::chmod_pinned(
                 path,

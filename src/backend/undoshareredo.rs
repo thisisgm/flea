@@ -105,11 +105,18 @@ fn commit_redone(
     if let Some((_, text)) = &raw {
         crate::backend::undoprobe::read(text.len());
     }
-    let loaded = load_text(shared, raw, &mut map);
+    if failed {
+        map.mark_skip_redo();
+    }
+    let mut staged = load_text(shared, raw, &mut map)?;
+    if failed || map.list_update_failed() {
+        for nonce in staged.redo_nonces() {
+            map.mark_list_failed(Some(nonce));
+        }
+    }
     if map.has_changes() {
         list::moved_except(&map);
     }
-    let mut staged = loaded?;
     if !entry.steps.is_empty() {
         staged.push_gen = staged.push_gen.wrapping_add(1);
         staged.job_gen = staged.job_gen.wrapping_add(1);

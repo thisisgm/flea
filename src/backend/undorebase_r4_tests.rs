@@ -182,7 +182,14 @@ fn redo_with_mode(mode: Mode, history: &Path, journal: &mut Journal) -> String {
         mut records,
         ..
     } = replay.run(1, &AtomicBool::new(false), &tx);
+    struct UnparkGuard(Vec<u64>);
+    impl Drop for UnparkGuard {
+        fn drop(&mut self) {
+            crate::backend::undo::list::unpark(&self.0);
+        }
+    }
     records.persist(Some(history), &mut entry.steps);
+    let _unpark = UnparkGuard(crate::backend::undo::list::nonces(&entry.steps));
     if matches!(mode, Mode::SharedFallback) {
         dirty_journal(history);
     }

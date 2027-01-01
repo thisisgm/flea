@@ -141,6 +141,11 @@ fn note_link_visit(node: Option<&Arc<Node>>) {
     let _ = node;
 }
 
+pub(super) fn has_parent_dir(path: &Path) -> bool {
+    path.components()
+        .any(|comp| matches!(comp, Component::ParentDir))
+}
+
 fn path_components(path: &Path) -> Vec<&OsStr> {
     let mut out = Vec::new();
     for comp in path.components() {

@@ -286,11 +286,13 @@ fn rebase_doc(doc: &mut Doc, map: &mut RebaseMap) {
             entry.rebase_with(&mut |identity| map.moved(identity));
         }
     }
-    for stored in doc.redo.iter_mut().rev() {
-        if let StoredRedo::Ok(replay) = stored
-            && replay.rebase_redo(map).is_err()
-        {
-            break;
+    if !map.skips_redo() {
+        for stored in doc.redo.iter_mut().rev() {
+            if let StoredRedo::Ok(replay) = stored
+                && replay.rebase_redo(map).is_err()
+            {
+                break;
+            }
         }
     }
 }

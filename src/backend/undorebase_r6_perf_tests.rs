@@ -122,9 +122,11 @@ fn r6_depth_100_5000_symlinks_share_ancestor_components_without_duplication() {
         retained < 5 * 1024 * 1024,
         "5,000 symlinks at depth 100 retained {retained} bytes (must be << 5 MB; shared ancestor edges prevent 1.59 GB duplication)"
     );
+    let src_depth = src.components().count();
+    let max_nodes = LINKS * 2 + DEPTH + src_depth + 20;
     assert!(
-        map.link_trie_nodes() <= LINKS * 2 + DEPTH + 20,
-        "trie nodes {} must share the {DEPTH} ancestor components once",
+        map.link_trie_nodes() <= max_nodes,
+        "trie nodes {} must share the {DEPTH} ancestor components once (limit {max_nodes})",
         map.link_trie_nodes()
     );
 }

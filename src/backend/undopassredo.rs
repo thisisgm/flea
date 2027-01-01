@@ -73,7 +73,7 @@ impl Journal {
             left,
             ..
         } = replay.run(id, cancel, tx);
-        self.rebase_redone(&changes, &recreated, &hardlinks);
+        self.rebase_redone(&changes, &recreated, &hardlinks, result.is_err());
         self.last_touched = Reached {
             left,
             ..Reached::of(&entry.steps)

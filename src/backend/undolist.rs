@@ -188,22 +188,28 @@ pub(crate) fn open_manifest(nonce: u64) -> std::io::Result<Option<File>> {
 }
 
 // Sample input: a list with nonce 255 is the file 00000000000000ff.
-fn lists_in(folder: &Path, include_trees: bool) -> Vec<(u64, PathBuf)> {
+fn list_entries_in(folder: &Path, include_trees: bool) -> Vec<(u64, String)> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
     entries
         .flatten()
         .filter_map(|entry| {
-            let leaf = entry.file_name();
-            let name = leaf.to_str()?;
+            let name = entry.file_name().into_string().ok()?;
             let hex = if include_trees {
-                name.strip_prefix(TREE_PREFIX).unwrap_or(name)
+                name.strip_prefix(TREE_PREFIX).unwrap_or(&name)
             } else {
-                name
+                &name
             };
-            Some((u64::from_str_radix(hex, 16).ok()?, entry.path()))
+            Some((u64::from_str_radix(hex, 16).ok()?, name))
         })
+        .collect()
+}
+
+fn lists_in(folder: &Path, include_trees: bool) -> Vec<(u64, PathBuf)> {
+    list_entries_in(folder, include_trees)
+        .into_iter()
+        .map(|(nonce, name)| (nonce, folder.join(name)))
         .collect()
 }
 
@@ -235,7 +241,7 @@ pub(crate) fn nonce_of(step: &Step) -> Option<u64> {
 }
 
 // Each file once, in filing order: every folder of one batch names the same one.
-pub(super) fn nonces(steps: &[Step]) -> Vec<u64> {
+pub(crate) fn nonces(steps: &[Step]) -> Vec<u64> {
     let mut met = HashSet::new();
     steps
         .iter()
@@ -260,7 +266,7 @@ pub(crate) fn needs_sweep_lock(step: &Step) -> bool {
 }
 
 // These lists' steps are in the history, or nowhere, so their locks can go.
-pub(super) fn unpark(nonces: &[u64]) {
+pub(crate) fn unpark(nonces: &[u64]) {
     guard(&PARKED).retain(|one| !nonces.contains(&one.nonce));
 }
 

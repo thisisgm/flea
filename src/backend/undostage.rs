@@ -58,7 +58,7 @@ impl Staged {
                 .collect();
             let mut redo = Vec::with_capacity(found.redo.len());
             for record in found.redo.into_iter().rev() {
-                if map.list_update_failed() {
+                if map.list_update_failed() || map.skips_redo() {
                     redo.push(kept_piece(record));
                 } else {
                     redo.push(piece_of(&text, record, |value| rebased_redo(value, map))?);
@@ -189,6 +189,12 @@ impl Staged {
             .chain(&self.redo)
             .flat_map(|piece| piece.nonces.iter().copied())
             .collect()
+    }
+
+    pub(crate) fn redo_nonces(&self) -> impl Iterator<Item = u64> + '_ {
+        self.redo
+            .iter()
+            .flat_map(|piece| piece.nonces.iter().copied())
     }
 
     pub(crate) fn len(&self) -> u64 {
