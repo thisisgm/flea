@@ -130,6 +130,7 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         eprintln!("flea-media: invalid helper arguments");
         return Some(2);
     };
+    flea::forkjail::forbid_dumping();
     let mut output = Output::new();
     let result = refuse_writes().and_then(|()| {
         let (notify, notified) = mpsc::sync_channel::<()>(1);

@@ -162176,7 +162176,7 @@
     },
     {
       "excerpt": "\"the released frame is drawn again once sized\"",
-      "line": 186,
+      "line": 187,
       "literal": "the released frame is drawn again once sized",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/media_preview/helper/mod.rs",
@@ -162185,7 +162185,7 @@
     },
     {
       "excerpt": "\"still unsized: nothing to draw yet\"",
-      "line": 193,
+      "line": 194,
       "literal": "still unsized: nothing to draw yet",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/media_preview/helper/mod.rs",
@@ -162472,8 +162472,17 @@
       "surface": "gui"
     },
     {
+      "excerpt": "words.extend([\"--setenv\".into(), \"MALLOC_ARENA_MAX\".into(), \"2\".into()]);",
+      "line": 66,
+      "literal": "2",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/media_preview/sandbox.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
       "excerpt": "return Err((Failure::Unreadable, \"not a regular file\".into()));",
-      "line": 196,
+      "line": 229,
       "literal": "not a regular file",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/media_preview/sandbox.rs",
@@ -189815,7 +189824,7 @@
     },
     {
       "excerpt": "return Err(op_err(what, archive, &format!(\"the password for {archive} cannot hold a line break\")));",
-      "line": 127,
+      "line": 158,
       "literal": "the password for {archive} cannot hold a line break",
       "owner": "controller",
       "path": "src/backend/archivepass.rs",
@@ -194369,7 +194378,7 @@
     },
     {
       "excerpt": "return Err(Fail::Decompress(\"bsdtar is not available inside the sandbox\".to_string()));",
-      "line": 91,
+      "line": 98,
       "literal": "bsdtar is not available inside the sandbox",
       "owner": "controller",
       "path": "src/backend/flashpipe.rs",
@@ -194378,7 +194387,7 @@
     },
     {
       "excerpt": "None => return Err(Fail::Decompress(\"no producer for a raw image\".to_string())),",
-      "line": 93,
+      "line": 100,
       "literal": "no producer for a raw image",
       "owner": "controller",
       "path": "src/backend/flashpipe.rs",
@@ -194486,7 +194495,7 @@
     },
     {
       "excerpt": "return Err(Fail::Decompress(format!(\"the unpacker exited with status {status}\")));",
-      "line": 125,
+      "line": 132,
       "literal": "the unpacker exited with status {status}",
       "owner": "controller",
       "path": "src/backend/flashwrite.rs",
@@ -197024,7 +197033,7 @@
     },
     {
       "excerpt": "return Err(std::io::Error::other(\"empty jail argv\"));",
-      "line": 165,
+      "line": 199,
       "literal": "empty jail argv",
       "owner": "controller",
       "path": "src/backend/jail.rs",
@@ -197032,8 +197041,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "\"bwrap jail argv missing --json-status-fd\",",
+      "line": 217,
+      "literal": "bwrap jail argv missing --json-status-fd",
+      "owner": "controller",
+      "path": "src/backend/jail.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "return Err(std::io::Error::other(\"the jail status reader could not start\"));",
-      "line": 229,
+      "line": 273,
       "literal": "the jail status reader could not start",
       "owner": "controller",
       "path": "src/backend/jail.rs",
@@ -197042,7 +197060,7 @@
     },
     {
       "excerpt": "\"Sandbox launcher is unavailable\",",
-      "line": 257,
+      "line": 301,
       "literal": "Sandbox launcher is unavailable",
       "owner": "controller",
       "path": "src/backend/jail.rs",
@@ -198635,7 +198653,7 @@
     },
     {
       "excerpt": "assert_eq!(m.width, 1920, \"the audio stream's N/A must not clear the video's own answer\");",
-      "line": 225,
+      "line": 231,
       "literal": "the audio stream's N/A must not clear the video's own answer",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -198644,7 +198662,7 @@
     },
     {
       "excerpt": "assert_eq!(parse(\"codec_type=video\\nwidth=640\\nheight=360\\nrotation=180\\n\").width, 640, \"a half turn keeps the sides\");",
-      "line": 237,
+      "line": 243,
       "literal": "a half turn keeps the sides",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -198653,7 +198671,7 @@
     },
     {
       "excerpt": "assert!(parse(\"no equals sign at all\\n\").is_empty());",
-      "line": 250,
+      "line": 256,
       "literal": "no equals sign at all\n",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -198662,7 +198680,7 @@
     },
     {
       "excerpt": "assert_eq!(parse(\"duration=-3.0\\n\").duration_ms, 0, \"a negative duration is not a duration\");",
-      "line": 252,
+      "line": 258,
       "literal": "a negative duration is not a duration",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -198671,7 +198689,7 @@
     },
     {
       "excerpt": "assert_eq!((m.width, m.height, m.sample_rate, m.duration_ms), (1920, 1080, 48000, 10000), \"the old answers are unmoved\");",
-      "line": 265,
+      "line": 271,
       "literal": "the old answers are unmoved",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -198680,7 +198698,7 @@
     },
     {
       "excerpt": "assert_eq!(parse(\"codec_name=aac\\n\").audio_codec, \"\", \"a name with no type after it is not a stream\");",
-      "line": 276,
+      "line": 282,
       "literal": "a name with no type after it is not a stream",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -198689,7 +198707,7 @@
     },
     {
       "excerpt": "assert_eq!(parse(\"codec_name=N/A\\ncodec_type=video\\n\").video_codec, \"\", \"N/A names no codec\");",
-      "line": 284,
+      "line": 290,
       "literal": "N/A names no codec",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -198698,7 +198716,7 @@
     },
     {
       "excerpt": "assert!(a.iter().any(|s| s == \"format=duration,bit_rate\"), \"one format entry, no second process\");",
-      "line": 290,
+      "line": 296,
       "literal": "one format entry, no second process",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -198707,7 +198725,7 @@
     },
     {
       "excerpt": "assert_eq!(a.iter().filter(|s| *s == \"-show_entries\").count(), 2, \"no third entry list\");",
-      "line": 292,
+      "line": 298,
       "literal": "no third entry list",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -198716,7 +198734,7 @@
     },
     {
       "excerpt": "assert!(a.iter().any(|s| s.ends_with(\":stream_side_data=rotation\")), \"the turn decides which side is the width\");",
-      "line": 301,
+      "line": 307,
       "literal": "the turn decides which side is the width",
       "owner": "controller",
       "path": "src/backend/mediaprobe.rs",
@@ -319229,7 +319247,7 @@
     "crates/flea-gui/src/g2/media_preview/engine.rs": "c3abc29d1287d640ffc51106a4fffd3c133313177219078f55a1d5516d799064",
     "crates/flea-gui/src/g2/media_preview/glyphs.rs": "bdd499b0a34c2199dd697cb6bddfd15d8338af7cb0439b687c76963e700dc430",
     "crates/flea-gui/src/g2/media_preview/helper/dl.rs": "a6650789294a2b234a6e405bd74f3ce785bf59a0a286f8ec3281762119649599",
-    "crates/flea-gui/src/g2/media_preview/helper/mod.rs": "5ed904c438d626c5fcf69884aee9f3db47c7f49bad540a92f6c31ecb97a6dc6d",
+    "crates/flea-gui/src/g2/media_preview/helper/mod.rs": "4204393655c61c36973b8bbaf3119b84b24a4011116362de9c8c93b3d3f07c4c",
     "crates/flea-gui/src/g2/media_preview/helper/mpv.rs": "19d5dddd5d65bda842e0b529b4cc3c9ab3f8bc4aa36ffe8aabeea46c8171a663",
     "crates/flea-gui/src/g2/media_preview/helper/mpv_api.rs": "65506325a7bc7884ee866c782c2de4aadf9de07321ca70f9269f262e17bd34f6",
     "crates/flea-gui/src/g2/media_preview/helper/mpv_filter.rs": "87edf99ecba582d6b14e2846d7c439331967d4d9e43cb92517a20855ae456cbb",
@@ -319247,7 +319265,7 @@
     "crates/flea-gui/src/g2/media_preview/player/atlas.rs": "6bce64f5ed4aba5af814416c8a9afbc63d928db48c727201f1572b581e0a5716",
     "crates/flea-gui/src/g2/media_preview/player/controls.rs": "12a3a257d0db880c8fcaa3d3eb2d5a669ea550df6b55b3f8eb616419373c57cf",
     "crates/flea-gui/src/g2/media_preview/player/publish.rs": "97473f0a47c0a614addf95251dfacafdcb1af62cddc3b2e2cb5fae87388518cb",
-    "crates/flea-gui/src/g2/media_preview/sandbox.rs": "911e2cbb2a1f2b57be240cec47a440829f5f0eb05fa1e5a082880a91f984a819",
+    "crates/flea-gui/src/g2/media_preview/sandbox.rs": "f46b4f41a0e7e215d6ff7c08b9229dfb62c3da0bab932e1010d470601a58fbfa",
     "crates/flea-gui/src/g2/media_preview/sound.rs": "595be3dd13186bfa5d3871e112abc6370a24231267bdd66a16bf6128995c9415",
     "crates/flea-gui/src/g2/media_preview/strip.rs": "b117cc4a70b985c731de11d8a3ac71be1154ec3850005c08cdf9b848d47dfdfe",
     "crates/flea-gui/src/g2/media_preview/strip/pointer.rs": "50a1ee6c6f4f70e4810e4477bbe2aebc2e0e7f6fb15b9eee001339abe589528f",
@@ -320505,7 +320523,7 @@
     "src/backend/archivelistfile.rs": "7ef7da1b615a61d345c3ff91006ba7c192e6bdd6024c12d2c76338afc568f74b",
     "src/backend/archivename.rs": "96d37fbb1c43f7cc6ed4c155070f93ebffeff37581a137b373d345a0ac13a687",
     "src/backend/archiveops.rs": "37725622b41c17228b770a6ae4ddfe7bd48fe4de345bbcc88053e817433dadab",
-    "src/backend/archivepass.rs": "4e8fc72f99c0d0935a2ab2cebb29c6091bed4dab101ae71a1eec74b26942c671",
+    "src/backend/archivepass.rs": "91a2aab1c3cb876de33cedc37df3c6c7164f9a9d068d3dfbb83d7e2f1ed0d3bb",
     "src/backend/archivereq.rs": "e6d5019a364b509f2a6cea4ff6703813e56f5b3a3f1036570bc6e2a2b023afd9",
     "src/backend/archivespec.rs": "9569e3ab8cc5fa96ddbfd9e245a6ce757399de7fe7b289f97962b443cf13f99a",
     "src/backend/archivework.rs": "f1b179fc476afc50ab172ac7757af33bfb924ec5a0223acfd676ae74e8b80aec",
@@ -320628,16 +320646,16 @@
     "src/backend/flashfake.rs": "89a434141575520dbf71d7c6fc8e437289f4fe38b7a62ad2e02cd2413279fb58",
     "src/backend/flashhelper.rs": "1130564ea1e0bd164f4fe7c7c95f5bc118cad16ce551bb89e40a4927a8dc4b89",
     "src/backend/flashhelper_program.rs": "c9ff825d5c69c85c8745e3600a53c7a5da7bdd105dc77e57ac39bfceaac56471",
-    "src/backend/flashimage.rs": "497a6c4238d6534405a351f39711e735052a1ac9fe4b50ad08b7b5b8816090a0",
+    "src/backend/flashimage.rs": "8ed4be41ee581b33b473b0857d0fbbe14e5b6e00f61da3dda4ef87ae8ef5cf98",
     "src/backend/flashio.rs": "2a48cd172ce8af75e75aeeafa987c422255351bd59bf7647c36ab63d995ad474",
     "src/backend/flashmeter.rs": "7adbb8aac335a568cb3b4e2b0beac96ed9c9573de1380e3d1bb57c1fcbd45cd7",
     "src/backend/flashop.rs": "6267700a75b88ff17e3bd926f7b07ef27c715881560b7aa14298f2bfc5160028",
-    "src/backend/flashpipe.rs": "50828cbc2c14ac166b66094ed2629eca6565a0028f558905ef8a74c08d4e3604",
+    "src/backend/flashpipe.rs": "902d924263457a30afe8cd3267e60ed5b62b3461a5a82dcc48f115158c0b5993",
     "src/backend/flashpump.rs": "d30a6021a6367033b08c0749f9651f5816d3d3762c0f802e6a4dfae4a2c7798f",
     "src/backend/flashseam.rs": "72767ada90666aa5c95348fd13b694467d369a57b42d3444c7173ed1b565af76",
     "src/backend/flashslot.rs": "49ecd33bab9bb697578d0e7394b6f3a95b2a03ae18e3639c16a74ad782694ffe",
     "src/backend/flashverify.rs": "edec4cbe14cebe0ae644d0ec52dcee56b7d1afab32fa9f3e03b5fd7aafc842c5",
-    "src/backend/flashwrite.rs": "b5cffa943ba79032ee2fbc213799fba996da73ce9bde41aa97f265a16dae0e59",
+    "src/backend/flashwrite.rs": "03e2bbe03825168ac5ab2f14132e9acbb968b6ab4ecfd4216bea5dd219078741",
     "src/backend/flashzstd.rs": "fe120f05d19d48616bc26f77b91aed9513da61c7b77a807178fe613e24bd69eb",
     "src/backend/folderwatch.rs": "65fcc4221455c4ca54f58869d81ad90d0d0b2d26bea79221a6d890394c017267",
     "src/backend/fontinfo.rs": "c53e69ec954ab3a452859e3014245e13a7365fe7ad1c5b5228f2e4a36bfea0e0",
@@ -320735,7 +320753,7 @@
     "src/backend/iomount_listing.rs": "1b7b29b739b49dae29c0f361dc02582ce13cf56e621cc37e070ee503288f449f",
     "src/backend/iomount_pace.rs": "e822e9c54074cc7366713ecb0b6de3bb55eb1d04709bd43fda5126590d825723",
     "src/backend/iomount_until.rs": "20ca172daa909cafb6b1ab591ea286105cb3197b157adfb30e32e107b7630db7",
-    "src/backend/jail.rs": "8d566b43da4bffa20c0b9b4430bd6ceb237a0a0a0170b3df9d1aac24f1a93649",
+    "src/backend/jail.rs": "b426f641c604ee72c0f79ee05f8517f944c8abb6af96eb26490dc3fe221ef372",
     "src/backend/jailreap.rs": "db519141186573f9bdab39c98ae321e0dba939a68e5b3bc1fa9dd4fec7c28a00",
     "src/backend/jobdrive.rs": "bdc2280af9f2d7f17dd6dbb1571182a8bf5416e91e00915549306a8d86e68cf5",
     "src/backend/jobevents.rs": "2f9a33273a1e7afa07ae2b76dcf293c3fcb82b3facb90be65aa9a5935cd74d40",
@@ -320771,7 +320789,7 @@
     "src/backend/localsendtext.rs": "2b1f5f2c20477a68a6003886f1dc8923243e23084b97dfc942397c2c521f5024",
     "src/backend/manifestdir.rs": "7937e7ed46a737d367766d0155a8ad09b9a36dbe15ebcdd1d8517ca1076b6466",
     "src/backend/md5.rs": "4d797f54868f8c591cf65d1bd4d09b4d197853b9ffb64f7f2d119a008c974b0f",
-    "src/backend/mediaprobe.rs": "640b7b6e1726ceff11a6f2c1a803f1ec2c0f927ae97915414325827408d3ace1",
+    "src/backend/mediaprobe.rs": "4a70707303864e3b3db98ae6832fa3db0125edbd3ee242cc7fe0d2b7da6ea7af",
     "src/backend/menu_actions.rs": "b75722b60970259fa18eda85fe80bacd1ef848a83a04480d781506e9a7f2d584",
     "src/backend/menu_actions/snapshot.rs": "37abea4b5127eb44ee7e784c53dcb4a2a7542533c7eb08319257b53739e6f249",
     "src/backend/menu_deleting.rs": "856aa0aadabeee0954b0d7da4644dd6d0626ac38c221e4c66388a6e01f62db80",
@@ -322728,12 +322746,12 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "b47d3eea46d50c4d5a89537167ea181d0dbf372e",
-  "source_sha": "b47d3eea46d50c4d5a89537167ea181d0dbf372e",
+  "source_ref_sha": "beec588727924756601f5f43249c1b99dbc98c8d",
+  "source_sha": "beec588727924756601f5f43249c1b99dbc98c8d",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1444,
-      "missing_literal_candidates": 7223,
+      "missing_literal_candidates": 7224,
       "source_files": 1629
     },
     "generated/tooling": {
@@ -322743,7 +322761,7 @@
     },
     "gui": {
       "keys_with_occurrences": 867,
-      "missing_literal_candidates": 3261,
+      "missing_literal_candidates": 3262,
       "source_files": 1709
     },
     "qml-reference": {

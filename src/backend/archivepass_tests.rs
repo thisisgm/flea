@@ -325,3 +325,31 @@ fn a_password_code_line_names_the_archive_and_destination_to_retry() {
     assert!(!line.contains(CANARY));
     assert!(asks_again(ENCRYPTED) && asks_again(WRONG_PASSWORD) && !asks_again("cancelled"));
 }
+
+#[test]
+fn password_staging_buffer_is_zeroized_on_clear_and_drop() {
+    let mut raw = format!("{CANARY}\n").into_bytes();
+    wipe_slice(&mut raw);
+    assert!(raw.iter().all(|&b| b == 0), "wipe_slice must zero every byte");
+
+    let mut staged = SecretLine::from_secret(CANARY);
+    assert_eq!(staged.as_bytes(), format!("{CANARY}\n").as_bytes());
+    staged.wipe();
+    assert!(staged.as_bytes().is_empty());
+
+    let mut child = std::process::Command::new("cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("cat");
+    let mut prompt = Prompt::new(&mut child, Some(CANARY)).unwrap();
+    assert!(prompt.is_some());
+    while prompt.is_some() {
+        Prompt::advance(&mut prompt);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success());
+    assert_eq!(out, format!("{CANARY}\n"));
+}

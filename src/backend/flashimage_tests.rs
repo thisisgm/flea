@@ -89,7 +89,7 @@ const BIG_ISO_BYTES: usize = 8 * 1024 * 1024;
 // True where the sandbox really runs a tool; a host may carry the programs and a layout bwrap cannot bind.
 fn jail_runs(dir: &TestDir) -> bool {
     let inner = vec!["bsdtar".to_string(), "--version".to_string()];
-    capture(&crate::backend::sandbox::wrap_readonly(&inner, &dir.join("."))).is_some()
+    capture(&wrap_probe(&inner, &dir.join("."))).is_some()
 }
 
 fn zip_of(dir: &TestDir, member: &str, body: &[u8]) -> std::path::PathBuf {
@@ -391,3 +391,6 @@ fn collect_kills_slow_drip_at_total_limit() {
     assert!(got.is_err(), "slow-drip child must be killed at total_limit, got {got:?}");
     assert!(elapsed < Duration::from_millis(2000), "slow-drip child outlived total_limit: {elapsed:?}");
 }
+
+#[path = "flashimage_security_tests.rs"]
+mod security_tests;

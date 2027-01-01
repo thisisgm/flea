@@ -12,6 +12,8 @@ const SIGKILL: i32 = 9;
 const PROBE_LIMIT: Duration = Duration::from_secs(5);
 // Only the path where stdout closed before the child exited polls at all, so this is that case's step and not the common one's.
 const REAP_STEP: Duration = Duration::from_millis(1);
+// Cap ffprobe stdout at 1 MiB so pathological container metadata cannot grow unbounded host memory.
+const MAX_PROBE_BYTES: u64 = 1 << 20;
 
 // The one lock the watchdog's kill and the probe's reap both take: waitpid frees the pid, so a kill on the other side of an unsynchronised reap can name a process group the kernel has already handed to somebody else.
 #[derive(Default)]
@@ -79,8 +81,8 @@ pub fn probe(path: &Path) -> Media {
     let watch = Arc::new(Watch::default());
     let watchdog = watchdog(jailed.child.id() as i32, Arc::clone(&jailed.sandbox_pid), Arc::clone(&watch));
     let mut stdout = Vec::new();
-    if let Some(mut pipe) = jailed.child.stdout.take() {
-        let _ = pipe.read_to_end(&mut stdout);
+    if let Some(pipe) = jailed.child.stdout.take() {
+        let _ = read_stdout(pipe, &mut stdout);
     }
     // The reap runs with the watchdog still armed, because end of stdout says every writer closed it and not that the child exited, and standing the watchdog down first is what leaves that case unbounded.
     let status = reap(&mut jailed.child, &watch);
@@ -90,6 +92,10 @@ pub fn probe(path: &Path) -> Media {
         Ok(s) if s.success() => parse(&String::from_utf8_lossy(&stdout)),
         _ => Media::default(),
     }
+}
+
+fn read_stdout(pipe: impl Read, out: &mut Vec<u8>) -> std::io::Result<usize> {
+    pipe.take(MAX_PROBE_BYTES).read_to_end(out)
 }
 
 // One thread, one timed wait, one signal, waking the instant the probe is reaped rather than at the end of a sleep; the same shape metareq.rs uses to bound an archive listing.
@@ -301,5 +307,15 @@ mod tests {
         assert!(a.iter().any(|s| s.ends_with(":stream_side_data=rotation")), "the turn decides which side is the width");
         // No decode and no write: the probe reads headers and prints key=value on stdout.
         assert!(!a.iter().any(|s| s == "-o" || s == "-f"));
+    }
+
+    #[test]
+    fn stdout_drain_is_capped_at_one_mib() {
+        let mut flood = vec![b'x'; (MAX_PROBE_BYTES as usize) * 2];
+        flood.extend_from_slice(b"\nwidth=1920\nheight=1080\n");
+        let mut out = Vec::new();
+        read_stdout(std::io::Cursor::new(flood), &mut out).unwrap();
+        assert_eq!(out.len(), MAX_PROBE_BYTES as usize);
+        assert!(parse(&String::from_utf8_lossy(&out)).is_empty());
     }
 }

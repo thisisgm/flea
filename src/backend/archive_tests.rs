@@ -324,6 +324,7 @@ fn a_tar_extracts_through_a_profile_bsdtar_path_that_bare_bsdtar_cannot_reach() 
         let mut full = crate::backend::sandbox::wrap_archive(&inner, &archive, out);
         let at = full.len() - inner.len();
         full.splice(at..at, mounts.clone());
+        crate::backend::sandbox::add_status(&mut full, inner.len());
         crate::backend::jail::spawn_jailed(&full, |cmd| {
             cmd.stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
