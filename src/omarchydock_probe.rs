@@ -26,9 +26,7 @@ case \"$1\" in \
 */*) _flea_p=$1; case \"$_flea_p\" in -*) _flea_p=./$_flea_p ;; esac; \
 if [ -e \"$_flea_p\" ]; then shift 4; exec \"$_flea_p\" \"$@\"; \
 else printf '%s\\n' \"$4\"; exit 127; fi ;; \
-*) _flea_e=; _flea_n=; \
-if [ -n \"${PATH:-}\" ]; then \
-_flea_r=$PATH; \
+*) _flea_e=; _flea_n=; _flea_r=${PATH-}; \
 while :; do \
 _flea_d=${_flea_r%%:*}; [ -n \"$_flea_d\" ] || _flea_d=.; \
 case \"$_flea_d\" in */) _flea_c=$_flea_d$1 ;; *) _flea_c=$_flea_d/$1 ;; esac; \
@@ -36,7 +34,7 @@ case \"$_flea_c\" in -*) _flea_c=./$_flea_c ;; esac; \
 if [ -x \"$_flea_c\" ] && [ ! -d \"$_flea_c\" ]; then _flea_e=$_flea_c; break; \
 elif [ -e \"$_flea_c\" ] && [ -z \"$_flea_n\" ]; then _flea_n=$_flea_c; fi; \
 case \"$_flea_r\" in *:*) _flea_r=${_flea_r#*:} ;; *) break ;; esac; \
-done; fi; \
+done; \
 if [ -n \"$_flea_e\" ]; then shift 4; exec \"$_flea_e\" \"$@\"; \
 elif [ -n \"$_flea_n\" ]; then shift 4; exec \"$_flea_n\" \"$@\"; \
 else printf '%s\\n' \"$4\"; exit 127; fi ;; \
@@ -121,7 +119,7 @@ pub fn omarchy_path_fallback() -> Option<PathBuf> {
 
 pub fn dock_command_with_omarchy(program: &Path, fallback: Option<&Path>) -> Command {
     let mut cmd = Command::new(program);
-    cmd.env("LC_ALL", "C.UTF-8").env_remove("LANGUAGE");
+    cmd.env("LC_ALL", "C").env_remove("LANGUAGE");
     if let Some(dir) = fallback {
         cmd.env("OMARCHY_PATH", dir);
     }
@@ -150,7 +148,7 @@ fn build_wrapped_command(
 ) -> Command {
     let mut wrapped = Command::new(shell);
     wrapped
-        .env("LC_ALL", "C.UTF-8")
+        .env("LC_ALL", "C")
         .env_remove("LANGUAGE")
         .arg("-c")
         .arg(DOCK_FALLBACK_SCRIPT)
