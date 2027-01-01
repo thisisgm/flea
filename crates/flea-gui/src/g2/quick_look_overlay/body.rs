@@ -265,14 +265,24 @@ impl super::QuickLook {
 
     pub(super) fn clear_hidden_close_focus(&mut self, cx: &gpui::App) {
         let refusal = self.svg.as_ref().and_then(|s| s.refusal);
-        if self.focused == Some(super::Hit::Close)
-            && !self.subject.as_ref().is_some_and(|subject| {
+        let (has_bar, has_floating_close) =
+            self.subject.as_ref().map_or((false, false), |subject| {
                 let shown = self.shown_body(subject, refusal, cx);
-                self.body_has_bar(shown.as_ref())
-                    || self.expanded_image_has_close(Some(shown.as_ref()))
-            })
-        {
-            self.focused = None;
+                (
+                    self.body_has_bar(shown.as_ref()),
+                    self.expanded_image_has_close(Some(shown.as_ref())),
+                )
+            });
+        if !has_floating_close {
+            self.clear_close_chip_hover();
+        }
+        if !has_bar && !has_floating_close {
+            if self.focused == Some(super::Hit::Close) {
+                self.focused = None;
+            }
+            if std::mem::replace(&mut self.observations.borrow_mut().close_hovered, false) {
+                self.close_chip_generation = self.close_chip_generation.wrapping_add(1);
+            }
         }
     }
 

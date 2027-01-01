@@ -2041,6 +2041,7 @@
     "other": "%1 கிடைத்தது · இன்னும் ஆய்வு செய்கிறது · பகிர்வுகள் தவிர்க்கப்பட்டன"
   },
   "search.nothing_matches": "%1 க்குப் பொருத்தங்கள் இல்லை",
+  "search.clear": "தேடலை அழி",
   "search.scope.contents_everywhere": "எல்லா இடங்களிலும் உள்ளடக்கம்",
   "search.scope.contents_in": "%1 இல் உள்ளடக்கம்",
   "search.scope.everywhere": "எல்லா இடங்களிலும்",

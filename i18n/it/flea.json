@@ -2084,6 +2084,7 @@
     "other": "%1 trovati · ricerca in corso · condivisioni saltate"
   },
   "search.nothing_matches": "Nessun risultato per %1",
+  "search.clear": "Cancella ricerca",
   "search.scope.contents_everywhere": "contenuti ovunque",
   "search.scope.contents_in": "contenuti in %1",
   "search.scope.everywhere": "ovunque",

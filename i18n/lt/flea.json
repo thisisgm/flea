@@ -2084,6 +2084,7 @@
     "other": "Rasta %1 · dar tikrinama · bendrinami ištekliai praleisti"
   },
   "search.nothing_matches": "Niekas neatitinka %1",
+  "search.clear": "Išvalyti paiešką",
   "search.scope.contents_everywhere": "turinyje visur",
   "search.scope.contents_in": "turinyje vietoje %1",
   "search.scope.everywhere": "visur",

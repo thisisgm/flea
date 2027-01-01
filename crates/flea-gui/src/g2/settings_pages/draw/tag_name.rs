@@ -119,13 +119,21 @@ impl Rows<'_> {
                 "{} ({default_name})",
                 self.view.panel.catalog.tr("places.tag.reset_name")
             );
-            let plate = self.plate(
-                "settings-tag-reset",
-                Some(slot),
-                "undo",
-                (colors.hover_fill, colors.hover_ink),
-            );
+            let plate = self
+                .plate(
+                    "settings-tag-reset",
+                    Some(slot),
+                    "undo",
+                    (colors.hover_fill, colors.hover_ink),
+                )
+                .relative();
             let button = crate::accessibility::button(plate, label, None, true)
+                .when(!self.view.choice_menu.opened(), |button| {
+                    crate::controls::tooltip(
+                        button,
+                        self.view.panel.catalog.tr("places.tag.reset_name"),
+                    )
+                })
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.panel.reset_tag_name(slot);
@@ -134,10 +142,7 @@ impl Rows<'_> {
                 }));
             self.row_control(line.index, &row.id, "reset", button)
         } else {
-            div()
-                .w(px(self.s().even(g::GRIP_W)))
-                .h(px(self.s().even(24.)))
-                .flex_none()
+            div().size(px(self.s().action_slot())).flex_none()
         };
 
         let main_row = div()
@@ -185,7 +190,7 @@ impl Rows<'_> {
                 .justify_end()
                 .pl(px(self.s().label_x()))
                 .pr(px(self.s().of(PAD_X)
-                    + self.s().even(g::GRIP_W)
+                    + self.s().action_slot()
                     + self.s().of(GAP)))
                 .pb(self.px(4.))
                 .text_size(self.view.typeface.caption)

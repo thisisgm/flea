@@ -156,13 +156,6 @@ impl SettingsView {
         out
     }
 
-    pub(super) fn hint_units(&self, row: &rows::Row, width: f32, window: &Window) -> Vec<String> {
-        let text = row.label.resolve(&self.panel.catalog);
-        let rtl = self.panel.catalog.locale().right_to_left;
-        let room = self.hint_room(row, width);
-        super::hint_bidi::hint_units_in(&text, rtl, room, |unit| self.unit_width(unit, window))
-    }
-
     fn pane(
         &mut self,
         ink: &Ink,
@@ -378,7 +371,13 @@ impl Render for SettingsView {
                 .border_1()
                 .border_color(ink.muted_frame)
                 .rounded(px(corner))
-                .child(self.head(&ink, card_w, window, cx))
+                .child(self.head(
+                    &ink,
+                    card_w,
+                    dimmed || self.choice_menu.opened(),
+                    window,
+                    cx,
+                ))
                 .child(
                     div()
                         .flex()

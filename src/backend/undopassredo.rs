@@ -45,8 +45,13 @@ impl Journal {
         self.last_touched = Reached::default();
         let lists = self.hold_lists();
         if self.shared.is_some() {
-            let (result, touched) =
-                crate::backend::undoshare::redo_newest(&mut self.shared, lists.is_some(), id, cancel, tx);
+            let (result, touched) = crate::backend::undoshare::redo_newest(
+                &mut self.shared,
+                lists.as_ref().map(list::ListHold::dir_fd),
+                id,
+                cancel,
+                tx,
+            );
             self.last_touched = touched;
             list::unpark(&self.last_touched.lists);
             self.prune();
@@ -62,13 +67,13 @@ impl Journal {
         let Ran {
             entry,
             changes,
+            recreated,
+            hardlinks,
             result,
             left,
             ..
         } = replay.run(id, cancel, tx);
-        for (old, new) in changes {
-            self.rebase(&old, &new);
-        }
+        self.rebase_redone(&changes, &recreated, &hardlinks, result.is_err());
         self.last_touched = Reached {
             left,
             ..Reached::of(&entry.steps)

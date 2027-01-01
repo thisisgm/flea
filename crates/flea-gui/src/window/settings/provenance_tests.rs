@@ -282,3 +282,107 @@ fn settings_about_a_failed_package_probe_keeps_unknown_rows(cx: &mut gpui::TestA
         Text::Key("settings.about.not_recorded")
     );
 }
+
+const PACMAN_BOUND_CHILD: &str =
+    "window::settings::provenance::tests::isolated_hung_pacman_is_bounded_and_reaped";
+const PACMAN_BOUND_ENV: &str = "FLEA_TEST_PROVENANCE_BOUND_ROOT";
+
+#[test]
+fn settings_about_hung_pacman_is_bounded_and_reaped() {
+    let fixture = WorkDir::new(Path::new("/tmp")).unwrap();
+    let root = fixture.path();
+    make_tree(&root.join("bin"), 0o700).unwrap();
+    flea::executable_file::write(&root.join("bin/flea"), b"#!/bin/sh\nexit 0\n", 0o700).unwrap();
+    for mode in ["hang-qqo", "hang-qi"] {
+        let pid_file = root.join(format!("{mode}.pid"));
+        let tmp_pid = root.join(format!("{mode}.pid.tmp"));
+        let script = if mode == "hang-qqo" {
+            format!(
+                "#!/bin/sh\n/bin/sleep 30 >/dev/null 2>&1 & p=$!\nprintf '%s\\n' \"$p\" > '{}' && /bin/mv '{}' '{}'\nwait\n",
+                tmp_pid.display(),
+                tmp_pid.display(),
+                pid_file.display()
+            )
+        } else {
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = -Qqo ]; then printf 'flea\\n'; exit 0; fi\n/bin/sleep 30 >/dev/null 2>&1 & p=$!\nprintf '%s\\n' \"$p\" > '{}' && /bin/mv '{}' '{}'\nwait\n",
+                tmp_pid.display(),
+                tmp_pid.display(),
+                pid_file.display()
+            )
+        };
+        flea::executable_file::write(&root.join("bin/pacman"), script.as_bytes(), 0o700).unwrap();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", PACMAN_BOUND_CHILD, "--nocapture"])
+            .env_clear()
+            .env("HOME", root)
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", root.join("bin").display()),
+            )
+            .env("FLEA_BIN", root.join("bin/flea"))
+            .env(PACMAN_BOUND_ENV, root)
+            .env("FLEA_TEST_PROVENANCE_MODE", mode)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{mode}:\n{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let pid = fs::read_to_string(&pid_file).unwrap();
+        let proc_path = Path::new("/proc").join(pid.trim());
+        let wait = Instant::now();
+        while proc_path.exists() && wait.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            !proc_path.exists(),
+            "{mode}: hung pacman child was not reaped"
+        );
+    }
+}
+
+#[test]
+fn isolated_hung_pacman_is_bounded_and_reaped() {
+    let Some(root) = std::env::var_os(PACMAN_BOUND_ENV) else {
+        return;
+    };
+    let root = PathBuf::from(root);
+    let mode = std::env::var("FLEA_TEST_PROVENANCE_MODE").unwrap();
+    let pid_file = root.join(format!("{mode}.pid"));
+    let hang_flag = if mode == "hang-qqo" { "-Qqo" } else { "-Qi" };
+    let mut timed = None;
+    let (owner, package, standalone) = probe_with(|args, lc_c| {
+        let child = spawn_pacman(args, lc_c)?;
+        let deadline = if args.first() == Some(&OsStr::new(hang_flag)) {
+            let ready = Instant::now();
+            while !pid_file.exists() {
+                assert!(
+                    ready.elapsed() < Duration::from_secs(5),
+                    "{mode}: hung pacman never published its child PID"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let started = Instant::now();
+            timed = Some(started);
+            started + Duration::from_millis(150)
+        } else {
+            Instant::now() + Duration::from_secs(5)
+        };
+        finish_pacman(child, deadline)
+    });
+    let started = timed.expect("hung pacman invocation must run");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{mode}: hung pacman did not time out promptly"
+    );
+    if mode == "hang-qqo" {
+        assert!(owner.is_empty());
+        assert!(!standalone);
+    } else {
+        assert_eq!(owner, "flea");
+    }
+    assert_eq!(package, about::PackageFacts::default());
+}

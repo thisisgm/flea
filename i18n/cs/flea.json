@@ -2084,6 +2084,7 @@
     "other": "Nalezeno %1 · stále se hledá · sdílení přeskočena"
   },
   "search.nothing_matches": "Nic neodpovídá %1",
+  "search.clear": "Vymazat hledání",
   "search.scope.contents_everywhere": "obsah všude",
   "search.scope.contents_in": "obsah v %1",
   "search.scope.everywhere": "všude",

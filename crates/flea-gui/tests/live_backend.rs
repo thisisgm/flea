@@ -25,6 +25,7 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::process::Command;
 use std::rc::Rc;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 const ENTRIES: usize = 100_000;
@@ -34,6 +35,12 @@ const HEIGHT: f32 = 700.;
 // An offscreen window far past the first one, used to prove the stat counter sees the backend's own stats.
 const FAR_START: usize = 50_000;
 const FAR_COUNT: usize = 10;
+
+// Serialize heavy 100k-file fixture and live-prior tests so ext4 I/O does not stall searchprior's 2s LIMIT.
+pub(crate) fn live_lock() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poison| poison.into_inner())
+}
 
 // The listing the GUI's own navigator builds for a fresh install's first pane at the board's pane height.
 fn first_listing(pane: &Pane, dir: &Path) -> Listing {
@@ -47,6 +54,7 @@ fn first_listing(pane: &Pane, dir: &Path) -> Listing {
 
 #[test]
 fn listing_startup_work_is_viewport_bounded() {
+    let _live = live_lock();
     let root = marked_root("bounded");
     let (large_dir, small_dir) = (fixture(&root, ENTRIES), fixture(&root, SMALL));
     let large_pane = Pane::new(large_dir.to_string_lossy().into_owned(), HEIGHT);
@@ -126,6 +134,7 @@ fn wait_for(label: &str, deadline: Instant, mut done: impl FnMut() -> bool) {
 
 #[test]
 fn listing_first_rows_need_no_second_request() {
+    let _live = live_lock();
     let root = marked_root("second");
     let dir = fixture(&root, ENTRIES);
     let path = dir.to_string_lossy().into_owned();

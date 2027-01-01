@@ -2084,6 +2084,7 @@
     "other": "%1 trobats · s'està examinant · recursos compartits omesos"
   },
   "search.nothing_matches": "Cap coincidència amb %1",
+  "search.clear": "Esborra la cerca",
   "search.scope.contents_everywhere": "contingut a tot arreu",
   "search.scope.contents_in": "contingut a %1",
   "search.scope.everywhere": "a tot arreu",

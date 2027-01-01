@@ -117,6 +117,7 @@ pub struct QuickLook {
     pub(crate) device_scale: f64,
     pub(crate) subject: Option<Subject>,
     chrome_generation: u64,
+    pub(super) close_chip_generation: u64,
     info: info::Overlay,
     svg: Option<SvgPicture>,
     /// An animated GIF or WebP's frame clock; the file plays whatever Flea's motion switch says.
@@ -187,6 +188,7 @@ impl QuickLook {
             device_scale: 1.,
             subject: None,
             chrome_generation: 0,
+            close_chip_generation: 0,
             info: Default::default(),
             svg: None,
             gif: None,
@@ -315,6 +317,7 @@ impl QuickLook {
         self.backdrop.cancel_pill();
         self.cancel_prefetch();
         self.chrome_generation = self.chrome_generation.wrapping_add(1);
+        self.close_chip_generation = self.close_chip_generation.wrapping_add(1);
         // A move from a shown card stays shown; the old card draws until the new subject reveals.
         let moving = self.held.is_some()
             || self.subject.is_some() && self.revealed && self.content_ready(cx);

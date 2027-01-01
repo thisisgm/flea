@@ -384,10 +384,19 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
    chooser untouched.
 
 5. **The Omarchy dock.** If the dock pins `folio` or `org.gnome.Nautilus`, the first of those
-   pins becomes `com.thisisgm.flea` in the same slot. The rest of the dock keeps its order.
-   This step skips if `omarchy-dock` is unavailable, Flea is already pinned, or neither file
-   manager is pinned. The undo record is `$XDG_STATE_HOME/flea/default-dock.txt`, using
-   `~/.local/state` when `XDG_STATE_HOME` is unset.
+   pins becomes `com.thisisgm.flea` in the same slot, even when `com.thisisgm.flea` is already
+   pinned elsewhere; any duplicate `com.thisisgm.flea` or extra default file manager pins are
+   removed so Flea appears once in that slot while the rest of the dock keeps its order. When
+   `OMARCHY_PATH` is unset or empty, Flea falls back to `~/.local/share/omarchy` and then
+   `/usr/share/omarchy` before invoking `omarchy-dock`. This step skips if `omarchy-dock` is
+   unavailable, if Flea is already pinned with neither default file manager present, or if neither
+   file manager is pinned. The undo record is `$XDG_STATE_HOME/flea/default-dock.txt` (using
+   `~/.local/state` when `XDG_STATE_HOME` is unset) and stores the first replaced default pin for
+   `flea --default off` to restore. A co-pinned swap also records a digest of the intended
+   normalized pin list until readback confirms it; if that swap fails, writes only a partial list,
+   or times out without landing the exact swap, Flea preserves any prior undo record,
+   `flea --default off` restores and executes only that prior saved undo (if one existed), and an
+   untouched personal `com.thisisgm.flea` pin is left in place.
 
 6. **Omarchy themeable icons.** For each built-in set present under `$OMARCHY_PATH/icons/`
    (`papercraft` and `arcade`), Flea installs `com.thisisgm.flea.svg.tpl` (dock and launcher) and
@@ -429,11 +438,17 @@ at the next login; `try-restart` leaves a portal that is not running alone. If t
 the switch still stands, and the line under it says "File dialogs follow after xdg-desktop-portal
 restarts." The command makes the same restart itself only when its output is a terminal, so the
 switch's run, whose output it reads, restarts nothing and the portal restarts once. The file manager
-switch is on when both `xdg-mime query default inode/directory` and
-`xdg-mime query default x-scheme-handler/trash` answer `com.thisisgm.flea.desktop`, and those
-answers are read again after every run, so the switch shows what the desktop will do for folders
-and `trash://` rather than what was clicked (a partial claim shows unchecked so ticking repairs
-both). The line under it says what happened: that folders, Show in folder and file
+switch is on when `xdg-mime query default inode/directory` and
+`xdg-mime query default x-scheme-handler/trash` both answer `com.thisisgm.flea.desktop` and no
+Omarchy dock default file manager pin (`folio` or `org.gnome.Nautilus`) remains unclaimed; on
+non-Omarchy systems, or when `omarchy-dock` is missing, fails, or times out, the dock probe
+silently reports no unclaimed pin so the switch follows the MIME answers alone. Those answers are
+read again on each About open (keeping the switch inert until the current read lands, independent
+of package metadata queries) and after every run (triggering a fresh read before re-enabling the
+switch if About was reopened while a run was in progress), so the switch shows what the desktop
+will do for folders, `trash://`, and the dock rather than what was clicked (a partial claim,
+including an existing default setup whose dock still pins `folio` or `org.gnome.Nautilus`, shows
+unchecked so ticking repairs it in one click). The line under it says what happened: that folders, Show in folder and file
 dialogs open Flea; that file dialogs were left out because the package's portal files are missing
 (step 7's skip); or the first line flea printed when a step failed. On a build with no Flea desktop
 entry installed the switch is grayed and asks you to install a package first, which is step 1's

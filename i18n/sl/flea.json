@@ -2211,6 +2211,7 @@
     "two": "Najdeno %1 · pregledovanje še poteka · skupne rabe preskočene"
   },
   "search.nothing_matches": "Ni zadetkov za %1",
+  "search.clear": "Počisti iskanje",
   "search.scope.contents_everywhere": "vsebina povsod",
   "search.scope.contents_in": "vsebina v %1",
   "search.scope.everywhere": "povsod",

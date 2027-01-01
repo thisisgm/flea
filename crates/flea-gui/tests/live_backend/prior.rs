@@ -9,8 +9,8 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-// Longer than the product's one-second GRACE, so every sample sees the delayed prior start.
-const PRIOR_SETTLE: Duration = Duration::from_secs(2);
+// Longer than the product's one-second GRACE, while leaving margin before searchprior's 2s LIMIT kills zoxide.
+const PRIOR_SETTLE: Duration = Duration::from_millis(1250);
 
 const PROVIDER: &str = r#"
 use std::{env, fs, io::Write, process::{Command, Stdio}, thread, time::{Duration, Instant}};
@@ -118,6 +118,7 @@ impl Drop for Fake<'_> {
 }
 
 fn observe(mode: &str) -> startup::Startup {
+    let _live = super::live_lock();
     let root = marked_root("late-prior");
     let fake = Fake::new(&root, mode);
     let dir = fixture(&root, SMALL);

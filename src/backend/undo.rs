@@ -92,87 +92,14 @@ pub enum Step {
     },
 }
 
-// The codec bounds an op name, so a barrier truncates an over-long one to fit it.
-const MAX_OP_LEN: usize = 128;
-
-// The codec refuses an over-long op, so the marker carries the fitting prefix.
-fn placeholder_op(op: &str) -> String {
-    let short: String = op.chars().take(MAX_OP_LEN).collect();
-    if short.is_empty() {
-        "operation".to_string()
-    } else {
-        short
-    }
-}
-
-// A barrier is one payload-free step and nothing else, so a mixed entry never matches.
-fn is_barrier(entry: &Entry) -> bool {
-    matches!(&entry.steps[..], [Step::Barrier])
-}
-
-// One user-visible operation, however many steps it took, named the way the status bar already named it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Entry {
-    pub op: String,
-    pub steps: Vec<Step>,
-}
-
-impl Entry {
-    pub(crate) fn rebase(&mut self, old: &ItemIdentity, new: &ItemIdentity) {
-        self.rebase_with(&mut |identity| {
-            if identity.unchanged_for_move(old) {
-                *identity = new.clone();
-            }
-        });
-    }
-
-    pub(crate) fn rebase_with(&mut self, change: &mut impl FnMut(&mut ItemIdentity)) {
-        for step in &mut self.steps {
-            super::undorebase::rebase_step(step, change);
-        }
-    }
-}
+#[path = "undoentry.rs"]
+mod entry_types;
+pub use entry_types::Entry;
+use entry_types::{is_barrier, placeholder_op};
+pub(crate) use entry_types::{Reached, UndoToken};
 
 // The operations design's own number: a 50-entry ring; the cap also bounds the session file.
 pub(crate) const DEPTH: usize = 50;
-
-// What one journal entry's steps touched, with tag-only changes tracked separately.
-#[derive(Default)]
-pub(crate) struct Reached {
-    pub dirs: Vec<std::path::PathBuf>,
-    pub tags: Vec<std::path::PathBuf>,
-    // What a finished redo could not clean up, said beside its success; empty when there is nothing to say.
-    pub left: String,
-    // The lists a finished redo made, which its history entry names by now.
-    pub(super) lists: Vec<u64>,
-}
-
-impl Reached {
-    pub(crate) fn of(steps: &[Step]) -> Reached {
-        let tags = steps
-            .iter()
-            .filter_map(|step| {
-                if let Step::Tags { path, .. } = step {
-                    Some(path.clone())
-                } else {
-                    None
-                }
-            })
-            .collect();
-        Reached {
-            dirs: Journal::touched_paths(steps),
-            tags,
-            left: String::new(),
-            lists: list::nonces(steps),
-        }
-    }
-}
-
-pub(crate) struct UndoToken {
-    pub(crate) generation: Option<u64>,
-    pub(crate) entry: Entry,
-    revision: u64,
-}
 
 pub struct Journal {
     pub(crate) deferred: Option<Vec<super::renamework::Publication>>,
@@ -210,7 +137,9 @@ impl Journal {
                     out.push(to.clone());
                 }
                 // Every file of a list is in one folder, so one name in it stands for them all.
-                Step::Copied { from, to, .. } if list::is_list(step) => out.push(to.join(from.file_name().unwrap_or_default())),
+                Step::Copied { from, to, .. } if list::is_list(step) => {
+                    out.push(to.join(from.file_name().unwrap_or_default()))
+                }
                 Step::Copied { to, .. } => out.push(to.clone()),
                 Step::MadeDir { path, .. }
                 | Step::MadeFile { path, .. }
@@ -296,6 +225,83 @@ impl Journal {
             replay.rebase(old, new);
         }
     }
+
+    pub(super) fn rebase_redone(
+        &mut self,
+        changes: &[(ItemIdentity, ItemIdentity)],
+        recreated: &[(super::undorebase::CompactPath, ItemIdentity, ItemIdentity)],
+        hardlinks: &[(ItemIdentity, ItemIdentity)],
+        failed: bool,
+    ) {
+        if changes.is_empty() && (failed || recreated.is_empty() || self.redo.is_empty()) {
+            return;
+        }
+        let (mut map, incomplete) = if failed {
+            (
+                super::undorebase::RebaseMap::split_compact_with_links(
+                    changes.iter().map(|(old, new)| (old, new)),
+                    std::iter::empty(),
+                    super::undorebase::DiskLinks::default(),
+                ),
+                true,
+            )
+        } else {
+            super::undorebase::RebaseMap::for_local_redo(changes, recreated, hardlinks, &self.redo)
+        };
+        if map.has_changes() {
+            for entry in &mut self.entries {
+                entry.rebase_with(&mut |identity| map.moved(identity));
+            }
+        }
+        if incomplete {
+            map.mark_list_failed(None);
+        } else if !map.is_empty() {
+            for replay in self.redo.iter_mut().rev().flatten() {
+                if replay.rebase_redo(&mut map).is_err() {
+                    map.mark_list_failed(None);
+                    break;
+                }
+            }
+        }
+        if map.list_update_failed() {
+            for replay in self.redo.iter().flatten() {
+                for nonce in replay.lists() {
+                    map.mark_list_failed(Some(nonce));
+                }
+            }
+        }
+        if map.has_changes() {
+            list::moved_except(&map);
+        }
+        if map.list_update_failed() {
+            self.redo.clear();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_push_redo(&mut self, replay: super::redo::Replay) {
+        self.redo.push(Ok(replay));
+    }
+    #[cfg(test)]
+    pub(crate) fn test_redo_steps(&self, at: usize) -> Option<super::redo::SavedSteps> {
+        self.redo
+            .get(at)
+            .and_then(|r| r.as_ref().ok())
+            .map(|r| r.steps_data().1)
+    }
+    #[cfg(test)]
+    pub(crate) fn test_rebase_redone(
+        &mut self,
+        changes: &[(ItemIdentity, ItemIdentity)],
+        recreated: &[(PathBuf, ItemIdentity, ItemIdentity)],
+    ) {
+        let mut pool = super::undorebase::PathPool::default();
+        let compact: Vec<_> = recreated
+            .iter()
+            .map(|(p, o, n)| (pool.intern(p), o.clone(), n.clone()))
+            .collect();
+        self.rebase_redone(changes, &compact, &[], false);
+    }
 }
 
 // The shelf's one step back shares this no-clobber rename, its process having exited by then.
@@ -313,23 +319,23 @@ fn err(msg: &str) -> FleaError {
 
 #[path = "undosteps.rs"]
 mod steps;
+pub(super) use steps::moved_with_identity;
 #[cfg(test)]
 pub use steps::{copied, copied_partial};
 pub use steps::{copied_as, merged_partial, moved};
-pub(super) use steps::moved_with_identity;
 #[path = "undofiling.rs"]
 mod filing;
 #[path = "undopass.rs"]
 mod pass;
 pub(crate) use pass::{ClaimedUndo, UndoFailure};
-#[path = "undolist.rs"]
-pub(crate) mod list;
 #[path = "leafclaim.rs"]
 pub(crate) mod leafclaim;
-#[path = "privatedir.rs"]
-pub(crate) mod privatedir;
+#[path = "undolist.rs"]
+pub(crate) mod list;
 #[path = "undopair.rs"]
 mod pair;
+#[path = "privatedir.rs"]
+pub(crate) mod privatedir;
 #[path = "undoreverse.rs"]
 mod reversal;
 pub(crate) use reversal::restore_mode;
@@ -337,11 +343,11 @@ pub(crate) use reversal::restore_mode;
 pub(crate) use reversal::{newer_inside, reverse};
 
 #[cfg(test)]
-#[path = "undo_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "undofolder_tests.rs"]
 mod folder_tests;
+#[cfg(test)]
+#[path = "undo_tests.rs"]
+mod tests;
 
 #[path = "undojobs.rs"]
 mod jobs;

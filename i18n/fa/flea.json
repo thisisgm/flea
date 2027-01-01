@@ -2000,6 +2000,7 @@
     "other": "⁨%1⁩ پیدا شد · بررسی ادامه دارد · اشتراک‌ها رد شدند"
   },
   "search.nothing_matches": "موردی با ⁨%1⁩ مطابقت ندارد",
+  "search.clear": "پاک کردن جستجو",
   "search.scope.contents_everywhere": "محتوا در همه‌جا",
   "search.scope.contents_in": "محتوا در ⁨%1⁩",
   "search.scope.everywhere": "همه‌جا",

@@ -291,3 +291,6 @@ fn redo_that_leaves_a_second_name_says_where_and_keeps_the_rest_of_the_history()
         assert!(second.symlink_metadata().is_err() && made.link.symlink_metadata().is_err());
     }
 }
+
+#[path = "redolink_recycled_tests.rs"]
+mod recycled;

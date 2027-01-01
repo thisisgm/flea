@@ -2041,6 +2041,7 @@
     "other": "%1 bulundu · tarama sürüyor · paylaşımlar atlandı"
   },
   "search.nothing_matches": "%1 ile eşleşen yok",
+  "search.clear": "Aramayı temizle",
   "search.scope.contents_everywhere": "her yerde içerik",
   "search.scope.contents_in": "%1 içinde içerik",
   "search.scope.everywhere": "her yerde",

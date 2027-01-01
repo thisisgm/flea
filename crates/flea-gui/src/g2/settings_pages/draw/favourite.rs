@@ -52,11 +52,8 @@ impl Rows<'_> {
                     .child(SharedString::from(shown)),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .child(self.grip(line, cx))
-                    .child(self.row_control(
+                div().flex().flex_none().child(self.grip(line, cx)).child(
+                    self.row_control(
                         index,
                         &row.id,
                         "remove",
@@ -66,11 +63,19 @@ impl Rows<'_> {
                                 index,
                                 "x",
                                 (colors.urgent.opacity(0.16), colors.urgent_label),
-                            ),
+                            )
+                            .relative(),
                             line,
                             cx,
-                        ),
-                    )),
+                        )
+                        .when(!self.view.choice_menu.opened(), |button| {
+                            crate::controls::tooltip(
+                                button,
+                                self.view.panel.catalog.tr("places.favorite.remove"),
+                            )
+                        }),
+                    ),
+                ),
             )
     }
 
@@ -106,8 +111,7 @@ impl Rows<'_> {
             self.ink.row_icon(self.ink.controls.idle, 3.5),
             hover,
         )
-        .h(px(self.s().even(24.)))
-        .w(px(self.s().even(g::GRIP_W)))
+        .size(px(self.s().action_slot()))
         .flex_none()
         .flex()
         .items_center()

@@ -11,6 +11,23 @@ pub(super) struct Guard {
     _file: std::fs::File,
 }
 
+#[cfg(test)]
+thread_local! {
+    static LOCK_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn lock_is_held() -> bool {
+    LOCK_DEPTH.with(|depth| depth.get() > 0)
+}
+
+#[cfg(test)]
+impl Drop for Guard {
+    fn drop(&mut self) {
+        LOCK_DEPTH.with(|depth| depth.set(depth.get().saturating_sub(1)));
+    }
+}
+
 pub(super) fn lock(shared: &Shared) -> Result<Guard, String> {
     shared.contended.set(false);
     validate_dir(&shared.dir)?;
@@ -47,6 +64,9 @@ pub(super) fn lock(shared: &Shared) -> Result<Guard, String> {
         std::thread::sleep(LOCK_POLL);
     }
     #[cfg(test)]
-    crate::backend::renametiming::mark("flock_end");
+    {
+        crate::backend::renametiming::mark("flock_end");
+        LOCK_DEPTH.with(|depth| depth.set(depth.get() + 1));
+    }
     Ok(Guard { _file: file })
 }

@@ -40,14 +40,22 @@ impl ItemIdentity {
     }
     // For a copy that cannot be told from another program's item. No item has such a change time, so nothing matches it.
     pub(crate) fn unproven(self) -> Self {
-        Self { ino: 0, changed: (0, 0), born: None, ..self }
+        Self {
+            ino: 0,
+            changed: (0, 0),
+            born: None,
+            ..self
+        }
     }
     pub(crate) fn is_unproven(&self) -> bool {
         self.ino == 0 && self.changed == (0, 0)
     }
     // The same by the number the asker knows the item under.
     pub(crate) fn looked(meta: &std::fs::Metadata, ino: u64) -> Self {
-        Self { ino, ..Self::record(meta) }
+        Self {
+            ino,
+            ..Self::record(meta)
+        }
     }
     // The shared journal's wire form, field for field; the kind set it accepts is checked on read.
     pub(crate) fn to_parts(&self) -> IdentityParts {
@@ -155,16 +163,31 @@ impl ItemIdentity {
         Share::on(self.dev, mounts)
     }
     // Undo owns its worker. Wait for the probe and its cleanup together, even through a server pause.
-    pub(crate) fn asked_in(&self, path: &std::path::Path, mounts: &str, retry: &mut bool) -> Result<Self, FleaError> {
+    pub(crate) fn asked_in(
+        &self,
+        path: &std::path::Path,
+        mounts: &str,
+        retry: &mut bool,
+    ) -> Result<Self, FleaError> {
         self.share(mounts)
             .look(path, self.is_dir())
             .map(|(meta, ino)| Self::looked(&meta, ino))
             .map_err(|e| {
                 // A second name left in doubt has its own error, never a retryable errno.
-                *retry |= matches!(e.raw_os_error(), Some(
-                    libc::ETIMEDOUT | libc::ENOTCONN | libc::ECONNRESET | libc::ECONNABORTED
-                    | libc::EHOSTUNREACH | libc::ENETUNREACH | libc::ESTALE | libc::EIO | libc::EPIPE
-                ));
+                *retry |= matches!(
+                    e.raw_os_error(),
+                    Some(
+                        libc::ETIMEDOUT
+                            | libc::ENOTCONN
+                            | libc::ECONNRESET
+                            | libc::ECONNABORTED
+                            | libc::EHOSTUNREACH
+                            | libc::ENETUNREACH
+                            | libc::ESTALE
+                            | libc::EIO
+                            | libc::EPIPE
+                    )
+                );
                 from_io("undo", &path.display().to_string(), &e)
             })
     }
@@ -181,11 +204,14 @@ impl ItemIdentity {
     }
 
     pub(crate) fn on_fuse(&self, mounts: &str) -> bool {
-        fstype_for_dev(self.dev, mounts).as_deref().is_some_and(is_fuse_fstype)
+        fstype_for_dev(self.dev, mounts)
+            .as_deref()
+            .is_some_and(is_fuse_fstype)
     }
     // A drive that another computer serves, so its numbers can come from a FUSE folder over there. A disk of this computer keeps its numbers.
     pub(crate) fn on_share(&self, mounts: &str) -> bool {
-        fstype_for_dev(self.dev, mounts).is_some_and(|kind| kind != "fuseblk" && crate::backend::netfs::inotify_blind(&kind))
+        fstype_for_dev(self.dev, mounts)
+            .is_some_and(|kind| kind != "fuseblk" && crate::backend::netfs::inotify_blind(&kind))
     }
     // The file-type bits a merge walk reads without another stat: a folder landing on a folder merges.
     pub(crate) fn is_dir(&self) -> bool {
@@ -193,6 +219,9 @@ impl ItemIdentity {
     }
     pub(crate) fn is_file(&self) -> bool {
         self.kind == libc::S_IFREG
+    }
+    pub(crate) fn is_symlink(&self) -> bool {
+        self.kind == S_IFLNK
     }
     // What link(2) takes on every server: a file or a symlink, never a folder or a device.
     pub(crate) fn can_link(&self) -> bool {

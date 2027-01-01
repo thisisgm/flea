@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "f07a104b8b399c08b10850b93be52dc859b0974f1bd634ca0208125ccc3538d4",
-  "catalog_sha256": "334b57efe582e8d5573ea27c303f53e6b722515ee983121cd42690d22fc4a717",
+  "catalog_file_sha256": "249f7664ce494afde54e15c2b8646e29bf43537c05baf78adac60693bc2cacf9",
+  "catalog_sha256": "e8ad7e806d4e24ba946d8dffc29c8bb59a973aa4c9c5a11e9887036d2a903023",
   "counts": {
     "direct_references": 0,
-    "keys": 2604,
+    "keys": 2605,
     "plurals": 116
   },
   "direct_references": {},
@@ -23675,15 +23675,15 @@
     "card.close": {
       "call_sites": [
         {
-          "excerpt": ".aria_label(self.sheet.catalog.tr(\"card.close\"))",
-          "line": 48,
+          "excerpt": "let label = self.sheet.catalog.tr(\"card.close\");",
+          "line": 45,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/corner.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
         {
-          "excerpt": ".aria_label(self.panel.catalog.tr(\"card.close\")),",
-          "line": 172,
+          "excerpt": "let close_label = self.panel.catalog.tr(\"card.close\");",
+          "line": 173,
           "path": "crates/flea-gui/src/g2/settings_pages/view_head.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -23748,14 +23748,14 @@
         },
         {
           "excerpt": "let esc = || SharedString::from(sheet.catalog.tr(\"card.esc\"));",
-          "line": 69,
+          "line": 72,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/corner.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
         {
           "excerpt": "let esc_text = self.panel.catalog.tr(\"card.esc\");",
-          "line": 80,
+          "line": 82,
           "path": "crates/flea-gui/src/g2/settings_pages/view_head.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -25009,7 +25009,7 @@
           "usage": "key-declaration"
         }
       ],
-      "context": "device.menu.hide: src/ui_logic_context_menus/inventory.rs:106",
+      "context": "device.menu.hide: src/ui_logic_context_menus/inventory.rs:111",
       "coverage": "occurrence-needs-owner-verification",
       "english": "Hide",
       "kind": "text",
@@ -72667,13 +72667,6 @@
           "usage": "translated-call"
         },
         {
-          "excerpt": "let label = host.input_catalog().tr(\"jobs.button.dismiss\");",
-          "line": 19,
-          "path": "crates/flea-gui/src/g2/settings_pages/input_host.rs",
-          "surface": "gui",
-          "usage": "translated-call"
-        },
-        {
           "excerpt": "Action::Dismiss => \"jobs.button.dismiss\",",
           "line": 222,
           "path": "src/ui_logic_file_ops/jobs.rs",
@@ -93416,8 +93409,8 @@
           "usage": "translated-call"
         },
         {
-          "excerpt": ".aria_label(self.panel.catalog.tr(\"keys.action.search\"))",
-          "line": 136,
+          "excerpt": "let search_label = self.panel.catalog.tr(\"keys.action.search\");",
+          "line": 133,
           "path": "crates/flea-gui/src/g2/settings_pages/view_head.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -102536,7 +102529,7 @@
         },
         {
           "excerpt": "|| sheet.catalog.tr(\"keys.edit.unbound\"),",
-          "line": 89,
+          "line": 92,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/corner.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -104850,7 +104843,7 @@
       "call_sites": [
         {
           "excerpt": "self.i18n.tr(\"keys.preview\"),",
-          "line": 189,
+          "line": 212,
           "path": "crates/flea-gui/src/g2/quick_look_overlay/card.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -117704,6 +117697,13 @@
           "usage": "translated-call"
         },
         {
+          "excerpt": "self.view.panel.catalog.tr(\"places.favorite.remove\"),",
+          "line": 74,
+          "path": "crates/flea-gui/src/g2/settings_pages/draw/favourite.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
           "coverage": "needs-owner-verification",
           "excerpt": "Row::check(&format!(\"places.{key}\"), label, glyph, on)",
           "line": 167,
@@ -120830,6 +120830,13 @@
           "usage": "translated-call"
         },
         {
+          "excerpt": "self.view.panel.catalog.tr(\"places.tag.reset_name\"),",
+          "line": 134,
+          "path": "crates/flea-gui/src/g2/settings_pages/draw/tag_name.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
           "excerpt": "Text::Key(\"places.tag.reset_name\"),",
           "line": 15,
           "path": "src/ui_logic_context_menus/places_tags.rs",
@@ -122364,7 +122371,14 @@
       "call_sites": [
         {
           "excerpt": ".aria_label(self.panel.catalog.tr(\"plugins.back.label\"))",
-          "line": 56,
+          "line": 57,
+          "path": "crates/flea-gui/src/g2/settings_pages/head_marks.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "crate::controls::tooltip(back, self.panel.catalog.tr(\"plugins.back.label\"))",
+          "line": 72,
           "path": "crates/flea-gui/src/g2/settings_pages/head_marks.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -125831,8 +125845,8 @@
     "preview.close": {
       "call_sites": [
         {
-          "excerpt": "self.i18n.tr(\"preview.close\"),",
-          "line": 74,
+          "excerpt": "let label = self.i18n.tr(\"preview.close\");",
+          "line": 80,
           "path": "crates/flea-gui/src/g2/quick_look_overlay/close_chip.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -129753,6 +129767,28 @@
       "resolved_source_hash": "956c9808f056",
       "source_hash": "956c9808f056"
     },
+    "search.clear": {
+      "call_sites": [
+        {
+          "excerpt": "let label = host.input_catalog().tr(\"search.clear\");",
+          "line": 12,
+          "path": "crates/flea-gui/src/g2/settings_pages/input_clear.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "search.clear: crates/flea-gui/src/g2/settings_pages/input_clear.rs:12",
+      "coverage": "existing-translated-call",
+      "english": "Clear search",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Clear search",
+      "resolved_sha256": "e7be977660715266760bf4ac16d53e36d2e9ea501e9e2e6b56b4f81cc6fcdbbc",
+      "resolved_source_hash": "3b7ea51793e9",
+      "source_hash": "3b7ea51793e9"
+    },
     "search.contents.failed": {
       "call_sites": [
         {
@@ -130050,7 +130086,7 @@
         },
         {
           "excerpt": ".tr_args(\"search.nothing_matches\", &[query]),",
-          "line": 236,
+          "line": 229,
           "path": "crates/flea-gui/src/g2/settings_pages/view.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -134878,7 +134914,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.default.claiming\"",
-          "line": 131,
+          "line": 192,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -134900,7 +134936,7 @@
       "call_sites": [
         {
           "excerpt": "Some(failed(&stderr, status, \"settings.default.exited\"))",
-          "line": 173,
+          "line": 138,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -134924,7 +134960,7 @@
       "call_sites": [
         {
           "excerpt": "..Row::new(Kind::Check, Text::Key(\"settings.default.label\"))",
-          "line": 144,
+          "line": 205,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -134946,7 +134982,7 @@
       "call_sites": [
         {
           "excerpt": "Some((Text::Key(\"settings.default.on\"), Role::Foreground))",
-          "line": 150,
+          "line": 211,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -134968,7 +135004,7 @@
       "call_sites": [
         {
           "excerpt": "Some((Text::Key(\"settings.default.partly\"), Role::Foreground))",
-          "line": 177,
+          "line": 142,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -134990,7 +135026,7 @@
       "call_sites": [
         {
           "excerpt": "Some((Text::Key(\"settings.default.portal\"), Role::Foreground))",
-          "line": 179,
+          "line": 144,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135012,7 +135048,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.default.releasing\"",
-          "line": 133,
+          "line": 194,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135034,7 +135070,7 @@
       "call_sites": [
         {
           "excerpt": "(\"settings.default.udiskie_absent\", Role::Foreground)",
-          "line": 79,
+          "line": 86,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135056,7 +135092,7 @@
       "call_sites": [
         {
           "excerpt": "drive.note = Some(failed(&stderr, status, \"settings.default.udiskie_exited\"));",
-          "line": 214,
+          "line": 179,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135080,7 +135116,7 @@
       "call_sites": [
         {
           "excerpt": "..Row::new(Kind::Check, Text::Key(\"settings.default.udiskie_label\"))",
-          "line": 74,
+          "line": 81,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135102,7 +135138,7 @@
       "call_sites": [
         {
           "excerpt": "_ => (\"settings.default.udiskie_off\", Role::None),",
-          "line": 85,
+          "line": 92,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135124,7 +135160,7 @@
       "call_sites": [
         {
           "excerpt": "_ if self.on() => (\"settings.default.udiskie_on\", Role::Foreground),",
-          "line": 84,
+          "line": 91,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135146,7 +135182,7 @@
       "call_sites": [
         {
           "excerpt": "(\"settings.default.udiskie_owned\", Role::Foreground)",
-          "line": 82,
+          "line": 89,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135168,7 +135204,7 @@
       "call_sites": [
         {
           "excerpt": "Text::Key(\"settings.default.udiskie_restart\"),",
-          "line": 209,
+          "line": 174,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135190,7 +135226,7 @@
       "call_sites": [
         {
           "excerpt": "self.note = Some((Text::Key(\"settings.default.udiskie_working\"), Role::None));",
-          "line": 58,
+          "line": 65,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135212,14 +135248,14 @@
       "call_sites": [
         {
           "excerpt": "Some((Text::Key(\"settings.default.uninstalled\"), Role::Foreground))",
-          "line": 148,
+          "line": 209,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "Some((Text::Key(\"settings.default.uninstalled\"), Role::Foreground))",
-          "line": 171,
+          "line": 136,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135241,7 +135277,7 @@
       "call_sites": [
         {
           "excerpt": "let note = Text::args(\"settings.default.unstarted\", vec![Text::data(name)]);",
-          "line": 103,
+          "line": 68,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -135839,7 +135875,7 @@
           "usage": "key-declaration"
         }
       ],
-      "context": "settings.group.hidden_devices: src/ui_logic_settings_pages/pages_places.rs:110",
+      "context": "settings.group.hidden_devices: src/ui_logic_settings_pages/pages_places.rs:223",
       "coverage": "occurrence-needs-owner-verification",
       "english": "Hidden Drives",
       "kind": "text",
@@ -137968,7 +138004,7 @@
           "usage": "key-declaration"
         }
       ],
-      "context": "settings.places.show_device: src/ui_logic_settings_pages/pages_places.rs:120",
+      "context": "settings.places.show_device: src/ui_logic_settings_pages/pages_places.rs:242",
       "coverage": "occurrence-needs-owner-verification",
       "english": "Show",
       "kind": "text",
@@ -147653,7 +147689,7 @@
       "call_sites": [
         {
           "excerpt": "catalog.tr(\"window.enter_fullscreen\"),",
-          "line": 30,
+          "line": 35,
           "path": "crates/flea-gui/src/path/chrome/button.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -147675,7 +147711,7 @@
       "call_sites": [
         {
           "excerpt": "catalog.tr(\"window.exit_fullscreen\"),",
-          "line": 31,
+          "line": 36,
           "path": "crates/flea-gui/src/path/chrome/button.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -147726,7 +147762,7 @@
       "call_sites": [
         {
           "excerpt": "[catalog.tr(\"window.maximize\"), catalog.tr(\"window.restore\")],",
-          "line": 28,
+          "line": 33,
           "path": "crates/flea-gui/src/path/chrome/button.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -147870,7 +147906,7 @@
       "call_sites": [
         {
           "excerpt": "[catalog.tr(\"window.maximize\"), catalog.tr(\"window.restore\")],",
-          "line": 28,
+          "line": 33,
           "path": "crates/flea-gui/src/path/chrome/button.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -165605,7 +165641,7 @@
     },
     {
       "excerpt": "let subject = self.subject.as_ref().expect(\"an open card has a subject\");",
-      "line": 181,
+      "line": 202,
       "literal": "an open card has a subject",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/card.rs",
@@ -168899,7 +168935,7 @@
     },
     {
       "excerpt": "let first = grapheme.chars().next().expect(\"a grapheme has a character\");",
-      "line": 312,
+      "line": 316,
       "literal": "a grapheme has a character",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/geometry.rs",
@@ -180121,17 +180157,8 @@
       "surface": "gui"
     },
     {
-      "excerpt": ".args([\"query\", \"default\", mime])",
-      "line": 57,
-      "literal": "default",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/window/settings/claim.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
       "excerpt": "command.arg(\"off\");",
-      "line": 122,
+      "line": 87,
       "literal": "off",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/claim.rs",
@@ -180139,8 +180166,17 @@
       "surface": "gui"
     },
     {
+      "excerpt": "\"flea --default output could not be read\"",
+      "line": 112,
+      "literal": "flea --default output could not be read",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/window/settings/claim.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
       "excerpt": "\"flea --default timed out\"",
-      "line": 147,
+      "line": 114,
       "literal": "flea --default timed out",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/claim.rs",
@@ -180149,7 +180185,7 @@
     },
     {
       "excerpt": "\"flea --default off timed out\"",
-      "line": 149,
+      "line": 116,
       "literal": "flea --default off timed out",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/claim.rs",
@@ -180157,17 +180193,8 @@
       "surface": "gui"
     },
     {
-      "excerpt": "\"flea --default output could not be read\"",
-      "line": 152,
-      "literal": "flea --default output could not be read",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/window/settings/claim.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
       "excerpt": "\"no file chooser service is installed, so Flea could not become the file chooser\",",
-      "line": 175,
+      "line": 140,
       "literal": "no file chooser service is installed, so Flea could not become the file chooser",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/claim.rs",
@@ -180176,7 +180203,7 @@
     },
     {
       "excerpt": "command.arg(\"off\");",
-      "line": 195,
+      "line": 160,
       "literal": "off",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/claim.rs",
@@ -180184,8 +180211,17 @@
       "surface": "gui"
     },
     {
+      "excerpt": ".args([\"query\", \"default\", mime])",
+      "line": 23,
+      "literal": "default",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/window/settings/claim_probe.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
       "excerpt": "let view = self.settings.panel.clone().expect(\"settings built\");",
-      "line": 315,
+      "line": 316,
       "literal": "settings built",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/mod.rs",
@@ -212773,71 +212809,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "[only] => format!(\"1 item was left in place: {only}\"),",
-      "line": 58,
-      "literal": "1 item was left in place: {only}",
-      "owner": "controller",
-      "path": "src/backend/redo.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "many => format!(\"{} items were left in place: {}\", many.len(), many.join(\"; \")),",
-      "line": 59,
-      "literal": "{} items were left in place: {}",
-      "owner": "controller",
-      "path": "src/backend/redo.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "const CHANGED: &str = \"the original item changed or was replaced; redo left it in place\";",
-      "line": 81,
-      "literal": "the original item changed or was replaced; redo left it in place",
-      "owner": "controller",
-      "path": "src/backend/redo.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "const EXISTS: &str = \"an item with that name is already there, so redo left it in place\";",
-      "line": 82,
-      "literal": "an item with that name is already there, so redo left it in place",
-      "owner": "controller",
-      "path": "src/backend/redo.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Err(error(Path::new(\"\"), \"this operation cannot be redone\"));",
-      "line": 111,
-      "literal": "this operation cannot be redone",
-      "owner": "controller",
-      "path": "src/backend/redo.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": ".ok_or_else(|| error(path, \"the destination has no absolute parent\"))?;",
-      "line": 123,
-      "literal": "the destination has no absolute parent",
-      "owner": "controller",
-      "path": "src/backend/redo.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Err(error(Path::new(\"\"), \"this operation cannot be redone\"));",
-      "line": 139,
-      "literal": "this operation cannot be redone",
-      "owner": "controller",
-      "path": "src/backend/redo.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if cancel.load(Ordering::Relaxed) { return Err(error(Path::new(\"\"), \"redo cancelled\")); }",
-      "line": 183,
+      "excerpt": "return Err(error(Path::new(\"\"), \"redo cancelled\"));",
+      "line": 171,
       "literal": "redo cancelled",
       "owner": "controller",
       "path": "src/backend/redo.rs",
@@ -212845,17 +212818,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if cancel.load(Ordering::Relaxed) { return Err(error(Path::new(\"\"), \"redo cancelled\")); }",
-      "line": 246,
-      "literal": "redo cancelled",
-      "owner": "controller",
-      "path": "src/backend/redo.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if cancel.load(Ordering::Relaxed) { return Err(error(Path::new(\"\"), \"redo cancelled\")); }",
-      "line": 275,
+      "excerpt": "return Err(error(Path::new(\"\"), \"redo cancelled\"));",
+      "line": 223,
       "literal": "redo cancelled",
       "owner": "controller",
       "path": "src/backend/redo.rs",
@@ -212864,7 +212828,7 @@
     },
     {
       "excerpt": "Tree::Changed(_) => Some(\"the destination changed\"),",
-      "line": 55,
+      "line": 101,
       "literal": "the destination changed",
       "owner": "controller",
       "path": "src/backend/redoapply.rs",
@@ -212873,7 +212837,7 @@
     },
     {
       "excerpt": "Tree::Unreadable => Some(\"the copy could not be checked\"),",
-      "line": 56,
+      "line": 102,
       "literal": "the copy could not be checked",
       "owner": "controller",
       "path": "src/backend/redoapply.rs",
@@ -212881,8 +212845,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let parent = path.parent().ok_or_else(|| error(path, \"the new file has no parent\"))?;",
-      "line": 103,
+      "excerpt": ".ok_or_else(|| error(path, \"the new file has no parent\"))?;",
+      "line": 165,
       "literal": "the new file has no parent",
       "owner": "controller",
       "path": "src/backend/redoapply.rs",
@@ -212890,8 +212854,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| error(path, \"the filename cannot be represented\"))?;",
-      "line": 104,
+      "excerpt": ".ok_or_else(|| error(path, \"the filename cannot be represented\"))?;",
+      "line": 169,
       "literal": "the filename cannot be represented",
       "owner": "controller",
       "path": "src/backend/redoapply.rs",
@@ -212899,8 +212863,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if failed != 0 || trashed.len() != 1 { return Err(error(&entry.original, \"could not move the original item back to Trash\")); }",
-      "line": 111,
+      "excerpt": "\"could not move the original item back to Trash\",",
+      "line": 181,
       "literal": "could not move the original item back to Trash",
       "owner": "controller",
       "path": "src/backend/redoapply.rs",
@@ -212909,7 +212873,7 @@
     },
     {
       "excerpt": "Step::Created { path } => Err(error(path, \"this operation cannot be redone\")),",
-      "line": 116,
+      "line": 204,
       "literal": "this operation cannot be redone",
       "owner": "controller",
       "path": "src/backend/redoapply.rs",
@@ -212917,11 +212881,83 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "Step::Barrier => Err(error(Path::new(\"\"), \"That operation was too large to undo.\")),",
-      "line": 118,
+      "excerpt": "\"That operation was too large to undo.\",",
+      "line": 208,
       "literal": "That operation was too large to undo.",
       "owner": "controller",
       "path": "src/backend/redoapply.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "pub(super) const CHANGED: &str = \"the original item changed or was replaced; redo left it in place\";",
+      "line": 12,
+      "literal": "the original item changed or was replaced; redo left it in place",
+      "owner": "controller",
+      "path": "src/backend/redocheck.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "pub(super) const EXISTS: &str = \"an item with that name is already there, so redo left it in place\";",
+      "line": 13,
+      "literal": "an item with that name is already there, so redo left it in place",
+      "owner": "controller",
+      "path": "src/backend/redocheck.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "[only] => format!(\"1 item was left in place: {only}\"),",
+      "line": 20,
+      "literal": "1 item was left in place: {only}",
+      "owner": "controller",
+      "path": "src/backend/redocheck.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{} items were left in place: {}\",",
+      "line": 22,
+      "literal": "{} items were left in place: {}",
+      "owner": "controller",
+      "path": "src/backend/redocheck.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(error(Path::new(\"\"), \"this operation cannot be redone\"));",
+      "line": 104,
+      "literal": "this operation cannot be redone",
+      "owner": "controller",
+      "path": "src/backend/redocheck.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".ok_or_else(|| error(path, \"the destination has no absolute parent\"))?;",
+      "line": 121,
+      "literal": "the destination has no absolute parent",
+      "owner": "controller",
+      "path": "src/backend/redocheck.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(error(Path::new(\"\"), \"this operation cannot be redone\"));",
+      "line": 150,
+      "literal": "this operation cannot be redone",
+      "owner": "controller",
+      "path": "src/backend/redocheck.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(error(Path::new(\"\"), \"redo cancelled\"));",
+      "line": 184,
+      "literal": "redo cancelled",
+      "owner": "controller",
+      "path": "src/backend/redocheck.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -212972,7 +213008,7 @@
     },
     {
       "excerpt": "return Err(error(Path::new(\"\"), \"redo cancelled\"));",
-      "line": 128,
+      "line": 139,
       "literal": "redo cancelled",
       "owner": "controller",
       "path": "src/backend/redopreflight.rs",
@@ -212981,7 +213017,7 @@
     },
     {
       "excerpt": "shown.join(\", \")",
-      "line": 177,
+      "line": 198,
       "literal": ", ",
       "owner": "controller",
       "path": "src/backend/redopreflight.rs",
@@ -212990,7 +213026,7 @@
     },
     {
       "excerpt": "msg: \"a staged item was replaced before it could be restored\".into(),",
-      "line": 200,
+      "line": 228,
       "literal": "a staged item was replaced before it could be restored",
       "owner": "controller",
       "path": "src/backend/redopreflight.rs",
@@ -212999,7 +213035,7 @@
     },
     {
       "excerpt": "\"could not restore staged items: {}; staged copies remain under {remaining}. Undo restores them.\",",
-      "line": 241,
+      "line": 269,
       "literal": "could not restore staged items: {}; staged copies remain under {remaining}. Undo restores them.",
       "owner": "controller",
       "path": "src/backend/redopreflight.rs",
@@ -213008,7 +213044,7 @@
     },
     {
       "excerpt": "None => format!(\"staged copies remain under {remaining}. Undo restores them.\"),",
-      "line": 244,
+      "line": 272,
       "literal": "staged copies remain under {remaining}. Undo restores them.",
       "owner": "controller",
       "path": "src/backend/redopreflight.rs",
@@ -221369,7 +221405,7 @@
     },
     {
       "excerpt": "let held = hold(&folder).ok_or(\"its folder could not be locked\")?;",
-      "line": 83,
+      "line": 42,
       "literal": "its folder could not be locked",
       "owner": "controller",
       "path": "src/backend/undolistrecord.rs",
@@ -221378,7 +221414,7 @@
     },
     {
       "excerpt": "self.manifest.append_all_labelled(\"undo list\", &records)",
-      "line": 109,
+      "line": 68,
       "literal": "undo list",
       "owner": "controller",
       "path": "src/backend/undolistrecord.rs",
@@ -221387,7 +221423,7 @@
     },
     {
       "excerpt": "msg: \"the record of this copy could not be read\".into(),",
-      "line": 165,
+      "line": 124,
       "literal": "the record of this copy could not be read",
       "owner": "controller",
       "path": "src/backend/undolistrecord.rs",
@@ -221396,7 +221432,7 @@
     },
     {
       "excerpt": "msg: \"That operation was too large to undo.\".into(),",
-      "line": 219,
+      "line": 200,
       "literal": "That operation was too large to undo.",
       "owner": "controller",
       "path": "src/backend/undolistrecord.rs",
@@ -221418,6 +221454,51 @@
       "literal": "the undo list of a copy could not be kept: {why}",
       "owner": "controller",
       "path": "src/backend/undolistrun.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"list rebase must never call open_list under undosharelock ({})\",",
+      "line": 24,
+      "literal": "list rebase must never call open_list under undosharelock ({})",
+      "owner": "controller",
+      "path": "src/backend/undolistscan.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"open_lists_dir must never run under undosharelock ({})\",",
+      "line": 38,
+      "literal": "open_lists_dir must never run under undosharelock ({})",
+      "owner": "controller",
+      "path": "src/backend/undolistscan.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"scan_list_at must never run under undosharelock ({file_name})\"",
+      "line": 238,
+      "literal": "scan_list_at must never run under undosharelock ({file_name})",
+      "owner": "controller",
+      "path": "src/backend/undolistscan.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let f1 = root.file(\"src/a\", \"1\");",
+      "line": 281,
+      "literal": "1",
+      "owner": "controller",
+      "path": "src/backend/undolistscan.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let f2 = root.file(\"src/b\", \"2\");",
+      "line": 282,
+      "literal": "2",
+      "owner": "controller",
+      "path": "src/backend/undolistscan.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -221585,10 +221666,37 @@
     },
     {
       "excerpt": "msg: \"there is nothing to redo\".into(),",
-      "line": 60,
+      "line": 65,
       "literal": "there is nothing to redo",
       "owner": "controller",
       "path": "src/backend/undopassredo.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"DiskLinks must never call read_link under undosharelock ({})\",",
+      "line": 52,
+      "literal": "DiskLinks must never call read_link under undosharelock ({})",
+      "owner": "controller",
+      "path": "src/backend/undorebasesym.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"Capture must never call lstat under undosharelock ({})\",",
+      "line": 66,
+      "literal": "Capture must never call lstat under undosharelock ({})",
+      "owner": "controller",
+      "path": "src/backend/undorebasesym.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "&& matches!(step.get(\"merge\"), Some(Json::Num(n)) if n == \"1\")",
+      "line": 91,
+      "literal": "1",
+      "owner": "controller",
+      "path": "src/backend/undorebasewalk_json.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -221674,188 +221782,188 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(\"the shared undo directory is empty, so undo stays in this process\".to_string());",
-      "line": 72,
+      "excerpt": "\"the shared undo directory is empty, so undo stays in this process\".to_string(),",
+      "line": 59,
       "literal": "the shared undo directory is empty, so undo stays in this process",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "format!(\"{} could not be created, so undo stays in this process ({:?})\", dir.display(), e.kind())",
-      "line": 78,
+      "excerpt": "\"{} could not be created, so undo stays in this process ({:?})\",",
+      "line": 71,
       "literal": "{} could not be created, so undo stays in this process ({:?})",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"{} could not be read, so undo stays in this process ({:?})\", dir.display(), e.kind()))",
-      "line": 82,
+      "excerpt": "\"{} could not be read, so undo stays in this process ({:?})\",",
+      "line": 79,
       "literal": "{} could not be read, so undo stays in this process ({:?})",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "format!(\"{} could not be re-read, so undo stays in this process ({:?})\", dir.display(), e.kind())",
-      "line": 86,
+      "excerpt": "\"{} could not be re-read, so undo stays in this process ({:?})\",",
+      "line": 87,
       "literal": "{} could not be re-read, so undo stays in this process ({:?})",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"{} is a symbolic link, so undo stays in this process\", dir.display()));",
-      "line": 89,
+      "excerpt": "\"{} is a symbolic link, so undo stays in this process\",",
+      "line": 94,
       "literal": "{} is a symbolic link, so undo stays in this process",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"{} is not a directory, so undo stays in this process\", dir.display()));",
-      "line": 92,
+      "excerpt": "\"{} is not a directory, so undo stays in this process\",",
+      "line": 100,
       "literal": "{} is not a directory, so undo stays in this process",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"{} is not owned by this user, so undo stays in this process\", dir.display()));",
-      "line": 95,
+      "excerpt": "\"{} is not owned by this user, so undo stays in this process\",",
+      "line": 106,
       "literal": "{} is not owned by this user, so undo stays in this process",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"{} is accessible to group or others, so undo stays in this process\", dir.display()));",
-      "line": 98,
+      "excerpt": "\"{} is accessible to group or others, so undo stays in this process\",",
+      "line": 112,
       "literal": "{} is accessible to group or others, so undo stays in this process",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "diagnostic(format_args!(\"the shared undo journal could not be read ({:?}), so it was ignored\", e.kind()));",
-      "line": 158,
+      "excerpt": "\"the shared undo journal could not be read ({:?}), so it was ignored\",",
+      "line": 139,
       "literal": "the shared undo journal could not be read ({:?}), so it was ignored",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "diagnostic(format_args!(\"the shared undo journal is a symbolic link, so it was ignored\"));",
-      "line": 163,
+      "excerpt": "\"the shared undo journal is a symbolic link, so it was ignored\"",
+      "line": 147,
       "literal": "the shared undo journal is a symbolic link, so it was ignored",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "diagnostic(format_args!(\"the shared undo journal is not a regular file, so it was ignored\"));",
-      "line": 167,
+      "excerpt": "\"the shared undo journal is not a regular file, so it was ignored\"",
+      "line": 153,
       "literal": "the shared undo journal is not a regular file, so it was ignored",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "diagnostic(format_args!(\"the shared undo journal is not owned by this user, so it was ignored\"));",
-      "line": 171,
+      "excerpt": "\"the shared undo journal is not owned by this user, so it was ignored\"",
+      "line": 159,
       "literal": "the shared undo journal is not owned by this user, so it was ignored",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "diagnostic(format_args!(\"the shared undo journal could not be read ({:?}), so it was ignored\", e.kind()));",
-      "line": 177,
+      "excerpt": "\"the shared undo journal could not be read ({:?}), so it was ignored\",",
+      "line": 167,
       "literal": "the shared undo journal could not be read ({:?}), so it was ignored",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "diagnostic(format_args!(\"the shared undo journal could not be read, so it was ignored\"));",
-      "line": 184,
+      "excerpt": "\"the shared undo journal could not be read, so it was ignored\"",
+      "line": 181,
       "literal": "the shared undo journal could not be read, so it was ignored",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "diagnostic(format_args!(\"the shared undo journal is oversized, so it was ignored\"));",
-      "line": 188,
+      "excerpt": "\"the shared undo journal is oversized, so it was ignored\"",
+      "line": 187,
       "literal": "the shared undo journal is oversized, so it was ignored",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "diagnostic(format_args!(\"the shared undo journal is not valid UTF-8, so it was ignored\"));",
-      "line": 196,
+      "excerpt": "\"the shared undo journal is not valid UTF-8, so it was ignored\"",
+      "line": 201,
       "literal": "the shared undo journal is not valid UTF-8, so it was ignored",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "diagnostic(format_args!(\"the shared undo journal is malformed, so it was ignored\"));",
-      "line": 210,
+      "excerpt": "\"the shared undo journal is malformed, so it was ignored\"",
+      "line": 227,
       "literal": "the shared undo journal is malformed, so it was ignored",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|e| format!(\"the shared undo journal could not be written ({:?})\", e.kind()))?;",
-      "line": 230,
+      "excerpt": "\"the shared undo journal could not be written ({:?})\",",
+      "line": 257,
       "literal": "the shared undo journal could not be written ({:?})",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
       "excerpt": "return Err(\"the undo history could not be saved\".to_string());",
-      "line": 233,
+      "line": 263,
       "literal": "the undo history could not be saved",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|e| format!(\"the shared undo journal could not be published ({:?})\", e.kind()))?;",
-      "line": 237,
+      "excerpt": "\"the shared undo journal could not be published ({:?})\",",
+      "line": 271,
       "literal": "the shared undo journal could not be published ({:?})",
       "owner": "controller",
-      "path": "src/backend/undoshare.rs",
+      "path": "src/backend/undoshareio.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
       "excerpt": ".map_err(|e| format!(\"the shared undo lock could not be opened ({:?})\", e.kind()))?;",
-      "line": 24,
+      "line": 41,
       "literal": "the shared undo lock could not be opened ({:?})",
       "owner": "controller",
       "path": "src/backend/undosharelock.rs",
@@ -221864,7 +221972,7 @@
     },
     {
       "excerpt": "\"the shared undo lock could not be taken ({:?})\",",
-      "line": 35,
+      "line": 52,
       "literal": "the shared undo lock could not be taken ({:?})",
       "owner": "controller",
       "path": "src/backend/undosharelock.rs",
@@ -221873,7 +221981,7 @@
     },
     {
       "excerpt": "\"the shared undo lock stayed busy for {} seconds\",",
-      "line": 43,
+      "line": 60,
       "literal": "the shared undo lock stayed busy for {} seconds",
       "owner": "controller",
       "path": "src/backend/undosharelock.rs",
@@ -221882,7 +221990,7 @@
     },
     {
       "excerpt": "redo_error(\"the undo history could not be read\")",
-      "line": 16,
+      "line": 58,
       "literal": "the undo history could not be read",
       "owner": "controller",
       "path": "src/backend/undoshareredo.rs",
@@ -221891,7 +221999,7 @@
     },
     {
       "excerpt": "match newest.map_err(|()| redo_error(\"the undo history could not be read\"))? {",
-      "line": 19,
+      "line": 61,
       "literal": "the undo history could not be read",
       "owner": "controller",
       "path": "src/backend/undoshareredo.rs",
@@ -221900,7 +222008,7 @@
     },
     {
       "excerpt": "None => Err(redo_error(\"there is nothing to redo\")),",
-      "line": 24,
+      "line": 68,
       "literal": "there is nothing to redo",
       "owner": "controller",
       "path": "src/backend/undoshareredo.rs",
@@ -221908,8 +222016,26 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return (Err(redo_error(\"there is nothing to redo\")), Default::default());",
-      "line": 70,
+      "excerpt": "\"a pending redo copy list could not be updated, so pending redos were cleared\"",
+      "line": 128,
+      "literal": "a pending redo copy list could not be updated, so pending redos were cleared",
+      "owner": "controller",
+      "path": "src/backend/undoshareredo.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"the shared undo journal changed during redo capture, so pending redos were cleared\"",
+      "line": 235,
+      "literal": "the shared undo journal changed during redo capture, so pending redos were cleared",
+      "owner": "controller",
+      "path": "src/backend/undoshareredo.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "Err(redo_error(\"there is nothing to redo\")),",
+      "line": 262,
       "literal": "there is nothing to redo",
       "owner": "controller",
       "path": "src/backend/undoshareredo.rs",
@@ -221917,8 +222043,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return (Err(redo_error(\"the undo lists could not be locked; try again\")), Default::default());",
-      "line": 75,
+      "excerpt": "Err(redo_error(\"the undo lists could not be locked; try again\")),",
+      "line": 270,
       "literal": "the undo lists could not be locked; try again",
       "owner": "controller",
       "path": "src/backend/undoshareredo.rs",
@@ -221927,7 +222053,7 @@
     },
     {
       "excerpt": "Err(redo_error(\"the undo history is busy; try again\")),",
-      "line": 79,
+      "line": 276,
       "literal": "the undo history is busy; try again",
       "owner": "controller",
       "path": "src/backend/undoshareredo.rs",
@@ -221935,8 +222061,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return (Err(redo_error(\"the undo history could not be read\")), Default::default());",
-      "line": 85,
+      "excerpt": "Err(redo_error(\"the undo history could not be read\")),",
+      "line": 283,
       "literal": "the undo history could not be read",
       "owner": "controller",
       "path": "src/backend/undoshareredo.rs",
@@ -221944,8 +222070,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "None => return (Err(redo_error(\"there is nothing to redo\")), Default::default()),",
-      "line": 91,
+      "excerpt": "Err(redo_error(\"there is nothing to redo\")),",
+      "line": 293,
       "literal": "there is nothing to redo",
       "owner": "controller",
       "path": "src/backend/undoshareredo.rs",
@@ -221953,20 +222079,20 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "Some(Json::Num(literal)) if literal == \"1\" || literal == \"2\" || literal == &VERSION.to_string() => {}",
-      "line": 41,
+      "excerpt": "if literal == \"1\" || literal == \"2\" || literal == &VERSION.to_string() => {}",
+      "line": 44,
       "literal": "1",
       "owner": "controller",
-      "path": "src/backend/undostage.rs",
+      "path": "src/backend/undostage_piece.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "Some(Json::Num(literal)) if literal == \"1\" || literal == \"2\" || literal == &VERSION.to_string() => {}",
-      "line": 41,
+      "excerpt": "if literal == \"1\" || literal == \"2\" || literal == &VERSION.to_string() => {}",
+      "line": 44,
       "literal": "2",
       "owner": "controller",
-      "path": "src/backend/undostage.rs",
+      "path": "src/backend/undostage_piece.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -231970,17 +232096,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "const MARK: &str = \"# Written by `flea --default`; `flea --default off` removes it.\";",
-      "line": 16,
-      "literal": "# Written by `flea --default`; `flea --default off` removes it.",
-      "owner": "controller",
-      "path": "src/omarchydock.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "const SKIPPED: &str = \"dock: skipped, omarchy-dock is not installed\";",
-      "line": 24,
+      "line": 25,
       "literal": "dock: skipped, omarchy-dock is not installed",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -231989,7 +232106,7 @@
     },
     {
       "excerpt": "const ALREADY_PINNED: &str = \"dock: already pinned\";",
-      "line": 25,
+      "line": 26,
       "literal": "dock: already pinned",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -231998,7 +232115,7 @@
     },
     {
       "excerpt": "const NO_DEFAULT: &str = \"dock: left alone, no default file manager pin found\";",
-      "line": 26,
+      "line": 27,
       "literal": "dock: left alone, no default file manager pin found",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232007,7 +232124,7 @@
     },
     {
       "excerpt": "const NO_RECORD: &str = \"dock: nothing to undo, no flea --default dock record\";",
-      "line": 27,
+      "line": 28,
       "literal": "dock: nothing to undo, no flea --default dock record",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232015,26 +232132,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".unwrap_or_else(|| format!(\"dock: omarchy-dock did not pin {FLEA_DOCK_ID}\"));",
-      "line": 103,
-      "literal": "dock: omarchy-dock did not pin {FLEA_DOCK_ID}",
-      "owner": "controller",
-      "path": "src/omarchydock.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "Err(restore_err) => format!(\"{error}; could not restore undo record: {restore_err}\"),",
-      "line": 106,
-      "literal": "{error}; could not restore undo record: {restore_err}",
-      "owner": "controller",
-      "path": "src/omarchydock.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "\"dock: {FLEA_DOCK_ID} pinned in place of {replaced}\"",
-      "line": 112,
+      "line": 157,
       "literal": "dock: {FLEA_DOCK_ID} pinned in place of {replaced}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232042,8 +232141,35 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "format!(\"dock: omarchy-dock did not pin {FLEA_DOCK_ID} in place of {replaced}\")",
+      "line": 161,
+      "literal": "dock: omarchy-dock did not pin {FLEA_DOCK_ID} in place of {replaced}",
+      "owner": "controller",
+      "path": "src/omarchydock.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "format!(\"{error}; could not restore undo record: {restore_err}\")",
+      "line": 174,
+      "literal": "{error}; could not restore undo record: {restore_err}",
+      "owner": "controller",
+      "path": "src/omarchydock.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "unreachable!(\"confirmed is Err\")",
+      "line": 182,
+      "literal": "confirmed is Err",
+      "owner": "controller",
+      "path": "src/omarchydock.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "\"dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned\"",
-      "line": 138,
+      "line": 219,
       "literal": "dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232052,7 +232178,7 @@
     },
     {
       "excerpt": "\"dock: omarchy-dock did not restore {replaced} in place of {FLEA_DOCK_ID}\"",
-      "line": 150,
+      "line": 231,
       "literal": "dock: omarchy-dock did not restore {replaced} in place of {FLEA_DOCK_ID}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232061,7 +232187,7 @@
     },
     {
       "excerpt": "\"dock: restored {replaced} in place of {FLEA_DOCK_ID}\"",
-      "line": 155,
+      "line": 236,
       "literal": "dock: restored {replaced} in place of {FLEA_DOCK_ID}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232070,7 +232196,7 @@
     },
     {
       "excerpt": "let Some(bytes) = run_before(program, \"pinned\", &[], deadline, stderr_rem)? else {",
-      "line": 188,
+      "line": 270,
       "literal": "pinned",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232078,17 +232204,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|_| \"dock: omarchy-dock pinned returned invalid UTF-8\".to_string())?;",
-      "line": 192,
-      "literal": "dock: omarchy-dock pinned returned invalid UTF-8",
-      "owner": "controller",
-      "path": "src/omarchydock.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": ".ok_or_else(|| format!(\"dock: could not verify {action}, omarchy-dock is not installed\"))",
-      "line": 209,
+      "line": 283,
       "literal": "dock: could not verify {action}, omarchy-dock is not installed",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232097,7 +232214,7 @@
     },
     {
       "excerpt": "run_before(program, \"pinned\", &args, deadline, stderr_rem)?",
-      "line": 219,
+      "line": 293,
       "literal": "pinned",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232106,7 +232223,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| \"dock: could not update pins, omarchy-dock is not installed\".to_string())",
-      "line": 221,
+      "line": 295,
       "literal": "dock: could not update pins, omarchy-dock is not installed",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232115,7 +232232,7 @@
     },
     {
       "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} timed out\"));",
-      "line": 232,
+      "line": 326,
       "literal": "dock: omarchy-dock {verb} timed out",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232124,7 +232241,7 @@
     },
     {
       "excerpt": "\"dock: omarchy-dock {verb} could not run: {}\",",
-      "line": 247,
+      "line": 330,
       "literal": "dock: omarchy-dock {verb} could not run: {}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232132,8 +232249,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} timed out\"))",
-      "line": 259,
+      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} timed out\"));",
+      "line": 354,
       "literal": "dock: omarchy-dock {verb} timed out",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232141,8 +232258,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} output exceeded limit\"))",
-      "line": 262,
+      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} output exceeded limit\"));",
+      "line": 357,
       "literal": "dock: omarchy-dock {verb} output exceeded limit",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232151,7 +232268,7 @@
     },
     {
       "excerpt": "\"dock: omarchy-dock {verb} could not finish: {}\",",
-      "line": 266,
+      "line": 361,
       "literal": "dock: omarchy-dock {verb} could not finish: {}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232160,7 +232277,7 @@
     },
     {
       "excerpt": "\"dock: omarchy-dock {verb} could not finish ({})\",",
-      "line": 274,
+      "line": 376,
       "literal": "dock: omarchy-dock {verb} could not finish ({})",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232168,56 +232285,227 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "const DOCK_FALLBACK_SCRIPT: &str = \"if [ -z \\\"${OMARCHY_PATH:-}\\\" ]; then \\\nif [ -n \\\"$2\\\" ] && [ -d \\\"$2\\\" ]; then \\\nOMARCHY_PATH=$2; export OMARCHY_PATH; \\\nelif [ -n \\\"$3\\\" ] && [ -d \\\"$3\\\" ]; then \\\nOMARCHY_PATH=$3; export OMARCHY_PATH; \\\nfi; fi; \\\ncase \\\"$1\\\" in \\\n\\\"\\\") printf '%s\\\\n' \\\"$4\\\"; exit 127 ;; \\\n*/*) _flea_p=$1; case \\\"$_flea_p\\\" in -*) _flea_p=./$_flea_p ;; esac; \\\nif [ -e \\\"$_flea_p\\\" ]; then shift 4; exec \\\"$_flea_p\\\" \\\"$@\\\"; \\\nelse printf '%s\\\\n' \\\"$4\\\"; exit 127; fi ;; \\\n*) _flea_e=; _flea_n=; _flea_r=${PATH-}; \\\nwhile :; do \\\n_flea_d=${_flea_r%%:*}; [ -n \\\"$_flea_d\\\" ] || _flea_d=.; \\\ncase \\\"$_flea_d\\\" in */) _flea_c=$_flea_d$1 ;; *) _flea_c=$_flea_d/$1 ;; esac; \\\ncase \\\"$_flea_c\\\" in -*) _flea_c=./$_flea_c ;; esac; \\\nif [ -x \\\"$_flea_c\\\" ] && [ ! -d \\\"$_flea_c\\\" ]; then _flea_e=$_flea_c; break; \\\nelif [ -e \\\"$_flea_c\\\" ] && [ -z \\\"$_flea_n\\\" ]; then _flea_n=$_flea_c; fi; \\\ncase \\\"$_flea_r\\\" in *:*) _flea_r=${_flea_r#*:} ;; *) break ;; esac; \\\ndone; \\\nif [ -n \\\"$_flea_e\\\" ]; then shift 4; exec \\\"$_flea_e\\\" \\\"$@\\\"; \\\nelif [ -n \\\"$_flea_n\\\" ]; then shift 4; exec \\\"$_flea_n\\\" \\\"$@\\\"; \\\nelse printf '%s\\\\n' \\\"$4\\\"; exit 127; fi ;; \\\nesac\";",
+      "line": 18,
+      "literal": "if [ -z \\\"${OMARCHY_PATH:-}\\\" ]; then \\\nif [ -n \\\"$2\\\" ] && [ -d \\\"$2\\\" ]; then \\\nOMARCHY_PATH=$2; export OMARCHY_PATH; \\\nelif [ -n \\\"$3\\\" ] && [ -d \\\"$3\\\" ]; then \\\nOMARCHY_PATH=$3; export OMARCHY_PATH; \\\nfi; fi; \\\ncase \\\"$1\\\" in \\\n\\\"\\\") printf '%s\\\\n' \\\"$4\\\"; exit 127 ;; \\\n*/*) _flea_p=$1; case \\\"$_flea_p\\\" in -*) _flea_p=./$_flea_p ;; esac; \\\nif [ -e \\\"$_flea_p\\\" ]; then shift 4; exec \\\"$_flea_p\\\" \\\"$@\\\"; \\\nelse printf '%s\\\\n' \\\"$4\\\"; exit 127; fi ;; \\\n*) _flea_e=; _flea_n=; _flea_r=${PATH-}; \\\nwhile :; do \\\n_flea_d=${_flea_r%%:*}; [ -n \\\"$_flea_d\\\" ] || _flea_d=.; \\\ncase \\\"$_flea_d\\\" in */) _flea_c=$_flea_d$1 ;; *) _flea_c=$_flea_d/$1 ;; esac; \\\ncase \\\"$_flea_c\\\" in -*) _flea_c=./$_flea_c ;; esac; \\\nif [ -x \\\"$_flea_c\\\" ] && [ ! -d \\\"$_flea_c\\\" ]; then _flea_e=$_flea_c; break; \\\nelif [ -e \\\"$_flea_c\\\" ] && [ -z \\\"$_flea_n\\\" ]; then _flea_n=$_flea_c; fi; \\\ncase \\\"$_flea_r\\\" in *:*) _flea_r=${_flea_r#*:} ;; *) break ;; esac; \\\ndone; \\\nif [ -n \\\"$_flea_e\\\" ]; then shift 4; exec \\\"$_flea_e\\\" \\\"$@\\\"; \\\nelif [ -n \\\"$_flea_n\\\" ]; then shift 4; exec \\\"$_flea_n\\\" \\\"$@\\\"; \\\nelse printf '%s\\\\n' \\\"$4\\\"; exit 127; fi ;; \\\nesac",
+      "owner": "controller",
+      "path": "src/omarchydock_probe.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".map_err(|_| \"dock: omarchy-dock pinned returned invalid UTF-8\".to_string())?;",
+      "line": 74,
+      "literal": "dock: omarchy-dock pinned returned invalid UTF-8",
+      "owner": "controller",
+      "path": "src/omarchydock_probe.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "direct.arg(\"pinned\");",
+      "line": 250,
+      "literal": "pinned",
+      "owner": "controller",
+      "path": "src/omarchydock_probe.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "build_wrapped_command(program, shell, user_dir, system_dir, \"\", \"pinned\", &[])",
+      "line": 253,
+      "literal": "pinned",
+      "owner": "controller",
+      "path": "src/omarchydock_probe.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "pub(super) const MARK: &str = \"# Written by `flea --default`; `flea --default off` removes it.\";",
+      "line": 16,
+      "literal": "# Written by `flea --default`; `flea --default off` removes it.",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let conflict = |reason: &str| format!(\"dock: could not replace {}: {reason}\", shown_path(path));",
+      "line": 88,
+      "literal": "dock: could not replace {}: {reason}",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "conflict(\"file was removed concurrently; left untouched\")",
+      "line": 91,
+      "literal": "file was removed concurrently; left untouched",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"path file type changed concurrently; left untouched\",",
+      "line": 98,
+      "literal": "path file type changed concurrently; left untouched",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "conflict(\"file was removed concurrently; left untouched\")",
+      "line": 103,
+      "literal": "file was removed concurrently; left untouched",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(conflict(\"path target changed concurrently; left untouched\"));",
+      "line": 109,
+      "literal": "path target changed concurrently; left untouched",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "conflict(\"file was removed concurrently; left untouched\")",
+      "line": 113,
+      "literal": "file was removed concurrently; left untouched",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"file was replaced or modified concurrently; left untouched\",",
+      "line": 123,
+      "literal": "file was replaced or modified concurrently; left untouched",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"dock: {} was replaced while reading\",",
+      "line": 134,
+      "literal": "dock: {} was replaced while reading",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"dock: {} was replaced while reading\",",
+      "line": 141,
+      "literal": "dock: {} was replaced while reading",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "Ok(_) => return Err(format!(\"dock: {} is not a regular file\", shown_path(path))),",
-      "line": 285,
+      "line": 152,
       "literal": "dock: {} is not a regular file",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_record.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"dock: {} could not be read: larger than {RECORD_MAX} bytes\", shown_path(path)));",
-      "line": 299,
+      "excerpt": "\"dock: {} could not be read: larger than {RECORD_MAX} bytes\",",
+      "line": 167,
       "literal": "dock: {} could not be read: larger than {RECORD_MAX} bytes",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"dock: {} was not written by flea --default\",",
-      "line": 304,
-      "literal": "dock: {} was not written by flea --default",
-      "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_record.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
       "excerpt": "\"dock: {} does not contain a valid replaced file manager ID\",",
-      "line": 313,
+      "line": 173,
       "literal": "dock: {} does not contain a valid replaced file manager ID",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_record.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|e| format!(\"dock: could not save undo record: {e}\")),",
-      "line": 331,
-      "literal": "dock: could not save undo record: {e}",
+      "excerpt": "\"dock: {} was not written by flea --default\",",
+      "line": 180,
+      "literal": "dock: {} was not written by flea --default",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"dock: could not save undo record: {}: {detail}\",",
+      "line": 279,
+      "literal": "dock: could not save undo record: {}: {detail}",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"could not allocate a unique temporary file\",",
+      "line": 309,
+      "literal": "could not allocate a unique temporary file",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".ok_or_else(|| save_record_error(path, \"missing file name\"))?;",
+      "line": 316,
+      "literal": "missing file name",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"dock: could not replace {}: file was created concurrently; left untouched\",",
+      "line": 338,
+      "literal": "dock: could not replace {}: file was created concurrently; left untouched",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "format!(\"dock: could not replace {}: {msg}\", shown_path(path))",
+      "line": 366,
+      "literal": "dock: could not replace {}: {msg}",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "format!(\"dock: {} could not be removed: {msg}\", shown_path(path))",
+      "line": 382,
+      "literal": "dock: {} could not be removed: {msg}",
+      "owner": "controller",
+      "path": "src/omarchydock_record.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
       "excerpt": "\"dock: {} could not be {action}: {}\",",
-      "line": 341,
+      "line": 390,
       "literal": "dock: {} could not be {action}: {}",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_record.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -318561,9 +318849,10 @@
     "crates/flea-gui/src/compositor_surface_tests/pictures.rs": "c805ccccd4e23c541c73b0804e673c572b1e8146dc8d7f2553f269225dadb177",
     "crates/flea-gui/src/compositor_surface_tests/settings.rs": "bd72f2373b1347ce117b0b09f63cad7d253471f43bd1be7031a8ef308382960e",
     "crates/flea-gui/src/controls/button.rs": "321c48355e0b6363437116b08722623c5a90e98222b235e417823030545b62c0",
-    "crates/flea-gui/src/controls/mod.rs": "b9b30d2a9a36cf9726d1cb2963c6cd4d2e83ef2e58e0f8979ea884bba24e7b30",
+    "crates/flea-gui/src/controls/mod.rs": "80f9ddc2f0f7450127eef62f00457662433230a7c4ebaa1820dd2f03de2b7499",
     "crates/flea-gui/src/controls/segments.rs": "562a4c512f2bb5c8ebe23bab893b64926f69f4c37ad1416405e11383b32c9549",
     "crates/flea-gui/src/controls/slider.rs": "755b338f5acf0e9731a6c49b0895f953741fb9f57be4fa1055a53684286895eb",
+    "crates/flea-gui/src/controls/tooltip.rs": "f17779813bbc181cf4f22be87ab1373c0fc0f44370004b5e5c58541a71fcaf18",
     "crates/flea-gui/src/dirwake.rs": "78a0f2a66a32b5d74cd06117adcf5068561f7878a34a14c7531a1fca52f8b558",
     "crates/flea-gui/src/dirwake/mounts.rs": "aae7de63fb0c1bbfb9f641291580c82a9b0e4160db521b70c40285c781c47458",
     "crates/flea-gui/src/dirwake/watch.rs": "64f0419c505eb632c576a5062749ff5e652f744dd1877dafe8480ca648c56ee6",
@@ -319072,7 +319361,7 @@
     "crates/flea-gui/src/g2/picker_portal/browse.rs": "4985fd76ae2e1b554470bf3bfdaf86dd1cf4c15ebe7e763f582d106d8eab31a7",
     "crates/flea-gui/src/g2/picker_portal/browse_reply.rs": "8174c2cb14a227938b6b9bb3e4833aa80c05174194a2ca963786d26b7caaa742",
     "crates/flea-gui/src/g2/picker_portal/chrome.rs": "e5e6ee4cc25270759f663f56a03de1cc52a7778c1bce1523e1505cda8eb92b71",
-    "crates/flea-gui/src/g2/picker_portal/chrome_view.rs": "d1ef3f90af768a95074aea51d58af0610f127c0f5f0bfd6bf509de6873f7bc7d",
+    "crates/flea-gui/src/g2/picker_portal/chrome_view.rs": "20bb815362a98b231f16a18ebd9c7bfb23ebaaade19623da22e4f9645eef0233",
     "crates/flea-gui/src/g2/picker_portal/drawn.rs": "3388c87cdb10751277bd5fb20ebf7e632e1ed5be939c4d9170c6a310aed36985",
     "crates/flea-gui/src/g2/picker_portal/filename.rs": "4160acb90f75a3b81e1e93babdb62be17753d1ef26ab98b23a954f6dd448a2e7",
     "crates/flea-gui/src/g2/picker_portal/filename_vim.rs": "90444fbf4ab0082f144c1006ad62e08162fb6f88b59dceb2ca50cfb73760dbc7",
@@ -319135,7 +319424,7 @@
     "crates/flea-gui/src/g2/plugin_settings/input.rs": "4b8b7f136a6f7077a245a76d268bac1a080c6f254ec4a10f793f39a0313655a1",
     "crates/flea-gui/src/g2/plugin_settings/load.rs": "39e106d365df0faa74b7ab46deafb3dc0a20b3bfdc5c353120d00bc1fdabdee9",
     "crates/flea-gui/src/g2/plugin_settings/mark.rs": "7dea2ce9f721c98245452370d93c96f8fb0c91d5a1b7b04fea98489a0092d1db",
-    "crates/flea-gui/src/g2/plugin_settings/mod.rs": "df98cb18bd3df00338581746dce2ad72d32028616b9cc595484df3b9792a3a96",
+    "crates/flea-gui/src/g2/plugin_settings/mod.rs": "2702104dd2d897c7526e77dfe4d4394f629ce0e39797461638210bf31d87345b",
     "crates/flea-gui/src/g2/plugin_settings/page.rs": "8db463313093b711e6e21dbe0dbd5d6daf80d54b48d58ae850634d562b918169",
     "crates/flea-gui/src/g2/plugin_settings/recipe.rs": "81683353b3bec332fba77e4abfd45c8f2120c80eb28dba3db1af4c035d48ceb3",
     "crates/flea-gui/src/g2/plugin_settings/scroll.rs": "0036a8397331faa5feffc80d9f90979b7c4512851ed7800f46ae9ac74d9e63df",
@@ -319145,7 +319434,7 @@
     "crates/flea-gui/src/g2/plugin_settings/view/choice.rs": "b98be760c4d4209b6e2753455fff652a1d208cc2ae828d6cbe60d441becda908",
     "crates/flea-gui/src/g2/plugin_settings/view/fit.rs": "02acc6899e9314955847b4d13a4d0c59a50fff1e640afe120357482d5d592ba7",
     "crates/flea-gui/src/g2/plugin_settings/view/heading.rs": "c701a9ed5d2975deb00a3f6397dc15be2bd7bb8805e6fcc4f73bf694831a53f0",
-    "crates/flea-gui/src/g2/plugin_settings/view/parts.rs": "6415917eac08653581165a632923a9aca0f471a1f423157c58cbee39e0c4516c",
+    "crates/flea-gui/src/g2/plugin_settings/view/parts.rs": "b2986a6a4019f165fd3dd8ccb38df511ac0f3fee95b4f7c27b7bd26282e0bc60",
     "crates/flea-gui/src/g2/plugin_settings/view/preview.rs": "a08f148037ef99ad7740ae34d102974777fcc247f06da835ba3f84f8afa91359",
     "crates/flea-gui/src/g2/plugin_settings/view/rows.rs": "0f15cf2bf1d61ae1e61f765e4dbbf8b161f40148c075d06a27a2e0b30ac0c436",
     "crates/flea-gui/src/g2/plugins/custom_icons.rs": "8d9df1e8cf75c3f0ba9b0ae06f8274a3b293d705b9f5ca7c0073ae254dd582f4",
@@ -319215,17 +319504,17 @@
     "crates/flea-gui/src/g2/quick_look_overlay/backdrop/matte.rs": "b54a870008bd3cfaa76243867de8701a4812c05b610cdd529714b3fea4e9a11d",
     "crates/flea-gui/src/g2/quick_look_overlay/backdrop/mod.rs": "bba7f8832fd1791337e9de37d85db05eefea8f5b5b9e7c2f963c833e3527f542",
     "crates/flea-gui/src/g2/quick_look_overlay/backdrop/paint.rs": "0e429f132fc2a02841a177baed353373a47b37a0caebb6f2373a232d8e548a48",
-    "crates/flea-gui/src/g2/quick_look_overlay/bar.rs": "0a2337d8cfd7a12bab6b34d64121868355c17c50db8014969cddc47f3dc2a5a0",
+    "crates/flea-gui/src/g2/quick_look_overlay/bar.rs": "66ed1720270e6d8443d07781daa57d8e6465704fe86f2b3faccc948be40c3c42",
     "crates/flea-gui/src/g2/quick_look_overlay/bar/accessibility.rs": "eb030037912855476125896c2149a22c5c1a42d10aad3494c6a2761cf2ad9979",
-    "crates/flea-gui/src/g2/quick_look_overlay/body.rs": "93ac0403db5079bc47771d6a39897e0b725885dbe0fcebc306515b236381fd00",
+    "crates/flea-gui/src/g2/quick_look_overlay/body.rs": "d2eabfddfa9a7824f7c98b8240768c3c6b5af94dfac9571f2cc3f29aabc1fb80",
     "crates/flea-gui/src/g2/quick_look_overlay/button.rs": "09cd12622857ac43d12f4b517f0a3913ee53a9811b06a093b8348aad9d0e1892",
     "crates/flea-gui/src/g2/quick_look_overlay/cache.rs": "baedfd0718efde4a43f76355147025e0944eda9d3097cdde69eb4dccc4d431c3",
     "crates/flea-gui/src/g2/quick_look_overlay/cache_reopen.rs": "4a55c20b6069f217bde3bb0b64a9ea77a58974313f361c1e72a3e2de52d97764",
-    "crates/flea-gui/src/g2/quick_look_overlay/card.rs": "fea717fa5d9e50999cffdcb7c301e40c34999700fcbf2a03000cb8578b9369a7",
+    "crates/flea-gui/src/g2/quick_look_overlay/card.rs": "f8b68a75bf6d54a19e678f49bf2b0f3b4f8e44ac155c88f9c73227823d6937c2",
     "crates/flea-gui/src/g2/quick_look_overlay/card_diff.rs": "2479567fee883a29a6218974c9044ced7ecd6092e3c525a97acd005e5bb9f639",
     "crates/flea-gui/src/g2/quick_look_overlay/catalog.rs": "f454dbe3836dab0e4afcd4c462b77425b68950320975a0558436c30f3a8cb638",
     "crates/flea-gui/src/g2/quick_look_overlay/chrome.rs": "ba68fc6c9ece78de0c2eca463492e9ff02e48e543a1599ac222a58fcd5a94762",
-    "crates/flea-gui/src/g2/quick_look_overlay/close_chip.rs": "770d0161d17d12cfc1dfaa74790eab0f21bfe03b56463a1fdb9c0bc583d02a29",
+    "crates/flea-gui/src/g2/quick_look_overlay/close_chip.rs": "ad75ce195fcdef0d2ed5b69bd2b67f39d4fa4ca62d5e97461f3a5711047e995b",
     "crates/flea-gui/src/g2/quick_look_overlay/column.rs": "c8285b2135ad234d75c4ce209b28ed8e1151399ad9ea6045116d1954858d4a55",
     "crates/flea-gui/src/g2/quick_look_overlay/decode.rs": "1e206bfbef5833264a57e2f72699325b849776869b6f21bc17a65b4cf7f1941e",
     "crates/flea-gui/src/g2/quick_look_overlay/doc.rs": "a6569e9c6fa4db08a664c6dbda4b027d96740f29691a946329a0f4d21f45e414",
@@ -319249,7 +319538,7 @@
     "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs": "a628b252a552150fe6c769aa17d59aa92c3de0579acc2135dd32d440cc2244c1",
     "crates/flea-gui/src/g2/quick_look_overlay/look.rs": "040881433c4c4a2722217d0f1dd217d83ca9eb8d7483f066d9c3c83c3d7a17c5",
     "crates/flea-gui/src/g2/quick_look_overlay/media_strip.rs": "08f63f1b8cb2bb3847d0838918fcf7a0ca138967b62ba281fcc0b88d137da502",
-    "crates/flea-gui/src/g2/quick_look_overlay/mod.rs": "68595edae5c84d236325ce730c9bba1026db50f22aec40ff89f02de0f6100856",
+    "crates/flea-gui/src/g2/quick_look_overlay/mod.rs": "f1a879daf64d763c3a047df6cb55849c966a989545ea502e74895b71d27abe61",
     "crates/flea-gui/src/g2/quick_look_overlay/observations.rs": "6337d4aecf6ff31af7d1a40160adea28b1366a23697f11365fe196e988b0f385",
     "crates/flea-gui/src/g2/quick_look_overlay/observed_frames.rs": "7c89936c86ca59052ae759c084f64ab4be3cd2579e2fc68028b14c55fe871e1c",
     "crates/flea-gui/src/g2/quick_look_overlay/photo.rs": "3c437ef191fe34969fce692165ec5cd98ae8f5982da76b4886c4d7841d4fe987",
@@ -319323,12 +319612,12 @@
     "crates/flea-gui/src/g2/settings_pages/board_strings/commands.rs": "4a7a5350929d1f8561d2a6076a79b05f4651d988a6343a32f28602025a496f1b",
     "crates/flea-gui/src/g2/settings_pages/board_strings/marks.rs": "e6e1cdb11f4845ccabc7ab9ccf68868ef413ded0454b4195ad01afcf23f27a25",
     "crates/flea-gui/src/g2/settings_pages/choice_menu.rs": "85aa97bcb169ec930c5d7e1fc63276f8177ca25dfd4e558dacf306e44e374650",
-    "crates/flea-gui/src/g2/settings_pages/claim.rs": "db6ea047538e30741ca32471f8ed63cc0b02dad00d58547e9731f84a26a847c9",
+    "crates/flea-gui/src/g2/settings_pages/claim.rs": "5a57b28822c5e04709ecc2861efb1ab3099c0ddc5fb8947f4ea88ab48c94bc3d",
     "crates/flea-gui/src/g2/settings_pages/cover.rs": "53aa45c58294aa33bc4c3886e6974f9d1b61685a471f1e5b8ee3f9ea2f15fbc7",
     "crates/flea-gui/src/g2/settings_pages/draw.rs": "7f178c6738da77448a7a92ab2f6d2545b86039d2ec8486f9991187bf33e4da6f",
     "crates/flea-gui/src/g2/settings_pages/draw/checkbox.rs": "9012707ba0142040fc984632a3d566e1ebd387430403eb150e4f588a8bfc96de",
     "crates/flea-gui/src/g2/settings_pages/draw/controls.rs": "6cb7dc0ed961cc0ce79fbcdfb31d01ea4fee142fa54e7c446e40666139dbc822",
-    "crates/flea-gui/src/g2/settings_pages/draw/favourite.rs": "a64e148a91008e6370db64add3d082f98decfcd40a6f38a5d4b22aabc4ccbf8d",
+    "crates/flea-gui/src/g2/settings_pages/draw/favourite.rs": "9705e90d60a48dc0f93a08cd70ba00ea5fb71964c41857f9c6cf5d9706af7b6e",
     "crates/flea-gui/src/g2/settings_pages/draw/hidden_device.rs": "77403edbb3dd418d8f3119b142ad348c92537bae35caf0281d4f3eabf934bdfb",
     "crates/flea-gui/src/g2/settings_pages/draw/hidden_device_a11y.rs": "fb0280b07351ca1c6d28dca1122c17e75bf267a0bdb28e9a2bf7c1ac3977b9a7",
     "crates/flea-gui/src/g2/settings_pages/draw/hidden_device_distinct.rs": "fc61c17a3ef796df67c1ddcbe901887605dfc355d73a08053bfd621c917359d2",
@@ -319339,12 +319628,12 @@
     "crates/flea-gui/src/g2/settings_pages/draw/hidden_device_tags.rs": "75baecdcb0ee8d026db9ffd54b37381c93d5fa8a6fb4647f7302d2f33784a80c",
     "crates/flea-gui/src/g2/settings_pages/draw/hint.rs": "6cb9c925582185c11648d5da9cd46ca8bf971bbe7e744867520a690a5c1e9365",
     "crates/flea-gui/src/g2/settings_pages/draw/ruler.rs": "b2d8e3065d6b05c17fa077f90fbf265324d402c1f92cb4a2a781c01439c1ea3c",
-    "crates/flea-gui/src/g2/settings_pages/draw/tag_name.rs": "79fbfb16352f1d2b29a44e6bdcd655217737ddd64d875667647457664fe5c822",
+    "crates/flea-gui/src/g2/settings_pages/draw/tag_name.rs": "8eace86674c62150cdfdaff3a380b87d135e7832d11b3daff7827618f901f66e",
     "crates/flea-gui/src/g2/settings_pages/draw/user_keys.rs": "4aa30a6d7a486c0e308c63743374e974b2f21359c5488b99b622cd352180ddd5",
-    "crates/flea-gui/src/g2/settings_pages/geometry.rs": "77aa02c51c00c57f347996fd7a2043ee82be5918248a46b38db270ab0b39c69a",
-    "crates/flea-gui/src/g2/settings_pages/geometry/room.rs": "9b29c312519b39a011030b670d95178c3b5df1ffdb422f590faf155e0dffb277",
+    "crates/flea-gui/src/g2/settings_pages/geometry.rs": "7437de69bcc251f6330900eb4c011942fe50af1f259bfaa814bea9f902ffe033",
+    "crates/flea-gui/src/g2/settings_pages/geometry/room.rs": "8adbde8671207287b56a9cdea917b0c28323000e1bcb86cebce2472233327b59",
     "crates/flea-gui/src/g2/settings_pages/glyphs.rs": "8cf579500c4dd5431d7e2307b38e823b129acdddf18ae29ede2f9a9be8e84291",
-    "crates/flea-gui/src/g2/settings_pages/head_marks.rs": "2ceea8e2dab641bb4ceb8307b61802e055aa3eae313864eba3d68fcff5f7a04a",
+    "crates/flea-gui/src/g2/settings_pages/head_marks.rs": "43c85c92cc87cea6e561bb1e87169b4f6414b177a6e5e276820fc53be20b1ab7",
     "crates/flea-gui/src/g2/settings_pages/hint_bidi.rs": "5094de323fa837f9111a27a5340befe1806fac8b877213c1edf0c36aa0201846",
     "crates/flea-gui/src/g2/settings_pages/icon_packs.rs": "8be77c207303a23b13a0ea9bffa311b464ce8d61ec605b06646e9f097bf589ec",
     "crates/flea-gui/src/g2/settings_pages/ime_tests_clipboard.rs": "9f62b1fb3b7f24837c54d09b404d16613e3a8830d88482b8dca533c2c800d4a7",
@@ -319352,11 +319641,12 @@
     "crates/flea-gui/src/g2/settings_pages/input/field.rs": "2ff1c77ee2ae25e8a7d30c2c5ec6f9a4cbe5f55a13abe88fbe7eef1549929795",
     "crates/flea-gui/src/g2/settings_pages/input/handler.rs": "5dc8fb04b24272e30861c84bccc27864fd89b054f41b289b8ac2c769098a23e6",
     "crates/flea-gui/src/g2/settings_pages/input/session.rs": "0d8da1a8f868903637f7d31dc8c5b8d70127ff398c598ab498ab48c9e581d320",
-    "crates/flea-gui/src/g2/settings_pages/input_host.rs": "46278f2d6160e06996b8258b7d722b2823c2177b1b47a606939f5601b18c7c38",
+    "crates/flea-gui/src/g2/settings_pages/input_clear.rs": "f2e495dade6f8df0f1b190282bd8a3a47957142fc1189d7b81bf496813005cbe",
+    "crates/flea-gui/src/g2/settings_pages/input_host.rs": "4a300041361dbdfea8b7605f02456a112ccfdffdf878f990130bcb276c6df69e",
     "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs": "9dc27218c553e07f8bff59d256ea0467494813f002361c90fe01e047df05600d",
     "crates/flea-gui/src/g2/settings_pages/marks.rs": "7347c596ab5bde70cf21087b8eb85589b278d5c4fad6d10736127445370b26df",
     "crates/flea-gui/src/g2/settings_pages/marks/tracked.rs": "0fadd0059597d24c4688ffbb97c9f9929a3b33f126375d9efa3fa3df83f591e3",
-    "crates/flea-gui/src/g2/settings_pages/mod.rs": "533f528618686444ac16ae3084499de46855176c26ba979f4952fcd69afb2cb7",
+    "crates/flea-gui/src/g2/settings_pages/mod.rs": "10043f4e92e97f1d1a3837fd65fcf13a5c7f6cbe0101f31196dad56bdda37680",
     "crates/flea-gui/src/g2/settings_pages/option_icons.rs": "fe42abe3c7c9f8dec5ec1bf0bc9a61502cc88a77d6788c98e403f2d0714f7b13",
     "crates/flea-gui/src/g2/settings_pages/panel.rs": "df712b838a14bb62decfdc8a66c0edee487786311b6ed56b0731b0ab42db2077",
     "crates/flea-gui/src/g2/settings_pages/panel/icons.rs": "8b914323d20b0a27f8058a8e47e5ad3ea528993a5bf1aaa04767f88f5534c29f",
@@ -319383,7 +319673,7 @@
     "crates/flea-gui/src/g2/settings_pages/sheet_view/banner.rs": "78a162b8792ff20014888a09a5761dace47fa51c25e7f1acf5b6f19ca7ae3d7b",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs": "f826205e0226d031b0111c9678fd0ce9e0c2c25f1778a51fd382288935ac321a",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/controls.rs": "a5fa7efe6ef3920446b3463becdfaddf29314db48563e4fb69d6e8b3e407475f",
-    "crates/flea-gui/src/g2/settings_pages/sheet_view/corner.rs": "d47a0a660367a4ed9aafdcbdb2a594cccdd7757c15fe4ea0d1431f1b0b2be353",
+    "crates/flea-gui/src/g2/settings_pages/sheet_view/corner.rs": "053a82492a40cadfb5dacf27d6c8a58b4601af549e1c08bef208c4526921a02c",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/heads.rs": "c97198849d09f94680794952656137ac0501e52f0e7f88c1d5ce071ffb2c8654",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/held.rs": "c737495ab74c9f720d9951b323638cca9d613bd3a7e9156c198dbd50f78c462b",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/keyboard.rs": "b962782cc97ca75092a95dfdb447aedd3ee5c99d8fe1d1a6ecdccf8ea32ee20f",
@@ -319395,8 +319685,8 @@
     "crates/flea-gui/src/g2/settings_pages/sheet_view/record.rs": "a340d84767d0f3a5b7eef8397dee281ca6289b87720d8661ff7e81d939cda20f",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/results.rs": "943aed2f0420084566acf3c66180461a69f950896aeb573bf047d1efbebdda0a",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/scroll.rs": "e96c2633dec76a8447277c50d7e25dbd1346e1d40061ad07a4f42c00acc09b7d",
-    "crates/flea-gui/src/g2/settings_pages/view.rs": "1f693d5009b256f54fb48363c2b407c85d0d9ce59aa45fab24eb29ecdc3e616d",
-    "crates/flea-gui/src/g2/settings_pages/view_head.rs": "5d1ba2f6e8b6d6958de67cdfc1704b547e3c6552494ca26ca57d8e239cee3518",
+    "crates/flea-gui/src/g2/settings_pages/view.rs": "aff727aedef70d5c88a18f725923728cc2cfbd93f17c2cdb1e160a9fb63caba8",
+    "crates/flea-gui/src/g2/settings_pages/view_head.rs": "a7d6ee901957575d530069617e42fc220cf2f14deb0abd4de830dd4d47f4bcd7",
     "crates/flea-gui/src/g2/settings_pages/view_head/heading.rs": "e4499df84ac703b4545405d74633020524ff1b9ff82bfcfc593f2e7faaeef161",
     "crates/flea-gui/src/g2/settings_pages/wheel.rs": "8f8fe24920adb74be9e5d859e0728da90372a0432d3c11f54118d6ba8e221de5",
     "crates/flea-gui/src/g2/settings_pages/wrap.rs": "ee6d8134c64040c6190385144a5836afaca94c4ef5cf39610f1ea465f98c2fac",
@@ -319696,9 +319986,9 @@
     "crates/flea-gui/src/pane/window_runway.rs": "59e443c888c80a5e0c7b6c648d5b299d7ea7d0db9ae5016f0eb08643963533c2",
     "crates/flea-gui/src/path/accessibility.rs": "ce6416dc8862f1a16b9279a663de49219f0fc14b9e6fb31d6399d0479337831b",
     "crates/flea-gui/src/path/aliases.rs": "7239303e3718fd3309b3623f245f75acd424dd556c8dbe674d59327ee2e36164",
-    "crates/flea-gui/src/path/chrome.rs": "4704f6b381c06261e6ccac53b4b1d978e2501b3152d85e414492d083e2ba1ec0",
+    "crates/flea-gui/src/path/chrome.rs": "70c43f1cb525c7836ebdc00faa5b80816b307a8dd9f6e2dcc4dc69454ad7d011",
     "crates/flea-gui/src/path/chrome/address.rs": "9c09963028894de6aaa2114e3c6db3307a70e87d752bc602b850323d2b4189d1",
-    "crates/flea-gui/src/path/chrome/button.rs": "0b4c0e3fbbd2b80a2d29e4e8516d04417eaf648ae7c16e7e90f68777f50bcdf2",
+    "crates/flea-gui/src/path/chrome/button.rs": "2f83dff289ff824408115b1cd79bb8ec758ad006d16b02dc95ea32a751bf056a",
     "crates/flea-gui/src/path/chrome/controls.rs": "07cebd0fa80c939ca03ec0d8a4708aba710c1f55734e50b6d441f7521c92c0ed",
     "crates/flea-gui/src/path/chrome/window_buttons.rs": "4d3ab297b931a01e02abf05eebebbb8e8f82b138b4f4be4b5ad176d6ca527d41",
     "crates/flea-gui/src/path/crumbs.rs": "b5d1190c6e8f7bb986c2d1bb9003b41daead18ec5d78a5292e32255ce2b86ce1",
@@ -320130,16 +320420,17 @@
     "crates/flea-gui/src/window/selection_preview_wire.rs": "7551cd78bb8ea844fb9c1daa617785d47f8c0692575405fb4a4f7096392a64a6",
     "crates/flea-gui/src/window/settings/actions.rs": "2be2c61cf0b64bca92b64846b5d05271466a317b9480330489de1ddaad5963d5",
     "crates/flea-gui/src/window/settings/apply.rs": "dc5458512ba90110fa47a5f38bc2f0495cbbc0cd31459692afc00e80924c0900",
-    "crates/flea-gui/src/window/settings/claim.rs": "8630c5c807bc6431e050c31fdf961908da3a4e447de60c16165c699c2a39f7cd",
+    "crates/flea-gui/src/window/settings/claim.rs": "abff6c1ca671c3526970c48f0b66f7cc132124a79a2a13ba13db2d38dadb4626",
+    "crates/flea-gui/src/window/settings/claim_probe.rs": "c6a5a13de2d2e9834f61c053086f4c75d3c4d210b9cb5a4cd0240e41ff614e46",
     "crates/flea-gui/src/window/settings/facts.rs": "edc8e688270371b75a6c829b30dddc6a594e03058b22271b8f4d0557072d6040",
     "crates/flea-gui/src/window/settings/fix1_tests_confirmed_preferences.rs": "050982517bad3e09a89339d42b0de3e41923212b90bf80e5312f174c8fb2f615",
     "crates/flea-gui/src/window/settings/initial.rs": "e754d3121dd9ec8e88e48ef4cba06748943cb3299303fdfabb1f6960bbaa7454",
     "crates/flea-gui/src/window/settings/locale.rs": "0bac33678a43c94dd5748d1cd27975f92d60f8a513bcbe9063500d35b9cd2d9c",
     "crates/flea-gui/src/window/settings/messages.rs": "80dbf6e80ba20efe42f950e6503f04e6b793d0ab8e130f2de737ca27a3b3c82c",
-    "crates/flea-gui/src/window/settings/mod.rs": "5cd370697bed97306219fe98ca2a21efb0a460c43940c9456b380377a086a76d",
+    "crates/flea-gui/src/window/settings/mod.rs": "907c41f888154fa3480d7cced3843c5b21a7eaecd7fd40bb47ff7a7d1f8afb25",
     "crates/flea-gui/src/window/settings/network.rs": "93d4fbdb363a40f989419674d440d911aca945294279da414d2f00b048032569",
     "crates/flea-gui/src/window/settings/plugins.rs": "d63e2e777c9a604769373dbe14e226ef55d4a1bb53b5476806140035992a5c1a",
-    "crates/flea-gui/src/window/settings/provenance.rs": "d6036a246706b9c6d33185e11ab15ab41744c508145f9fbd1a31cb050a0e7c14",
+    "crates/flea-gui/src/window/settings/provenance.rs": "98acca7743f96f95a7f287f4a567fc6f8ed678f2c4035315304417ade659440c",
     "crates/flea-gui/src/window/settings/relist.rs": "f36e4fb700f95fd7c233b2869d05533cdc1dd1f8c63751f4ff8c760b91adec31",
     "crates/flea-gui/src/window/settings/sheet.rs": "76ffeec4c85aa861d5637dc0e66567fac808248592bc1812934a49b9832109a4",
     "crates/flea-gui/src/window/settings/sheet_keyboard.rs": "39104c9f5471be8a57a87acbe956553d994abf0e1ab6dfbfa1019d3cc27b3258",
@@ -320691,10 +320982,11 @@
     "src/backend/rcloneproc.rs": "e301bf5b5929057781133c439ec1e26ecc819d438e6f892effad4eb45db349c3",
     "src/backend/rclonerun.rs": "bac157f03aef5e82cb92c4f0b47b57cebebd5601c588a2d1b85221ab3361e167",
     "src/backend/reaphold.rs": "edbe93a4b6a8e716f0f7a7684db570d6fa53af551495fa7179c1cbfdaf860617",
-    "src/backend/redo.rs": "7915ea99dc169d86ff4f6f1db8fac80249d2404aedcb5e8307ea8fe6cb81f24e",
-    "src/backend/redoapply.rs": "312bdbb66f7d5fea959940c30f0ef69260205a8c0f6f91565ee3d12c4f888b5a",
+    "src/backend/redo.rs": "42da96bab678634df9637e14eb52f1c5fe05493bed9394ffdbe4afbcf594b8d7",
+    "src/backend/redoapply.rs": "3ddf2aa42a7b8ad32ded31d7b2f78b9851c865acc80396abd530a35478a874ca",
+    "src/backend/redocheck.rs": "0b4dd7183b7bd4b3a06def355662ff3a8008896e8b3fbbf7ca45514f43bf46fa",
     "src/backend/redolink.rs": "2fcba402daa6384fcfe36d0ecd14b0d05b8b1306b25d7b3de841ae2e4caa1b18",
-    "src/backend/redopreflight.rs": "6ecad7de6d06a5752d96044ab2f516f717263cc2e6ec6b4f4d5859e787ac6ae8",
+    "src/backend/redopreflight.rs": "209479ea129c17e7254b7d4682a75aec5ec27179cda68843d958af025b125a4d",
     "src/backend/regfile.rs": "7071cd886cb7560272848aa6b10bcd34544bd2d3bc65c9ca8b9f0edb2199bb96",
     "src/backend/remotewait.rs": "cbb353789a03896d4d0cf5739ed27817a215a86263979328a4aec529b3d459aa",
     "src/backend/removable.rs": "564a6a23149d1a531cd0bf1beed1d2141e71c692c65811a3af12af2e43e72b04",
@@ -320932,7 +321224,7 @@
     "src/backend/trashthumb.rs": "c53b88afd0e8934ba6f09643a7d096f688e681a7691ab75d1c881f4121b2cd9e",
     "src/backend/trashthumbcache.rs": "e55d7cc5f2f7b4823bc9f2ff0cc7605017be66d3e6646381e6409923f21bfc4f",
     "src/backend/tuifolders.rs": "e80e9557c37eff043093ca9b346c35aceebb17da8fbcdc56c832291a1393e1f1",
-    "src/backend/undo.rs": "cd77543f13169081926f1e65f6fbe54376b2e0e0e36e015bd8b2af416c656a73",
+    "src/backend/undo.rs": "4ea1404faae8ae9113c834c9f81a1b5d1a7265d629328bc596c64d78d407733e",
     "src/backend/undo_staged.rs": "bf448341ab0932f8a3ecdc837067610e4673defb55e6fbf634e5d6d2b1da83b8",
     "src/backend/undoagain.rs": "38f4473907bb7f6014a4487e06358d6d5e59aa81936ef7d5dc163d48c4b14858",
     "src/backend/undoclaims.rs": "a67248429c9dd635d9edbb5b1368fab4f7dae3940d2fe5a2ddcb4ec5722d19fe",
@@ -320940,32 +321232,52 @@
     "src/backend/undocodec_proptest.rs": "ba9877c4453376784a3cb46d7692c364c3542220e769579d15dd11f31c41db27",
     "src/backend/undocopy.rs": "21e436f0d251c5b3f71846fe5af320c5d64701fcb1272debbeea86c81e5d895c",
     "src/backend/undodecode.rs": "8501e461f2520776914f4243500b624549af6b3877b3d5490bdffa2cca270000",
+    "src/backend/undoentry.rs": "edbc773f31f2c80299a0a0a1a4e68c08765f2ef6b54c1db9a2c56c51750a71e9",
     "src/backend/undofiling.rs": "138ea46afe7cb7bcec46f3acf6a282431069f082b5db0e53eb458e793e60bb22",
-    "src/backend/undoidentity.rs": "92df1b1c802300197dd8ceecc54d2d6979af3f6a8e49be185fb3c71c37d99088",
+    "src/backend/undoidentity.rs": "1b6af067ede4e995156b757873e2ed74a65dbfe5bc991d4fcd3de4821ff46b6c",
     "src/backend/undoidentity_proofs.rs": "cce5a40c19446bdc4ab2eda1bbed9f97c6189da4788e07985e442c90b7cbbc75",
     "src/backend/undojobs.rs": "00f16224ae3f00b81292f8bc038ba54d3c4a9368f64e8e75b8437ee4f390f6d1",
-    "src/backend/undolist.rs": "4c2a806017f811649600f4d7719a0a1e9f88670c52550d1f71eeb78030e4ba6e",
+    "src/backend/undolist.rs": "d32886a64cf1bffa4762f2ea2741fb2f66f01a333c8c11269d674ee2e94624b1",
     "src/backend/undolistlocal.rs": "4cb192e11457e7ae71657d210c6b804cf27a2d1b8a87d2362dc68cf6f9cd116f",
-    "src/backend/undolistrecord.rs": "c4a093242033cea41f60158037aa3195a314e0f6f2f162c70cbac85ba2ccab61",
+    "src/backend/undolistrebase.rs": "de82f95f69d1798fc7de4fa68c9b4b9841829e5622fcd6e8f237b86a57a8effd",
+    "src/backend/undolistrecord.rs": "d269de8baa89ca137e00af9a85da07681a9f3d13b953efd4100a396021d7c4a7",
     "src/backend/undolistrecord_proofs.rs": "7c184206375475719680faf2dfcb40e157b6c2ebd13b7fe5a8ed4e091f245c7a",
     "src/backend/undolistrun.rs": "79cc0fadf0bd8621b2c24848c6d2a6d89db9bdacf30344037fa91474e44f52c6",
+    "src/backend/undolistscan.rs": "bec503d38b49e013f0987524b259fa1489e835a638c7e0dbc16522be082658d1",
+    "src/backend/undolistwire.rs": "73b55a9fdf9450bf70c3a769b6b92bf6788befd79146125299df81df85a2812b",
     "src/backend/undononce.rs": "ac80bad82fb15c7a40187c540d2812c10365587374fa85aa1e841ac4486b19ad",
     "src/backend/undopair.rs": "660acb7fb0dae8d84fc723b48dbe339b92cf9f4ac5526f0aa7088d25b5672151",
     "src/backend/undopass.rs": "17e9bf8ca73d6d9b5b583c1f4c2e76a24c1c807f21799c3d4236c7e164e54f00",
-    "src/backend/undopassredo.rs": "08cdf93bed493b573451956d7e59a02e14c85ce3441ced5e3bee45e689d17e30",
-    "src/backend/undoprobe.rs": "ef1c5a4328caf6826324f8eec0ad6ba11c6059bdb7ac795db60f949df741e0a0",
+    "src/backend/undopassredo.rs": "f68324cd4d6e508af852b411e2dc0e4f5816d5bb2a774aa0e2fda9c57cc4b91a",
+    "src/backend/undoprobe.rs": "7ac737a41aaf15a35b5073b6390a41d542ef7fa26cc4ee10432560ff784cebfa",
     "src/backend/undoqueue.rs": "cd53b7a838196fecf5a94d247098bd33cfc9136f791528bb64c219cea9b33589",
     "src/backend/undoreach.rs": "6ee860d66afb00acfecce44500d9388253a1668d341bd01211e6f16e68502e8d",
-    "src/backend/undorebase.rs": "6580d2125fa3ff27d5e18bf52f578695fb6a4b984d7d8719195b0120e4f8b3df",
+    "src/backend/undorebase.rs": "b68a2a0e76bbd96a71d1ecd9cedb98ecce8619dce5ab6997bdaa06fe43092913",
+    "src/backend/undorebasecap.rs": "cf5a46663f3d03814a3ce41d3c06a64b4fa3060f8d9e86498c37ab68420dc2cd",
+    "src/backend/undorebasecompact.rs": "4b21304b43651466359217ebdcbada687731e3d0dad30c39dfbdc177c235c4fd",
+    "src/backend/undorebasepairs.rs": "918c5f121b557074c1596d88d207c2cb683de767333b134581b434d1c9da5ac3",
+    "src/backend/undorebasepath.rs": "4e03c4baadc28fa3d9053321742a3f5692763658639f337212f1dff1ba198fa3",
+    "src/backend/undorebasepath_ops.rs": "25d7b5664123ad557be0dd412cbc5a93e92fbf7dfc214bc258f93aa9b5bac8c9",
+    "src/backend/undorebasestep.rs": "bf8a0ccf154172cd3dea07c28b83cc4d80bd5e47714e1c88d7dce8db3178049a",
+    "src/backend/undorebasesym.rs": "3809597afd7ca64cc0e09b72609d9575504bbd8caa9388f8eef4f26a7edc82b6",
+    "src/backend/undorebasetrie.rs": "8334528b129c2ce7c895cdd3428bbd6767280f4b4c5fc8b4c5778e669b330f71",
+    "src/backend/undorebasetrie_map.rs": "9db6e9fcc8a935ad83e629bb5b9ec7d95e5ba62c0e8e501294790434ddca482c",
+    "src/backend/undorebasetrie_ops.rs": "454730cff2f31ba1e54d61acd1754e5572c1d5eb4f7805f534b6fea5b784cc66",
+    "src/backend/undorebasewalk.rs": "24ff463cb773e7212b6528f5ce857d995a7027916478e87d060ace5f2ea0cebe",
+    "src/backend/undorebasewalk_json.rs": "fe635b6284ad10221a277bdd0c9576e42d9da888a483cc84fc5cd6ce540bb71b",
     "src/backend/undoreverse.rs": "1d661ee85a99a664041b5e6d924fa89c207443526bdb9c58e6d2f8a297dbf68d",
     "src/backend/undorules.rs": "858ec9cac0d92145325d05fdc791a6d6e413fc802b8d90bbbaf69091de378f49",
-    "src/backend/undoscan.rs": "728712788826e041fcc4d264c8bcaf9d4d9bd1fee4e3f3148bdbc2475948d37c",
+    "src/backend/undoscan.rs": "0b73de31e44983dd2f2c91ff0d4c94462752f0a8cc2efe5ec94a97f64e038bff",
+    "src/backend/undoscan_schema.rs": "92c4884675917e06e1e6422ded5f2a576588a6589676a930f7797d3cd7b89342",
     "src/backend/undoscope.rs": "218bef285056e4eef38d503298b5d36bf043979a7bcc5bb916a25acbfc98b473",
     "src/backend/undoshape.rs": "8909e083db8c51d2ef35b4d43a76d65de00e8f391059e507a737b918b43755f4",
-    "src/backend/undoshare.rs": "3e1a7ebc592dcfbd8808f845d4148a71f21438c01cf4367ce945f9eb31a4247c",
-    "src/backend/undosharelock.rs": "355a43e774eeeadebc3a341fe6c56d72c75b9c215bce3ec70cf763892a0096ae",
-    "src/backend/undoshareredo.rs": "ac849e4b12442985adb392b96aa79df981d8f785f2d5eb1cf71fc590432b8e26",
-    "src/backend/undostage.rs": "4d2186570f05c83ad56d3985d6f3cabe0bd8d4e4a2bdc2bdfb9907bd7b942f16",
+    "src/backend/undoshare.rs": "31e92c053910b7983ffaee2bc0e6730560a6e7ac88140176b9d916ddf0563ccc",
+    "src/backend/undoshareio.rs": "1e945ca5789d9ab150bb6549e0d671ee3fdf89c748b1b067440664dba60014d1",
+    "src/backend/undosharelock.rs": "fd1d14e5882e3d9da727597320e481974efe1e95fd718595c4084f43d67797ae",
+    "src/backend/undoshareredo.rs": "485c97e2bce7d79525c43645e824d909d7a769bc7c882eb7f5ebdc6c1d0d7aaa",
+    "src/backend/undoshareredo_slice.rs": "a83023d32a9b1c8ce9fec6f1ef233841c4df65c1095d47dd2543d23310045173",
+    "src/backend/undostage.rs": "af77b5afe330acc6dd83ed202be9267f53c391dee9d1dcc857f824f24cc23d52",
+    "src/backend/undostage_piece.rs": "52e724540cb094abe62e3fa7065efb48c929aeb23d30d39ab5e8aa18017c030a",
     "src/backend/undosteps.rs": "6a84ffd15eaf53f7879fc24e6f3d96465ef230c64700b7d3897296c82a133b4c",
     "src/backend/undowork.rs": "6031126b8417019ee9675db4a20d9e26b17e34c4d662140644bcd252a5baed24",
     "src/backend/unheld.rs": "e2dc4c20170c66b750bb3776066aa530e97093e06cf94d5f4ffe2ef21a97202c",
@@ -321136,7 +321448,7 @@
     "src/launchargs.rs": "40831d17fc2da1aa5043bb25fbba3049e759f734fcd6bb00eb202eef9c974a02",
     "src/launcher/mod.rs": "7068625788f93dff5a0e078350d5004caab8c78dd4c5fdcd0e9b118dd7fcaaa2",
     "src/launcher/prewarm.rs": "0f17dec6fadddbbda82221442c3527487ce43cfd5dfb1a7141afaec3af98a893",
-    "src/lib.rs": "7681c081413c52ad9602f3d793df9c9805172626d60f1f3bee1dbcb83f61dcd6",
+    "src/lib.rs": "c1fd7011e41f9781d8dc2d7989fcd1eaad173a8cba3d04734317826e5fc18859",
     "src/main.rs": "c3f7b88c606fc4b5b74e13f7aef737647416ac5a9f30a67670b7213ed5cce5d2",
     "src/mcp/batch.rs": "176d7b8807c6e0f18cd01f2ea83c1c026f35c0bacee85b83a0436877fb2d4853",
     "src/mcp/bridge.rs": "4190d7cf37677d1a8ac33774dd3c0d5ce0173273f9adce5b45fea257dffcf3fb",
@@ -321151,7 +321463,9 @@
     "src/mount_table_resolve.rs": "d88d3f704d0d0b4ad4f6a62ed5bcd2f6273b61eee0a1ca09bb3384a5d9dd2529",
     "src/mount_table_watch.rs": "63dc08dc5550aac039002465ac91bcb5610e88531bb25d0bcce3133214c72068",
     "src/oflags.rs": "4cd11587f4151bc2b4b37c6839bfe52c6aab190d83c7736dd7fd2bf4fe735ca0",
-    "src/omarchydock.rs": "73d41133a2d362fc42fe8cbda7378df9ae8bad5bf39c5651ffb2e3bd823b08c2",
+    "src/omarchydock.rs": "98b88e9c30ca9f2b4de20003464d48a68ceccb4d02432a65038a9f57897df216",
+    "src/omarchydock_probe.rs": "2ff590818c2be9b18d7638df8b862141f963410fc1bbeb1df13a819d051f3700",
+    "src/omarchydock_record.rs": "b4b695ad78ca698c78a2d97c17cdb728e7d693aaa58cf12510222c1cda41a444",
     "src/omarchyicons.rs": "3f9745fd1ad153acb2f533a9dc21136d86b328e62cc98ad8cd8d3dd6ffc653e0",
     "src/omarchyicons_plan.rs": "5bf9f68a9c3dfd3be041dd6d43c2de8c69a8648307c6e4fe15734a79e4d2f9f8",
     "src/omarchyicons_state.rs": "794af24c7b84c8d896df2ca61abf984119267330e0f4b630d809cf293987d0ba",
@@ -322414,13 +322728,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "5eeac86ca67b5d279dad80fb343c3066d5a9edf6",
-  "source_sha": "5eeac86ca67b5d279dad80fb343c3066d5a9edf6",
+  "source_ref_sha": "b47d3eea46d50c4d5a89537167ea181d0dbf372e",
+  "source_sha": "b47d3eea46d50c4d5a89537167ea181d0dbf372e",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1444,
-      "missing_literal_candidates": 7195,
-      "source_files": 1606
+      "missing_literal_candidates": 7223,
+      "source_files": 1629
     },
     "generated/tooling": {
       "keys_with_occurrences": 233,
@@ -322428,9 +322742,9 @@
       "source_files": 184
     },
     "gui": {
-      "keys_with_occurrences": 866,
+      "keys_with_occurrences": 867,
       "missing_literal_candidates": 3261,
-      "source_files": 1706
+      "source_files": 1709
     },
     "qml-reference": {
       "keys_with_occurrences": 0,

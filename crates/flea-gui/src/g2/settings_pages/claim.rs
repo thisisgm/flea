@@ -6,11 +6,16 @@ use flea::ui_logic_settings_pages::{
 };
 
 pub const DESKTOP: &str = "com.thisisgm.flea.desktop";
+const READ_PACKAGED: u8 = 1;
+const READ_HANDLERS: u8 = 2;
+
 #[derive(Clone, Default)]
 pub struct Claim {
     pub handler: String,
     /// The queried `x-scheme-handler/trash` desktop id, read beside `handler`.
     pub trash_handler: String,
+    /// True when Omarchy's dock still pins a default file manager (`folio` or `org.gnome.Nautilus`).
+    pub dock_default_unclaimed: bool,
     /// What the handler's desktop entry calls itself, read beside it off the UI thread.
     pub name: String,
     pub packaged: bool,
@@ -18,6 +23,8 @@ pub struct Claim {
     pub claiming: bool,
     pub note: Option<(Text, Role)>,
     pub revision: u64,
+    pub read_generation: u64,
+    pub read_pending: u8,
     pub probed: bool,
     pub udiskie: Udiskie,
 }
@@ -96,16 +103,70 @@ impl Udiskie {
 }
 
 impl Claim {
+    /// Starts a fresh About read without advancing the action revision, so an in-flight claim can still land.
+    pub fn begin_read(&mut self) -> u64 {
+        self.read_generation = self.read_generation.wrapping_add(1);
+        self.read_pending = READ_PACKAGED | READ_HANDLERS;
+        self.read_generation
+    }
+    pub fn read_pending(&self) -> bool {
+        self.read_pending != 0
+    }
+    pub fn packaged_pending(&self) -> bool {
+        self.read_pending & READ_PACKAGED != 0
+    }
+    pub fn inert(&self) -> bool {
+        self.running || !self.packaged || self.read_pending()
+    }
+    pub fn apply_packaged(&mut self, generation: u64, revision: u64, packaged: bool) -> bool {
+        if self.running || self.read_generation != generation || self.revision != revision {
+            return false;
+        }
+        self.packaged = packaged;
+        self.probed = true;
+        self.read_pending &= !READ_PACKAGED;
+        true
+    }
+    pub fn apply_handlers(
+        &mut self,
+        generation: u64,
+        revision: u64,
+        handler: String,
+        trash_handler: String,
+        dock_default_unclaimed: bool,
+        name: String,
+    ) -> bool {
+        if self.running || self.read_generation != generation || self.revision != revision {
+            return false;
+        }
+        self.handler = handler;
+        self.trash_handler = trash_handler;
+        self.dock_default_unclaimed = dock_default_unclaimed;
+        self.name = name;
+        self.read_pending &= !READ_HANDLERS;
+        true
+    }
     /// Takes a finished default run, keeping the drive switch as it stands now rather than as the run's copy held it.
     /// The new revision drops a handler read begun before the run landed.
-    pub fn land(&mut self, done: Claim) {
+    /// Returns true when an About reopen superseded the run's snapshot and a fresh read must now run.
+    pub fn land(&mut self, done: Claim) -> bool {
         let udiskie = std::mem::take(&mut self.udiskie);
         let revision = self.revision.wrapping_add(1);
+        let read_generation = self.read_generation;
+        let superseded = read_generation != done.read_generation;
+        let read_pending = if superseded {
+            READ_PACKAGED | READ_HANDLERS
+        } else {
+            0
+        };
         *self = Claim {
             udiskie,
             revision,
+            read_generation,
+            read_pending,
             ..done
         };
+        superseded
     }
     /// The file manager as About shows it: by its own name, or by its id until one is read.
     pub fn shown(&self) -> String {
@@ -115,12 +176,12 @@ impl Claim {
             self.name.clone()
         }
     }
-    /// True only when Flea owns both `inode/directory` and `x-scheme-handler/trash`.
+    /// True only when Flea owns `inode/directory`, `x-scheme-handler/trash`, and no default dock pin remains.
     pub fn claimed(&self) -> bool {
-        self.handler == DESKTOP && self.trash_handler == DESKTOP
+        self.handler == DESKTOP && self.trash_handler == DESKTOP && !self.dock_default_unclaimed
     }
     pub fn start(&mut self) -> Option<bool> {
-        if self.running || !self.packaged {
+        if self.inert() {
             return None;
         }
         self.revision += 1;
@@ -140,7 +201,7 @@ impl Claim {
         let mut out = vec![Row {
             id: "makeDefault".into(),
             on: self.claimed(),
-            inert: self.running || !self.packaged,
+            inert: self.inert(),
             ..Row::new(Kind::Check, Text::Key("settings.default.label"))
         }];
         let note = self.note.clone().or_else(|| {

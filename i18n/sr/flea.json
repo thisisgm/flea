@@ -2126,6 +2126,7 @@
     "other": "Пронађено %1 · прегледање још траје · дељени ресурси су прескочени"
   },
   "search.nothing_matches": "Ништа не одговара упиту %1",
+  "search.clear": "Обриши претрагу",
   "search.scope.contents_everywhere": "садржај свуда",
   "search.scope.contents_in": "садржај у %1",
   "search.scope.everywhere": "свуда",

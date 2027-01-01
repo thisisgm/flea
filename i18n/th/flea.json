@@ -1956,6 +1956,7 @@
     "other": "พบ %1 รายการ · ยังสแกนอยู่ · ข้ามพื้นที่แชร์"
   },
   "search.nothing_matches": "ไม่มีรายการตรงกับ %1",
+  "search.clear": "ล้างการค้นหา",
   "search.scope.contents_everywhere": "เนื้อหาทุกที่",
   "search.scope.contents_in": "เนื้อหาใน %1",
   "search.scope.everywhere": "ทุกที่",

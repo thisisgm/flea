@@ -2084,6 +2084,7 @@
     "two": "⁨%1⁩ נמצאו · עדיין סורק · שיתופים דולגו"
   },
   "search.nothing_matches": "אין התאמה ל-⁨%1⁩",
+  "search.clear": "ניקוי החיפוש",
   "search.scope.contents_everywhere": "תוכן בכל מקום",
   "search.scope.contents_in": "תוכן ב-⁨%1⁩",
   "search.scope.everywhere": "בכל מקום",

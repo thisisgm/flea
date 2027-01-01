@@ -2211,6 +2211,7 @@
     "other": "Найдено: %1 · поиск продолжается · сетевые ресурсы пропущены"
   },
   "search.nothing_matches": "Нет совпадений для %1",
+  "search.clear": "Очистить поиск",
   "search.scope.contents_everywhere": "содержимое везде",
   "search.scope.contents_in": "содержимое в %1",
   "search.scope.everywhere": "везде",

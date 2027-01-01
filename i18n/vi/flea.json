@@ -1956,6 +1956,7 @@
     "other": "Tìm thấy %1 · vẫn đang quét · đã bỏ qua tài nguyên chia sẻ"
   },
   "search.nothing_matches": "Không có mục khớp với %1",
+  "search.clear": "Xóa tìm kiếm",
   "search.scope.contents_everywhere": "nội dung ở mọi nơi",
   "search.scope.contents_in": "nội dung trong %1",
   "search.scope.everywhere": "mọi nơi",

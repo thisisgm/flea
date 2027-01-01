@@ -111,6 +111,33 @@ fn empty_search_paints_its_own_focus_outline_only(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn head_icons_show_tooltips_below_their_controls(cx: &mut TestAppContext) {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
+        let view = SettingsView::new(panel("{}"), cx);
+        window.activate_window();
+        view
+    });
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    draw(&mut cx);
+    for (part, selector) in [
+        ("search-toggle", "flea-tip Find"),
+        ("close", "flea-tip Close"),
+    ] {
+        let control = view.read_with(&cx, |view, _| view.probe.bounds(part).unwrap());
+        cx.simulate_mouse_move(control.center(), None, Modifiers::none());
+        cx.advance_clock(std::time::Duration::from_millis(700));
+        draw(&mut cx);
+        let tip = cx
+            .debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{part} shows {selector}"));
+        assert!(
+            tip.top() >= control.bottom() && tip.top() <= control.bottom() + px(4.),
+            "{part}: {tip:?} is below {control:?}"
+        );
+    }
+}
+
+#[gpui::test]
 fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppContext) {
     let (view, mut cx) = cx.add_window_view(|window, cx| {
         let mut view = SettingsView::new(panel("{}"), cx);

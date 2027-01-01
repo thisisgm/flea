@@ -2000,6 +2000,7 @@
     "other": "Βρέθηκαν %1 · η σάρωση συνεχίζεται · παραλείφθηκαν οι κοινόχρηστοι πόροι"
   },
   "search.nothing_matches": "Καμία αντιστοιχία για %1",
+  "search.clear": "Εκκαθάριση αναζήτησης",
   "search.scope.contents_everywhere": "περιεχόμενο παντού",
   "search.scope.contents_in": "περιεχόμενο στο %1",
   "search.scope.everywhere": "παντού",

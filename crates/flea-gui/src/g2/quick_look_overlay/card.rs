@@ -31,6 +31,7 @@ impl Render for QuickLook {
         self.forget_painted_bounds();
         self.drop_retired(window);
         if !self.visible() {
+            self.clear_close_chip_hover();
             return div().into_any_element();
         }
         let scale =
@@ -90,14 +91,22 @@ impl Render for QuickLook {
             Shield::new(card, self.band, ground, on_pointer)
                 .dragging(self.scroll.drag.is_some() || self.scroll.pan.is_some()),
         );
+        let visible_surface = show_subject && !waiting;
+        if !visible_surface {
+            self.clear_close_chip_hover();
+        }
         // A mounted view lays out unseen while held back, so it can ask for its first screen before the reveal.
         if show_subject || self.has_doc() {
-            let surface = self.surface(card, None, &look, window, cx);
+            let (surface, floating_close) =
+                self.render_surface(card, None, visible_surface, &look, window, cx);
+            if visible_surface && !floating_close {
+                self.clear_close_chip_hover();
+            }
             overlay = overlay.child(
                 div()
                     .absolute()
                     .size_full()
-                    .when(!show_subject || waiting, |layer| layer.invisible())
+                    .when(!visible_surface, |layer| layer.invisible())
                     .child(surface),
             );
         }
@@ -160,6 +169,18 @@ impl QuickLook {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.render_surface(card, raster, false, look, window, cx).0
+    }
+
+    fn render_surface(
+        &mut self,
+        card: Bounds<Pixels>,
+        raster: Option<super::RasterState>,
+        visible_close: bool,
+        look: &Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, bool) {
         let s = self.scale;
         let (w, h) = (
             f64::from(f32::from(card.size.width)),
@@ -181,6 +202,8 @@ impl QuickLook {
         let subject = self.subject.as_ref().expect("an open card has a subject");
         // A refused or unreadable host-decoded picture shows the kind's can't-show card, never img(path).
         let shown = self.shown_body(subject, raster.refusal, cx);
+        let floating_close =
+            visible_close && !is_held && self.surface_has_floating_close(shown.as_ref());
         let framed =
             shown.framed(cx) || (self.name_bar.is_shown() && shown.picture_path().is_some());
         let look = &look.on_ground(framed, window, cx);
@@ -269,7 +292,7 @@ impl QuickLook {
             }
             Body::Image { .. } | Body::Link { .. } | Body::Raw { .. } => {
                 let mut parts = self.picture_parts(subject, w, h, &raster, frame, look, cx);
-                if self.expanded && !is_held && !self.picture_has_bar(shown.as_ref()) {
+                if floating_close {
                     parts.push(self.expanded_image_close(look, cx));
                 }
                 parts
@@ -352,13 +375,16 @@ impl QuickLook {
             .then(|| self.info_card(subject, &shown, card, window.viewport_size(), look, cx))
             .flatten()
         {
-            return div()
-                .absolute()
-                .size_full()
-                .child(surface)
-                .child(info)
-                .into_any_element();
+            return (
+                div()
+                    .absolute()
+                    .size_full()
+                    .child(surface)
+                    .child(info)
+                    .into_any_element(),
+                floating_close,
+            );
         }
-        surface.into_any_element()
+        (surface.into_any_element(), floating_close)
     }
 }

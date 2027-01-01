@@ -2000,6 +2000,7 @@
     "other": "%1 ang nahanap · nagsa-scan pa · nilaktawan ang mga share"
   },
   "search.nothing_matches": "Walang tumutugma sa %1",
+  "search.clear": "Linisin ang paghahanap",
   "search.scope.contents_everywhere": "nilalaman saanman",
   "search.scope.contents_in": "nilalaman sa %1",
   "search.scope.everywhere": "saanman",

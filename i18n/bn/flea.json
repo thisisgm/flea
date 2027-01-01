@@ -2041,6 +2041,7 @@
     "other": "%1টি পাওয়া গেছে · এখনো স্ক্যান হচ্ছে · শেয়ার এড়ানো হয়েছে"
   },
   "search.nothing_matches": "%1-এর সঙ্গে কিছু মেলে না",
+  "search.clear": "অনুসন্ধান খালি করুন",
   "search.scope.contents_everywhere": "সবখানে বিষয়বস্তু",
   "search.scope.contents_in": "%1-এ বিষয়বস্তু",
   "search.scope.everywhere": "সবখানে",
