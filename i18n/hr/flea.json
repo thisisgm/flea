@@ -2084,6 +2084,7 @@
     "other": "%1 pronađeno · pregledavanje još traje · dijeljeni resursi preskočeni"
   },
   "search.nothing_matches": "Nema podudaranja za %1",
+  "search.clear": "Očisti pretragu",
   "search.scope.contents_everywhere": "sadržaj posvuda",
   "search.scope.contents_in": "sadržaj u %1",
   "search.scope.everywhere": "posvuda",

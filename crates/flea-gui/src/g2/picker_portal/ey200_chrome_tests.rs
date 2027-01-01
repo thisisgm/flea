@@ -33,6 +33,35 @@ fn ey200_chooser_up_held_past_the_long_press_interval_stays(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn every_chooser_toolbar_button_shows_its_action_tooltip(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
+    f.listing.say(Line::Reply(
+        r#"{"t":"listed","n":0,"path":"/d/sub"}"#.into(),
+    ));
+    f.cx.run_until_parked_with_frame();
+    for (id, label, selector) in [
+        ("picker-back", "Back", "flea-tip Back"),
+        ("picker-up", "Parent folder", "flea-tip Parent folder"),
+        ("picker-search", "Find", "flea-tip Find"),
+        ("picker-filter", "Filter", "flea-tip Filter"),
+        ("picker-list", "List view", "flea-tip List view"),
+        ("picker-grid-view", "Grid view", "flea-tip Grid view"),
+    ] {
+        let control = f.cx.debug_bounds(id).unwrap();
+        f.cx.simulate_mouse_move(control.center(), None, Modifiers::none());
+        f.cx.advance_clock(Duration::from_millis(700));
+        f.cx.run_until_parked_with_frame();
+        let tip =
+            f.cx.debug_bounds(selector)
+                .unwrap_or_else(|| panic!("{id} shows {label}"));
+        assert!(
+            tip.top() >= control.bottom() && tip.top() <= control.bottom() + gpui::px(4.),
+            "{id}: {tip:?} is below {control:?}"
+        );
+    }
+}
+
+#[gpui::test]
 fn search_and_filter_fit_before_view_switches(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
     f.listing.say(Line::Reply(

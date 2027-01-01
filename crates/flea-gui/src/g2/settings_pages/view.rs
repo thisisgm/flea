@@ -360,7 +360,13 @@ impl Render for SettingsView {
                 .border_1()
                 .border_color(ink.muted_frame)
                 .rounded(px(corner))
-                .child(self.head(&ink, card_w, window, cx))
+                .child(self.head(
+                    &ink,
+                    card_w,
+                    dimmed || self.choice_menu.opened(),
+                    window,
+                    cx,
+                ))
                 .child(
                     div()
                         .flex()

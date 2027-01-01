@@ -2126,6 +2126,7 @@
     "other": "Nájdené %1 · stále sa prehľadáva · zdieľané priečinky preskočené"
   },
   "search.nothing_matches": "Nič nezodpovedá %1",
+  "search.clear": "Vymazať hľadanie",
   "search.scope.contents_everywhere": "obsah všade",
   "search.scope.contents_in": "obsah v %1",
   "search.scope.everywhere": "všade",

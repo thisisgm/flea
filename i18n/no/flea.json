@@ -2000,6 +2000,7 @@
     "other": "%1 funnet · søker fortsatt · delinger hoppet over"
   },
   "search.nothing_matches": "Ingen treff for %1",
+  "search.clear": "Tøm søk",
   "search.scope.contents_everywhere": "innhold overalt",
   "search.scope.contents_in": "innhold i %1",
   "search.scope.everywhere": "overalt",

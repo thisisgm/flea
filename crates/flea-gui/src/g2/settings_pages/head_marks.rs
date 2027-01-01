@@ -14,6 +14,7 @@ impl SettingsView {
         ink: &Ink,
         button: Pixels,
         glyph: f32,
+        dimmed: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         // A search looks through every section, so its pane keeps the mark Settings itself wears.
@@ -55,6 +56,7 @@ impl SettingsView {
             .role(gpui::Role::Button)
             .aria_label(self.panel.catalog.tr("plugins.back.label"))
             .size(button)
+            .relative()
             .flex_none()
             .flex()
             .items_center()
@@ -64,18 +66,22 @@ impl SettingsView {
             self.panel.facts.corner,
             colors.control_ink,
             (colors.hover_fill, colors.hover_ink),
-        )
-        .child(inherited_mark(chevron, glyph))
-        .on_click(cx.listener(|view, _, window, cx| {
-            if view.editor.retired {
-                return;
-            }
-            if let Some(plugins) = view.plugins.clone() {
-                view.panel.side = super::Side::Pane;
-                plugins.update(cx, |plugins, cx| plugins.back(window, cx));
-                cx.notify();
-            }
-        }));
+        );
+        let back = back
+            .when(!dimmed, |back| {
+                crate::controls::tooltip(back, self.panel.catalog.tr("plugins.back.label"))
+            })
+            .child(inherited_mark(chevron, glyph))
+            .on_click(cx.listener(|view, _, window, cx| {
+                if view.editor.retired {
+                    return;
+                }
+                if let Some(plugins) = view.plugins.clone() {
+                    view.panel.side = super::Side::Pane;
+                    plugins.update(cx, |plugins, cx| plugins.back(window, cx));
+                    cx.notify();
+                }
+            }));
         vec![
             back.into_any_element(),
             slot("plugin", page.into_any_element()),

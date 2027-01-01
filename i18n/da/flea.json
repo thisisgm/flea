@@ -2000,6 +2000,7 @@
     "other": "%1 fundet · undersøger stadig · delinger sprunget over"
   },
   "search.nothing_matches": "Intet matcher %1",
+  "search.clear": "Ryd søgning",
   "search.scope.contents_everywhere": "indhold overalt",
   "search.scope.contents_in": "indhold i %1",
   "search.scope.everywhere": "overalt",

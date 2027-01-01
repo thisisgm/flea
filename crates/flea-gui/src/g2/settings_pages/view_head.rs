@@ -27,6 +27,7 @@ impl SettingsView {
         &self,
         ink: &Ink,
         card_w: f32,
+        dimmed: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -36,6 +37,7 @@ impl SettingsView {
         let colors = ink.controls;
         let button = |base: gpui::Stateful<Div>, mark_ink| {
             let base = base
+                .relative()
                 .size(size)
                 .flex_none()
                 .flex()
@@ -57,7 +59,7 @@ impl SettingsView {
                 |plugin| plugin.read(cx).page().title(),
             );
         let esc_text = self.panel.catalog.tr("card.esc");
-        let marks = self.head_marks(ink, size, glyph, cx);
+        let marks = self.head_marks(ink, size, glyph, dimmed, cx);
         let marks_w = if marks.len() > 1 {
             f32::from(size) + s.of(g::GAP) + glyph
         } else {
@@ -107,12 +109,13 @@ impl SettingsView {
             )
             .child({
                 let searching = self.panel.query.is_some();
+                let search_label = self.panel.catalog.tr("keys.action.search");
                 button(
                     self.probe
                         .attach(div(), "search-toggle")
                         .id("settings-search")
                         .role(gpui::Role::Button)
-                        .aria_label(self.panel.catalog.tr("keys.action.search"))
+                        .aria_label(search_label.clone())
                         .aria_selected(searching),
                     if searching {
                         ink.foreground
@@ -120,6 +123,9 @@ impl SettingsView {
                         ink.muted_frame
                     },
                 )
+                .when(!dimmed, |control| {
+                    crate::controls::tooltip(control, search_label)
+                })
                 .child(inherited_mark("search", glyph))
                 .on_click(cx.listener(|view, _, window, cx| {
                     if !view.editor.retired {
@@ -142,23 +148,27 @@ impl SettingsView {
                         .child(SharedString::from(esc_text)),
                 )
             })
-            .child(
+            .child({
+                let close_label = self.panel.catalog.tr("card.close");
                 button(
                     self.probe
                         .attach(div(), "close")
                         .id("settings-close")
                         .role(gpui::Role::Button)
-                        .aria_label(self.panel.catalog.tr("card.close")),
+                        .aria_label(close_label.clone()),
                     colors.control_ink,
                 )
+                .when(!dimmed, |control| {
+                    crate::controls::tooltip(control, close_label)
+                })
                 .child(inherited_mark("x", glyph))
                 .on_click(cx.listener(|view, _, _, cx| {
                     if !view.editor.retired {
                         view.panel.requests.push(Request::Close);
                         view.flush(cx);
                     }
-                })),
-            )
+                }))
+            })
     }
 }
 
@@ -271,6 +281,7 @@ impl SettingsView {
                 div()
                     .absolute()
                     .size_full()
+                    .occlude()
                     .flex()
                     .items_center()
                     .justify_center()

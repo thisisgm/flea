@@ -41,16 +41,19 @@ impl SheetView {
             .items_center()
             .gap(px(if palette { 2. } else { 10. }))
             .child(self.corner_hint(window, ink))
-            .child(
-                div()
+            .child({
+                let label = self.sheet.catalog.tr("card.close");
+                let close = div()
                     .id("sheet-close")
                     .role(gpui::Role::Button)
-                    .aria_label(self.sheet.catalog.tr("card.close"))
+                    .aria_label(label.clone())
                     .debug_selector(|| "sheet-close".into())
+                    .relative()
                     .size(px(if palette { HIT_MIN * scale } else { TITLE_H }))
                     .flex()
                     .items_center()
-                    .justify_center()
+                    .justify_center();
+                crate::controls::tooltip(close, label)
                     .child(mark("x", mark_size, ink.foreground).when(palette, |icon| {
                         // The SVG's visible stroke ends at about 81% of its view box.
                         icon.ml_auto().mr(px(-(mark_size * 0.19).round()))
@@ -58,8 +61,8 @@ impl SheetView {
                     .on_click(cx.listener(|view, _, _, cx| {
                         view.sheet.requests.push(Request::Close);
                         view.flush(cx);
-                    })),
-            )
+                    }))
+            })
     }
 
     /// What the corner reads: the held modifiers or looked-up chord; at rest the key that opens the search; while

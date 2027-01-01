@@ -2041,6 +2041,7 @@
     "other": "%1 ta topildi · tekshirish davom etmoqda · umumiy resurslar oʻtkazib yuborildi"
   },
   "search.nothing_matches": "%1 ga mos hech narsa yoʻq",
+  "search.clear": "Qidiruvni tozalash",
   "search.scope.contents_everywhere": "hamma joydagi tarkib",
   "search.scope.contents_in": "%1 ichidagi tarkib",
   "search.scope.everywhere": "hamma joyda",

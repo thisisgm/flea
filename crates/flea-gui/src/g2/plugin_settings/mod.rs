@@ -47,6 +47,8 @@ mod recipe_tests;
 #[cfg(test)]
 mod scroll_tests;
 #[cfg(test)]
+mod tooltip_tests;
+#[cfg(test)]
 mod view_tests;
 
 #[cfg(test)]

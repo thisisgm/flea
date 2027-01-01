@@ -132,6 +132,8 @@ mod tag_name_click_tests;
 mod tests;
 #[cfg(test)]
 mod tiny_window_tests;
+#[cfg(test)]
+mod tooltip_polish_tests;
 pub mod view;
 mod view_head;
 #[cfg(test)]

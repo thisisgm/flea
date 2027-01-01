@@ -2084,6 +2084,7 @@
     "other": "%1 găsite · scanarea continuă · resurse partajate omise"
   },
   "search.nothing_matches": "Nimic nu corespunde căutării %1",
+  "search.clear": "Golește căutarea",
   "search.scope.contents_everywhere": "conținut peste tot",
   "search.scope.contents_in": "conținut în %1",
   "search.scope.everywhere": "peste tot",

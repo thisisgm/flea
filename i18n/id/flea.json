@@ -1764,6 +1764,7 @@
   "search.scope.contents_in": "isi di %1",
   "search.scope.contents_everywhere": "isi di mana saja",
   "search.nothing_matches": "Tidak ada yang cocok dengan %1",
+  "search.clear": "Hapus pencarian",
   "status.host.selected_count": {
     "other": "%1 dipilih"
   },

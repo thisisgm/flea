@@ -2000,6 +2000,7 @@
     "other": "%1 fundust · skanna enn · samnýtingum sleppt"
   },
   "search.nothing_matches": "Ekkert samsvarar %1",
+  "search.clear": "Hreinsa leit",
   "search.scope.contents_everywhere": "innihald alls staðar",
   "search.scope.contents_in": "innihald í %1",
   "search.scope.everywhere": "alls staðar",

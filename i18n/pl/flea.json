@@ -2168,6 +2168,7 @@
     "other": "Znaleziono %1 · trwa skanowanie · pominięto udziały"
   },
   "search.nothing_matches": "Nic nie pasuje do %1",
+  "search.clear": "Wyczyść wyszukiwanie",
   "search.scope.contents_everywhere": "zawartość wszędzie",
   "search.scope.contents_in": "zawartość w %1",
   "search.scope.everywhere": "wszędzie",

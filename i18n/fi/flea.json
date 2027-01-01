@@ -2000,6 +2000,7 @@
     "other": "%1 löytynyt · tutkitaan vielä · verkkojaot ohitettu"
   },
   "search.nothing_matches": "Ei osumia hakuun %1",
+  "search.clear": "Tyhjennä haku",
   "search.scope.contents_everywhere": "sisältö kaikkialta",
   "search.scope.contents_in": "sisältö kohteesta %1",
   "search.scope.everywhere": "kaikkialta",
