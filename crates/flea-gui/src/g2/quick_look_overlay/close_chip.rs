@@ -68,29 +68,31 @@ impl QuickLook {
             .hover(move |s| s.bg(hover))
             .active(move |s| s.bg(press))
             .when(self.pressed == Some(Hit::Close), |slot| slot.bg(press));
+        let label = self.i18n.tr("preview.close");
         let slot = accessible_control(
             slot,
             Some(Hit::Close),
-            self.i18n.tr("preview.close"),
+            label.clone(),
             focused,
             None,
             self,
             cx,
-        )
-        .child(mark(Glyph::Close, icon, look.foreground))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|ql, _, _, cx| {
-                ql.chrome_armed = ql.chrome_visible(Hit::Close);
-                if !ql.chrome_armed {
-                    return;
-                }
-                ql.pressed = Some(Hit::Close);
-                cx.stop_propagation();
-                cx.notify();
-            }),
-        )
-        .on_click(cx.listener(click(Hit::Close)));
+        );
+        let slot = crate::controls::tooltip(slot, "ql-expanded-close", label)
+            .child(mark(Glyph::Close, icon, look.foreground))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|ql, _, _, cx| {
+                    ql.chrome_armed = ql.chrome_visible(Hit::Close);
+                    if !ql.chrome_armed {
+                        return;
+                    }
+                    ql.pressed = Some(Hit::Close);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+            .on_click(cx.listener(click(Hit::Close)));
         super::observations::close_slot(slot, &self.observations).into_any_element()
     }
 

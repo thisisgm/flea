@@ -252,8 +252,10 @@ pub(crate) fn password_eye_ink(colors: Colors, resting: Hsla, focused: bool) -> 
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn password_eye(
     id: impl Into<gpui::ElementId>,
+    key: impl Into<String>,
     label: String,
     size: Pixels,
     colors: Colors,
@@ -270,7 +272,12 @@ pub(crate) fn password_eye(
         .items_center()
         .justify_center()
         .overflow_hidden();
-    crate::accessibility::button(eye, label, None, enabled).when(focused && enabled, |eye| {
+    tooltip(
+        crate::accessibility::button(eye, label.clone(), None, enabled),
+        key,
+        label,
+    )
+    .when(focused && enabled, |eye| {
         let state = flea::ui_logic_file_ops::card::ButtonState {
             focused,
             ..Default::default()
@@ -296,6 +303,8 @@ pub(crate) use segments::{
     INLINE_MAX,
 };
 pub(crate) use slider::{paint_slider, paint_slider_parts};
+mod tooltip;
+pub(crate) use tooltip::{tip_plate, tooltip, TIP_GAP};
 
 pub(crate) fn cursor_wash(foreground: Hsla, focused: bool) -> Hsla {
     foreground.opacity(if focused { CURSOR } else { ROW_FOCUS })

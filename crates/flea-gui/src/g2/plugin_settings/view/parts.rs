@@ -246,12 +246,15 @@ impl PluginsPane {
             "plugins.step.decrease"
         };
         let label = self.page.catalog().tr_args(key, &[setting]);
-        crate::accessibility::button(button, label, None, live).on_click(cx.listener(
-            move |pane, _, _, cx| {
-                cx.stop_propagation();
-                pane.page.nudge(index, up, pane.wire.as_ref());
-                pane.after(Effect::None, cx);
-            },
-        ))
+        crate::controls::tooltip(
+            crate::accessibility::button(button, label.clone(), None, live),
+            format!("plugin-step:{index}:{up}"),
+            label,
+        )
+        .on_click(cx.listener(move |pane, _, _, cx| {
+            cx.stop_propagation();
+            pane.page.nudge(index, up, pane.wire.as_ref());
+            pane.after(Effect::None, cx);
+        }))
     }
 }

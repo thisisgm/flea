@@ -175,8 +175,20 @@ fn every_tooltip_hangs_below_the_toolbar_inside_the_window(cx: &mut TestAppConte
                 mirror(&shell, &mut cx);
             }
             let window = cx.update(|window, _| window.viewport_size());
-            for index in [11, MINIMIZE, MAXIMIZE, FULLSCREEN, CLOSE] {
-                let slot = bounds_of(&shell, &mut cx, index);
+            let drawn = controls(&shell, &mut cx);
+            for index in [
+                crate::path::chrome::PREVIEW,
+                MINIMIZE,
+                MAXIMIZE,
+                FULLSCREEN,
+                CLOSE,
+            ] {
+                assert!(
+                    drawn.iter().any(|(drawn, _)| *drawn == index),
+                    "control {index} is not drawn"
+                );
+            }
+            for (index, slot) in drawn {
                 for y in [slot.top() + px(1.), slot.center().y, slot.bottom() - px(1.)] {
                     let at = painted(&mut cx, point(slot.center().x, y));
                     cx.simulate_mouse_move(at, None, Modifiers::default());

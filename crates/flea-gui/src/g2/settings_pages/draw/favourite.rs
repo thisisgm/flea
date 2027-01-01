@@ -52,25 +52,28 @@ impl Rows<'_> {
                     .child(SharedString::from(shown)),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .child(self.grip(line, cx))
-                    .child(self.row_control(
+                div().flex().flex_none().child(self.grip(line, cx)).child(
+                    self.row_control(
                         index,
                         &row.id,
                         "remove",
-                        self.remove_button(
-                            self.plate(
-                                "settings-remove",
-                                index,
-                                "x",
-                                (colors.urgent.opacity(0.16), colors.urgent_label),
+                        crate::controls::tooltip(
+                            self.remove_button(
+                                self.plate(
+                                    "settings-remove",
+                                    index,
+                                    "x",
+                                    (colors.urgent.opacity(0.16), colors.urgent_label),
+                                )
+                                .relative(),
+                                line,
+                                cx,
                             ),
-                            line,
-                            cx,
+                            format!("settings-favourite:{}", row.id),
+                            self.view.panel.catalog.tr("places.favorite.remove"),
                         ),
-                    )),
+                    ),
+                ),
             )
     }
 

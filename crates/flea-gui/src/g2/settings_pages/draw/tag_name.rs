@@ -119,19 +119,25 @@ impl Rows<'_> {
                 "{} ({default_name})",
                 self.view.panel.catalog.tr("places.tag.reset_name")
             );
-            let plate = self.plate(
-                "settings-tag-reset",
-                Some(slot),
-                "undo",
-                (colors.hover_fill, colors.hover_ink),
-            );
-            let button = crate::accessibility::button(plate, label, None, true)
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.panel.reset_tag_name(slot);
-                    view.flush(cx);
-                    cx.stop_propagation();
-                }));
+            let plate = self
+                .plate(
+                    "settings-tag-reset",
+                    Some(slot),
+                    "undo",
+                    (colors.hover_fill, colors.hover_ink),
+                )
+                .relative();
+            let button = crate::controls::tooltip(
+                crate::accessibility::button(plate, label, None, true),
+                format!("settings-tag:{}", row.id),
+                self.view.panel.catalog.tr("places.tag.reset_name"),
+            )
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.panel.reset_tag_name(slot);
+                view.flush(cx);
+                cx.stop_propagation();
+            }));
             self.row_control(line.index, &row.id, "reset", button)
         } else {
             div()

@@ -55,6 +55,7 @@ impl SettingsView {
             .role(gpui::Role::Button)
             .aria_label(self.panel.catalog.tr("plugins.back.label"))
             .size(button)
+            .relative()
             .flex_none()
             .flex()
             .items_center()
@@ -64,6 +65,11 @@ impl SettingsView {
             self.panel.facts.corner,
             colors.control_ink,
             (colors.hover_fill, colors.hover_ink),
+        );
+        let back = crate::controls::tooltip(
+            back,
+            "settings-plugin-back",
+            self.panel.catalog.tr("plugins.back.label"),
         )
         .child(inherited_mark(chevron, glyph))
         .on_click(cx.listener(|view, _, window, cx| {

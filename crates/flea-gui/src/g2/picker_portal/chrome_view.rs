@@ -76,7 +76,11 @@ impl Render for ChromeView {
                 .flex()
                 .items_center()
                 .justify_center();
-            let mut control = crate::accessibility::button(slot, label, selected, enabled);
+            let mut control = crate::controls::tooltip(
+                crate::accessibility::button(slot, label.clone(), selected, enabled),
+                format!("picker:{id}"),
+                label,
+            );
             let mark = crate::path::mark::mark(glyph, ink, frame.clone(), index);
             if !enabled {
                 controls.push(control.child(mark));

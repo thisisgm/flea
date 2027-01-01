@@ -71,6 +71,7 @@ impl Draw<'_> {
         // DialogField's eye takes its own press, so holding it never moves the caret or the focus.
         let eye = crate::controls::password_eye(
             ("archive-eye", probe.as_ref().map_or(0, |(at, _)| *at)),
+            format!("archive-eye:{}", probe.as_ref().map_or(0, |(at, _)| *at)),
             field.eye_label.clone(),
             self.px(crate::controls::HIT_MIN),
             self.t.controls,

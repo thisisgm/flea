@@ -250,7 +250,7 @@ pub(super) fn focus_slot(
     let selector = id.clone();
     let size = state.scale.of(look::CHROME_MARK);
     let mut slot = div()
-        .id(SharedString::from(id))
+        .id(SharedString::from(id.clone()))
         .debug_selector(move || selector.clone())
         .relative()
         .w(state
@@ -267,7 +267,9 @@ pub(super) fn focus_slot(
         None => (glyph.access_key().map(|key| state.i18n.tr(key)), None),
     };
     if let Some(label) = label {
+        let tip = label.clone();
         slot = accessible_control(slot, hit, label, focused, chrome, state, cx);
+        slot = crate::controls::tooltip(slot, format!("ql:{id}"), tip);
     }
     match hit {
         Some(hit) => {

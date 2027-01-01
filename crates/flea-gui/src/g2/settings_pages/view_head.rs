@@ -36,6 +36,7 @@ impl SettingsView {
         let colors = ink.controls;
         let button = |base: gpui::Stateful<Div>, mark_ink| {
             let base = base
+                .relative()
                 .size(size)
                 .flex_none()
                 .flex()
@@ -107,18 +108,23 @@ impl SettingsView {
             )
             .child({
                 let searching = self.panel.query.is_some();
-                button(
-                    self.probe
-                        .attach(div(), "search-toggle")
-                        .id("settings-search")
-                        .role(gpui::Role::Button)
-                        .aria_label(self.panel.catalog.tr("keys.action.search"))
-                        .aria_selected(searching),
-                    if searching {
-                        ink.foreground
-                    } else {
-                        ink.muted_frame
-                    },
+                let search_label = self.panel.catalog.tr("keys.action.search");
+                crate::controls::tooltip(
+                    button(
+                        self.probe
+                            .attach(div(), "search-toggle")
+                            .id("settings-search")
+                            .role(gpui::Role::Button)
+                            .aria_label(search_label.clone())
+                            .aria_selected(searching),
+                        if searching {
+                            ink.foreground
+                        } else {
+                            ink.muted_frame
+                        },
+                    ),
+                    "settings-search",
+                    search_label,
                 )
                 .child(inherited_mark("search", glyph))
                 .on_click(cx.listener(|view, _, window, cx| {
@@ -142,14 +148,19 @@ impl SettingsView {
                         .child(SharedString::from(esc_text)),
                 )
             })
-            .child(
-                button(
-                    self.probe
-                        .attach(div(), "close")
-                        .id("settings-close")
-                        .role(gpui::Role::Button)
-                        .aria_label(self.panel.catalog.tr("card.close")),
-                    colors.control_ink,
+            .child({
+                let close_label = self.panel.catalog.tr("card.close");
+                crate::controls::tooltip(
+                    button(
+                        self.probe
+                            .attach(div(), "close")
+                            .id("settings-close")
+                            .role(gpui::Role::Button)
+                            .aria_label(close_label.clone()),
+                        colors.control_ink,
+                    ),
+                    "settings-close",
+                    close_label,
                 )
                 .child(inherited_mark("x", glyph))
                 .on_click(cx.listener(|view, _, _, cx| {
@@ -157,8 +168,8 @@ impl SettingsView {
                         view.panel.requests.push(Request::Close);
                         view.flush(cx);
                     }
-                })),
-            )
+                }))
+            })
     }
 }
 

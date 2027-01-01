@@ -1,7 +1,7 @@
 //! The toolbar button owns pointer capture, its sized mark and its focus plate.
 use super::{
-    action_label, ChromeView, Inputs, Sizes, ACTIONS, CLOSE, FULLSCREEN, GLYPHS, MAXIMIZE,
-    MINIMIZE, MODES, PREVIEW, SIDEBAR,
+    action_label, tip_plate, ChromeView, Inputs, Sizes, ACTIONS, CLOSE, FULLSCREEN, GLYPHS,
+    MAXIMIZE, MINIMIZE, MODES, PREVIEW, SIDEBAR, TIP_GAP,
 };
 use crate::path::mark::{mark_ink, mark_sized};
 use gpui::{
@@ -127,8 +127,11 @@ impl ChromeView {
             .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten())
             .or_else(|| (index == SIDEBAR).then_some(self.inputs.sidebar).flatten());
         let label = self.labels.of(index, &self.inputs);
-        let tip = (index >= MINIMIZE || index == PREVIEW).then(|| label.clone());
-        let tip = tip.filter(|_| live);
+        let tip = if index >= MINIMIZE || index == PREVIEW {
+            live.then(|| label.clone())
+        } else {
+            self.inputs.usable(index).then(|| label.clone())
+        };
         crate::accessibility::button(
             div()
                 .id(("chrome-button", index))
@@ -281,9 +284,6 @@ impl ChromeView {
     }
 }
 
-/// The space between a band and the tooltip hanging under it.
-pub(crate) const TIP_GAP: f32 = 2.;
-
 /// A toolbar button's name, hung below the whole toolbar so it never covers a mark.
 struct ButtonTip {
     words: SharedString,
@@ -292,35 +292,10 @@ struct ButtonTip {
 
 impl Render for ButtonTip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let plate = tip_plate(self.words.clone(), window, cx);
         div()
             .pt(self.drop)
-            .child(plate.debug_selector(|| "chrome-tip".into()))
+            .child(tip_plate(self.words.clone(), window, cx).debug_selector(|| "chrome-tip".into()))
     }
-}
-
-/// A button's name on the surface plate with the muted hairline frame, as the grid's name tip draws it.
-pub(crate) fn tip_plate(label: SharedString, window: &Window, cx: &gpui::App) -> gpui::Div {
-    let theme = cx
-        .try_global::<crate::palette::Theme>()
-        .copied()
-        .unwrap_or_default();
-    let face = crate::list::Typeface::for_window(window, cx);
-    let metrics = crate::list::Metrics::for_typeface(&face);
-    div()
-        .px(px(metrics.gap))
-        .py(px(metrics.edge))
-        .bg(theme.surface)
-        .border_1()
-        .border_color(theme.muted_frame)
-        .rounded(px(crate::controls::control_radius(
-            crate::compositor::corner(cx),
-            crate::controls::Radius::Small,
-        )))
-        .text_color(theme.foreground)
-        .text_size(face.caption)
-        .font_family(face.font.family)
-        .child(label)
 }
 
 #[cfg(test)]
