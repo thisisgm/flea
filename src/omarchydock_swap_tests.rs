@@ -12,6 +12,21 @@ shift
 case "$verb:$#" in
     pinned:0)
         test ! -e "$root/fail-read" || exit 23
+        if test -e "$root/block-promote"; then
+            record="$root/state/flea/default-dock.txt"
+            /bin/mv "$record" "$record.before-promote"
+            /bin/mkdir "$record"
+        fi
+        if test -e "$root/replace-record-on-read"; then
+            record="$root/state/flea/default-dock.txt"
+            /bin/mv "$record" "$record.before-promote"
+            /bin/cp "$root/replace-record-on-read" "$record"
+        fi
+        if test -e "$root/symlink-record-on-read"; then
+            record="$root/state/flea/default-dock.txt"
+            /bin/mv "$record" "$record.before-promote"
+            /bin/ln -s "$root/symlink-target" "$record"
+        fi
         printf 'read\n' >> "$root/calls"
         /bin/cat "$root/pins"
         ;;
@@ -31,6 +46,11 @@ case "$verb:$#" in
         else
             printf '%s\n' "$@" > "$root/pins.tmp"
             /bin/mv "$root/pins.tmp" "$root/pins"
+        fi
+        if test -e "$root/replace-record-on-write"; then
+            record="$root/state/flea/default-dock.txt"
+            /bin/mv "$record" "$record.before-cleanup"
+            /bin/cp "$root/replace-record-on-write" "$record"
         fi
         if test -e "$root/fail-read-after-write"; then
             : > "$root/fail-read"
@@ -67,6 +87,14 @@ impl SwapDock {
 
     pub(super) fn claim(&self) -> Result<String, String> {
         claim_with(&self.program, || Ok(self.dir()))
+    }
+
+    pub(super) fn claim_after_first_create(
+        &self,
+        hook: impl FnMut(&Path) + 'static,
+    ) -> Result<String, String> {
+        let _guard = record::on_after_create_publish(hook);
+        self.claim()
     }
 
     pub(super) fn claim_within(&self, budget: Duration) -> Result<String, String> {
@@ -292,12 +320,11 @@ fn claim_and_release_supply_omarchy_path_fallback_under_set_u() {
         let seen_file = dir.join("seen-omarchy-path");
         let helper = dir.script(
             "omarchy-dock",
-            &format!(
-                r#"#!/bin/sh
+            r#"#!/bin/sh
 set -eu
+root=${0%/*}
 test -n "$OMARCHY_PATH"
-printf '%s\n' "$OMARCHY_PATH" >> '{}'
-root=${{0%/*}}
+printf '%s\n' "$OMARCHY_PATH" >> "$root/seen-omarchy-path"
 verb=$1
 shift
 case "$verb:$#" in
@@ -306,8 +333,6 @@ case "$verb:$#" in
     *) exit 2 ;;
 esac
 "#,
-                seen_file.display()
-            ),
         );
         let mut child = Command::new(std::env::current_exe().unwrap());
         child

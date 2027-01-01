@@ -68,14 +68,18 @@ fn no_default_status(pins: &[String]) -> String {
 }
 
 fn settle_pending_record(path: &Path, pins: &[String]) -> Result<(), String> {
-    let Some(existing @ DockRecord::PendingCoPin { .. }) = read_record(path)? else {
+    let Some(existing) = read_record(path)? else {
         return Ok(());
     };
-    match reconcile_record(&existing, pins) {
+    if !matches!(existing.record, DockRecord::PendingCoPin { .. }) {
+        return Ok(());
+    }
+    match reconcile_record(&existing.record, pins) {
         Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => {
-            store_record(path, &DockRecord::Confirmed(id.to_owned()), Some(&existing))
+            store_record(path, &DockRecord::Confirmed(id.to_owned()), Some(&existing))?;
+            Ok(())
         }
-        Reconciled::Fallback(None) => remove_record(path),
+        Reconciled::Fallback(None) => remove_record(path, &existing.version),
     }
 }
 
@@ -91,7 +95,7 @@ fn claim_with_before(
     let (dir, _lock) = if default_slot(&pins).is_none() {
         let dir = record_dir()?;
         if !matches!(
-            read_record(&dir.join(RECORD))?,
+            read_record(&dir.join(RECORD))?.map(|loaded| loaded.record),
             Some(DockRecord::PendingCoPin { .. })
         ) {
             return Ok(no_default_status(&pins));
@@ -118,12 +122,13 @@ fn claim_with_before(
         return Ok(no_default_status(&pins));
     };
     let existing = read_record(&path)?;
-    let previous_id = existing
-        .as_ref()
-        .and_then(|rec| match reconcile_record(rec, &pins) {
-            Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => Some(id.to_owned()),
-            Reconciled::Fallback(None) => None,
-        });
+    let previous_id =
+        existing
+            .as_ref()
+            .and_then(|loaded| match reconcile_record(&loaded.record, &pins) {
+                Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => Some(id.to_owned()),
+                Reconciled::Fallback(None) => None,
+            });
     let had_flea = has_pin(&pins, FLEA_DOCK_ID);
     let replaced = pins[slot].clone();
     let next_pins = replace_default_pins(pins, slot);
@@ -136,14 +141,14 @@ fn claim_with_before(
     } else {
         DockRecord::Confirmed(replaced.clone())
     };
-    store_record(&path, &staged, existing.as_ref())?;
+    let staged_loaded = store_record(&path, &staged, existing.as_ref())?;
     let write = write_pins(program, &next_pins, deadline, &mut stderr_rem);
     let confirmed = checked_pins(program, "claim", deadline, &mut stderr_rem);
     if let Ok(ref live) = confirmed {
         if pins_match_normalized(live, &next_pins) {
             let final_rec = DockRecord::Confirmed(replaced.clone());
             if staged != final_rec {
-                let promote = store_record(&path, &final_rec, Some(&staged));
+                let promote = store_record(&path, &final_rec, Some(&staged_loaded));
                 write?;
                 promote?;
             } else {
@@ -160,8 +165,9 @@ fn claim_with_before(
             !had_flea && pin_count(live, FLEA_DOCK_ID) == 1 && !has_pin(live, &replaced);
         if !keep_undo {
             let restore = match previous_id {
-                Some(id) => store_record(&path, &DockRecord::Confirmed(id), Some(&staged)),
-                None => remove_record(&path),
+                Some(id) => store_record(&path, &DockRecord::Confirmed(id), Some(&staged_loaded))
+                    .map(|_| ()),
+                None => remove_record(&path, &staged_loaded.version),
             };
             return Err(match restore {
                 Ok(()) => error,
@@ -190,27 +196,26 @@ fn release_with_before(program: &Path, dir: &Path, deadline: Instant) -> Result<
         Err(e) => return Err(path_error(dir, "locked", &e)),
     };
     let path = dir.join(RECORD);
-    let Some(record) = read_record(&path)? else {
+    let Some(loaded) = read_record(&path)? else {
         return Ok(NO_RECORD.to_string());
     };
     let Some(mut pins) = read_pins(program, deadline, &mut stderr_rem)? else {
         return Ok(SKIPPED.to_string());
     };
-    let replaced = match reconcile_record(&record, &pins) {
-        Reconciled::Confirmed(id) => id.to_owned(),
-        Reconciled::Fallback(Some(prev)) => {
-            let prev = prev.to_owned();
-            let prev_rec = DockRecord::Confirmed(prev.clone());
-            store_record(&path, &prev_rec, Some(&record))?;
-            prev
+    let (replaced, active) = match reconcile_record(&loaded.record, &pins) {
+        Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => {
+            let id = id.to_owned();
+            let confirmed = DockRecord::Confirmed(id.clone());
+            let active = store_record(&path, &confirmed, Some(&loaded))?;
+            (id, active)
         }
         Reconciled::Fallback(None) => {
-            remove_record(&path)?;
+            remove_record(&path, &loaded.version)?;
             return Ok(NO_RECORD.to_string());
         }
     };
     let Some(slot) = pins.iter().position(|pin| dock_id(pin) == FLEA_DOCK_ID) else {
-        remove_record(&path)?;
+        remove_record(&path, &active.version)?;
         return Ok(format!(
             "dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned"
         ));
@@ -227,7 +232,7 @@ fn release_with_before(program: &Path, dir: &Path, deadline: Instant) -> Result<
             "dock: omarchy-dock did not restore {replaced} in place of {FLEA_DOCK_ID}"
         ));
     }
-    remove_record(&path)?;
+    remove_record(&path, &active.version)?;
     Ok(format!(
         "dock: restored {replaced} in place of {FLEA_DOCK_ID}"
     ))
@@ -348,6 +353,9 @@ fn run_before(
     Ok(Some(output.stdout))
 }
 
+#[cfg(test)]
+#[path = "omarchydock_deferred_b_tests.rs"]
+mod deferred_b_tests;
 #[cfg(test)]
 #[path = "omarchydock_deferred_tests.rs"]
 mod deferred_tests;

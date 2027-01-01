@@ -9,6 +9,11 @@ pub const DEFAULT_FILE_MANAGERS: [&str; 2] = ["folio", "org.gnome.Nautilus"];
 pub const DOCK_STDOUT_MAX: usize = 64 * 1024;
 pub const DOCK_STDERR_CAPTURE_MAX: usize = 16 * 1024;
 const SYSTEM_OMARCHY_PATH: &str = "/usr/share/omarchy";
+const PROBE_SH: &str = "/bin/sh";
+const PROBE_FALLBACK_SCRIPT: &str = "if [ -z \"${OMARCHY_PATH:-}\" ]; then \
+if [ -n \"$2\" ] && [ -d \"$2\" ]; then export OMARCHY_PATH=\"$2\"; \
+elif [ -n \"$3\" ] && [ -d \"$3\" ]; then export OMARCHY_PATH=\"$3\"; fi; fi; \
+exec \"$1\" pinned";
 
 pub fn dock_id(pin: &str) -> &str {
     pin.strip_suffix(".desktop").unwrap_or(pin)
@@ -63,14 +68,22 @@ pub fn resolve_omarchy_path_in<'a>(
         .map(Path::to_path_buf)
 }
 
+fn user_omarchy_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .map(|home| PathBuf::from(home).join(".local/share/omarchy"))
+}
+
+fn has_explicit_omarchy_path() -> bool {
+    std::env::var_os("OMARCHY_PATH").is_some_and(|val| !val.is_empty())
+}
+
 pub fn omarchy_path_fallback() -> Option<PathBuf> {
     let current = std::env::var_os("OMARCHY_PATH");
     if current.as_deref().is_some_and(|val| !val.is_empty()) {
         return None;
     }
-    let user_dir = std::env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .map(|home| PathBuf::from(home).join(".local/share/omarchy"));
+    let user_dir = user_omarchy_dir();
     let mut candidates: Vec<&Path> = Vec::with_capacity(2);
     if let Some(ref dir) = user_dir {
         candidates.push(dir.as_path());
@@ -99,14 +112,47 @@ pub fn has_unclaimed_default_pin(deadline: Instant) -> bool {
     has_unclaimed_default_pin_with(Path::new("omarchy-dock"), deadline)
 }
 
-fn spawn_probe(program: &Path) -> Option<std::process::Child> {
-    let mut cmd = dock_command(program);
-    cmd.arg("pinned")
-        .stdin(Stdio::null())
+fn spawn_probe_in(
+    program: &Path,
+    shell: &Path,
+    explicit_omarchy: bool,
+    user_dir: Option<&Path>,
+    system_dir: &Path,
+) -> Option<std::process::Child> {
+    let mut cmd = if explicit_omarchy {
+        let mut direct = dock_command_with_omarchy(program, None);
+        direct.arg("pinned");
+        direct
+    } else {
+        let mut wrapped = Command::new(shell);
+        wrapped
+            .env("LC_ALL", "C.UTF-8")
+            .env_remove("LANGUAGE")
+            .arg("-c")
+            .arg(PROBE_FALLBACK_SCRIPT)
+            .arg("_")
+            .arg(program)
+            .arg(user_dir.unwrap_or_else(|| Path::new("")))
+            .arg(system_dir);
+        wrapped
+    };
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .process_group(0);
     cmd.spawn().ok()
+}
+
+fn spawn_probe(program: &Path) -> Option<std::process::Child> {
+    let explicit = has_explicit_omarchy_path();
+    let user_dir = (!explicit).then(user_omarchy_dir).flatten();
+    spawn_probe_in(
+        program,
+        Path::new(PROBE_SH),
+        explicit,
+        user_dir.as_deref(),
+        Path::new(SYSTEM_OMARCHY_PATH),
+    )
 }
 
 fn finish_probe(child: std::process::Child, deadline: Instant) -> bool {

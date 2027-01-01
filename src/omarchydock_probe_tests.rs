@@ -3,7 +3,73 @@ use crate::backend::testdir::TestDir;
 use std::fs;
 use std::time::Duration;
 
+#[path = "omarchydock_probe_fallback_tests.rs"]
+mod fallback_tests;
+
 const PROBE_ENV_CHILD: &str = "omarchydock::tests::isolated_probe_omarchy_path";
+const PROBE_SPAWN_CHILD: &str = "omarchydock::tests::isolated_probe_spawn_mode";
+
+const SLOW_PROBE_SCRIPT: &str = r#"#!/bin/sh
+root=${0%/*}
+sleep 30 >/dev/null 2>&1 & p=$!
+printf '%s\n' "$p" > "$root/slow.pid.tmp" && mv "$root/slow.pid.tmp" "$root/slow.pid"
+wait
+"#;
+
+const SET_U_DOCK_SCRIPT: &str = r#"#!/bin/sh
+set -eu
+root=${0%/*}
+printf '%s' "$OMARCHY_PATH" > "$root/seen-omarchy-path"
+printf 'folio\nchrome\n'
+"#;
+
+pub(super) struct ProbeChildGuard(Option<std::process::Child>);
+
+impl ProbeChildGuard {
+    pub(super) fn new(child: std::process::Child) -> Self {
+        Self(Some(child))
+    }
+
+    pub(super) fn id(&self) -> u32 {
+        self.0.as_ref().expect("probe child held").id()
+    }
+
+    pub(super) fn finish(mut self, deadline: Instant) -> bool {
+        finish_probe(self.0.take().expect("probe child held"), deadline)
+    }
+}
+
+impl Drop for ProbeChildGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = crate::procsignal::signal_group(child.id() as i32, crate::forkjail::SIGKILL);
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+pub(super) fn wait_for_pid(pid_file: &Path, timeout: Duration) -> Result<String, String> {
+    let started = Instant::now();
+    while !pid_file.exists() {
+        if started.elapsed() >= timeout {
+            return Err(format!("{} was never published", pid_file.display()));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    fs::read_to_string(pid_file)
+        .map(|text| text.trim().to_owned())
+        .map_err(|e| format!("could not read {}: {e}", pid_file.display()))
+}
+
+pub(super) fn wait_pid_gone(pid: &str, timeout: Duration) -> bool {
+    let proc_path = Path::new("/proc").join(pid.trim());
+    let started = Instant::now();
+    while proc_path.exists() && started.elapsed() < timeout {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    !proc_path.exists()
+}
 
 #[test]
 fn resolve_omarchy_path_prefers_first_existing_dir_and_preserves_explicit_env() {
@@ -37,7 +103,7 @@ fn resolve_omarchy_path_prefers_first_existing_dir_and_preserves_explicit_env() 
         None
     );
     assert_eq!(
-        resolve_omarchy_path_in(Some(OsStr::new("/custom/omarchy")), [user_dir.as_path()],),
+        resolve_omarchy_path_in(Some(OsStr::new("/custom/omarchy")), [user_dir.as_path()]),
         None
     );
 }
@@ -80,38 +146,19 @@ fn has_unclaimed_default_pin_reports_state_and_handles_missing_error_and_timeout
     assert!(!has_unclaimed_default_pin_with(&folio_only, Instant::now()));
 
     let pid_file = dir.join("slow.pid");
-    let tmp_pid = dir.join("slow.pid.tmp");
-    let slow = dir.script(
-        "slow",
-        &format!(
-            "#!/bin/sh\nsleep 30 >/dev/null 2>&1 & p=$!\nprintf '%s\\n' \"$p\" > '{}' && mv '{}' '{}'\nwait\n",
-            tmp_pid.display(),
-            tmp_pid.display(),
-            pid_file.display()
-        ),
-    );
-    let child = spawn_probe(&slow).expect("slow probe should spawn");
-    let ready_wait = Instant::now();
-    while !pid_file.exists() {
-        assert!(
-            ready_wait.elapsed() < Duration::from_secs(5),
-            "slow probe never published its child PID"
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    let slow = dir.script("slow", SLOW_PROBE_SCRIPT);
+    let child = ProbeChildGuard::new(spawn_probe(&slow).expect("slow probe should spawn"));
+    let pid = wait_for_pid(&pid_file, Duration::from_secs(5)).expect("slow probe child PID");
     let started = Instant::now();
-    assert!(!finish_probe(child, started + Duration::from_millis(150)));
+    assert!(!child.finish(started + Duration::from_millis(150)));
     assert!(
         started.elapsed() < Duration::from_secs(2),
         "timed-out probe did not return promptly"
     );
-    let pid = fs::read_to_string(&pid_file).unwrap();
-    let proc_path = Path::new("/proc").join(pid.trim());
-    let wait = Instant::now();
-    while proc_path.exists() && wait.elapsed() < Duration::from_secs(2) {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(!proc_path.exists(), "timed-out probe child was not reaped");
+    assert!(
+        wait_pid_gone(&pid, Duration::from_secs(2)),
+        "timed-out probe child was not reaped"
+    );
 }
 
 #[test]
@@ -121,13 +168,7 @@ fn probe_supplies_omarchy_path_fallback_for_set_u_dock_helper() {
         let user_omarchy = dir.dir("home/.local/share/omarchy");
         let explicit_omarchy = dir.dir("custom-omarchy");
         let seen_file = dir.join("seen-omarchy-path");
-        let helper = dir.script(
-            "omarchy-dock",
-            &format!(
-                "#!/bin/sh\nset -eu\nprintf '%s' \"$OMARCHY_PATH\" > '{}'\nprintf 'folio\\nchrome\\n'\n",
-                seen_file.display()
-            ),
-        );
+        let helper = dir.script("omarchy-dock", SET_U_DOCK_SCRIPT);
         let mut child = Command::new(std::env::current_exe().unwrap());
         child
             .args(["--exact", PROBE_ENV_CHILD, "--nocapture"])
@@ -167,7 +208,56 @@ fn isolated_probe_omarchy_path() {
     };
     let mode = std::env::var("FLEA_PROBE_TEST_MODE").unwrap();
     assert!(
-        has_unclaimed_default_pin_with(Path::new(&helper), Instant::now() + Duration::from_secs(5),),
+        has_unclaimed_default_pin_with(Path::new(&helper), Instant::now() + Duration::from_secs(5)),
         "{mode}: expected unclaimed folio pin to be detected"
     );
+}
+
+#[test]
+fn probe_delegates_fallback_discovery_to_child_only_when_omarchy_path_unset_or_empty() {
+    for mode in ["unset", "empty", "explicit"] {
+        let dir = TestDir::new(&format!("omarchy-probe-spawn-{mode}"));
+        let missing = dir.join("missing-omarchy-dock");
+        let explicit_omarchy = dir.dir("custom-omarchy");
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", PROBE_SPAWN_CHILD, "--nocapture"])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.join("home"))
+            .env("FLEA_PROBE_MISSING_BIN", &missing)
+            .env("FLEA_PROBE_SPAWN_MODE", mode);
+        if mode == "empty" {
+            child.env("OMARCHY_PATH", "");
+        } else if mode == "explicit" {
+            child.env("OMARCHY_PATH", &explicit_omarchy);
+        }
+        let output = child.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{mode}: {}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn isolated_probe_spawn_mode() {
+    let Some(missing) = std::env::var_os("FLEA_PROBE_MISSING_BIN") else {
+        return;
+    };
+    let mode = std::env::var("FLEA_PROBE_SPAWN_MODE").unwrap();
+    let program = Path::new(&missing);
+    if mode == "explicit" {
+        assert!(
+            spawn_probe(program).is_none(),
+            "explicit OMARCHY_PATH must invoke dock directly without a wrapper shell"
+        );
+    } else {
+        let child = ProbeChildGuard::new(spawn_probe(program).expect(
+            "unset or empty OMARCHY_PATH must run fallback discovery inside a bounded child",
+        ));
+        assert!(!child.finish(Instant::now() + Duration::from_secs(5)));
+    }
 }
