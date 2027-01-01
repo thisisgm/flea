@@ -582,9 +582,9 @@ dependencies = [
 
 [[package]]
 name = "calloop-wayland-source"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "138efcf0940a02ebf0cc8d1eff41a1682a46b431630f4c52450d6265876021fa"
+checksum = "7a880c6498e560cfad23e5a13ef48fcbc3a30839df17a421c5d265c4d9458e26"
 dependencies = [
  "calloop",
  "rustix",
@@ -1757,7 +1757,7 @@ dependencies = [
 [[package]]
 name = "gpui"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -1825,7 +1825,7 @@ dependencies = [
 [[package]]
 name = "gpui-macros"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -1836,7 +1836,7 @@ dependencies = [
 [[package]]
 name = "gpui_bench_metrics"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "anyhow",
  "criterion",
@@ -1847,7 +1847,7 @@ dependencies = [
 [[package]]
 name = "gpui_derive_refineable"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1857,7 +1857,7 @@ dependencies = [
 [[package]]
 name = "gpui_devtools"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -1874,7 +1874,7 @@ dependencies = [
 [[package]]
 name = "gpui_http_client"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1891,7 +1891,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -1903,7 +1903,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_linux"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -1944,7 +1944,7 @@ dependencies = [
 [[package]]
 name = "gpui_refineable"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "gpui_derive_refineable",
 ]
@@ -1952,7 +1952,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1983,7 +1983,7 @@ dependencies = [
 [[package]]
 name = "gpui_scheduler"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "async-task 4.8.0 (git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71)",
  "backtrace",
@@ -1999,7 +1999,7 @@ dependencies = [
 [[package]]
 name = "gpui_shared_string"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "schemars",
  "serde",
@@ -2009,7 +2009,7 @@ dependencies = [
 [[package]]
 name = "gpui_sum_tree"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "heapless",
  "rayon",
@@ -2018,7 +2018,7 @@ dependencies = [
 [[package]]
 name = "gpui_util"
 version = "0.3.0"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=6a1fc314fdea3d087160fe694311dc0d3925963c#6a1fc314fdea3d087160fe694311dc0d3925963c"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=321145aaa68684ee1e325c166b65689c7717fede#321145aaa68684ee1e325c166b65689c7717fede"
 dependencies = [
  "anyhow",
  "log",

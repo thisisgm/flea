@@ -1,9 +1,13 @@
-//! One renderer-selection sentence, using GPUI's actual adapter and any rejected Vulkan attempt, and each refused adapter for a failed start.
+//! One renderer-selection sentence, using GPUI's actual adapter and any rejected Vulkan attempt,
+//! each refused adapter for a failed start, and fatal Linux platform event-loop errors.
 use log::{Level, LevelFilter, Log, Metadata, Record, SetLoggerError};
 use std::cell::RefCell;
 
 const RENDERER: &str = "gpui_renderer_wgpu::wgpu_renderer";
 const CONTEXT: &str = "gpui_renderer_wgpu::wgpu_context";
+const PLATFORM: &str = "gpui_platform_linux::linux::platform";
+const PLATFORM_CRATE: &str = "gpui_platform_linux";
+const PLATFORM_FILE_SUFFIX: &str = "/src/linux/platform.rs";
 static LOGGER: BackendLog = BackendLog;
 
 thread_local! {
@@ -29,12 +33,25 @@ impl Log for BackendLog {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
         matches!(
             (metadata.target(), metadata.level()),
-            (RENDERER, Level::Warn) | (CONTEXT, Level::Info)
+            (RENDERER, Level::Warn)
+                | (CONTEXT, Level::Info)
+                | (PLATFORM, Level::Error)
+                | ("", Level::Error)
         )
     }
 
     fn log(&self, record: &Record<'_>) {
         if !self.enabled(record.metadata()) {
+            return;
+        }
+        if is_platform_error(record) {
+            let message = record.args().to_string();
+            if let Some(line) = format_platform_error(&message) {
+                eprintln!("{line}");
+            }
+            return;
+        }
+        if record.target() == PLATFORM || record.target().is_empty() {
             return;
         }
         let message = record.args().to_string();
@@ -44,6 +61,9 @@ impl Log for BackendLog {
             if let Some(reason) = vulkan_rejection(&message) {
                 VULKAN_REJECTION.with(|held| *held.borrow_mut() = Some(one_line(reason)));
             }
+            return;
+        }
+        if record.target() != CONTEXT {
             return;
         }
         if let Some(refusal) = refused(&message) {
@@ -63,6 +83,30 @@ impl Log for BackendLog {
     }
 
     fn flush(&self) {}
+}
+
+// gpui_util::ResultExt::log_err derives target by splitting file!() on "crates/" and "/src/",
+// so vendored layouts without "crates/" emit an empty target while preserving Record::file().
+fn is_platform_error(record: &Record<'_>) -> bool {
+    record.level() == Level::Error
+        && (record.target() == PLATFORM
+            || (record.target().is_empty() && record.file().is_some_and(is_platform_file)))
+}
+
+fn is_platform_file(file: &str) -> bool {
+    let Some(prefix) = file.strip_suffix(PLATFORM_FILE_SUFFIX) else {
+        return false;
+    };
+    let crate_dir = prefix.rsplit_once('/').map_or(prefix, |(_, dir)| dir);
+    crate_dir == PLATFORM_CRATE
+        || crate_dir
+            .strip_prefix("gpui_platform_linux-")
+            .is_some_and(|version| !version.is_empty())
+}
+
+fn format_platform_error(message: &str) -> Option<String> {
+    let line = one_line(message);
+    (!line.is_empty()).then(|| format!("flea: {line}"))
 }
 
 fn vulkan_rejection(message: &str) -> Option<&str> {
@@ -102,4 +146,82 @@ fn refused(message: &str) -> Option<String> {
 
 fn one_line(message: &str) -> String {
     message.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn platform_error_target_filter_and_single_line_formatting() {
+        let meta = |target, level| Metadata::builder().target(target).level(level).build();
+        assert!(LOGGER.enabled(&meta(PLATFORM, Level::Error)));
+        assert!(LOGGER.enabled(&meta("", Level::Error)));
+        for ignored in [Level::Warn, Level::Info, Level::Debug, Level::Trace] {
+            assert!(!LOGGER.enabled(&meta(PLATFORM, ignored)), "{ignored:?}");
+            assert!(!LOGGER.enabled(&meta("", ignored)), "empty/{ignored:?}");
+        }
+        assert!(LOGGER.enabled(&meta(RENDERER, Level::Warn)));
+        assert!(!LOGGER.enabled(&meta(RENDERER, Level::Error)));
+        assert!(LOGGER.enabled(&meta(CONTEXT, Level::Info)));
+        assert!(!LOGGER.enabled(&meta(CONTEXT, Level::Error)));
+        assert!(is_platform_file(
+            "source-git-0/gpui_platform_linux-0.3.0/src/linux/platform.rs"
+        ));
+        assert!(is_platform_file(
+            "vendor/gpui_platform_linux/src/linux/platform.rs"
+        ));
+        assert!(is_platform_file(
+            "gpui_platform_linux/src/linux/platform.rs"
+        ));
+        for rejected in [
+            "source-git-0/other_crate-0.1.0/src/linux/platform.rs",
+            "source-git-0/gpui_platform_linux_extra-0.3.0/src/linux/platform.rs",
+            "source-git-0/gpui_platform_linux_extra/src/linux/platform.rs",
+            "source-git-0/gpui_platform_linux-/src/linux/platform.rs",
+            "source-git-0/gpui_platform_linux-0.3.0/src/linux/other.rs",
+            "foo/src/linux/platform.rs",
+            "/src/linux/platform.rs",
+            "",
+        ] {
+            assert!(!is_platform_file(rejected), "{rejected}");
+        }
+        let rec = |target, level, file| {
+            Record::builder()
+                .target(target)
+                .level(level)
+                .file(file)
+                .build()
+        };
+        assert!(is_platform_error(&rec(PLATFORM, Level::Error, None)));
+        assert!(is_platform_error(&rec(
+            "",
+            Level::Error,
+            Some("source-git-0/gpui_platform_linux-0.3.0/src/linux/platform.rs")
+        )));
+        assert!(!is_platform_error(&rec(
+            "",
+            Level::Warn,
+            Some("source-git-0/gpui_platform_linux-0.3.0/src/linux/platform.rs")
+        )));
+        assert!(!is_platform_error(&rec("", Level::Error, None)));
+        assert!(!is_platform_error(&rec(
+            "",
+            Level::Error,
+            Some("source-git-0/other_crate-0.1.0/src/linux/platform.rs")
+        )));
+        assert_eq!(
+            format_platform_error("Event loop error:\n  Protocol error 0\ton wl_surface@12\n"),
+            Some("flea: Event loop error: Protocol error 0 on wl_surface@12".to_owned())
+        );
+        assert_eq!(format_platform_error(" \n\t "), None);
+        assert_eq!(
+            selected("Selected GPU adapter: \"Test GPU\" (Vulkan)"),
+            Some(("\"Test GPU\"".to_owned(), "Vulkan"))
+        );
+        assert_eq!(
+            refused("  Adapter \"Test GPU\" (Gl) failed: Limit\n  mismatch, trying next..."),
+            Some("\"Test GPU\" (Gl) was refused: Limit mismatch".to_owned())
+        );
+    }
 }
