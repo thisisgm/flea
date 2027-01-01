@@ -81,6 +81,17 @@ impl Shell {
         let Some(host) = &mut self.trash else {
             return;
         };
+        if host.presentation.stage == Stage::Closed && self.slots.covers[host.side].is_none() {
+            if host
+                .presentation
+                .frames
+                .back()
+                .is_some_and(|frame| frame.1 != Stage::Closed)
+            {
+                host.presentation.frame(frames.committed + 1, false, 0);
+            }
+            return;
+        }
         let pane = host.pane.read(cx);
         let paint = pane.paint.borrow();
         let row = paint.board.row_h;

@@ -141,11 +141,18 @@ impl Shell {
         // StatusBar.qml escapePressed takes only a standing error; a plain note leaves Escape to close Trash.
         host.dismissible
             .set(line.messages().shown().is_error && !line.messages().arm_live());
+        let mut changed = false;
         if !opened || host.presentation.stage == super::presentation::Stage::Ready {
             let primary = line.drawn().primary.clone();
-            self.trash.as_mut().expect("mounted").drawn_message = primary;
+            let drawn = &mut self.trash.as_mut().expect("mounted").drawn_message;
+            if *drawn != primary {
+                *drawn = primary;
+                changed = true;
+            }
         }
-        cx.notify();
+        if opened || changed {
+            cx.notify();
+        }
     }
 }
 

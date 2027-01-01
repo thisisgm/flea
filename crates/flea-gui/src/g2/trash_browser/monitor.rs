@@ -40,8 +40,12 @@ pub struct Monitor {
 }
 
 enum Source {
-    Native { _running: native::Running },
+    Native {
+        _running: native::Running,
+    },
     Gio(Child),
+    #[cfg(test)]
+    Test,
 }
 
 impl Drop for Monitor {
@@ -94,6 +98,18 @@ fn read_count(query: &[String]) -> (i32, bool, String) {
 }
 
 impl Monitor {
+    #[cfg(test)]
+    pub(crate) fn test_channel() -> (Self, Sender<Heard>, Receiver<Heard>) {
+        let (heard, receiver) = async_channel::unbounded();
+        (
+            Self {
+                source: Source::Test,
+            },
+            heard,
+            receiver,
+        )
+    }
+
     /// Prefer the native watch, with the existing GIO commands as a setup fallback.
     pub fn start() -> Started {
         Self::with_fallback(native::start, Self::start_gio)

@@ -113,6 +113,7 @@ pub struct Clipboard {
     /// The buffer a row's path joins into, reused so a row probe allocates nothing once warm.
     probe: String,
     watched: HashSet<u64>,
+    watch_replied: HashSet<u64>,
     foreign_generation: Option<u64>,
     // The one image hash each backend was last asked for, by id, and who waits for it.
     hashes: HashMap<u64, (u64, async_channel::Sender<Result<String, String>>)>,
@@ -138,6 +139,7 @@ impl Clipboard {
             marks: core::Marks::new(),
             probe: String::new(),
             watched: HashSet::new(),
+            watch_replied: HashSet::new(),
             foreign_generation: None,
             hashes: HashMap::new(),
             hash_id: 0,
@@ -149,6 +151,7 @@ impl Clipboard {
     // Each writable backend watches once at start, as Backend.qml does.
     pub fn watch(&mut self, backend: u64, wire: &dyn Wire) {
         if self.watched.insert(backend) {
+            self.watch_replied.remove(&backend);
             self.session
                 .on_changed(backend, "none", Vec::new(), String::new(), "unwatched");
             wire.send(core::clip_watch_line());
@@ -164,6 +167,12 @@ impl Clipboard {
         self.watched.contains(&backend)
     }
 
+    pub fn watch_replied_all(&self) -> bool {
+        self.watched
+            .iter()
+            .all(|backend| self.watch_replied.contains(backend))
+    }
+
     pub fn current(&self) -> &core::Clip {
         self.session.current()
     }
@@ -176,6 +185,7 @@ impl Clipboard {
     pub fn unwatch(&mut self, backend: u64) {
         self.session.disconnected(backend);
         self.watched.remove(&backend);
+        self.watch_replied.remove(&backend);
         self.queues.remove(&backend);
         self.copy_as.remove(&backend);
         self.hashes.remove(&backend);

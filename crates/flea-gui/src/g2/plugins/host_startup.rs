@@ -68,6 +68,19 @@ impl Host {
         self.apply_startup(cx, seed, scan, || false);
     }
 
+    #[cfg(test)]
+    pub(crate) fn test_start_configured(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> async_channel::Sender<crate::backend::Event> {
+        let (backend, _lines) = crate::backend::Backend::test_lines();
+        let tx = backend.test_output();
+        let mut once = Some(backend);
+        self.restart.launch = Some(Box::new(move || once.take()));
+        self.startup_with(cx, || (Vec::new(), true));
+        tx
+    }
+
     fn apply_startup(
         &mut self,
         cx: &mut Context<Self>,
@@ -77,6 +90,7 @@ impl Host {
     ) {
         // The settings already in memory seed the built-in providers, so a switched-off one never shows before the scan.
         self.plugins = seed;
+        self.startup_done = false;
         self.tailnet.rest();
         let epoch = self.tailnet.epoch();
         let scan = cx.background_executor().spawn(async move {
@@ -87,6 +101,7 @@ impl Host {
         cx.spawn(async move |this, cx| {
             let (plugins, start_host, tailnet) = scan.await;
             let _ = this.update(cx, |host, cx| {
+                host.startup_done = true;
                 if host.backend.is_none() && host.restart.is_current(0) {
                     host.plugins = plugins;
                     // A settings change while the scan ran has already woken the section.

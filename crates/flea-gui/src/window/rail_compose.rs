@@ -48,7 +48,22 @@ pub(crate) fn mount_with_source(
         #[cfg(test)]
         let _ = cx;
     });
-    let observe = cx.observe(&producer, |_, _, cx| cx.notify());
+    let observe = cx.observe(&producer, |shell, producer, cx| {
+        let shown = shell
+            .rail
+            .as_ref()
+            .is_some_and(|join| join.host.read(cx).rail.shown());
+        let pending = shell.rail.as_ref().is_some_and(|join| {
+            let producer = producer.read(cx);
+            producer.model.borrow().add_presses != join.add_seen || producer.has_events()
+        });
+        if pending && let Some(join) = &mut shell.rail {
+            join.places_dirty = true;
+        }
+        if shown || pending {
+            cx.notify();
+        }
+    });
     let chosen = cx.subscribe(&producer, |shell, _, chosen: &PlaceChosen, _| {
         shell.place_chosen(chosen.side, chosen.recent)
     });
@@ -61,10 +76,21 @@ pub(crate) fn mount_with_source(
         }
         source
     });
-    let device_observe = cx.observe(&devices, |shell, _, cx| {
+    let device_observe = cx.observe(&devices, |shell, devices, cx| {
         shell.rail_tail(cx);
         shell.unlock_rail_changed(cx);
-        cx.notify();
+        let releasing = devices.read(cx).devices.releasing();
+        let wants_release = shell
+            .rail
+            .as_ref()
+            .is_some_and(|join| join.host.read(cx).rail.wants().releasing != releasing);
+        let pending = devices.read(cx).has_events() || wants_release;
+        if pending && let Some(join) = &mut shell.rail {
+            join.devices_dirty = true;
+        }
+        if pending {
+            cx.notify();
+        }
     });
     devices.update(cx, |source, cx| {
         source.set_polling(mode == Mode::Docked, cx)
@@ -110,6 +136,40 @@ pub(crate) fn mount_with_source(
         unlock: None,
         device_runner,
         add_seen: 0,
+        places_dirty: false,
+        devices_dirty: false,
+    }
+}
+
+impl Shell {
+    /// Syncs rail mode before `route_rail` and returns `(route_devices, route_places)`, skipping hidden reads.
+    pub(super) fn take_rail_routes(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> (bool, bool) {
+        let mode = self.launch.settings.rail_mode(
+            self.rail_window_width(window),
+            self.view,
+            self.dual_min(),
+        );
+        let Some(host) = self.rail.as_ref().map(|join| join.host.clone()) else {
+            return (false, false);
+        };
+        if host.read(cx).rail.mode() != mode {
+            host.update(cx, |host, cx| host.set_mode(mode, cx));
+            self.refresh_shared_slots();
+            if !host.read(cx).rail.shown() {
+                cx.notify();
+            }
+        }
+        let shown = host.read(cx).rail.shown();
+        let Some(join) = self.rail.as_mut() else {
+            return (false, false);
+        };
+        let devices = std::mem::take(&mut join.devices_dirty) || shown;
+        let places = std::mem::take(&mut join.places_dirty) || shown;
+        (devices, places)
     }
 }
 

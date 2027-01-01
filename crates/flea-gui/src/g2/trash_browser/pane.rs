@@ -66,6 +66,7 @@ pub struct TrashPane {
     // TrashView's 2500 ms check, armed while a card is open and nothing is in flight, so it restarts after each reply.
     checker: Option<Task<()>>,
     monitor: Option<Task<()>>,
+    pub(super) heard_count: Option<usize>,
     decoded: HashSet<Resource>,
     pub(super) retired: Vec<Resource>,
     epoch: Instant,
@@ -117,6 +118,7 @@ impl TrashPane {
             timer: None,
             checker: None,
             monitor: None,
+            heard_count: None,
             decoded: HashSet::new(),
             retired: Vec::new(),
             epoch: Instant::now(),
@@ -196,14 +198,29 @@ impl TrashPane {
         }
     }
 
+    pub(crate) fn monitor_settled(&self) -> bool {
+        self.monitor.is_none() || self.heard_count.is_some()
+    }
+
     /// What the Trash watch heard: the rail's count, a failure, or a settled burst an open Trash re-reads.
     pub fn heard(&mut self, heard: Heard, cx: &mut Context<Self>) {
         match heard {
-            Heard::Count(total) => self.outside.count(total as usize),
-            Heard::Failed(key) => self.outside.monitor_failed(self.catalog.tr(key)),
+            Heard::Count(total) => {
+                let total = total as usize;
+                let changed = self.heard_count.replace(total).unwrap_or(0) != total;
+                let v = &self.host.view;
+                if !changed && !v.opened && !v.confirming && !v.operation_active {
+                    return;
+                }
+                self.outside.count(total);
+            }
+            Heard::Failed(key) => {
+                self.heard_count.get_or_insert(0);
+                self.outside.monitor_failed(self.catalog.tr(key));
+            }
             Heard::Changed => {
                 self.host.view.source_changed();
-                self.pump(cx);
+                return self.pump(cx);
             }
         }
         cx.notify();
@@ -283,7 +300,10 @@ impl TrashPane {
                     detail,
                     error,
                 } => self.outside.result(headline, detail, error),
-                Signal::Count(total) => self.outside.count(total),
+                Signal::Count(total) => {
+                    self.heard_count = Some(total);
+                    self.outside.count(total);
+                }
                 Signal::Back => self.outside.back(),
                 Signal::FocusRail => self.outside.leave(true),
                 // TrashHost.onActionRequested drops forwarded actions for the whole review.

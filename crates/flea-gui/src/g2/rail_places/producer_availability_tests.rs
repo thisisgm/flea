@@ -139,3 +139,92 @@ fn fx462_a_rail_place_with_an_old_status_can_activate(cx: &mut gpui::TestAppCont
         );
     });
 }
+
+#[gpui::test]
+fn deferred_viewport_inspect_starts_automatically_after_failed_read_without_forced_draw(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (_fixture, calls, producer, mut view) = failing_rail(cx);
+    let notifies = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let seen = std::rc::Rc::clone(&notifies);
+    let _sub = view.update(|_, app| app.observe(&producer, move |_, _| seen.set(seen.get() + 1)));
+
+    // No-op places notification must not redraw Producer or restart failed reads.
+    let before_calls = std::fs::read_to_string(&calls).unwrap().lines().count();
+    let frame_before = view.update(|window, _| window.rendered_frame_id());
+    producer.update(&mut view, |producer, cx| {
+        producer.places.update(cx, |_, cx| cx.notify());
+    });
+    view.run_until_parked_with_frame();
+    assert_eq!(notifies.get(), 0, "no-op places notify must not dirty rail");
+    assert_eq!(
+        view.update(|window, _| window.rendered_frame_id()),
+        frame_before,
+        "no-op places notify must not advance rendered_frame_id"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&calls).unwrap().lines().count(),
+        before_calls
+    );
+
+    // Failed completion with no deferred viewport change must also emit 0 redraws.
+    producer.update(&mut view, |producer, cx| {
+        producer.places.update(cx, |places, cx| {
+            places.favourites.inspecting = true;
+            places.favourites.inspected(None, "");
+            cx.notify();
+        });
+    });
+    view.run_until_parked_with_frame();
+    assert_eq!(notifies.get(), 0, "unchanged failed read must not redraw");
+    assert_eq!(
+        view.update(|window, _| window.rendered_frame_id()),
+        frame_before
+    );
+
+    // Shift viewport while an inspection is in flight; no forced draw after failure.
+    producer.update(&mut view, |producer, cx| {
+        producer
+            .places
+            .update(cx, |places, _| places.favourites.inspecting = true);
+    });
+    view.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(gpui::px(60.), gpui::px(80.)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-120.))),
+        ..Default::default()
+    });
+    view.run_until_parked_with_frame();
+    assert_eq!(
+        std::fs::read_to_string(&calls).unwrap().lines().count(),
+        before_calls,
+        "viewport shift while inspecting must defer until completion"
+    );
+
+    // Complete the in-flight failed read WITHOUT calling draw(&mut view).
+    producer.update(&mut view, |producer, cx| {
+        producer.places.update(cx, |places, cx| {
+            places.favourites.inspected(None, "");
+            cx.notify();
+        });
+    });
+    view.run_until_parked_with_frame();
+    assert_eq!(
+        std::fs::read_to_string(&calls).unwrap().lines().count(),
+        before_calls + 1,
+        "deferred viewport inspection must start automatically after failed read"
+    );
+
+    // Subsequent no-op places notify stays silent with 0 extra redraws.
+    notifies.set(0);
+    let settled_frame = view.update(|window, _| window.rendered_frame_id());
+    producer.update(&mut view, |producer, cx| {
+        producer.places.update(cx, |_, cx| cx.notify());
+    });
+    view.run_until_parked_with_frame();
+    assert_eq!(notifies.get(), 0, "post-retry no-op must not notify rail");
+    assert_eq!(
+        view.update(|window, _| window.rendered_frame_id()),
+        settled_frame,
+        "post-retry no-op must not advance rendered_frame_id"
+    );
+}

@@ -106,8 +106,8 @@ impl Shell {
         {
             return Effect::Frame;
         }
-        if self.route_surface_event(side, &event, window, cx) {
-            return Effect::Frame;
+        if let Some(effect) = self.route_surface_event(side, &event, window, cx) {
+            return effect;
         }
         if let BackendEvent::Producer(line) = &event
             && self.search_line(side, line, window, cx)
@@ -124,8 +124,7 @@ impl Shell {
         }
         let event = match event {
             BackendEvent::Producer(line) | BackendEvent::Operations(line) => {
-                self.receive_producer(side, line, window, cx);
-                return Effect::Frame;
+                return self.receive_producer(side, line, window, cx);
             }
             BackendEvent::Path(answer) => {
                 // Only jumped replies use this variant; peeks keep the complete document below.
@@ -167,7 +166,7 @@ impl Shell {
             host.pane.update(cx, |pane, cx| pane.transport_failed(cx));
         }
         self.report_operation_failure(side, &event, undo, cx);
-        let event = self.filesystem_details(side, event, cx);
+        let (event, fs_class) = self.filesystem_details(side, event, cx);
         let Some(host) = &mut self.panes[side] else {
             return Effect::Frame;
         };
@@ -211,7 +210,7 @@ impl Shell {
             }
             BackendEvent::Filesystem(facts) => {
                 let supported = self.can_tag(side);
-                self.filesystem_answer(side, facts, system, cx);
+                self.filesystem_answer(side, facts, fs_class, system, cx);
                 if supported != self.can_tag(side) {
                     self.refresh_tag_capability(side, window, cx);
                 }
@@ -350,7 +349,7 @@ impl Shell {
                             self.surfaces[side].filesystem.settle_without_facts();
                         }
                         host.changed(&self.locale);
-                        self.surfaces[side].filesystem.enter(&host.path);
+                        Self::enter_filesystem(host, &mut self.surfaces[side].filesystem);
                         let name = self.locale.catalog.tr("places.row.recent");
                         self.path_labels[side] = super::recent::path_label(host, &name);
                         if host.answered {

@@ -83,6 +83,38 @@ impl State {
             .is_some_and(|(folder, class)| folder == path && class.is_empty())
     }
 
+    /// Populate or update the current folder's class from accepted status-owner facts.
+    pub(crate) fn adopt_class(&mut self, path: &str, class: Option<&str>) -> bool {
+        let Some(class) = class else {
+            return false;
+        };
+        if self
+            .class
+            .as_ref()
+            .is_some_and(|(stored, value)| stored == path && value == class)
+        {
+            return false;
+        }
+        self.class = Some((path.to_owned(), class.to_owned()));
+        self.key = None;
+        true
+    }
+
+    /// Drop any stale class from an earlier folder and adopt accepted facts for the entered folder.
+    pub(crate) fn sync_path_class(&mut self, path: &str, class: Option<&str>) -> bool {
+        let mut changed = false;
+        if self
+            .class
+            .as_ref()
+            .is_some_and(|(stored, _)| stored != path)
+        {
+            self.class = None;
+            self.key = None;
+            changed = true;
+        }
+        changed | self.adopt_class(path, class)
+    }
+
     pub(crate) fn cancel(&mut self, backend: &crate::backend::Backend) {
         self.pause(backend);
         self.forget();

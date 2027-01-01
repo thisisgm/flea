@@ -66,3 +66,74 @@ fn reading_trash_draws_at_the_delay_and_never_before() {
     step(&mut cx, window, 1);
     assert_eq!(seen(&mut cx, window), (Stage::Loading, true));
 }
+
+#[test]
+fn loading_to_closed_records_one_closed_frame_and_skips_steady_state_closed_frames() {
+    use gpui::{FrameOutcome, FrameTerminal, PresentationTime, RequestFrameOptions};
+
+    let mut cx = real_cx();
+    let window = open(&mut cx);
+    let shell_entity = shell(&mut cx, window, |_, _, cx| cx.entity());
+    let mut vcx = gpui::VisualTestContext::from_window(window.into(), &cx);
+    vcx.platform_window().enable_frame_feedback();
+    vcx.run_until_parked();
+    let submit_and_present = |vcx: &mut gpui::VisualTestContext| {
+        let before = vcx.update(|window, _| window.presented_frames().unwrap().committed);
+        vcx.platform_window()
+            .simulate_frame_request(RequestFrameOptions {
+                require_presentation: true,
+                ..Default::default()
+            });
+        vcx.run_until_parked();
+        let id = vcx.update(|window, _| window.presented_frames().unwrap().committed);
+        assert!(id > before, "frame submission must issue a receipt");
+        vcx.platform_window()
+            .simulate_frame_terminal(FrameTerminal {
+                frame_id: id,
+                outcome: FrameOutcome::Presented(PresentationTime {
+                    timestamp: None,
+                    clock_id: None,
+                }),
+            });
+        vcx.run_until_parked();
+    };
+
+    // Advance past the delay so Trash enters Stage::Loading and presents one loading frame.
+    vcx.advance_clock(Duration::from_millis(SHOW_AFTER_MS));
+    vcx.run_until_parked();
+    submit_and_present(&mut vcx);
+    shell_entity.read_with(&vcx, |shell, _| {
+        let presentation = &shell.trash.as_ref().unwrap().presentation;
+        assert_eq!(presentation.stage, Stage::Loading);
+        assert_eq!(presentation.loading_frames, 1);
+    });
+
+    // Close Trash right after the Loading frame and present the underlying folder frame.
+    shell_entity.update_in(&mut vcx, |shell, window, cx| {
+        shell.drop_trash(0, window, cx);
+        cx.notify();
+    });
+    submit_and_present(&mut vcx);
+    shell_entity.read_with(&vcx, |shell, _| {
+        let presentation = &shell.trash.as_ref().unwrap().presentation;
+        assert_eq!(presentation.stage, Stage::Closed);
+        assert_eq!(
+            presentation.loading_frames, 1,
+            "folder frame after Loading -> Closed must not reuse Loading and increment loading_frames"
+        );
+    });
+
+    // Steady-state closed folder frames must record nothing once the Closed transition is drained.
+    for round in 0..2 {
+        shell_entity.update(&mut vcx, |_, cx| cx.notify());
+        submit_and_present(&mut vcx);
+        shell_entity.read_with(&vcx, |shell, _| {
+            let presentation = &shell.trash.as_ref().unwrap().presentation;
+            assert_eq!(presentation.loading_frames, 1, "round {round}");
+            assert!(
+                presentation.frames.is_empty(),
+                "steady-state closed frame {round} must not push extra records"
+            );
+        });
+    }
+}

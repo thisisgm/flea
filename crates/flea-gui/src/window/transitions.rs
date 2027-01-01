@@ -268,6 +268,7 @@ impl Shell {
         let changed = host.pane.tick(host.pane.now());
         if changed {
             host.changed(&self.locale);
+            Self::enter_filesystem(host, &mut self.surfaces[side].filesystem);
             self.path_labels[side] = host.path.clone().into();
             self.seam.rows(&host.pane);
             if host.answered {

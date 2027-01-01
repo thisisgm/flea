@@ -45,6 +45,8 @@ pub(crate) struct Host {
     pub(super) ready: HashSet<String>,
     pub(super) revisions: HashMap<String, u64>,
     pub(super) revision_seq: u64,
+    pub(super) startup_done: bool,
+    pub(super) initial_list_pending: bool,
     pending: HashMap<u64, (String, Json)>,
     waiters: HashMap<u64, async_channel::Sender<Response>>,
     next: u64,
@@ -66,13 +68,12 @@ pub(super) fn service_seeded(_settings: Option<&Json>, cx: &mut App) -> Entity<H
         return service.0.clone();
     }
     let host = cx.new(|cx| {
+        #[cfg(not(test))]
+        let mut host = Host::new(cx);
+        #[cfg(test)]
         let host = Host::new(cx);
         #[cfg(not(test))]
-        let host = {
-            let mut host = host;
-            host.startup(_settings.cloned(), cx);
-            host
-        };
+        host.startup(_settings.cloned(), cx);
         host
     });
     cx.set_global(Service(host.clone()));
@@ -91,6 +92,8 @@ impl Host {
             ready: HashSet::new(),
             revisions: HashMap::new(),
             revision_seq: 0,
+            startup_done: true,
+            initial_list_pending: false,
             pending: HashMap::new(),
             waiters: HashMap::new(),
             next: 1,
@@ -155,6 +158,13 @@ impl Host {
 
     pub(crate) fn pending_count(&self) -> usize {
         self.pending.len()
+    }
+
+    pub(crate) fn startup_settled(&self) -> bool {
+        self.startup_done
+            && !self.initial_list_pending
+            && self.pending.is_empty()
+            && self.mark_reads.iter().all(Task::is_ready)
     }
 
     pub(crate) fn is_request_pending(&self, request_id: u64) -> bool {
@@ -254,6 +264,7 @@ impl Host {
     fn receive(&mut self, line: &str, cx: &mut Context<Self>) {
         cx.emit(WireLine(line.to_owned()));
         if let Ok(Reply::Listing(list)) = wire::parse(line) {
+            self.initial_list_pending = false;
             self.plugins = list.plugins;
             let healthy: HashSet<_> = self
                 .plugins
@@ -377,15 +388,12 @@ impl Host {
     }
 }
 
-#[path = "host_startup.rs"]
-mod startup;
-
 #[path = "host_events.rs"]
 mod events;
-
 #[path = "host_restart.rs"]
 pub(super) mod restart;
-
+#[path = "host_startup.rs"]
+mod startup;
 #[cfg(test)]
 #[path = "host_tests.rs"]
 mod tests;

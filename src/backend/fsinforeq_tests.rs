@@ -49,7 +49,7 @@ fn a_client_that_never_asks_for_figures_starts_no_statfs() {
     let _ = fs.answer(&share_dir("a"));
     assert_eq!(fs.inflight.len(), 1, "the first ask starts the share's statfs");
     fs.list_arrived(&share_dir("b"), &Listing::new());
-    assert!(fs.waiting.contains(&gvfs_root(&share_dir("b")).unwrap()), "once asked, a listing asks for its share again");
+    assert!(fs.waiting.contains_key(&gvfs_root(&share_dir("b")).unwrap()), "once asked, a listing asks for its share again");
 }
 
 #[test]
@@ -91,6 +91,7 @@ fn one_statfs_per_share_at_a_time_and_the_folder_on_screen_goes_next() {
 fn unchanged_figures_print_nothing_and_moved_ones_print() {
     let (mut fs, _rx, _) = counted(0, 7);
     let dir = share_dir("a");
+    fs.active_slow = Some(ActiveSlow::Running { dir: dir.clone(), mount: MountId::gvfs(PathBuf::from(SHARE)), seq: 0 });
     let done = |free| Done { root: PathBuf::from(SHARE), dir: share_dir("a"), seq: 0, info: figures(free), tagable: true };
     assert!(fs.finish(done(7), &dir).is_some(), "the first figures print");
     assert!(fs.finish(done(7), &dir).is_none(), "the answer already carried these");
@@ -101,6 +102,7 @@ fn unchanged_figures_print_nothing_and_moved_ones_print() {
 fn a_share_that_refuses_tags_prints_again_and_answers_false_after() {
     let (mut fs, _rx, _) = counted(0, 7);
     let dir = share_dir("a");
+    fs.active_slow = Some(ActiveSlow::Running { dir: dir.clone(), mount: MountId::gvfs(PathBuf::from(SHARE)), seq: 0 });
     let done = |tagable| Done { root: PathBuf::from(SHARE), dir: share_dir("a"), seq: 0, info: figures(7), tagable };
     assert!(fs.tagable(&dir, "network"), "a share answers true until its worker's probe lands");
     assert!(fs.finish(done(true), &dir).is_some(), "the first figures print");
@@ -153,13 +155,23 @@ fn a_failed_list_during_a_busy_statfs_still_reads_the_folder_on_screen() {
     assert_eq!(second.dir, photos, "the folder on screen is read, not the failed list's folder");
 }
 
+fn insert_hung(fs: &mut FsInfo, root: &Path, expired: bool) {
+    let started = if expired {
+        Instant::now().checked_sub(FSINFO_DEADLINE + Duration::from_secs(1)).unwrap()
+    } else {
+        Instant::now()
+    };
+    let slot = Inflight { dir: share_dir("a"), mount: MountId::gvfs(root.to_path_buf()), seq: 90, started, retired: false };
+    fs.inflight.insert(root.to_path_buf(), slot);
+}
+
 #[test]
 fn a_folder_left_behind_a_hung_statfs_is_never_read() {
     let (mut fs, rx, calls) = counted(0, 7);
     let root = PathBuf::from(SHARE);
-    fs.inflight.insert(root.clone(), (Instant::now(), 90));
+    insert_hung(&mut fs, &root, false);
     fs.list_arrived(&share_dir("b"), &Listing::new());
-    fs.inflight.insert(root.clone(), (Instant::now().checked_sub(FSINFO_DEADLINE + Duration::from_secs(1)).unwrap(), 90));
+    insert_hung(&mut fs, &root, true);
     fs.list_arrived(&share_dir("c"), &Listing::new());
     let done = next_done(&rx);
     assert_eq!(done.dir, share_dir("c"));
@@ -173,7 +185,7 @@ fn a_folder_left_behind_a_hung_statfs_is_never_read() {
 fn a_hung_statfs_landing_late_never_frees_its_replacement_slot() {
     let (mut fs, rx, calls) = counted(300, 7);
     let root = PathBuf::from(SHARE);
-    fs.inflight.insert(root.clone(), (Instant::now().checked_sub(FSINFO_DEADLINE + Duration::from_secs(1)).unwrap(), 90));
+    insert_hung(&mut fs, &root, true);
     fs.list_arrived(&share_dir("a"), &Listing::new());
     let _ = fs.finish(Done { root: root.clone(), dir: share_dir("a"), seq: 90, info: figures(7), tagable: true }, &share_dir("a"));
     fs.list_arrived(&share_dir("b"), &Listing::new());
@@ -195,7 +207,7 @@ fn a_phone_storage_is_read_where_it_is_listed_not_at_the_device() {
 #[test]
 fn a_hung_statfs_past_the_deadline_lets_the_next_ask_try_again() {
     let (mut fs, rx, calls) = counted(0, 7);
-    fs.inflight.insert(PathBuf::from(SHARE), (Instant::now().checked_sub(FSINFO_DEADLINE + Duration::from_secs(1)).unwrap(), 90));
+    insert_hung(&mut fs, Path::new(SHARE), true);
     fs.list_arrived(&share_dir("a"), &Listing::new());
     let _ = next_done(&rx);
     assert_eq!(calls.load(Ordering::SeqCst), 1, "a presumed hung statfs does not hold the share's figures forever");
@@ -351,11 +363,11 @@ fn a_file_from_another_folder_or_a_local_folder_is_never_statted() {
     fs.list_arrived(&a, &listed(&[("x.txt", false)]));
     let done = next_done(&rx);
     let _ = fs.finish(done, &a);
-    fs.refresh(PathBuf::from(SHARE), b.clone());
+    fs.refresh(MountId::gvfs(PathBuf::from(SHARE)), b.clone());
     let _ = next_done(&rx);
     let local = PathBuf::from("/home/someone/docs");
     fs.list_arrived(&local, &listed(&[("y.txt", false)]));
-    fs.refresh(local.clone(), local.clone());
+    fs.refresh(MountId::gvfs(local.clone()), local.clone());
     let _ = next_done(&rx);
     assert_eq!(*paths.lock().unwrap(), vec![a.join("x.txt"), b, local], "only a share's own listed file stands in for it");
 }
@@ -376,3 +388,6 @@ fn listed(rows: &[(&str, bool)]) -> Listing {
     }
     listing
 }
+
+#[path = "fsinforeq_retarget_tests.rs"]
+mod retarget_tests;

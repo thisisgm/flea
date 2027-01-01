@@ -57,6 +57,8 @@ pub struct Join {
     pub(crate) device_runner: Rc<dyn Runner>,
     /// NETWORK heading plus presses already routed.
     pub(crate) add_seen: u64,
+    pub(crate) places_dirty: bool,
+    pub(crate) devices_dirty: bool,
 }
 
 pub use compose::mount;
@@ -119,8 +121,11 @@ impl Shell {
         self.reaim_file_cue(window, cx);
         self.settle_rail_drag(window, cx);
         self.reaim_rail_drag(window, cx);
-        self.route_device_events(window, cx);
-        self.hold_rail_for_release(cx);
+        let (route_devices, route_places) = self.take_rail_routes(window, cx);
+        if route_devices {
+            self.route_device_events(window, cx);
+            self.hold_rail_for_release(cx);
+        }
         if let Some(held) = self
             .rail
             .as_mut()
@@ -141,12 +146,15 @@ impl Shell {
                 flea::keys::Context::Listing
             };
         }
-        if self.first_frame == FirstFrame::Presented {
+        if self.first_frame == FirstFrame::Presented && self.plugins.host.is_none() {
             self.follow_plugins(window, cx);
+            cx.notify();
         }
         self.plugin_place_routes(window, cx);
-        self.plugin_rail_poll(cx);
         self.ensure_network(window, cx);
+        if !route_places {
+            return;
+        }
         let added = self.rail.as_mut().and_then(|join| {
             let model = join.places.read(cx).model.borrow().add_presses;
             let side = join.places.read(cx).side;

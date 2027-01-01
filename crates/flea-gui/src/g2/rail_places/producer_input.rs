@@ -11,6 +11,7 @@ impl Producer {
             if self.places.read(cx).favourites.inspecting {
                 // The running check may predate this press; retry its error on the next painted frame.
                 self.inspected_visible.clear();
+                self.inspect_deferred = true;
                 return;
             }
             self.places

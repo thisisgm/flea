@@ -60,6 +60,7 @@ impl Clipboard {
                 token,
                 error,
             } => {
+                self.watch_replied.insert(backend);
                 let outs = self
                     .session
                     .on_changed(backend, &clip, paths, token, &error);

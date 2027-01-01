@@ -240,6 +240,72 @@ impl Shell {
         shell
     }
 
+    /// Whether initial async startup queries (filesystem, formats, Trash monitor, user keys, rail, plugins, and headless clip watch) have settled.
+    pub fn startup_settled(&self, side: usize, cx: &gpui::App) -> bool {
+        let has_display = ["WAYLAND_DISPLAY", "DISPLAY"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
+        self.startup_settled_for(side, has_display, cx)
+    }
+
+    pub(crate) fn startup_settled_for(
+        &self,
+        side: usize,
+        has_display: bool,
+        cx: &gpui::App,
+    ) -> bool {
+        let fs_settled = self
+            .surfaces
+            .get(side)
+            .is_some_and(|surface| surface.filesystem.answered);
+        let formats_settled = self
+            .operations
+            .archive
+            .formats
+            .get(side)
+            .is_none_or(|formats| !formats.asked || formats.known);
+        let trash_settled = self
+            .trash
+            .as_ref()
+            .is_none_or(|host| host.pane.read(cx).monitor_settled());
+        let user_keys_settled = self.user_keys.startup_settled();
+        let rail_settled = self.rail.as_ref().is_none_or(|join| {
+            let devices = join.devices.read(cx);
+            if join.host.read(cx).rail.shown() {
+                join.places.read(cx).is_loaded()
+                    && devices.startup_settled()
+                    && join
+                        .network
+                        .as_ref()
+                        .is_none_or(crate::window::network::Network::startup_settled)
+            } else {
+                devices.readers_idle()
+                    && join
+                        .network
+                        .as_ref()
+                        .is_none_or(crate::window::network::Network::tasks_idle)
+            }
+        });
+        let plugins_settled = self
+            .plugins
+            .host
+            .as_ref()
+            .is_none_or(|host| host.read(cx).startup_settled());
+        let clip_settled = has_display || self.clipboard.board.watch_replied_all();
+        fs_settled
+            && formats_settled
+            && trash_settled
+            && user_keys_settled
+            && rail_settled
+            && plugins_settled
+            && clip_settled
+    }
+
+    /// Whether async path-bar jump and history queries on this pane have finished.
+    pub fn path_queries_idle(&self, side: usize) -> bool {
+        self.chrome.jumps.get(side).copied().unwrap_or(0) == 0 && self.chrome.waiting == 0
+    }
+
     pub fn set_view(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
         if self.lifecycle.phase() != Phase::Open {
             return;

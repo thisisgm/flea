@@ -13,6 +13,8 @@ mod dual_edge_tests;
 mod events;
 pub(crate) mod external_action;
 pub(crate) mod external_action_ipc;
+#[cfg(test)]
+mod filesystem_class_tests;
 pub(crate) mod filter;
 pub(crate) mod first_frame;
 mod folder_follow;
@@ -21,7 +23,11 @@ mod frame_style;
 pub(crate) mod glass;
 pub mod glass_tag;
 mod gpu_report;
+#[cfg(test)]
+mod grid_picture_class_tests;
 pub mod icon_sync;
+#[cfg(test)]
+mod idle_notify_tests;
 pub mod input;
 pub(crate) mod jump;
 pub(crate) mod key_delivery;
@@ -80,6 +86,8 @@ pub mod settings;
 pub(crate) mod sidebar_edge;
 mod sniff;
 pub mod startup;
+#[cfg(test)]
+mod startup_settled_tests;
 pub mod startup_work;
 mod state_reload;
 pub(crate) mod status;

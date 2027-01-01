@@ -16,6 +16,7 @@ mod producer_sources;
 mod producer_view;
 
 pub(crate) use producer_choice::{Choice, PlaceChosen, Ranks};
+pub(crate) use producer_sources::dirs_text;
 
 use super::content::{theme_tags, Provider};
 use super::rows::{Laid, RailElement, RowsModel};
@@ -75,6 +76,7 @@ pub struct Producer {
     loading: bool,
     recent_pending: Option<Request>,
     inspected_visible: Vec<(usize, Json)>,
+    inspect_deferred: bool,
     history_seen: u64,
     pub(crate) side: usize,
     request_id: u64,
@@ -100,14 +102,6 @@ pub struct Producer {
 
 /// Called with no producer lease held, so the window may read the rows it lands on.
 pub(crate) type DropSink = Rc<dyn Fn(&mut gpui::Window, &mut gpui::App)>;
-
-pub(crate) fn dirs_text(home: &str) -> String {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(home).join(".config"));
-    std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default()
-}
 
 /// Icons.sidebarGlyphFor, so a home row carries the same mark the rail's own map names.
 pub fn home_glyph(label: &str) -> &'static str {
@@ -172,6 +166,7 @@ impl Producer {
             loading: false,
             recent_pending: None,
             inspected_visible: Vec::new(),
+            inspect_deferred: false,
             history_seen: 0,
             side: 0,
             request_id: 0,
@@ -239,6 +234,7 @@ impl Producer {
         }
         self.polling = polling;
         if !polling {
+            self.inspect_deferred = false;
             self.cancel_rename(cx);
             self.model.borrow_mut().focused = false;
             self.model.borrow_mut().mark_focused = false;
@@ -299,6 +295,14 @@ impl Producer {
 
     pub fn drain_events(&self) -> Vec<Request> {
         std::mem::take(&mut *self.events.borrow_mut())
+    }
+
+    pub(crate) fn has_events(&self) -> bool {
+        !self.events.borrow().is_empty()
+    }
+
+    pub(crate) fn is_loaded(&self) -> bool {
+        self.loaded
     }
 
     pub(crate) fn entry(&self, index: usize) -> Option<RailEntry> {

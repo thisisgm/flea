@@ -224,12 +224,14 @@ impl Shell {
             ));
             self.menu.tags.seen[side] = Some(Rc::clone(held));
         }
-        if let Some(rail) = &self.rail {
-            rail.places
-                .update(cx, |producer, cx| producer.tags_seen(&used, cx));
-            self.menu.tags.unpublished = [false; 7];
-        } else {
-            self.menu.tags.unpublished = used;
+        if used.iter().any(|&seen| seen) {
+            if let Some(rail) = &self.rail {
+                rail.places
+                    .update(cx, |producer, cx| producer.tags_seen(&used, cx));
+                self.menu.tags.unpublished = [false; 7];
+            } else {
+                self.menu.tags.unpublished = used;
+            }
         }
         if changed {
             self.refresh_tag_rows(window, cx);

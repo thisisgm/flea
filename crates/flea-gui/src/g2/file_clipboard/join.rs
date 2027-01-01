@@ -127,8 +127,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> R {
+        self.clipboard_run_effect(side, step, window, cx).0
+    }
+
+    pub(super) fn clipboard_run_effect<R: Default>(
+        &mut self,
+        side: usize,
+        step: Box<Step<'_, R>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (R, bool) {
         let Some(host) = self.panes[side].as_ref() else {
-            return R::default();
+            return (R::default(), false);
         };
         let backend = side as u64;
         let busy = host.pane.busy();
@@ -165,6 +175,7 @@ impl Shell {
             board.watch_unknown(backend, &wire);
         }
         let before_rev = board.revision();
+        let before_had_files = !board.current().is_empty();
         let before_failed = board.watch_failed(backend);
         let waited = board.paste_waiting(backend);
         let (result, mut said) = step(
@@ -177,15 +188,18 @@ impl Shell {
             &mut asks,
             &mut texts,
         );
-        let clip_moved =
-            board.revision() != before_rev || board.watch_failed(backend) != before_failed;
+        let rev_moved = board.revision() != before_rev;
+        let marks_changed = rev_moved && (before_had_files || !board.current().is_empty());
+        let clip_moved = rev_moved || board.watch_failed(backend) != before_failed;
         let pending = board.paths_pending(backend) || self.carry_pending(side, window, cx);
         let released = self.panes[side].as_mut().is_some_and(|host| {
             std::mem::replace(&mut host.nav.gate.clip_pending, pending) && !pending
         });
+        let mut menu_refreshed = false;
         if let Some(menu_side) = self.menu.captured.as_ref().map(|capture| capture.side)
             && self.menu_clipboard_moved(menu_side)
         {
+            menu_refreshed = true;
             if let Some(host) = self.panes[menu_side]
                 .as_ref()
                 .filter(|_| self.menu_opened())
@@ -213,6 +227,8 @@ impl Shell {
         if waited && !waiting && !self.paste_stands(armed.as_ref(), window, cx) {
             said.clear();
         }
+        let visual =
+            marks_changed || !said.is_empty() || !asks.0.is_empty() || released || menu_refreshed;
         for line in said {
             let hint = if line.paste_hint {
                 Hint::Paste
@@ -238,8 +254,10 @@ impl Shell {
         if released {
             self.after_paths_release(side, window, cx);
         }
-        cx.notify();
-        result
+        if visual {
+            cx.notify();
+        }
+        (result, visual)
     }
 
     /// A rows-menu pick the Clipboard owns: Copy, Cut, Paste, Copy As and Paste As over the validated snapshot.

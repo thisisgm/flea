@@ -15,6 +15,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if actions.is_empty() {
+            return;
+        }
         for action in actions {
             match action {
                 Action::Say(text, error) => self.opener_say(side, text, error, cx),
