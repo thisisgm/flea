@@ -5,6 +5,22 @@ use gpui::{Context, Window};
 use std::time::Duration;
 
 impl Shell {
+    /// Open Trash directly at startup over the initialized background folder without flashing that folder first.
+    pub(crate) fn open_startup_trash(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.mount_trash(window, cx);
+        #[cfg(test)]
+        if let Some(host) = &self.trash {
+            crate::state::constructor_fixture::configure_monitor(&host.pane, cx);
+        }
+        self.trash_action("openTrash", window, cx);
+        if let Some(host) = self.trash.as_mut()
+            && host.presentation.stage == Stage::Holding
+        {
+            host.presentation.stage = Stage::Loading;
+            self.sync_trash_presentation(window, cx);
+        }
+    }
+
     pub(super) fn begin_trash_presentation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(host) = self.trash.as_mut() else {
             return;

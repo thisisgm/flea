@@ -66,7 +66,7 @@ pub(super) fn set_preferred(text: &str, key: &str, value: &str) -> Option<String
 
 // Flea's `key` line in [preferred] goes, or becomes the backend a REPLACED note names; None when no line is Flea's.
 pub(super) fn drop_preferred(text: &str, key: &str) -> Option<String> {
-    let replaced = group_lines(text).find_map(|body| {
+    let mut replaced = group_lines(text).find_map(|body| {
         body.strip_prefix(REPLACED)
             .and_then(|l| key_value(l, key))
             .map(str::to_string)
@@ -82,7 +82,7 @@ pub(super) fn drop_preferred(text: &str, key: &str) -> Option<String> {
             continue;
         } else if in_group && key_value(body, key).is_some_and(is_fleas) {
             changed = true;
-            if let Some(had) = &replaced {
+            if let Some(had) = replaced.take() {
                 out.push_str(&format!("{}={}\n", key, had));
             }
             continue;

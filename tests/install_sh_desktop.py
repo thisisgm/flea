@@ -56,8 +56,8 @@ class DesktopFilesTest(InstallerTestCase):
         for name in ("com.thisisgm.flea.svg", "com.thisisgm.flea-logo.svg", "flea.portal"):
             self.assertEqual(files[name].read_bytes(), (PACKAGING / name).read_bytes(), name)
         desktop = files["com.thisisgm.flea.desktop"].read_text().splitlines()
-        self.assertIn(f"Exec={self.bin}/flea --gui %f", desktop)
-        self.assertIn("MimeType=inode/directory;", desktop)
+        self.assertIn(f"Exec={self.bin}/flea --gui %u", desktop)
+        self.assertIn("MimeType=inode/directory;x-scheme-handler/trash;", desktop)
         helpers = self.current / "lib/flea"
         portal = files["org.freedesktop.impl.portal.desktop.flea.service"].read_text().splitlines()
         self.assertIn("Name=org.freedesktop.impl.portal.desktop.flea", portal)
@@ -84,7 +84,7 @@ class DesktopFilesTest(InstallerTestCase):
         self.install("--prefix", str(prefix))
         share = prefix / "share"
         desktop = (share / "applications/com.thisisgm.flea.desktop").read_text().splitlines()
-        self.assertIn(f'Exec="{prefix}/bin/flea" --gui %f', desktop)
+        self.assertIn(f'Exec="{prefix}/bin/flea" --gui %u', desktop)
         service = share / "dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service"
         self.assertIn(f'Exec="{share}/flea/current/lib/flea/flea-portal"', service.read_text().splitlines())
         self.install("--uninstall", "--prefix", str(prefix))
@@ -114,14 +114,14 @@ class DesktopFilesTest(InstallerTestCase):
         self.install("--stable", FLEA_BIN_DIR=str(bin_dir))
         share = Path(self.env["XDG_DATA_HOME"])
         desktop = (share / "applications/com.thisisgm.flea.desktop").read_text().splitlines()
-        self.assertIn("Exec=flea --gui %f", desktop)
+        self.assertIn("Exec=flea --gui %u", desktop)
         self.assertTrue((share / "xdg-desktop-portal/portals/flea.portal").is_file())
         self.install("--uninstall", FLEA_BIN_DIR=str(bin_dir))
         prefix = self.temp / "a$prefix"
         self.install("--prefix", str(prefix))
         share = prefix / "share"
         desktop = (share / "applications/com.thisisgm.flea.desktop").read_text().splitlines()
-        self.assertIn("Exec=flea --gui %f", desktop)
+        self.assertIn("Exec=flea --gui %u", desktop)
         for name, folder in SHIPPED.items():
             if folder.startswith(("dbus-1", "xdg-desktop-portal")):
                 self.assertFalse(os.path.lexists(share / folder / name), f"{name} is left out")

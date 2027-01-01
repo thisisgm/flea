@@ -1,5 +1,6 @@
 use super::{store::icon_err, FILE_MAX, FILE_MODE};
 use crate::backend::regfile::open_if_regular_with_meta;
+use crate::claims::shown_path;
 use flea::executable_file::{copy_new, rename_new};
 use sha2::{Digest, Sha256};
 use std::fs::{self, DirBuilder};
@@ -19,7 +20,7 @@ pub(super) enum TemplateHash {
 pub(super) fn inspect_regular_hash(path: &Path) -> Result<TemplateHash, String> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() => {}
-        Ok(_) => return Err(format!("icons: {} is not a regular file", path.display())),
+        Ok(_) => return Err(format!("icons: {} is not a regular file", shown_path(path))),
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(TemplateHash::Missing),
         Err(e) => return Err(icon_err(path, "inspected", &e)),
     }
@@ -111,7 +112,7 @@ pub(super) fn change_owned(
 ) -> Result<OwnedChange, String> {
     let dir = path
         .parent()
-        .ok_or_else(|| format!("icons: no parent for {}", path.display()))?;
+        .ok_or_else(|| format!("icons: no parent for {}", shown_path(path)))?;
     if !super::store::check_existing_dir(dir)? {
         return Ok(OwnedChange::Missing);
     }
@@ -170,7 +171,7 @@ fn restore_held(held: &Path, path: &Path) -> Result<(), String> {
         format!(
             "{}. The saved template is at {}",
             icon_err(path, "restored", &e),
-            held.display()
+            shown_path(held)
         )
     })?;
     // The hard-link fallback leaves the original name in the scratch directory.

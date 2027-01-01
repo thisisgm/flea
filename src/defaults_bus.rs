@@ -2,6 +2,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::os::unix::fs::FileTypeExt;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -18,8 +19,13 @@ enum Reload {
     TimedOut,
 }
 
-pub(super) fn reload_note(mut line: String) -> String {
-    match reload_session_bus() {
+#[allow(dead_code)]
+pub(super) fn reload_note(line: String) -> String {
+    reload_note_before(line, Instant::now() + WAIT_LIMIT)
+}
+
+pub(super) fn reload_note_before(mut line: String, deadline: Instant) -> String {
+    match reload_session_bus(deadline) {
         Reload::Unavailable | Reload::Done => return line,
         Reload::Failed => line.push_str(". Session bus reload failed."),
         Reload::TimedOut => line.push_str(". Session bus reload timed out."),
@@ -29,13 +35,19 @@ pub(super) fn reload_note(mut line: String) -> String {
 }
 
 // The broker can cache file registrations until ReloadConfig.
-fn reload_session_bus() -> Reload {
+fn reload_session_bus(deadline: Instant) -> Reload {
     let address = std::env::var_os("DBUS_SESSION_BUS_ADDRESS");
     let runtime = std::env::var_os("XDG_RUNTIME_DIR");
     if !bus_available(address.as_deref(), runtime.as_deref()) {
         return Reload::Unavailable;
     }
-    reload_with(busctl_command(), dbus_send_command(), WAIT_LIMIT)
+    let limit = deadline
+        .saturating_duration_since(Instant::now())
+        .min(WAIT_LIMIT);
+    if limit.is_zero() {
+        return Reload::TimedOut;
+    }
+    reload_with(busctl_command(), dbus_send_command(), limit)
 }
 
 fn busctl_command() -> Command {
@@ -86,10 +98,14 @@ fn wait_for_reload(command: Command, limit: Duration) -> Reload {
 }
 
 fn try_wait_for_reload(mut command: Command, limit: Duration) -> io::Result<Reload> {
+    if limit.is_zero() {
+        return Ok(Reload::TimedOut);
+    }
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()?;
     let start = Instant::now();
     let result = loop {
@@ -101,6 +117,7 @@ fn try_wait_for_reload(mut command: Command, limit: Duration) -> io::Result<Relo
             Err(_) => break Reload::Failed,
         }
     };
+    let _ = crate::procsignal::signal_group(child.id() as i32, flea::forkjail::SIGKILL);
     let _ = child.kill();
     let _ = child.wait();
     Ok(result)
@@ -172,5 +189,32 @@ mod tests {
             Reload::Done
         );
         assert_eq!(fs::read_to_string(marker).unwrap(), "ok");
+    }
+
+    #[test]
+    fn expired_deadline_times_out_without_spawning_or_leaking_descendants() {
+        let dir = TestDir::new("expired-default-bus");
+        let marker = dir.join("spawned");
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf spawned > \"$1\"", "sh"]);
+        command.arg(&marker);
+        assert_eq!(wait_for_reload(command, Duration::ZERO), Reload::TimedOut);
+        assert!(!marker.exists());
+
+        let child_pid = dir.join("child.pid");
+        let mut grouped = Command::new("sh");
+        grouped.args(["-c", "sleep 30 >/dev/null 2>&1 & echo $! > \"$1\"; wait", "sh"]);
+        grouped.arg(&child_pid);
+        assert_eq!(
+            wait_for_reload(grouped, Duration::from_millis(250)),
+            Reload::TimedOut
+        );
+        let pid = fs::read_to_string(child_pid).expect("descendant PID recorded");
+        let proc_path = Path::new("/proc").join(pid.trim());
+        let start = Instant::now();
+        while proc_path.exists() && start.elapsed() < Duration::from_secs(1) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!proc_path.exists(), "descendant survived process-group kill");
     }
 }

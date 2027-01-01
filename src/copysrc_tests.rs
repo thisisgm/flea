@@ -1,7 +1,9 @@
 // COPY-SRC (0.3.10): the sentences the top-level files print, pinned as written, for the lines no function can be called to reach.
-const SOURCES: [(&str, &str); 23] = [
+const SOURCES: [(&str, &str); 25] = [
     ("chooser.rs", include_str!("chooser.rs")),
     ("defaults.rs", include_str!("defaults.rs")),
+    ("defaults/mime.rs", include_str!("defaults/mime.rs")),
+    ("defaults/rollback.rs", include_str!("defaults/rollback.rs")),
     ("favourites.rs", include_str!("favourites.rs")),
     ("gui.rs", include_str!("gui.rs")),
     ("gui/launch.rs", include_str!("gui/launch.rs")),
@@ -57,7 +59,7 @@ fn code(file: &str) -> String {
 }
 
 // A sentence, the file that prints it and how many times, for the sites that have no seam to call.
-const WRITTEN: [(&str, &str, usize); 36] = [
+const WRITTEN: [(&str, &str, usize); 37] = [
     ("chooser.rs", "is not installed in any portal folder, so the file chooser was not changed. Install the package first.", 1),
     ("chooser.rs", "{} has no parent folder", 1),
     ("chooser.rs", "{} could not be created: {}", 1),
@@ -69,7 +71,8 @@ const WRITTEN: [(&str, &str, usize); 36] = [
     ("defaults.rs", "{}: Flea, written to {}, which is read before every system folder", 1),
     ("defaults.rs", "{}: Flea's registration and the folders it created removed from {}", 1),
     ("defaults.rs", "{}: Flea's registration removed from {}", 1),
-    ("defaults.rs", "{} could not be read: {}", 4),
+    ("defaults.rs", "{} could not be read: {}", 3),
+    ("defaults/rollback.rs", "{} could not be read: {}", 1),
     ("defaults.rs", "{} could not be created: {}", 1),
     ("defaults.rs", "{} could not be removed: {}", 1),
     ("favourites.rs", "A favorite name needs visible text.", 2),

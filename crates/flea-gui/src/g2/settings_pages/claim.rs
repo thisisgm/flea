@@ -9,6 +9,8 @@ pub const DESKTOP: &str = "com.thisisgm.flea.desktop";
 #[derive(Clone, Default)]
 pub struct Claim {
     pub handler: String,
+    /// The queried `x-scheme-handler/trash` desktop id, read beside `handler`.
+    pub trash_handler: String,
     /// What the handler's desktop entry calls itself, read beside it off the UI thread.
     pub name: String,
     pub packaged: bool,
@@ -113,13 +115,17 @@ impl Claim {
             self.name.clone()
         }
     }
+    /// True only when Flea owns both `inode/directory` and `x-scheme-handler/trash`.
+    pub fn claimed(&self) -> bool {
+        self.handler == DESKTOP && self.trash_handler == DESKTOP
+    }
     pub fn start(&mut self) -> Option<bool> {
         if self.running || !self.packaged {
             return None;
         }
         self.revision += 1;
         self.running = true;
-        self.claiming = self.handler != DESKTOP;
+        self.claiming = !self.claimed();
         self.note = Some((
             Text::Key(if self.claiming {
                 "settings.default.claiming"
@@ -133,14 +139,14 @@ impl Claim {
     pub fn rows(&self) -> Vec<Row> {
         let mut out = vec![Row {
             id: "makeDefault".into(),
-            on: self.handler == DESKTOP,
+            on: self.claimed(),
             inert: self.running || !self.packaged,
             ..Row::new(Kind::Check, Text::Key("settings.default.label"))
         }];
         let note = self.note.clone().or_else(|| {
             if self.probed && !self.packaged {
                 Some((Text::Key("settings.default.uninstalled"), Role::Foreground))
-            } else if self.handler == DESKTOP {
+            } else if self.claimed() {
                 Some((Text::Key("settings.default.on"), Role::Foreground))
             } else {
                 None

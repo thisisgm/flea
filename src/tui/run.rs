@@ -18,14 +18,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         unsafe {
             setlocale(0, c"".as_ptr());
         }
-        let path = path.map(exact).unwrap_or(std::env::current_dir()?);
-        let path = if path.is_absolute() {
-            path
-        } else {
-            std::env::current_dir()?.join(path)
-        };
-        // A start folder spelled with .. or a trailing slash opens under its own name, as Go to does.
-        let path = completion::lexical(&path);
+        let (path, open_trash) = super::trashview::startup_target(path)?;
         // The gvfs head start, before the state settle: gio runs beside settle, spawn and the UI build.
         let gvfs = warm::start(&path.exact_text());
         let store = crate::uistore::Store::user().map_err(io::Error::other)?;
@@ -56,7 +49,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         // The listing goes out before the terminal is entered, so gio runs beside raw mode, keymap and theme.
         model.track_paint();
         model.held = true;
-        model.open(path, &mut wire)?;
+        super::trashview::open_startup(&mut model, path, open_trash, &mut wire)?;
         let mut terminal = terminal::Terminal::enter()?;
         // Rebound after the terminal so it drops first on every exit: mpv's relay writes before the screen is restored.
         let mut model = model;

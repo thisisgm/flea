@@ -608,12 +608,22 @@
   ],
   "cli:default-off": [
     {
+      "from": "inode/directory: nothing to undo, @ROOT@/config/mimeapps.list does not exist\n",
+      "to": "inode/directory: nothing to undo, @ROOT@/config/mimeapps.list does not exist\nx-scheme-handler/trash: nothing to undo, @ROOT@/config/mimeapps.list does not exist\n",
+      "reason": "Issue 1130 releases x-scheme-handler/trash alongside inode/directory."
+    },
+    {
       "from": "org.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
       "to": "udiskie: nothing to undo, @ROOT@/config/udiskie/config.yml does not exist\ndock: nothing to undo, no flea --default dock record\nicons: nothing to undo, no flea --default icon record\norg.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
       "reason": "Default release reports absent udiskie, dock and icon undo state before releasing the portal."
     }
   ],
   "cli:default-alias": [
+    {
+      "from": "inode/directory: nothing to undo, @ROOT@/config/mimeapps.list does not exist\n",
+      "to": "inode/directory: nothing to undo, @ROOT@/config/mimeapps.list does not exist\nx-scheme-handler/trash: nothing to undo, @ROOT@/config/mimeapps.list does not exist\n",
+      "reason": "Issue 1130 releases x-scheme-handler/trash alongside inode/directory."
+    },
     {
       "from": "org.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
       "to": "udiskie: nothing to undo, @ROOT@/config/udiskie/config.yml does not exist\ndock: nothing to undo, no flea --default dock record\nicons: nothing to undo, no flea --default icon record\norg.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",

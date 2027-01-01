@@ -233,3 +233,163 @@ fn an_omarchy_loader_does_not_hide_missing_bindings_or_a_loader_read_error() {
     let invalid = read(&bindings).unwrap_err();
     assert!(invalid.starts_with(&format!("{} could not be read: ", loader.display())));
 }
+
+#[test]
+fn bound_error_caps_oversized_configerrors_on_utf8_boundary() {
+    let short = "line 3: bad token";
+    assert_eq!(bound_error(short), short);
+    let exact = "x".repeat(HYPRCTL_ERROR_DISPLAY_MAX);
+    assert_eq!(bound_error(&exact), exact);
+    let over = "x".repeat(HYPRCTL_ERROR_DISPLAY_MAX + 50);
+    let capped = bound_error(&over);
+    assert_eq!(capped.len(), HYPRCTL_ERROR_DISPLAY_MAX);
+    assert!(capped.ends_with("..."));
+    // Place a 3-byte UTF-8 char straddling byte 1021.
+    let mut utf8 = "a".repeat(HYPRCTL_ERROR_DISPLAY_MAX - 4);
+    utf8.push('\u{20AC}');
+    utf8.push_str("tail");
+    let capped_utf8 = bound_error(&utf8);
+    assert!(capped_utf8.len() <= HYPRCTL_ERROR_DISPLAY_MAX);
+    assert!(capped_utf8.ends_with("..."));
+    assert!(!capped_utf8.contains('\u{20AC}'));
+}
+
+#[test]
+fn expired_deadline_refuses_before_reversible_window_or_spawning() {
+    let now = Instant::now();
+    assert!(ensure_reversible_window(now + Duration::from_millis(500)).is_err());
+    assert!(matches!(run_hyprctl("reload", false, now), Hyprctl::TimedOut));
+}
+
+#[test]
+fn were_line_bounds_long_binding_descriptions_on_utf8_boundary() {
+    let huge = "A".repeat(65_450);
+    let mut utf8 = "b".repeat(HYPRCTL_DESC_DISPLAY_MAX - 4);
+    utf8.push('\u{20AC}');
+    utf8.push_str("tail");
+    let line = were_line(Some([Some(huge), Some(utf8)]));
+    assert!(line.len() < 300, "len={}", line.len());
+    assert!(line.contains(&format!("\"{}...\"", "A".repeat(HYPRCTL_DESC_DISPLAY_MAX - 3))));
+    assert!(!line.contains('\u{20AC}'));
+}
+
+#[test]
+fn restore_bindings_restores_unchanged_and_preserves_concurrent_edits() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = crate::backend::testdir::TestDir::new("hyprkeys-versioned-restore");
+    let path = dir.file("bindings.lua", OMARCHY_45);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+
+    // Unchanged published file restores prior bytes and 0600 mode cleanly.
+    let snap = read_versioned(&path).unwrap().unwrap();
+    let claimed = with_block(&snap.text);
+    let published = replace_file_versioned(&path, &snap.version, &claimed, Some(snap.mode)).unwrap();
+    let guard = WriteGuard { path: &path, prior: &snap, published: &published, claimed: &claimed };
+    let err = restore_bindings(&guard, Instant::now(), "cause", "cause, so the new block was removed.".into(), None).unwrap_err();
+    assert_eq!(err, "cause, so the new block was removed. Hyprland reload timed out after restoring bindings.lua, so run hyprctl reload inside the session.");
+    assert_eq!(fs::read_to_string(&path).unwrap(), OMARCHY_45);
+    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+
+    // Atomic user replacement during verify is preserved intact without claiming removal.
+    let snap2 = read_versioned(&path).unwrap().unwrap();
+    let claimed2 = appended(&snap2.text, &float_block());
+    let published2 = replace_file_versioned(&path, &snap2.version, &claimed2, Some(snap2.mode)).unwrap();
+    let newer = dir.file("bindings.lua.new", USER_LINE);
+    fs::rename(&newer, &path).unwrap();
+    let guard2 = WriteGuard { path: &path, prior: &snap2, published: &published2, claimed: &claimed2 };
+    let conflict = restore_bindings(&guard2, Instant::now(), "Hyprland configerrors could not confirm a clean reload", "should not appear".into(), None).unwrap_err();
+    assert!(conflict.contains("modified concurrently"), "{conflict}");
+    assert!(conflict.contains("left untouched"), "{conflict}");
+    assert!(!conflict.contains("was removed"), "{conflict}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), USER_LINE);
+}
+
+#[test]
+fn bindings_size_guard_allows_exact_1_mib_and_refuses_one_byte_over_for_both_blocks() {
+    let dir = crate::backend::testdir::TestDir::new("hyprkeys-size-limit");
+    let path = dir.join("bindings.lua");
+    let limit = LOADER_MAX_BYTES as usize;
+    let seed = "-- o.rebind(\"SUPER + SHIFT + F\", \"File manager\", { launch = 'rival' })\n";
+
+    // Key block: exact fit (1,048,576) passes and rolls back/releases; 1 byte over (1,048,577) refuses.
+    let key_len = block().len();
+    let pad_for = |target: usize| {
+        let rem = target - seed.len() - 4;
+        format!("{seed}-- {}\n", "p".repeat(rem))
+    };
+    let key_fit_base = pad_for(limit - key_len);
+    let key_fit = claimed(&key_fit_base).unwrap().unwrap().0;
+    assert_eq!(key_fit.len(), limit);
+    assert!(check_bindings_size(&path, &key_fit).is_ok());
+    fs::write(&path, &key_fit).unwrap();
+    let snap = read_versioned(&path).unwrap().unwrap();
+    assert_eq!(snap.text.len(), limit);
+    assert_eq!(without_block(&snap.text).unwrap().as_deref(), Some(key_fit_base.as_str()));
+
+    let key_over_base = pad_for(limit - key_len + 1);
+    let key_over = claimed(&key_over_base).unwrap().unwrap().0;
+    assert_eq!(key_over.len(), limit + 1);
+    let err = check_bindings_size(&path, &key_over).unwrap_err();
+    assert!(err.contains("1 MiB"), "{err}");
+
+    // Picker block: exact fit (1,048,576) passes and cuts cleanly; 1 byte over (1,048,577) refuses.
+    let float_len = float_block().len();
+    let picker_fit_base = pad_for(limit - float_len);
+    let picker_fit = appended(&picker_fit_base, &float_block());
+    assert_eq!(picker_fit.len(), limit);
+    assert!(check_bindings_size(&path, &picker_fit).is_ok());
+    fs::write(&path, &picker_fit).unwrap();
+    let snap2 = read_versioned(&path).unwrap().unwrap();
+    assert_eq!(snap2.text.len(), limit);
+    assert_eq!(cut(&snap2.text, FLOAT_BEGIN, FLOAT_END).unwrap().as_deref(), Some(picker_fit_base.as_str()));
+
+    let picker_over_base = pad_for(limit - float_len + 1);
+    let picker_over = appended(&picker_over_base, &float_block());
+    assert_eq!(picker_over.len(), limit + 1);
+    let err2 = check_bindings_size(&path, &picker_over).unwrap_err();
+    assert!(err2.contains("1 MiB"), "{err2}");
+
+    // float_release_before reload failure/timeout surfaces manual hyprctl reload guidance.
+    let timed_out = reload_removed("window", &path, "so the picker tiles like any other window", Instant::now());
+    assert!(timed_out.contains("Hyprland reload timed out"), "{timed_out}");
+    assert!(timed_out.contains("run hyprctl reload inside the session"), "{timed_out}");
+}
+
+#[test]
+fn restore_bindings_reports_failed_rollback_reload_guidance() {
+    let dir = crate::backend::testdir::TestDir::new("hyprkeys-rollback-reload");
+    let path = dir.file("bindings.lua", OMARCHY_45);
+    let snap = read_versioned(&path).unwrap().unwrap();
+    let claimed = with_block(&snap.text);
+    let published = replace_file_versioned(&path, &snap.version, &claimed, Some(snap.mode)).unwrap();
+    let guard = WriteGuard { path: &path, prior: &snap, published: &published, claimed: &claimed };
+    let base = "The new block caused a Hyprland config error, so it was removed. Hyprland said: bad";
+    let err = restore_bindings(&guard, Instant::now(), "cause", base.into(), Some("bad")).unwrap_err();
+    assert_eq!(fs::read_to_string(&path).unwrap(), OMARCHY_45);
+    assert!(err.starts_with(base), "{err}");
+    assert!(err.contains("Hyprland reload timed out after restoring bindings.lua"), "{err}");
+    assert!(err.contains("run hyprctl reload inside the session"), "{err}");
+}
+
+#[test]
+fn restore_bindings_with_keeps_ok_unchanged_and_reports_unreachable_reload() {
+    let dir = crate::backend::testdir::TestDir::new("hyprkeys-rollback-reload-modes");
+    let path = dir.file("bindings.lua", OMARCHY_45);
+    let base = "cause, so the new block was removed.";
+    for (outcome, expected) in [
+        (Hyprctl::Ok(String::new()), base.to_string()),
+        (Hyprctl::Unavailable, format!("{base} Hyprland could not be reached after restoring bindings.lua, so run hyprctl reload inside the session.")),
+        (Hyprctl::Inconclusive, format!("{base} Hyprland could not be reached after restoring bindings.lua, so run hyprctl reload inside the session.")),
+        (Hyprctl::TimedOut, format!("{base} Hyprland reload timed out after restoring bindings.lua, so run hyprctl reload inside the session.")),
+    ] {
+        let snap = read_versioned(&path).unwrap().unwrap();
+        let claimed = with_block(&snap.text);
+        let published = replace_file_versioned(&path, &snap.version, &claimed, Some(snap.mode)).unwrap();
+        let guard = WriteGuard { path: &path, prior: &snap, published: &published, claimed: &claimed };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let err = restore_bindings_with(&guard, deadline, "cause", base.into(), None, |dl| { assert_eq!(dl, deadline); outcome }).unwrap_err();
+        assert_eq!(err, expected);
+        assert_eq!(fs::read_to_string(&path).unwrap(), OMARCHY_45);
+    }
+}

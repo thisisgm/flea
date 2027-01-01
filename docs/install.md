@@ -248,9 +248,10 @@ gives the order Flea tries drivers in.
 
 ## Make Flea the default
 
-Installing registers Flea for `inode/directory` and for `org.freedesktop.FileManager1`; it makes
-Flea the answer for neither, because another file manager is registered for both, and it does not
-touch Omarchy's file-manager keys. All of those are per-user preferences, so pacman cannot own them, and
+Installing registers Flea for `inode/directory`, `x-scheme-handler/trash`, and
+`org.freedesktop.FileManager1`; it makes Flea the answer for none of them, because another file
+manager is registered, and it does not touch Omarchy's file-manager keys. All of those are per-user
+preferences, so pacman cannot own them, and
 Omarchy's own `default` verbs (`omarchy default browser`, `editor`, `terminal`) set exactly this
 kind of thing without a package's help. There is no `omarchy default filemanager`, and
 `/usr/share/omarchy/` is the package's to overwrite, so Flea carries the verb itself:
@@ -273,14 +274,23 @@ when there is no desktop-specific file). On Omarchy 4.6, Flea uses `omarchy-dock
 manager pin, writes themeable icon overlay templates under `~/.config/omarchy/icons/` and refreshes
 them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HOME/flea/`.
 
-1. **The `inode/directory` handler.** `xdg-mime default com.thisisgm.flea.desktop inode/directory`,
-   the stock tool, which writes one line to `~/.config/mimeapps.list`. The line printed names the
-   previous handler, `folio.desktop` on stock Omarchy 4.6, which comes from
-   `/usr/share/omarchy/default/applications/mimeapps.list`. Only that one type: the entry registers
-   nothing else, and a file manager that takes image or archive types is a bad citizen. The answer
-   is read back with `xdg-mime query default` rather than trusted, because `xdg-mime default` exits
-   0 whatever it wrote. If a desktop-specific file such as `~/.config/hyprland-mimeapps.list`
-   overrides the directory handler, the error names that file.
+1. **The `inode/directory` and `x-scheme-handler/trash` handlers.** Flea stages `xdg-mime default
+   com.thisisgm.flea.desktop inode/directory` and `xdg-mime default com.thisisgm.flea.desktop
+   x-scheme-handler/trash` privately, validates the staged result, and publishes the updated
+   `~/.config/mimeapps.list` via version-checked atomic replacement when present and atomic
+   temp-file publication (`hard_link` or Linux `RENAME_NOREPLACE`, falling back to exclusive direct
+   creation via `O_CREAT|O_EXCL`, which prevents overwrites without atomic rename, only when
+   neither operation is supported) without clobbering a concurrently created file when absent.
+   Version-checked replacement and rollback unlink detect observed concurrent edits before the
+   rename or unlink syscall on a best-effort basis; POSIX does not provide an atomic
+   compare-and-rename or compare-and-unlink syscall against uncoordinated external editors writing
+   in the final check-to-syscall window.
+   Each line printed names the previous handler, `folio.desktop` on stock Omarchy 4.6, which comes
+   from `/usr/share/omarchy/default/applications/mimeapps.list`. Only folders and `trash:///` URIs:
+   a file manager that takes image or archive types is a bad citizen. Each answer is read back with
+   `xdg-mime query default` rather than trusted, because `xdg-mime default` exits 0 whatever it
+   wrote. If a desktop-specific file such as `~/.config/hyprland-mimeapps.list` overrides either
+   handler, the error names that file.
 2. **"Show in folder".** Chromium, Firefox, Steam and everything else that reveals a downloaded
    file call `org.freedesktop.FileManager1` on the session bus. Installing Flea registers for that
    name in `/usr/share/dbus-1/services`, as do Folio, Nautilus, Dolphin, Thunar and Nemo.
@@ -419,9 +429,11 @@ at the next login; `try-restart` leaves a portal that is not running alone. If t
 the switch still stands, and the line under it says "File dialogs follow after xdg-desktop-portal
 restarts." The command makes the same restart itself only when its output is a terminal, so the
 switch's run, whose output it reads, restarts nothing and the portal restarts once. The file manager
-switch is on when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.desktop`, and
-that answer is read again after every run, so the switch shows what the desktop will do rather than
-what was clicked. The line under it says what happened: that folders, Show in folder and file
+switch is on when both `xdg-mime query default inode/directory` and
+`xdg-mime query default x-scheme-handler/trash` answer `com.thisisgm.flea.desktop`, and those
+answers are read again after every run, so the switch shows what the desktop will do for folders
+and `trash://` rather than what was clicked (a partial claim shows unchecked so ticking repairs
+both). The line under it says what happened: that folders, Show in folder and file
 dialogs open Flea; that file dialogs were left out because the package's portal files are missing
 (step 7's skip); or the first line flea printed when a step failed. On a build with no Flea desktop
 entry installed the switch is grayed and asks you to install a package first, which is step 1's
@@ -454,8 +466,9 @@ does the same. `flea --icons` or `flea --default` turns them back on.
 flea --default off
 ```
 
-Removes Flea's `inode/directory` line from `~/.config/mimeapps.list`, so the handler falls back to
-whatever the system default is (Folio on stock Omarchy 4.6), deletes
+Removes `com.thisisgm.flea.desktop` from `inode/directory` and `x-scheme-handler/trash` in
+`~/.config/mimeapps.list`, restoring any preserved explicit handler list in order or falling back
+to the system default (Folio on stock Omarchy 4.6) when no user list existed, deletes
 `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service` and the two directories it
 created when nothing else is in them, so "Show in folder" goes back to whichever packaged
 registration D-Bus reads first, and removes the marked block from
@@ -465,9 +478,11 @@ own passphrase dialog is back, and undoes the file-chooser step exactly
 as `flea --picker off` does. `flea --default off --no-udiskie` does the same without touching
 udiskie's rule; `flea --udiskie off` removes only that rule and restarts udiskie. Unticking
 "Make Flea the default" in Settings > About runs `flea --default off --no-udiskie`, and the
-independent drive switch runs `flea --udiskie off`. If you had pinned another handler in
-`~/.config/mimeapps.list` before running `flea --default`, the first run printed its id as
-`was <id>`; `xdg-mime default <id> inode/directory` puts that pin back.
+independent drive switch runs `flea --udiskie off`. Explicit user handler lists in
+`~/.config/mimeapps.list` are preserved behind Flea on claim and restored in order on `off`; if you
+ever need to restore a handler manually, the first run printed its id as `was <id>`, and
+`xdg-mime default <id> inode/directory` and `xdg-mime default <id> x-scheme-handler/trash` put
+those pins back.
 
 If Flea swapped a dock pin, undo restores the recorded app in Flea's current slot and removes
 the record. If you already pinned that app elsewhere, undo removes Flea and keeps the app where
@@ -485,9 +500,12 @@ Everything the package installed goes, as above. The edits `flea --default` made
 and pacman neither knows nor should know about them, so they stay. Its chooser edits are covered by
 the next section:
 
-- `inode/directory=com.thisisgm.flea.desktop` in `~/.config/mimeapps.list`. Once the binary is
-  gone, `xdg-mime query default` skips the entry when its `Exec` is missing from `PATH`.
-  Delete the line, or run `xdg-mime default folio.desktop inode/directory` on Omarchy 4.6.
+- `inode/directory` and `x-scheme-handler/trash` entries naming `com.thisisgm.flea.desktop` in
+  `~/.config/mimeapps.list`. Once the binary is gone, `xdg-mime query default` skips the entry
+  when its `Exec` is missing from `PATH`. Remove only `com.thisisgm.flea.desktop` from a shared
+  semicolon-separated list to preserve existing handler choices (or delete the line if Flea is
+  its only entry), or run `xdg-mime default folio.desktop inode/directory` and
+  `xdg-mime default folio.desktop x-scheme-handler/trash` on Omarchy 4.6.
 - The block between `-- flea --default: begin` and `-- flea --default: end` in
   `~/.config/hypr/bindings.lua`. With no `flea` on `PATH` the two keys would do nothing. Delete the
   block and run `hyprctl reload`.
@@ -637,13 +655,11 @@ leaves behind" sections above name each file to delete by hand. Moving from an A
 `flea` removes one package too, so the note appears then as well; its first line says it only
 matters when Flea is leaving for good.
 
-## Why the Exec line reads `flea --gui %f`
+## Why the Exec line reads `flea --gui %u`
 
-`%f` because Flea's positional argument is a path. A `%u` entry advertises that the program
-understands URI schemes, and Flea's positional does not: only `--select` strips a `file://` prefix
-and percent-decodes. For a local directory the two field codes measure the same, both hand over one
-decoded path, so the difference only shows on a remote URI, where `%u` would give Flea an
-`smb://host/share` string to treat as a relative path.
+`%u` because desktop launchers pass both `trash:///` and local `file://` URIs to Flea: `trash://`
+and `trash:///` open Flea's built-in Trash browser directly, local `file://` URIs decode to their
+filesystem paths, and `%f` would drop non-filesystem schemes like `trash:///`.
 
 `--gui` because a desktop entry should name the mode it means, not because the launch would
 otherwise land somewhere else. Bare `flea` opens the window too, and reads no stdio to decide it, so

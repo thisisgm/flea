@@ -1,7 +1,7 @@
 pub(crate) use flea::install_paths::data_dir_for;
 #[cfg(test)]
 use flea::install_paths::data_dir_with;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 // The Quickshell entry, in its own directory so ui/qmldir's singletons stay off the startup path.
@@ -52,40 +52,28 @@ pub fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&percent_decode_bytes(s)).into_owned()
 }
 
-// The raw bytes behind %XX triplets, for a name that need not be UTF-8.
-pub fn percent_decode_bytes(s: &str) -> Vec<u8> {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let (Some(hi), Some(lo)) = (hex_digit(bytes[i + 1]), hex_digit(bytes[i + 2]))
-        {
-            out.push(hi << 4 | lo);
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
+pub use flea::trash_uri::{local_file_uri, percent_decode_bytes, uri_path};
+
+// A reveal names a file; the window opens on its parent with that entry selected.
+pub fn select_target(raw: &str) -> Option<(PathBuf, PathBuf)> {
+    if flea::trash_uri::validate_select_uri(raw).is_err() {
+        return None;
     }
-    out
+    let path = local_file_uri(raw).unwrap_or_else(|| flea::bytename::exact(raw));
+    let parent = path.parent()?.to_path_buf();
+    Some((parent, path))
 }
 
-// Sample input: "/d/col%FF" answers the path /d/col<0xff>; a target already in exact text decodes as text_path reads it.
-pub fn uri_path(rest: &str) -> PathBuf {
-    match String::from_utf8(percent_decode_bytes(rest)) {
-        Ok(text) => flea::bytename::exact(text),
-        Err(raw) => PathBuf::from(std::ffi::OsString::from_vec(raw.into_bytes())),
+// Resolves a startup positional argument at the URI boundary: canonicalizes trash:// root,
+// decodes local file:// URIs, refuses unsupported schemes/authorities, and absolutizes local paths.
+pub fn resolve_start(raw: &str) -> Result<String, String> {
+    flea::trash_uri::validate_startup_uri(raw)?;
+    if flea::trash_uri::is_root(raw) {
+        return Ok(flea::trash_uri::CANONICAL.to_string());
     }
-}
-
-fn hex_digit(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
+    match local_file_uri(raw) {
+        Some(path) => Ok(flea::bytename::path_text(&path).into_owned()),
+        None => Ok(commandline_path(raw)),
     }
 }
 
@@ -290,6 +278,7 @@ mod tests {
 
     #[test]
     fn a_name_that_is_not_utf8_stays_exact_text_when_it_is_made_absolute() {
+        use std::os::unix::ffi::OsStringExt;
         let raw = |bytes: &[u8]| PathBuf::from(std::ffi::OsString::from_vec(bytes.to_vec()));
         let text = |path: &Path| flea::bytename::path_text(path).into_owned();
         let name = raw(b"d\xff/x");
@@ -310,5 +299,30 @@ mod tests {
     fn a_relative_trailing_slash_is_kept_once() {
         assert_eq!(commandline_path("a/"), format!("{}/a/", here()));
         assert_eq!(commandline_path("a//"), format!("{}/a/", here()));
+    }
+
+    #[test]
+    fn resolve_start_handles_trash_and_local_file_uris() {
+        for raw in ["trash://", "trash:///", "TRASH:///", "trash:///?a=1#b"] {
+            assert_eq!(resolve_start(raw).as_deref(), Ok("trash:///"), "{raw:?}");
+        }
+        for bad in ["trash:///foo", "trash://host/item", "TRASH:///sub/file"] {
+            assert!(resolve_start(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(resolve_start("file:///tmp/My%20Dir").as_deref(), Ok("/tmp/My Dir"));
+        assert_eq!(resolve_start("FILE://localhost/tmp/a%20b").as_deref(), Ok("/tmp/a b"));
+        for bad in [
+            "file://otherhost/tmp",
+            "file://remote/tmp/a",
+            "file://",
+            "smb://host/share",
+            "sftp://user@host/path",
+            "http://example.com",
+        ] {
+            assert!(resolve_start(bad).is_err(), "resolve_start({bad:?})");
+            assert_eq!(select_target(bad), None, "select_target({bad:?})");
+        }
+        assert_eq!(resolve_start("trash:").as_deref(), Ok(format!("{}/trash:", here()).as_str()));
+        assert_eq!(resolve_start("foo:bar").as_deref(), Ok(format!("{}/foo:bar", here()).as_str()));
     }
 }

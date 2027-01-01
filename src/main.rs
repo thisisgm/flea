@@ -88,22 +88,11 @@ mod vulkan;
 
 use crate::backend::proto::error_line;
 use claims::{claim_picker, default_command, icons, release_both};
+use paths::select_target;
 use std::io::{IsTerminal, Write as _};
 use std::os::unix::ffi::OsStrExt;
-use std::path::PathBuf;
 use std::process::exit;
 pub(crate) use usage::usage;
-
-// A reveal names a file; the window opens on its parent with that entry selected.
-fn select_target(raw: &str) -> Option<(PathBuf, PathBuf)> {
-    let path = if let Some(rest) = raw.strip_prefix("file://") {
-        paths::uri_path(rest)
-    } else {
-        flea::bytename::exact(raw)
-    };
-    let parent = path.parent()?.to_path_buf();
-    Some((parent, path))
-}
 
 // Only a flash picker invocation takes the verb: a bare flash is a path like any other, so a folder named flash still opens.
 pub(crate) fn flash_picker(args: &[String]) -> bool {
@@ -333,7 +322,12 @@ fn main() {
     if help {
         usage::help();
     }
-    let start = start.map(|s| paths::commandline_path(&s));
+    if let Some(sel) = select_raw.as_deref()
+        && let Err(e) = flea::trash_uri::validate_select_uri(sel)
+    {
+        usage(&e);
+    }
+    let start = start.map(|s| paths::resolve_start(&s).unwrap_or_else(|e| usage(&e)));
     let select_raw = select_raw.map(|s| paths::commandline_path(&s));
 
     // Test-only: prints the resolved (parent, target) pair and exits, so a reveal is testable without a window.

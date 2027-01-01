@@ -34,11 +34,16 @@ as_user mkdir -p "$home/.config/hypr" "$home/.local/share/applications"
 # A binding of the user's own, which the claim must add beside and the release must leave.
 own_binding='bindd = SUPER, T, Terminal, exec, alacritty'
 printf '%s\n' "$own_binding" | write_user "$bindings"
-# Another handler holds folders first, as on any box that had a file manager before Flea.
-printf '[Desktop Entry]\nType=Application\nName=Other\nExec=/usr/bin/true\nMimeType=inode/directory;\n' > "$home/.local/share/applications/other.desktop"
-chown "$user:" "$home/.local/share/applications/other.desktop"
-as_user xdg-mime default other.desktop inode/directory
-[ "$(as_user xdg-mime query default inode/directory)" = other.desktop ] || fail "the stand-in handler could not be made the default"
+# Explicit user handlers (chosen + backup) over a distinct system fallback (folio) before claim.
+for pair in "other.desktop:Other" "chosen.desktop:Chosen" "backup.desktop:Backup"; do
+  id=${pair%%:*}
+  label=${pair#*:}
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec=/usr/bin/true\nMimeType=inode/directory;x-scheme-handler/trash;\n' "$label" > "$home/.local/share/applications/$id"
+  chown "$user:" "$home/.local/share/applications/$id"
+done
+printf '[Default Applications]\ninode/directory=chosen.desktop;backup.desktop;\nx-scheme-handler/trash=chosen.desktop;backup.desktop;\n' | write_user "$mimeapps"
+[ "$(as_user xdg-mime query default inode/directory)" = chosen.desktop ] || fail "the seeded user directory list could not be queried"
+[ "$(as_user xdg-mime query default x-scheme-handler/trash)" = chosen.desktop ] || fail "the seeded user trash list could not be queried"
 # The FileChooser value xdg-desktop-portal reads: the last one in [preferred], since a key file's later duplicate wins.
 # Sample input, a claimed portals.conf: [preferred] then default=hyprland;gtk then org.freedesktop.impl.portal.FileChooser=flea;gtk
 chooser_route() {
@@ -69,6 +74,7 @@ seed_probe '[other]\norg.freedesktop.impl.portal.FileChooser=flea\n'
 claim() {
   as_user flea --default || fail "flea --default exited $? ($1)"
   [ "$(as_user xdg-mime query default inode/directory)" = "$entry" ] || fail "folders do not open in Flea after the claim ($1)"
+  [ "$(as_user xdg-mime query default x-scheme-handler/trash)" = "$entry" ] || fail "trash:/// does not open in Flea after the claim ($1)"
   [ -f "$service" ] || fail "no Show in folder registration at $service ($1)"
   # Sample input: the written registration's line `Exec=/usr/lib/flea/flea-filemanager1`.
   exec_path=$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "$service")
@@ -90,13 +96,19 @@ release() {
   grep -qxF "$own_binding" "$bindings" || fail "off lost the user's own binding in $bindings ($1)"
 }
 
-# A fresh user first: no portal configuration at all, which the claim must create and the release must remove.
+# A fresh user first: no portal configuration at all, and an explicit multi-handler user list that must survive claim -> repeat -> off -> repeat off.
 [ ! -e "$(dirname "$portals")" ] || fail "the fresh user already has $(dirname "$portals")"
 claim "fresh user"
+as_user flea --default || fail "repeat flea --default exited $? (fresh user)"
 release "fresh user"
+as_user flea --default off || fail "repeat flea --default off exited $? (fresh user)"
+grep -qxF 'inode/directory=chosen.desktop;backup.desktop' "$mimeapps" || fail "off did not restore the ordered directory list in $mimeapps"
+grep -qxF 'x-scheme-handler/trash=chosen.desktop;backup.desktop' "$mimeapps" || fail "off did not restore the ordered trash list in $mimeapps"
+[ "$(as_user xdg-mime query default inode/directory)" = chosen.desktop ] || fail "off did not restore chosen.desktop as directory default"
+[ "$(as_user xdg-mime query default x-scheme-handler/trash)" = chosen.desktop ] || fail "off did not restore chosen.desktop as trash default"
 [ ! -e "$portals" ] || fail "off left $portals, which the claim created and nothing else wrote"
 
-# Then a user with an association and a portal routing of their own, which the claim must leave and the release must keep.
+# Then a user with an association, a portal routing, and intervening edits while Flea is default.
 as_user xdg-mime default other.desktop text/plain
 grep -q '^text/plain=other.desktop' "$mimeapps" || fail "the stand-in text/plain association did not land in $mimeapps"
 own_portals=$(printf '[preferred]\ndefault=hyprland;gtk')
@@ -105,18 +117,24 @@ printf '%s\n' "$own_portals" | write_user "$portals"
 claim "user's own routing"
 grep -q '^default=hyprland;gtk$' "$portals" || fail "the claim lost the user's own portal routing in $portals"
 grep -q '^text/plain=other.desktop' "$mimeapps" || fail "the claim lost the user's own association in $mimeapps"
+as_user xdg-mime default other.desktop text/markdown
 release "user's own routing"
 grep -q '^text/plain=other.desktop' "$mimeapps" || fail "off lost the user's own association in $mimeapps"
+grep -q '^text/markdown=other.desktop' "$mimeapps" || fail "off lost an intervening association edit in $mimeapps"
+grep -qxF 'inode/directory=chosen.desktop;backup.desktop' "$mimeapps" || fail "off did not keep chosen.desktop;backup.desktop for inode/directory"
+grep -qxF 'x-scheme-handler/trash=chosen.desktop;backup.desktop' "$mimeapps" || fail "off did not keep chosen.desktop;backup.desktop for x-scheme-handler/trash"
 [ "$(cat "$portals" 2>/dev/null)" = "$own_portals" ] || fail "off did not give $portals back as the user wrote it: $(cat "$portals" 2>&1)"
 
-# Omarchy 4.6 ships a Folio default, a desktop-specific portal configuration and a Folio dock pin.
+# Omarchy 4.6 ships a Folio system fallback with no user directory/trash pins, a desktop-specific portal configuration and a Folio dock pin.
+printf '[Default Applications]\ntext/plain=other.desktop\n' | write_user "$mimeapps"
 desktop=Hyprland
 omarchy_defaults=$home/omarchy-defaults
 data_dirs=$omarchy_defaults:$data_dirs
 as_user mkdir -p "$omarchy_defaults/applications"
-printf '[Desktop Entry]\nType=Application\nName=Folio\nExec=/usr/bin/true\nMimeType=inode/directory;\n' | write_user "$omarchy_defaults/applications/folio.desktop"
-printf '[Default Applications]\ninode/directory=folio.desktop\n' | write_user "$omarchy_defaults/applications/mimeapps.list"
+printf '[Desktop Entry]\nType=Application\nName=Folio\nExec=/usr/bin/true\nMimeType=inode/directory;x-scheme-handler/trash;\n' | write_user "$omarchy_defaults/applications/folio.desktop"
+printf '[Default Applications]\ninode/directory=folio.desktop\nx-scheme-handler/trash=folio.desktop\n' | write_user "$omarchy_defaults/applications/mimeapps.list"
 [ "$(as_user xdg-mime query default inode/directory)" = folio.desktop ] || fail "Folio is not the Omarchy 4.6 directory default"
+[ "$(as_user xdg-mime query default x-scheme-handler/trash)" = folio.desktop ] || fail "Folio is not the Omarchy 4.6 trash default"
 plain_portals=$portals
 portals=$(dirname "$portals")/hyprland-portals.conf
 folio_portals='[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n'
@@ -146,6 +164,8 @@ dock_pins=$(printf '%s\n' folio omarchy-browser omarchy-terminal omarchy-agent o
 dock_record=$home/.local/state/flea/default-dock.txt
 printf '%s\n' "$dock_pins" | write_user "$home/dock-pins"
 claim "Omarchy 4.6 Folio"
+! grep -q 'folio.desktop' "$mimeapps" || fail "claim pinned system fallback folio.desktop into user $mimeapps"
+as_user flea --default || fail "repeat flea --default exited $? (Omarchy 4.6 Folio)"
 [ "$(as_user omarchy-dock pinned)" = "${dock_pins/#folio/com.thisisgm.flea}" ] || fail "claim did not replace the Omarchy 4.6 dock pin in place"
 [ "$(tail -n 1 "$dock_record")" = folio ] || fail "claim did not record the replaced dock pin"
 [ -f "$home/.config/omarchy/icons/papercraft/com.thisisgm.flea.svg.tpl" ] || fail "claim did not install papercraft icon template"
@@ -165,6 +185,7 @@ as_user flea --icons sync >/dev/null || fail "flea --icons sync failed after off
 [ ! -e "$home/.config/omarchy/icons" ] || fail "flea --icons sync brought back the icons off removed"
 [ "$(wc -l < "$home/icon-runs")" -eq 2 ] || fail "off did not invoke omarchy-theme-set-icons"
 [ "$(as_user xdg-mime query default inode/directory)" = folio.desktop ] || fail "off did not restore Folio as the directory default"
+[ "$(as_user xdg-mime query default x-scheme-handler/trash)" = folio.desktop ] || fail "off did not restore Folio as the trash default"
 seed_probe "$folio_portals"
 cmp -s "$route_probe" "$portals" || fail "off did not restore $portals byte for byte"
 [ "$(cat "$plain_portals")" = "$own_portals" ] || fail "the Omarchy 4.6 scenario changed $plain_portals"

@@ -193,7 +193,7 @@ fn a_marker_flea_cannot_read_claims_no_file() {
 fn a_settled_sync_never_waits_for_the_icon_lock() {
     let fx = Fixture::new(&["papercraft"]);
     fx.sync().unwrap();
-    let held = lock_state(&fx.state()).unwrap();
+    let held = lock_state(&fx.state(), Instant::now() + ICONS_DEFAULT_BUDGET).unwrap();
     let site = fx.site();
     let line = within("a settled sync under a held icon lock", move || {
         sync_if_needed(&site).unwrap()

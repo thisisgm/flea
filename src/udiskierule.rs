@@ -1,17 +1,20 @@
 // flea --default's udiskie half: one rule in udiskie's user config stops its own passphrase prompt for a locked container only.
 mod facts;
 mod release;
+mod restart;
 pub use facts::{Config, Facts, inspect, inspect_in};
 
 use crate::backend::regfile::{open_if_regular, open_if_regular_with_meta};
 use crate::error::io_message;
 use crate::oflags::O_NOFOLLOW;
-use crate::userfile::{config_home, create_file};
+use crate::userfile::{config_home, create_file, shown};
+#[cfg(test)]
+use restart::restart;
+use restart::restart_before;
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const MARK: &str = "# Written by `flea --default`; `flea --default off` removes it.";
@@ -26,6 +29,7 @@ const JSON_RULE: &str =
     r#""device_config": [{"is_crypto": true, "is_unlocked": false, "automount": false}]"#;
 // The words that hand the restart to the user; Settings reads them from stdout, so both restart lines carry them.
 pub const RESTART_YOURSELF: &str = "so restart it yourself: ";
+const UDISKIE_DEFAULT_BUDGET: Duration = Duration::from_secs(10);
 const RESTART_WAIT: Duration = Duration::from_secs(5);
 const RESTART_POLL: Duration = Duration::from_millis(50);
 
@@ -51,10 +55,16 @@ pub struct Running {
 }
 
 pub fn claim() -> Result<String, String> {
+    claim_before(Instant::now() + UDISKIE_DEFAULT_BUDGET)
+}
+
+pub fn claim_before(deadline: Instant) -> Result<String, String> {
     let dir = config_home()?.join(PROGRAM);
     let running = readers(&dir);
     let installed = !running.is_empty() || on_path(PROGRAM);
-    applied(claim_for(&dir, installed, &running)?, || restart(&running, RESTARTER, processes))
+    applied(claim_for(&dir, installed, &running)?, || {
+        restart_before(&running, RESTARTER, processes, deadline)
+    })
 }
 
 // Split from claim() so a test can answer for a box with no udiskie, or one started on another config.
@@ -69,8 +79,8 @@ fn claim_for(dir: &Path, installed: bool, running: &[Running]) -> Result<Outcome
         return Ok(Outcome::Unchanged(format!(
             "{}: skipped, it runs as \"{}\", which reads no {}; add this rule to its own config instead:\n{}",
             PROGRAM,
-            command_line(other),
-            dir.join(YAML).display(),
+            restart::display_command_line(other),
+            shown(&dir.join(YAML)),
             rule_body()
         )));
     }
@@ -78,9 +88,15 @@ fn claim_for(dir: &Path, installed: bool, running: &[Running]) -> Result<Outcome
 }
 
 pub fn release() -> Result<String, String> {
+    release_before(Instant::now() + UDISKIE_DEFAULT_BUDGET)
+}
+
+pub fn release_before(deadline: Instant) -> Result<String, String> {
     let dir = config_home()?.join(PROGRAM);
     let running = readers(&dir);
-    applied(release_in(&dir)?, || restart(&running, RESTARTER, processes))
+    applied(release_in(&dir)?, || {
+        restart_before(&running, RESTARTER, processes, deadline)
+    })
 }
 
 // A udiskie that was stopped and did not come back is a failed step, so the Settings switch shows the line.
@@ -111,7 +127,7 @@ pub fn claim_in(dir: &Path) -> Result<Outcome, String> {
         Ok(held) if held == want.as_bytes() => Ok(Outcome::Unchanged(format!(
             "{}: already Flea's, in {}",
             PROGRAM,
-            path.display()
+            shown(&path)
         ))),
         Ok(held) if held.starts_with(MARK.as_bytes()) => Ok(Outcome::Unchanged(changed_since(&path))),
         Ok(_) => Ok(Outcome::Unchanged(left_alone(&path, &rule_body()))),
@@ -124,18 +140,18 @@ pub fn claim_in(dir: &Path) -> Result<Outcome, String> {
                 return Ok(Outcome::Unchanged(left_alone(&json, JSON_RULE)));
             }
             fs::create_dir_all(dir).map_err(|e| {
-                format!("{} could not be created: {}", dir.display(), io_message(&e))
+                format!("{} could not be created: {}", shown(dir), io_message(&e))
             })?;
             create_file(&path, &want)?;
             Ok(Outcome::Changed(format!(
                 "{}: no passphrase prompt of its own for a locked drive, so Flea asks; written to {}",
                 PROGRAM,
-                path.display()
+                shown(&path)
             )))
         }
         Err(e) => Err(format!(
             "{} could not be read: {}",
-            path.display(),
+            shown(&path),
             io_message(&e)
         )),
     }
@@ -159,7 +175,7 @@ fn left_alone(path: &Path, rule: &str) -> String {
     format!(
         "{}: skipped, {} is already there and Flea did not write it, so it was left alone; add this rule to it yourself:\n{}",
         PROGRAM,
-        path.display(),
+        shown(path),
         rule
     )
 }
@@ -168,7 +184,7 @@ fn changed_since(path: &Path) -> String {
     format!(
         "{}: skipped, {} was changed after Flea wrote it, so it is yours now and was left alone",
         PROGRAM,
-        path.display()
+        shown(path)
     )
 }
 
@@ -188,27 +204,27 @@ fn release_in_with(dir: &Path, before_remove: impl FnOnce()) -> Result<Outcome, 
             return Ok(Outcome::Unchanged(format!(
                 "{}: nothing to undo, {} does not exist",
                 PROGRAM,
-                path.display()
+                shown(&path)
             )));
         }
         Err(e) => {
             return Err(format!(
                 "{} could not be read: {}",
-                path.display(),
+                shown(&path),
                 io_message(&e)
             ));
         }
     };
     let mut text = String::new();
     file.read_to_string(&mut text)
-        .map_err(|e| format!("{} could not be read: {}", path.display(), io_message(&e)))?;
+        .map_err(|e| format!("{} could not be read: {}", shown(&path), io_message(&e)))?;
     let want = rule_text();
     if text != want {
         return Ok(Outcome::Unchanged(if text.starts_with(MARK) {
             format!(
                 "{}: skipped, {} was changed after Flea wrote it, so it was left alone; to get udiskie's own prompt back, remove the device_config entry Flea wrote if it is still there",
                 PROGRAM,
-                path.display()
+                shown(&path)
             )
         } else {
             left_config(&path)
@@ -228,7 +244,7 @@ fn release_in_with(dir: &Path, before_remove: impl FnOnce()) -> Result<Outcome, 
         "{}: Flea's rule{} removed from {}, so udiskie prompts for a locked drive again",
         PROGRAM,
         pruned,
-        path.display()
+        shown(&path)
     )))
 }
 
@@ -236,7 +252,7 @@ fn left_config(path: &Path) -> String {
     format!(
         "{}: nothing to undo, Flea did not write {}",
         PROGRAM,
-        path.display()
+        shown(path)
     )
 }
 
@@ -331,65 +347,9 @@ fn on_path(program: &str) -> bool {
         .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
 }
 
-fn command_line(running: &Running) -> String {
-    std::iter::once(PROGRAM)
-        .chain(running.args.iter().map(String::as_str))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 // pkill -x would also stop a udiskie that reads another config, which this step leaves running.
 fn another_udiskie(readers: &[u32], all: &[Running]) -> bool {
     all.iter().any(|r| !readers.contains(&r.pid))
-}
-
-// udiskie reads its config once, at startup, so a running one is started again with its own arguments.
-// The helper and the process list are passed in, so a test never sees the udiskie its user runs.
-fn restart(running: &[Running], helper: &str, processes: impl Fn() -> Vec<Running>) -> Result<String, String> {
-    let Some(first) = running.first() else {
-        return Ok(String::new());
-    };
-    let before: Vec<u32> = running.iter().map(|r| r.pid).collect();
-    if another_udiskie(&before, &processes()) || !on_path(helper) {
-        return Ok(format!(
-            ". udiskie reads its config when it starts, {}{}",
-            RESTART_YOURSELF,
-            command_line(first)
-        ));
-    }
-    // status() fails only before the helper runs, so nothing was stopped.
-    if let Err(e) = Command::new(helper)
-        .arg(PROGRAM)
-        .args(&first.args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-    {
-        return Ok(format!(
-            ". {} could not be started ({}). udiskie reads its config when it starts, {}{}",
-            helper,
-            io_message(&e),
-            RESTART_YOURSELF,
-            command_line(first)
-        ));
-    }
-    let dir = first.config.clone();
-    let deadline = Instant::now() + RESTART_WAIT;
-    while Instant::now() < deadline {
-        if processes()
-            .iter()
-            .any(|r| r.config == dir && !before.contains(&r.pid))
-        {
-            return Ok(", and udiskie restarted".to_string());
-        }
-        std::thread::sleep(RESTART_POLL);
-    }
-    Err(format!(
-        ". udiskie did not come back from {}, so start it again: {}",
-        helper,
-        command_line(first)
-    ))
 }
 
 #[cfg(test)]

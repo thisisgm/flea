@@ -1,25 +1,64 @@
 // flea --default: the per-user steps pacman cannot own, see docs/install.md "Make Flea the default".
+use crate::claims::{read_regular_text, shown_path};
 use crate::error::io_message;
 use crate::hyprkeys;
-use crate::userfile::{config_home, create_file, data_file, data_home, read_text, replace_file};
+use crate::userfile::{create_file, data_file, data_home, replace_file};
 use flea::udiskierule;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 #[path = "defaults_bus.rs"]
 mod bus;
+#[path = "defaults/mime.rs"]
+mod mime;
+#[path = "defaults/rollback.rs"]
+mod rollback;
+#[path = "defaults/shadow.rs"]
+mod shadow;
+#[path = "defaults/stage.rs"]
+mod stage;
 #[path = "omarchydock.rs"]
 mod omarchydock;
 #[path = "omarchyicons.rs"]
 pub(crate) mod omarchyicons;
 
 const MIMEAPPS_MAX: u64 = 1024 * 1024;
+// Shared operation budget inside Settings' 15 s CLAIM_TIMEOUT so all halves finish or unwind first.
+pub(crate) const DEFAULT_OP_BUDGET: Duration = Duration::from_secs(12);
+const STATE_LOCK_RETRY: Duration = Duration::from_millis(25);
+const STATE_LOCK_WAIT_MAX: Duration = Duration::from_secs(2);
+
+pub(crate) fn lock_file_before(file: &fs::File, deadline: Instant) -> std::io::Result<()> {
+    let lock_deadline = deadline.min(Instant::now() + STATE_LOCK_WAIT_MAX);
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(fs::TryLockError::WouldBlock) => {
+                let left = lock_deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::WouldBlock,
+                        "another Flea operation holds the state lock (timed out)",
+                    ));
+                }
+                std::thread::sleep(left.min(STATE_LOCK_RETRY));
+            }
+            Err(fs::TryLockError::Error(error)) => return Err(error),
+        }
+    }
+}
 
 // The entry packaging/ installs; the desktop resolves the id to that file, so a missing file is a claim on nothing.
 pub const DESKTOP_ID: &str = "com.thisisgm.flea.desktop";
-// Directories only: the entry registers nothing else, and a file manager that takes image or archive types is a bad citizen.
+// Directories and trash:// only: a file manager that takes image or archive types is a bad citizen.
 const MIME: &str = "inode/directory";
+#[cfg(test)]
+use drop::{drop_default, prepend_default, user_handlers};
+#[cfg(test)]
+use mime::{exited, missing_xdg_mime, TRASH_MIME};
+#[cfg(test)]
+use shadow::{desktop_mimeapps_for, shadowing_mimeapps, shadowing_mimeapps_for};
 // The bus name a desktop's "Show in folder" calls, which folio, nautilus, dolphin, thunar and nemo register for too.
 const BUS_NAME: &str = "org.freedesktop.FileManager1";
 // Flea's own packaged registration, read for its Exec so this never invents an install path.
@@ -46,66 +85,104 @@ impl From<String> for Refusal {
 }
 
 // flea --default
+#[allow(dead_code)]
 pub fn claim() -> i32 {
-    claim_from(installed_entry())
+    claim_before(Instant::now() + DEFAULT_OP_BUDGET, true, &mut crate::claims::StreamBudget::new())
 }
 
 // flea --default --no-udiskie
+#[allow(dead_code)]
 pub fn claim_without_udiskie() -> i32 {
-    claim_with(installed_entry(), false)
+    claim_before(Instant::now() + DEFAULT_OP_BUDGET, false, &mut crate::claims::StreamBudget::new())
+}
+
+pub(crate) fn claim_before(deadline: Instant, udiskie: bool, budget: &mut crate::claims::StreamBudget) -> i32 {
+    claim_with(installed_entry(), udiskie, deadline, budget)
 }
 
 // Split from claim() so a test can answer for a build that has no desktop entry.
+#[cfg(test)]
 fn claim_from(entry: Option<PathBuf>) -> i32 {
-    claim_with(entry, true)
+    claim_with(entry, true, Instant::now() + DEFAULT_OP_BUDGET, &mut crate::claims::StreamBudget::new())
 }
 
-fn claim_with(entry: Option<PathBuf>, udiskie: bool) -> i32 {
+fn claim_with(entry: Option<PathBuf>, udiskie: bool, op_deadline: Instant, budget: &mut crate::claims::StreamBudget) -> i32 {
     if entry.is_none() {
-        eprintln!(
-            "flea: {} is not installed in any applications folder, so nothing was made the default. Install the package first.",
+        budget.refusal(&format!(
+            "{} is not installed in any applications folder, so nothing was made the default. Install the package first.",
             DESKTOP_ID
-        );
+        ));
         return EXIT_UNINSTALLED;
     }
-    let mut rest = vec![claim_service(), hyprkeys::claim()];
+    let mimes = mime::claim_mimes_before(op_deadline);
+    let mut rest = vec![
+        claim_service_before(op_deadline),
+        hyprkeys::claim_before(op_deadline),
+    ];
     if udiskie {
-        rest.push(udiskierule::claim());
+        rest.push(udiskierule::claim_before(op_deadline));
     }
-    rest.extend([omarchydock::claim(), omarchyicons::claim()]);
-    report(claim_mime(), rest)
+    rest.extend([
+        omarchydock::claim_before(op_deadline),
+        omarchyicons::claim_before(op_deadline),
+    ]);
+    report_all(mimes.into_iter().chain(rest.into_iter().map(|r| r.map_err(Refusal::from))), budget)
 }
 
 // flea --default off
+#[allow(dead_code)]
 pub fn release() -> i32 {
-    release_with(true)
+    release_before(Instant::now() + DEFAULT_OP_BUDGET, true, &mut crate::claims::StreamBudget::new())
 }
 
 // flea --default off --no-udiskie
+#[allow(dead_code)]
 pub fn release_without_udiskie() -> i32 {
-    release_with(false)
+    release_before(Instant::now() + DEFAULT_OP_BUDGET, false, &mut crate::claims::StreamBudget::new())
 }
 
-fn release_with(udiskie: bool) -> i32 {
-    let mut rest = vec![release_service(), hyprkeys::release()];
-    if udiskie {
-        rest.push(udiskierule::release());
+pub(crate) fn release_before(deadline: Instant, udiskie: bool, budget: &mut crate::claims::StreamBudget) -> i32 {
+    release_with(udiskie, deadline, budget)
+}
+
+fn release_with(udiskie: bool, op_deadline: Instant, budget: &mut crate::claims::StreamBudget) -> i32 {
+    let mimes = mime::release_mimes_before(op_deadline);
+    let service = release_service_before(op_deadline);
+    let keys_pending = hyprkeys::release_file_only();
+    let udiskie_res = udiskie.then(|| udiskierule::release_before(op_deadline));
+    let dock = omarchydock::release_before(op_deadline);
+    let icons = omarchyicons::release_before(op_deadline);
+    let keys = keys_pending.finish(op_deadline);
+    let mut rest = vec![service, keys];
+    if let Some(res) = udiskie_res {
+        rest.push(res);
     }
-    rest.extend([omarchydock::release(), omarchyicons::release()]);
-    report(release_mime(), rest)
+    rest.extend([dock, icons]);
+    report_all(mimes.into_iter().chain(rest.into_iter().map(|r| r.map_err(Refusal::from))), budget)
 }
 
 // Each half stands on its own, so a failure in one still leaves the others' lines on screen.
+#[cfg(test)]
 fn report(
     mime: Result<String, Refusal>,
     rest: impl IntoIterator<Item = Result<String, String>>,
 ) -> i32 {
+    report_all(
+        std::iter::once(mime).chain(rest.into_iter().map(|r| r.map_err(Refusal::from))),
+        &mut crate::claims::StreamBudget::new(),
+    )
+}
+
+fn report_all(
+    halves: impl IntoIterator<Item = Result<String, Refusal>>,
+    budget: &mut crate::claims::StreamBudget,
+) -> i32 {
     let mut status = 0;
-    for half in std::iter::once(mime).chain(rest.into_iter().map(|r| r.map_err(Refusal::from))) {
+    for half in halves {
         match half {
-            Ok(line) => println!("{}", line),
+            Ok(line) => budget.println(&line),
             Err(refusal) => {
-                eprintln!("flea: {}", refusal.text);
+                budget.refusal(&refusal.text);
                 // The first refusal names the kind, since the halves run in order and the first is the one the user fixes first.
                 if status == 0 {
                     status = refusal.status;
@@ -116,123 +193,77 @@ fn report(
     status
 }
 
-fn claim_mime() -> Result<String, Refusal> {
-    let was = query_default()?;
-    if was == DESKTOP_ID {
-        return Ok(format!("{}: already {}", MIME, DESKTOP_ID));
-    }
-    xdg_mime(&["default", DESKTOP_ID, MIME])?;
-    // xdg-mime exits 0 whatever it wrote, so the answer is read back rather than trusted.
-    let now = query_default()?;
-    if now != DESKTOP_ID {
-        let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-        if let Some(path) = config_home()
-            .ok()
-            .and_then(|dir| shadowing_mimeapps(&dir, &desktops, &now))
-        {
-            return Err(format!(
-                "xdg-mime default exited 0 but {} still resolves to {}. {} defines it in [Default Applications] and takes precedence over mimeapps.list",
-                MIME,
-                handler_name(&now),
-                path.display()
-            )
-            .into());
-        }
-        return Err(format!(
-            "xdg-mime default exited 0 but {} still resolves to {}; the desktop skips an entry whose Exec is not on PATH, so check that flea is",
-            MIME,
-            handler_name(&now)
-        )
-        .into());
-    }
-    Ok(format!(
-        "{}: {}, was {}; written to {} by xdg-mime",
-        MIME,
-        DESKTOP_ID,
-        handler_name(&was),
-        mimeapps_path()?.display()
-    ))
-}
-
-fn release_mime() -> Result<String, Refusal> {
-    let path = mimeapps_path()?;
-    let text = match fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(format!("{}: nothing to undo, {} does not exist", MIME, path.display()));
-        }
-        Err(e) => return Err(format!("{} could not be read: {}", path.display(), io_message(&e)).into()),
-    };
-    let Some(without) = drop_default(&text, MIME, DESKTOP_ID) else {
-        return Ok(format!("{}: nothing to undo, {} does not name {}", MIME, path.display(), DESKTOP_ID));
-    };
-    replace_file(&path, &without)?;
-    let now = query_default()?;
-    Ok(format!("{}: now {}, Flea's line removed from {}", MIME, handler_name(&now), path.display()))
-}
-
 // D-Bus keeps the FIRST registration for a name it reads, and it reads the data home before every
 // system directory, so a file here outranks the packaged rivals without touching them.
+#[cfg(test)]
 fn claim_service() -> Result<String, String> {
+    claim_service_before(Instant::now() + DEFAULT_OP_BUDGET)
+}
+
+fn claim_service_before(deadline: Instant) -> Result<String, String> {
     let path = service_path()?;
     // No packaged registration is nothing to put in front, the picker step's shape of precondition rather than a failure.
     let Some(packaged) = data_file(PACKAGED_SERVICE) else {
         return Ok(format!("{}: skipped, {} is not installed in any data folder", BUS_NAME, PACKAGED_SERVICE));
     };
     let want = service_text(&packaged_exec(&packaged)?);
-    let line = match fs::read_to_string(&path) {
-        Ok(held) if held == want => format!("{}: already Flea's, in {}", BUS_NAME, path.display()),
-        Ok(held) if held.starts_with(MARK) => {
+    if want.len() as u64 > MIMEAPPS_MAX {
+        return Err(format!(
+            "{} would exceed the 1 MiB ({MIMEAPPS_MAX}-byte) service file size limit, so nothing was changed",
+            shown_path(&path)
+        ));
+    }
+    let line = match read_regular_text(&path, MIMEAPPS_MAX)
+        .map_err(|e| format!("{} could not be read: {}", shown_path(&path), e))?
+    {
+        Some(held) if held == want => format!("{}: already Flea's, in {}", BUS_NAME, shown_path(&path)),
+        Some(held) if held.starts_with(MARK) => {
             replace_file(&path, &want)?;
             format!(
                 "{}: Flea's, {} rewritten because the packaged registration changed",
                 BUS_NAME,
-                path.display()
+                shown_path(&path)
             )
         }
-        Ok(_) => {
+        Some(_) => {
             return Err(format!(
                 "{} is already there and Flea did not write it, so it was left alone; remove it yourself to let Flea answer {}",
-                path.display(),
+                shown_path(&path),
                 BUS_NAME
             ));
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+        None => {
             let dir = service_dir()?;
             fs::create_dir_all(&dir).map_err(|e| {
-                format!("{} could not be created: {}", dir.display(), io_message(&e))
+                format!("{} could not be created: {}", shown_path(&dir), io_message(&e))
             })?;
             create_file(&path, &want)?;
             format!(
                 "{}: Flea, written to {}, which is read before every system folder",
                 BUS_NAME,
-                path.display()
+                shown_path(&path)
             )
         }
-        Err(e) => {
-            return Err(format!(
-                "{} could not be read: {}",
-                path.display(),
-                io_message(&e)
-            ))
-        }
     };
-    Ok(bus::reload_note(line))
+    Ok(bus::reload_note_before(line, deadline))
 }
 
+#[cfg(test)]
 fn release_service() -> Result<String, String> {
+    release_service_before(Instant::now() + DEFAULT_OP_BUDGET)
+}
+
+fn release_service_before(deadline: Instant) -> Result<String, String> {
     let path = service_path()?;
-    let text = match fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(format!("{}: nothing to undo, {} does not exist", BUS_NAME, path.display()));
-        }
-        Err(e) => return Err(format!("{} could not be read: {}", path.display(), io_message(&e))),
+    let Some(text) = read_regular_text(&path, MIMEAPPS_MAX)
+        .map_err(|e| format!("{} could not be read: {}", shown_path(&path), e))?
+    else {
+        return Ok(format!("{}: nothing to undo, {} does not exist", BUS_NAME, shown_path(&path)));
     };
     if !text.starts_with(MARK) {
-        return Ok(format!("{}: nothing to undo, Flea did not write {}", BUS_NAME, path.display()));
+        return Ok(format!("{}: nothing to undo, Flea did not write {}", BUS_NAME, shown_path(&path)));
     }
-    fs::remove_file(&path).map_err(|e| format!("{} could not be removed: {}", path.display(), io_message(&e)))?;
+    fs::remove_file(&path).map_err(|e| format!("{} could not be removed: {}", shown_path(&path), io_message(&e)))?;
     // Only the two directories the claim itself may have created: remove_dir refuses a directory
     // that still holds anything, so another application's service file keeps both of them.
     let dir = service_dir()?;
@@ -242,24 +273,26 @@ fn release_service() -> Result<String, String> {
         format!(
             "{}: Flea's registration and the folders it created removed from {}",
             BUS_NAME,
-            path.display()
+            shown_path(&path)
         )
     } else {
         format!(
             "{}: Flea's registration removed from {}",
             BUS_NAME,
-            path.display()
+            shown_path(&path)
         )
     };
-    Ok(bus::reload_note(line))
+    Ok(bus::reload_note_before(line, deadline))
 }
 
 // Whatever the installed registration names, never a path written down here.
 fn packaged_exec(packaged: &Path) -> Result<String, String> {
-    let text = fs::read_to_string(packaged).map_err(|e| format!("{} could not be read: {}", packaged.display(), io_message(&e)))?;
+    let text = read_regular_text(packaged, MIMEAPPS_MAX)
+        .and_then(|opt| opt.ok_or_else(|| "item not found".to_string()))
+        .map_err(|e| format!("{} could not be read: {}", shown_path(packaged), e))?;
     exec_line(&text)
         .map(str::to_string)
-        .ok_or_else(|| format!("{} names no Exec, so there is nothing for {} to run", packaged.display(), BUS_NAME))
+        .ok_or_else(|| format!("{} names no Exec, so there is nothing for {} to run", shown_path(packaged), BUS_NAME))
 }
 
 // The packaged registration, of which only the Exec is copied:
@@ -287,85 +320,6 @@ fn service_path() -> Result<PathBuf, String> {
     Ok(service_dir()?.join(format!("{}.service", BUS_NAME)))
 }
 
-fn handler_name(id: &str) -> &str {
-    if id.is_empty() {
-        "nothing"
-    } else {
-        id
-    }
-}
-
-fn query_default() -> Result<String, Refusal> {
-    xdg_mime(&["query", "default", MIME])
-}
-
-// xdg-mime keeps its own stderr, so its complaint reaches the user and nothing here restates it.
-fn xdg_mime(args: &[&str]) -> Result<String, Refusal> {
-    let mut command = if args.first() == Some(&"query") {
-        crate::backend::locale::command("xdg-mime")
-    } else {
-        Command::new("xdg-mime")
-    };
-    let out = command
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::inherit())
-        .output()
-        .map_err(|_| missing_xdg_mime())?;
-    if !out.status.success() {
-        return Err(exited(args, out.status.code()));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-}
-
-fn missing_xdg_mime() -> Refusal {
-    Refusal { text: "xdg-mime is not installed. Install xdg-utils.".to_string(), status: EXIT_XDG_MIME }
-}
-
-// A signal leaves no status, which reads as -1.
-fn exited(args: &[&str], code: Option<i32>) -> Refusal {
-    Refusal { text: format!("xdg-mime {} could not finish (exit status {})", args.join(" "), code.unwrap_or(-1)), status: EXIT_XDG_MIME }
-}
-
-fn mimeapps_path() -> Result<PathBuf, String> {
-    Ok(config_home()?.join("mimeapps.list"))
-}
-
-// Sample: hyprland-mimeapps.list has [Default Applications] with inode/directory=folio.desktop.
-fn shadowing_mimeapps(config: &Path, desktops: &str, now: &str) -> Option<PathBuf> {
-    if now.is_empty() || now == DESKTOP_ID {
-        return None;
-    }
-    for desktop in desktops
-        .split(':')
-        .filter(|name| !name.is_empty() && !name.contains('/'))
-    {
-        let path = config.join(format!("{}-mimeapps.list", desktop.to_ascii_lowercase()));
-        let Ok(text) = read_text(&path, MIMEAPPS_MAX) else {
-            continue;
-        };
-        let mut in_defaults = false;
-        for line in text.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with('[') {
-                in_defaults = trimmed == "[Default Applications]";
-            } else if in_defaults {
-                let Some(value) = trimmed
-                    .strip_prefix(MIME)
-                    .and_then(|rest| rest.strip_prefix('='))
-                else {
-                    continue;
-                };
-                if value.split(';').any(|id| id.trim() == now) {
-                    return Some(path);
-                }
-                break;
-            }
-        }
-    }
-    None
-}
-
 // Proof the package landed, the same search chooser::installed_portal() makes for its own file.
 fn installed_entry() -> Option<PathBuf> {
     data_file(&format!("applications/{}", DESKTOP_ID))
@@ -373,7 +327,10 @@ fn installed_entry() -> Option<PathBuf> {
 
 #[path = "defaults/drop.rs"]
 mod drop;
-pub use drop::drop_default;
+
+#[cfg(test)]
+#[path = "defaults/mime_tests.rs"]
+mod mime_tests;
 
 #[cfg(test)]
 #[path = "defaults_tests.rs"]
