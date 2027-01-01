@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Hindi kasama",
   "emblem.shared": "Ibinahagi",
   "emblem.error": "Mali",
-  "emblem.locked": "Naka-lock"
+  "emblem.locked": "Naka-lock",
+  "device.menu.hide": "Itago",
+  "settings.group.hidden_devices": "Mga nakatagong drive",
+  "settings.places.show_device": "Ipakita",
+  "device.hide.limit": "Hanggang 64 na drive ang maaaring itago. Ibalik muna ang isa sa Mga setting > Mga lokasyon."
 }

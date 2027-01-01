@@ -158,25 +158,7 @@ impl Shell {
                 saved,
             } => {
                 if saved {
-                    let retried = self
-                        .settings
-                        .retried
-                        .iter()
-                        .find(|(id, _)| *id == through)
-                        .map_or(0, |(_, retried)| *retried);
-                    self.settings.failed.retain(|(id, _)| *id > retried);
-                    if let Some((_, written)) =
-                        self.settings.pending.iter().find(|(id, _)| *id == through)
-                    {
-                        for (id, patch) in &mut self.settings.failed {
-                            if *id < through {
-                                store::unwritten(patch, written);
-                            }
-                        }
-                        self.settings.failed.retain(|(_, patch)| {
-                            patch.as_object().is_some_and(|fields| !fields.is_empty())
-                        });
-                    }
+                    self.finish_saved_write(through, &document, cx);
                 }
                 self.settings.answered(through);
                 // Folder choices the folder writer has not finished stay as this window chose them.

@@ -15,6 +15,27 @@ use gpui::{
 };
 
 impl SettingsView {
+    pub(in crate::g2::settings_pages) fn shown_row(
+        &self,
+        generation: u64,
+        index: usize,
+        hit: Option<usize>,
+    ) -> Option<&Row> {
+        if self.editor.retired
+            || self.panel.generation != generation
+            || self.panel.searching() != hit.is_some()
+        {
+            return None;
+        }
+        if let Some(hit) = hit {
+            self.panel
+                .target_at(hit)
+                .and_then(|(section, at)| self.panel.everything_rows(section).get(at))
+        } else {
+            self.panel.rows.get(index)
+        }
+    }
+
     pub(super) fn dialog(&self) -> gpui::Stateful<Div> {
         div()
             .id("settings-card")
@@ -196,6 +217,11 @@ impl SettingsView {
 
     /// Reserve the full line for stepped RTL choices so the value stacks before the label wraps.
     pub(super) fn room(&self, row: &Row, segment: bool, width: f32, window: &Window) -> g::Room {
+        #[cfg(test)]
+        if row.kind == Kind::HiddenDevice {
+            let (rooms, shapes) = self.hidden_counters.get();
+            self.hidden_counters.set((rooms + 1, shapes));
+        }
         let catalog = &self.panel.catalog;
         let label = row.label.resolve(catalog);
         let word = if row.kind == Kind::Choice

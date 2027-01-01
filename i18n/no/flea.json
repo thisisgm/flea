@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Utelatt",
   "emblem.shared": "Delt",
   "emblem.error": "Feil",
-  "emblem.locked": "Låst"
+  "emblem.locked": "Låst",
+  "device.menu.hide": "Skjul",
+  "settings.group.hidden_devices": "Skjulte disker",
+  "settings.places.show_device": "Vis",
+  "device.hide.limit": "Du kan skjule opptil 64 disker. Gjenopprett én i Innstillinger > Plasseringer først."
 }

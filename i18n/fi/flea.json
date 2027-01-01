@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Ohitettu",
   "emblem.shared": "Jaettu",
   "emblem.error": "Virhe",
-  "emblem.locked": "Lukittu"
+  "emblem.locked": "Lukittu",
+  "device.menu.hide": "Piilota",
+  "settings.group.hidden_devices": "Piilotetut asemat",
+  "settings.places.show_device": "Näytä",
+  "device.hide.limit": "Voit piilottaa enintään 64 asemaa. Palauta ensin yksi kohdassa Asetukset > Sijainnit."
 }

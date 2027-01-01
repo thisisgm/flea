@@ -12,6 +12,7 @@ pub enum Kind {
     Choice,
     Action,
     Favourite,
+    HiddenDevice,
     TagName,
     Ruler,
     KeyPreview,
@@ -83,18 +84,45 @@ pub struct Row {
 impl Default for Row {
     fn default() -> Self {
         Self {
-            kind: Kind::Group, id: String::new(), label: Text::Empty, glyph: "", mark: "",
-            value: Text::Empty, caption: Text::Empty, role: Role::None, on: false, available: true,
-            master: false, state: Master::Absent, ids: Vec::new(), values: Vec::new(), labels: Vec::new(),
-            selected: String::new(), stops: Vec::new(), index: 0, items: Vec::new(), footer: false, url: "",
-            elide_head: false, elide_right: false, inert: false, action: "", error: Text::Empty, display: String::new(), favourite: None,
+            kind: Kind::Group,
+            id: String::new(),
+            label: Text::Empty,
+            glyph: "",
+            mark: "",
+            value: Text::Empty,
+            caption: Text::Empty,
+            role: Role::None,
+            on: false,
+            available: true,
+            master: false,
+            state: Master::Absent,
+            ids: Vec::new(),
+            values: Vec::new(),
+            labels: Vec::new(),
+            selected: String::new(),
+            stops: Vec::new(),
+            index: 0,
+            items: Vec::new(),
+            footer: false,
+            url: "",
+            elide_head: false,
+            elide_right: false,
+            inert: false,
+            action: "",
+            error: Text::Empty,
+            display: String::new(),
+            favourite: None,
         }
     }
 }
 
 impl Row {
     pub fn new(kind: Kind, label: Text) -> Self {
-        Self { kind, label, ..Self::default() }
+        Self {
+            kind,
+            label,
+            ..Self::default()
+        }
     }
 
     pub fn group(label: &'static str) -> Self {
@@ -106,23 +134,44 @@ impl Row {
     }
 
     pub fn check(id: &str, label: &'static str, glyph: &'static str, on: bool) -> Self {
-        Self { id: id.into(), glyph, on, ..Self::new(Kind::Check, Text::Key(label)) }
+        Self {
+            id: id.into(),
+            glyph,
+            on,
+            ..Self::new(Kind::Check, Text::Key(label))
+        }
     }
 
     pub fn fact(label: &'static str, value: Text) -> Self {
-        Self { value, ..Self::new(Kind::Fact, Text::Key(label)) }
+        Self {
+            value,
+            ..Self::new(Kind::Fact, Text::Key(label))
+        }
     }
 
     pub fn action(id: &str, label: &'static str, glyph: &'static str, value: Text) -> Self {
-        Self { id: id.into(), glyph, value, ..Self::new(Kind::Action, Text::Key(label)) }
+        Self {
+            id: id.into(),
+            glyph,
+            value,
+            ..Self::new(Kind::Action, Text::Key(label))
+        }
     }
 }
 
 // Choice values stay apart from labels, so presentation never becomes a persistence format.
-pub fn choice(id: &str, label: &'static str, glyph: &'static str, values: &[&str], labels: &[&'static str], value: &str) -> Row {
+pub fn choice(
+    id: &str,
+    label: &'static str,
+    glyph: &'static str,
+    values: &[&str],
+    labels: &[&'static str],
+    value: &str,
+) -> Row {
     let at = values.iter().position(|v| *v == value).unwrap_or(0);
     Row {
-        id: id.into(), glyph,
+        id: id.into(),
+        glyph,
         values: values.iter().map(|v| (*v).to_owned()).collect(),
         labels: labels.iter().map(|l| Text::Key(l)).collect(),
         value: Text::Key(labels[at]),
@@ -140,7 +189,7 @@ pub fn focusable(row: &Row) -> bool {
         Kind::Group => row.master || !row.action.is_empty(),
         Kind::Ruler => row.on,
         Kind::Check => !row.inert,
-        Kind::Choice | Kind::Action | Kind::Favourite | Kind::TagName => true,
+        Kind::Choice | Kind::Action | Kind::Favourite | Kind::HiddenDevice | Kind::TagName => true,
         _ => false,
     }
 }
@@ -158,7 +207,11 @@ pub fn step_row(rows: &[Row], from: usize, delta: isize) -> usize {
 }
 
 pub fn first_row(rows: &[Row]) -> usize {
-    if rows.first().is_some_and(focusable) { 0 } else { step_row(rows, 0, 1) }
+    if rows.first().is_some_and(focusable) {
+        0
+    } else {
+        step_row(rows, 0, 1)
+    }
 }
 
 pub fn last_row(rows: &[Row]) -> usize {

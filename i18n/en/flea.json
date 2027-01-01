@@ -2946,5 +2946,9 @@
   "emblem.excluded": "Excluded",
   "emblem.shared": "Shared",
   "emblem.error": "Error",
-  "emblem.locked": "Locked"
+  "emblem.locked": "Locked",
+  "device.menu.hide": "Hide",
+  "settings.group.hidden_devices": "Hidden Drives",
+  "settings.places.show_device": "Show",
+  "device.hide.limit": "You can hide up to 64 drives. Restore one in Settings > Places first."
 }

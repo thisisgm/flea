@@ -13,6 +13,7 @@ pub enum RailAction {
     Unmount,
     Eject,
     FlashImage,
+    HideDevice,
     Rename,
     EditPlace,
     Remove,
@@ -20,7 +21,7 @@ pub enum RailAction {
 }
 
 /// Every rail action in menu order.
-pub const INVENTORY: [RailAction; 13] = [
+pub const INVENTORY: [RailAction; 14] = [
     RailAction::Open,
     RailAction::UnlockVolume,
     RailAction::MountVolume,
@@ -30,6 +31,7 @@ pub const INVENTORY: [RailAction; 13] = [
     RailAction::Unmount,
     RailAction::Eject,
     RailAction::FlashImage,
+    RailAction::HideDevice,
     RailAction::Rename,
     RailAction::EditPlace,
     RailAction::Remove,
@@ -49,6 +51,7 @@ impl RailAction {
             Self::Unmount => "unmount",
             Self::Eject => "eject",
             Self::FlashImage => "flashImage",
+            Self::HideDevice => "hideDevice",
             Self::Rename => "rename",
             Self::EditPlace => "editPlace",
             Self::Remove => "remove",
@@ -63,6 +66,7 @@ impl RailAction {
             Self::UnlockVolume => "lock",
             Self::Eject => "eject",
             Self::FlashImage => "file",
+            Self::HideDevice => "eye-off",
             Self::Rename => "rename",
             Self::EditPlace => "sliders",
             Self::Remove | Self::RemoveFavourite => "minus",
@@ -76,6 +80,7 @@ impl RailAction {
             Self::Open | Self::UnlockVolume | Self::MountVolume | Self::MountPhone => "open",
             Self::UnmountVolume | Self::UnmountPhone | Self::Unmount | Self::Eject => "rrelease",
             Self::FlashImage => "rflash",
+            Self::HideDevice => "rhide",
             Self::Rename | Self::EditPlace => "basic",
             Self::Remove => "rremove",
             Self::RemoveFavourite => "inspect",
@@ -91,6 +96,7 @@ impl RailAction {
             Self::UnmountVolume | Self::UnmountPhone | Self::Unmount => "device.menu.unmount",
             Self::Eject => "device.menu.eject",
             Self::FlashImage => "device.menu.flash_image",
+            Self::HideDevice => "device.menu.hide",
             _ => return None,
         })
     }
@@ -115,9 +121,11 @@ impl RailAction {
             Self::Unmount => share && mounted,
             Self::Eject => volume && mounted && (entry.removable || entry.origin.is_loop()),
             Self::FlashImage => {
-                let mapper = entry.device.starts_with("/dev/mapper/") || entry.device.starts_with("/dev/dm-");
+                let mapper = entry.device.starts_with("/dev/mapper/")
+                    || entry.device.starts_with("/dev/dm-");
                 volume && entry.removable && !entry.read_only && !mapper
             }
+            Self::HideDevice => volume,
             Self::Rename | Self::EditPlace | Self::Remove => share && editable,
             Self::RemoveFavourite => entry.kind == Kind::Favourite,
         }

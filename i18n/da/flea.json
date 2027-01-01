@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Udeladt",
   "emblem.shared": "Delt",
   "emblem.error": "Fejl",
-  "emblem.locked": "Låst"
+  "emblem.locked": "Låst",
+  "device.menu.hide": "Skjul",
+  "settings.group.hidden_devices": "Skjulte drev",
+  "settings.places.show_device": "Vis",
+  "device.hide.limit": "Du kan skjule op til 64 drev. Gendan et i Indstillinger > Placeringer først."
 }

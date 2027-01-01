@@ -324,7 +324,6 @@ impl Devices {
                 if r.kind == Kind::Disk {
                     r.label = host_label(&r.label, &self.hostname);
                 }
-                r.uuid.clear();
                 r
             })
             .collect();

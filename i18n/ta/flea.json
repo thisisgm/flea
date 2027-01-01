@@ -2945,5 +2945,9 @@
   "emblem.excluded": "விலக்கப்பட்டது",
   "emblem.shared": "பகிரப்பட்டது",
   "emblem.error": "பிழை",
-  "emblem.locked": "பூட்டப்பட்டது"
+  "emblem.locked": "பூட்டப்பட்டது",
+  "device.menu.hide": "மறை",
+  "settings.group.hidden_devices": "மறைத்த இயக்ககங்கள்",
+  "settings.places.show_device": "காட்டு",
+  "device.hide.limit": "அதிகபட்சம் 64 இயக்ககங்களை மறைக்கலாம். முதலில் அமைப்புகள் > இடங்கள் என்பதில் ஒன்றை மீட்டெடுக்கவும்."
 }

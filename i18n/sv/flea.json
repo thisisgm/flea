@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Undantagen",
   "emblem.shared": "Delad",
   "emblem.error": "Fel",
-  "emblem.locked": "Låst"
+  "emblem.locked": "Låst",
+  "device.menu.hide": "Dölj",
+  "settings.group.hidden_devices": "Dolda enheter",
+  "settings.places.show_device": "Visa",
+  "device.hide.limit": "Du kan dölja upp till 64 enheter. Återställ en under Inställningar > Platser först."
 }

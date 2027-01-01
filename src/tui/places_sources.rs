@@ -110,7 +110,8 @@ pub fn collect(settings: &Json, snap: &Snapshot) -> Vec<Entry> {
         }
     }
     if show_devices {
-        collect_devices(snap, home, &mount_map, &mut entries);
+        let hidden = flea::ui_logic_device_rail::hidden::hidden_devices(settings);
+        collect_devices(snap, home, &mount_map, &hidden, &mut entries);
     }
     entries
 }

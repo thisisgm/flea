@@ -2945,5 +2945,9 @@
   "emblem.excluded": "बाहर रखा गया",
   "emblem.shared": "साझा किया गया",
   "emblem.error": "त्रुटि",
-  "emblem.locked": "लॉक किया गया"
+  "emblem.locked": "लॉक किया गया",
+  "device.menu.hide": "छिपाएँ",
+  "settings.group.hidden_devices": "छिपे ड्राइव",
+  "settings.places.show_device": "दिखाएँ",
+  "device.hide.limit": "आप अधिकतम 64 ड्राइव छिपा सकते हैं। पहले सेटिंग > स्थान में किसी एक को पुनर्स्थापित करें।"
 }

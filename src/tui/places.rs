@@ -393,3 +393,7 @@ mod probe_tests;
 #[cfg(test)]
 #[path = "places_poll_tests.rs"]
 mod poll_tests;
+
+#[cfg(test)]
+#[path = "places_hidden_tests.rs"]
+mod hidden_tests;

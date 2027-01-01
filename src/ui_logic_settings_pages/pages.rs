@@ -15,7 +15,10 @@ pub use display::{
     animations_on, display_rows, key_preview, key_rows, scale_label, user_binding_refusals,
     user_key_refusals, user_key_rows, UserKeyFacts, USER_KEYS,
 };
-pub use places::{favourite_entries, places_rows, sidebar_width, Favourite, WIDTH_STOPS};
+pub use places::{
+    canonical_fold, canonical_fold_untrimmed, favourite_entries, places_rows, sidebar_width,
+    Favourite, WIDTH_STOPS,
+};
 pub use view::{preview_rows, view_rows};
 
 pub struct Section {
@@ -256,6 +259,9 @@ pub fn column_rows(data: &Json) -> Vec<Row> {
     out
 }
 
+#[cfg(test)]
+#[path = "pages_places_hidden_tests.rs"]
+mod places_hidden_tests;
 #[cfg(test)]
 #[path = "pages_places_tests.rs"]
 mod places_tests;

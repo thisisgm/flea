@@ -2829,5 +2829,9 @@
   "emblem.excluded": "已排除",
   "emblem.shared": "已共享",
   "emblem.error": "错误",
-  "emblem.locked": "已锁定"
+  "emblem.locked": "已锁定",
+  "device.menu.hide": "隐藏",
+  "settings.group.hidden_devices": "已隐藏的驱动器",
+  "settings.places.show_device": "显示",
+  "device.hide.limit": "最多可隐藏 64 个驱动器。请先在设置 > 位置中恢复一个。"
 }

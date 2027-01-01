@@ -3061,5 +3061,9 @@
   "emblem.excluded": "Exclòs",
   "emblem.shared": "Compartit",
   "emblem.error": "Error",
-  "emblem.locked": "Bloquejat"
+  "emblem.locked": "Bloquejat",
+  "device.menu.hide": "Amaga",
+  "settings.group.hidden_devices": "Unitats ocultes",
+  "settings.places.show_device": "Mostra",
+  "device.hide.limit": "Podeu amagar fins a 64 unitats. Restauren-ne una a Configuració > Ubicacions primer."
 }

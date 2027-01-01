@@ -52,6 +52,7 @@ pub const DEFAULTS: &str = r#"{
   "trashSweptOn": 0,
   "places": {
     "favourites": [],
+    "hiddenDevices": [],
     "showHome": true, "showRecent": false, "showNetwork": true,
     "showDevices": true, "showTrash": true,
     "driveSize": false, "driveUsage": false, "trashCount": false, "showUnmounted": true, "nearbyHosts": true, "physicalOnly": false, "showTags": false, "rail": "shown", "autoHide": false, "sidebarWidth": 192
@@ -105,6 +106,7 @@ pub enum Rule {
     // columnOrder is the order the list draws its columns in after the name, whether or not each one is shown.
     ColumnOrder,
     Favourites,
+    HiddenDevices,
     // One place, or "" for a folder the operator has not chosen and a path nothing has recorded yet.
     Place,
     // Tabs040 callout 2: every open tab's folder in order, with the current tab's index.
@@ -165,6 +167,7 @@ pub const DUAL: &[(&str, Rule)] = &[
 
 pub const PLACES: &[(&str, Rule)] = &[
     ("favourites", Rule::Favourites),
+    ("hiddenDevices", Rule::HiddenDevices),
     ("showHome", Rule::Bool),
     // Sidebar040: the Recent place ships off, so a shared screen never names recent files.
     ("showRecent", Rule::Bool),
@@ -283,7 +286,10 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("tabsAsIcons", Rule::Bool),
     ("emptyFolderOmi", Rule::Bool),
     ("emptyFolderRotate", Rule::Bool),
-    ("emblemCorner", Rule::Word(&["bottom-right", "bottom-left", "top-right", "top-left"])),
+    (
+        "emblemCorner",
+        Rule::Word(&["bottom-right", "bottom-left", "top-right", "top-left"]),
+    ),
     ("emblemMaxCount", Rule::Count(1.0, 2.0)),
     ("wrapAtEnds", Rule::Bool),
     ("gridWrapRows", Rule::Bool),
@@ -293,7 +299,10 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("openMode", Rule::Word(&["double", "single"])),
     ("clickRename", Rule::Bool),
     // Whether a file or folder drag starts freely, only with Ctrl or Shift held, or never (#534); a drop in is untouched.
-    ("fileDragMode", Rule::Word(&["normal", "modifier", "disabled"])),
+    (
+        "fileDragMode",
+        Rule::Word(&["normal", "modifier", "disabled"]),
+    ),
     ("openFoldersWhileDragging", Rule::Bool),
     // A wheel, touchpad or scrollbar scroll moves only the viewport and leaves the cursor on its row; off until chosen.
     ("scrollKeepsCursor", Rule::Bool),
@@ -325,7 +334,10 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("previewFacts", Rule::Word(&["compact", "full"])),
     // Settings > Keys five-value chooser over ui/js/Keymap.js's shared tables. A stored name
     // this build cannot honour falls back to default, which is also what a fresh ui.json holds.
-    ("keys", Rule::Word(&["default", "vim", "mac", "windows", "commander"])),
+    (
+        "keys",
+        Rule::Word(&["default", "vim", "mac", "windows", "commander"]),
+    ),
     ("display", Rule::Group(DISPLAY)),
     ("menu", Rule::Group(MENU)),
     ("updates", Rule::Group(UPDATES)),
@@ -345,37 +357,10 @@ pub fn defaults() -> Json {
 }
 
 #[cfg(test)]
-fn default_names() -> Vec<String> {
-    names(&defaults(), SCHEMA)
-}
-
+#[path = "uischema_test_helpers.rs"]
+mod test_helpers;
 #[cfg(test)]
-fn rule_names(schema: &[(&str, Rule)]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for (key, rule) in schema {
-        out.push((*key).to_string());
-        if let Rule::Group(sub) = rule {
-            for name in rule_names(sub) {
-                out.push(format!("{}.{}", key, name));
-            }
-        }
-    }
-    out
-}
-
-#[cfg(test)]
-fn names(value: &Json, schema: &[(&str, Rule)]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for (key, inner) in value.as_object().unwrap_or(&[]) {
-        out.push(key.clone());
-        if let Some(Rule::Group(sub)) = schema.iter().find(|(k, _)| k == key).map(|(_, r)| r) {
-            for name in names(inner, sub) {
-                out.push(format!("{}.{}", key, name));
-            }
-        }
-    }
-    out
-}
+use test_helpers::{default_names, rule_names};
 
 #[cfg(test)]
 #[path = "uischema_defaults_tests.rs"]
@@ -384,6 +369,9 @@ mod defaults_tests;
 #[path = "uischema_rules_tests.rs"]
 mod rules_tests;
 
+#[cfg(test)]
+#[path = "uischema_hidden_devices_tests.rs"]
+mod hidden_devices_tests;
 #[cfg(test)]
 #[path = "uischema_preview_tests.rs"]
 mod preview_tests;

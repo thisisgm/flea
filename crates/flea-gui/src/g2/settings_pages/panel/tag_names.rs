@@ -175,7 +175,7 @@ impl Panel {
         self.write(&patch);
     }
 
-    pub(super) fn commit_other_tag_edit(&mut self, index: usize) {
+    pub(in crate::g2::settings_pages) fn commit_other_tag_edit(&mut self, index: usize) {
         let same = self.tag_edit.as_ref().is_some_and(|edit| {
             self.rows
                 .get(index)

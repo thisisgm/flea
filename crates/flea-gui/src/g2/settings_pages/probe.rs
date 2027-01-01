@@ -150,6 +150,19 @@ impl Probe {
             .is_some_and(|b| b.size.width >= minimum && b.size.height >= minimum)
     }
 
+    pub(crate) fn is_fully_visible(&self, key: &str) -> bool {
+        let Some(bounds) = self.bounds(key) else {
+            return false;
+        };
+        let Some(clipped) = self.clipped(key) else {
+            return false;
+        };
+        bounds.size.width > px(0.)
+            && bounds.size.height > px(0.)
+            && clipped.size.width >= bounds.size.width - px(0.5)
+            && clipped.size.height >= bounds.size.height - px(0.5)
+    }
+
     pub fn centre(&self, id: &str, clip: &str) -> String {
         let boxes = self.0.borrow();
         let Some(b) = boxes.get(id) else {

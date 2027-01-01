@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Kizárva",
   "emblem.shared": "Megosztva",
   "emblem.error": "Hiba",
-  "emblem.locked": "Zárolva"
+  "emblem.locked": "Zárolva",
+  "device.menu.hide": "Elrejtés",
+  "settings.group.hidden_devices": "Rejtett meghajtók",
+  "settings.places.show_device": "Megjelenítés",
+  "device.hide.limit": "Legfeljebb 64 meghajtót rejthetsz el. Előbb állíts vissza egyet a Beállítások > Helyek alatt."
 }

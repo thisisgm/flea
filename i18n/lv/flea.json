@@ -3061,5 +3061,9 @@
   "emblem.excluded": "Izslēgts",
   "emblem.shared": "Kopīgots",
   "emblem.error": "Kļūda",
-  "emblem.locked": "Bloķēts"
+  "emblem.locked": "Bloķēts",
+  "device.menu.hide": "Slēpt",
+  "settings.group.hidden_devices": "Slēptie diski",
+  "settings.places.show_device": "Rādīt",
+  "device.hide.limit": "Varat paslēpt līdz 64 diskiem. Vispirms atjaunojiet vienu sadaļā Iestatījumi > Vietas."
 }

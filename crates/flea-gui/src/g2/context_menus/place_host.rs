@@ -317,6 +317,7 @@ impl Shell {
                 }
             }
             "flashImage" => self.flash_drive(side, &device.device, window, cx),
+            "hideDevice" => self.hide_device(side, device, window, cx),
             _ => self.menu_notice(side, self.locale.catalog.tr("menu.refusal.unavailable"), cx),
         }
     }

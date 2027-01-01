@@ -3061,5 +3061,9 @@
   "emblem.excluded": "Excluído",
   "emblem.shared": "Compartilhado",
   "emblem.error": "Erro",
-  "emblem.locked": "Bloqueado"
+  "emblem.locked": "Bloqueado",
+  "device.menu.hide": "Ocultar",
+  "settings.group.hidden_devices": "Unidades ocultas",
+  "settings.places.show_device": "Mostrar",
+  "device.hide.limit": "Você pode ocultar até 64 unidades. Restaure uma primeiro em Configurações > Locais."
 }

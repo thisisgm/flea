@@ -51,6 +51,9 @@ impl SettingsView {
         width: f32,
         window: &Window,
     ) {
+        if line.row.kind == Kind::HiddenDevice {
+            return;
+        }
         line.segment = line.row.kind == Kind::Choice && self.fits(line.row, width, window);
         let room = self.room(line.row, line.segment, width, window);
         line.summary = self.summary(line.row, room.value, window);
@@ -141,17 +144,6 @@ impl SettingsView {
         } else {
             None
         }
-    }
-
-    /// Count body lines with the same face and whole-pixel width used to paint them.
-    pub(super) fn body_lines(&self, text: &str, width: f32, window: &Window) -> usize {
-        wrapped_line_count(text, &self.typeface.font, self.typeface.body, width, window)
-    }
-
-    /// Count caption lines with the same face and whole-pixel width used to paint them.
-    pub(super) fn caption_lines(&self, text: &str, width: f32, window: &Window) -> usize {
-        let f = &self.typeface;
-        wrapped_line_count(text, &f.font, f.caption, width, window)
     }
 
     /// Keep each column name whole and replace separators at line breaks.

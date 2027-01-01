@@ -202,7 +202,7 @@ fn raildrive_menu_key_on_a_mounted_stick_paints_the_device_menu(cx: &mut TestApp
     native_frames(&mut cx);
     assert_eq!(
         menu_rows(&shell, &mut cx),
-        ["open", "unmountVolume", "eject", "flashImage"],
+        ["open", "unmountVolume", "eject", "flashImage", "hideDevice"],
         "rail-menu-device rows"
     );
     let painted =
@@ -245,6 +245,9 @@ fn raildrive_device_menu_eject_runs_on_the_stick(cx: &mut TestAppContext) {
 
 #[path = "rail_drive_menu_tests.rs"]
 mod menu;
+
+#[path = "rail_hidden_devices_tests.rs"]
+mod hidden_devices;
 
 #[path = "rail_inactive_tests.rs"]
 mod inactive;

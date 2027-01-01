@@ -3293,5 +3293,9 @@
   "emblem.excluded": "Eisiata",
   "emblem.shared": "Comhroinnte",
   "emblem.error": "Earráid",
-  "emblem.locked": "Faoi ghlas"
+  "emblem.locked": "Faoi ghlas",
+  "device.menu.hide": "Folaigh",
+  "settings.group.hidden_devices": "Tiomántáin fholaithe",
+  "settings.places.show_device": "Taispeáin",
+  "device.hide.limit": "Is féidir suas le 64 tiomántán a cheilt. Cuir ceann ar ais i Socruithe > Áiteanna ar dtús."
 }

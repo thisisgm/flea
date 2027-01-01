@@ -25,7 +25,7 @@ pub(crate) fn run_favourites_cli(binary: &Path, wire: &str) -> std::io::Result<O
     })
 }
 
-pub(super) fn write(
+pub(crate) fn write(
     store: Option<&flea::uistore::Store>,
     binary: &Path,
     path: &Path,

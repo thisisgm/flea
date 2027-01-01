@@ -199,7 +199,17 @@ impl Store for MemoryStore {
         if !matches!(self.document, Json::Obj(_)) {
             self.document = Json::Obj(Vec::new());
         }
-        merge(&mut self.document, patch);
+        let hidden_delta = patch
+            .get("places")
+            .and_then(|places| places.get("hiddenDevices"))
+            .and_then(Json::as_object);
+        if hidden_delta.is_some()
+            && let Ok(next) = flea::uistate::patched(&self.document, patch)
+        {
+            self.document = next;
+        } else {
+            merge(&mut self.document, patch);
+        }
         self.writes += 1;
         Ok(())
     }

@@ -2829,5 +2829,9 @@
   "emblem.excluded": "Đã loại trừ",
   "emblem.shared": "Đã chia sẻ",
   "emblem.error": "Lỗi",
-  "emblem.locked": "Đã khóa"
+  "emblem.locked": "Đã khóa",
+  "device.menu.hide": "Ẩn",
+  "settings.group.hidden_devices": "Ổ đĩa đã ẩn",
+  "settings.places.show_device": "Hiện",
+  "device.hide.limit": "Bạn có thể ẩn tối đa 64 ổ đĩa. Hãy khôi phục một ổ đĩa trong Cài đặt > Vị trí trước."
 }

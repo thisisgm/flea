@@ -3061,5 +3061,9 @@
   "emblem.excluded": "Изузето",
   "emblem.shared": "Дељено",
   "emblem.error": "Грешка",
-  "emblem.locked": "Закључано"
+  "emblem.locked": "Закључано",
+  "device.menu.hide": "Сакриј",
+  "settings.group.hidden_devices": "Сакривени уређаји",
+  "settings.places.show_device": "Прикажи",
+  "device.hide.limit": "Можете сакрити највише 64 уређаја. Прво вратите један у Подешавања > Места."
 }

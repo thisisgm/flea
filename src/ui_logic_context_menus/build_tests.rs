@@ -15,14 +15,14 @@ fn sol_menu_order_inventory_order_and_default_menus() {
     let i18n = english();
     let file = listing_entries(&state());
     check(
-        "Menus and Places inventory has 63 actions",
+        "Menus and Places inventory has 64 actions",
         INVENTORY.len(),
-        63,
+        64,
     );
     check(
         "inventory storage ids are unique",
         INVENTORY.iter().map(|s| s.id).collect::<HashSet<_>>().len(),
-        63,
+        64,
     );
     check("default image menu matches Menus specimen", actions(&file),
         "open,openWith,run,openAsText,cut,copy,paste,duplicate,rename,compress,convert,flashDrive,addToShelf,taildrop,dropbox,tags,toggleHidden,toggleLangMarks,trash".into());
@@ -321,14 +321,14 @@ fn trash_and_rail_rows() {
         ..RailEntry::default()
     };
     check(
-        "a mounted volume offers Open, Unmount, Eject and Flash image",
+        "a mounted volume offers Open, Unmount, Eject, Flash image and Hide",
         labels(&i18n, &rail_entries(&stick)),
-        "Open|Unmount|Eject|Flash Image".into(),
+        "Open|Unmount|Eject|Flash Image|Hide".into(),
     );
     check(
-        "Mount and Unmount share the drive mark",
+        "Mount and Unmount share the drive mark and Hide uses eye-off",
         glyphs(&rail_entries(&stick)),
-        "folder-open|drive|eject|file".into(),
+        "folder-open|drive|eject|file|eye-off".into(),
     );
     let idle = RailEntry {
         mounted: false,
@@ -336,9 +336,9 @@ fn trash_and_rail_rows() {
         ..stick.clone()
     };
     check(
-        "an unmounted volume offers the mount its activation does",
+        "an unmounted volume offers Mount and Hide",
         labels(&i18n, &rail_entries(&idle)),
-        "Mount".into(),
+        "Mount|Hide".into(),
     );
     let saved = RailEntry {
         mounted: false,
@@ -385,7 +385,7 @@ fn trash_and_rail_rows() {
     check(
         "Flash image never shows on an open crypt",
         labels(&i18n, &rail_entries(&crypt)),
-        "Open|Unmount|Eject".into(),
+        "Open|Unmount|Eject|Hide".into(),
     );
     check(
         "no rail entry offers nothing",

@@ -3409,5 +3409,9 @@
   "emblem.excluded": "مستبعد",
   "emblem.shared": "مشترك",
   "emblem.error": "خطأ",
-  "emblem.locked": "مقفل"
+  "emblem.locked": "مقفل",
+  "device.menu.hide": "إخفاء",
+  "settings.group.hidden_devices": "وحدات التخزين المخفية",
+  "settings.places.show_device": "إظهار",
+  "device.hide.limit": "يمكنك إخفاء ما يصل إلى 64 وحدة تخزين. استعد واحدة من الإعدادات > الأماكن أولاً."
 }

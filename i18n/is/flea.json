@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Útilokað",
   "emblem.shared": "Deilt",
   "emblem.error": "Villa",
-  "emblem.locked": "Læst"
+  "emblem.locked": "Læst",
+  "device.menu.hide": "Fela",
+  "settings.group.hidden_devices": "Falin drif",
+  "settings.places.show_device": "Sýna",
+  "device.hide.limit": "Þú getur falið allt að 64 drif. Endurheimtu fyrst eitt í Stillingar > Staðir."
 }

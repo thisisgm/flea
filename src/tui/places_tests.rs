@@ -353,5 +353,40 @@ fn presets_bind_places_without_conflict_and_preserve_go_to_folder() {
     wire::finish(wire, reader);
 }
 
+#[test]
+fn tui_places_filters_user_hidden_devices_from_lsblk_and_mountinfo() {
+    let lsblk = concat!(
+        r#"{"blockdevices":["#,
+        r#"{"name":"nvme0n1","path":"/dev/nvme0n1","type":"disk","children":["#,
+        r#"{"name":"nvme0n1p5","path":"/dev/nvme0n1p5","type":"part","mountpoints":["/"],"fstype":"btrfs"}"#,
+        r#"]},"#,
+        r#"{"name":"sda1","path":"/dev/sda1","type":"part","label":"WorkSSD","mountpoints":["/run/media/gm/WorkSSD"],"fstype":"ext4","partuuid":"aaaa1111-2222-3333-4444-555566667777"},"#,
+        r#"{"name":"sda2","path":"/dev/sda2","type":"part","label":"Media","mountpoints":["/run/media/gm/Media"],"fstype":"exfat","partuuid":"bbbb1111-2222-3333-4444-555566667777"}"#,
+        r#"]}"#,
+    );
+    let snap = Snapshot {
+        lsblk: lsblk.into(),
+        ..sample_snapshot()
+    };
+    let hidden = flea::jsondoc::parse(
+        r#"{"places":{"hiddenDevices":[{"id":"partuuid:aaaa1111-2222-3333-4444-555566667777","label":"WorkSSD"}]}}"#,
+    )
+    .unwrap();
+    let entries = sources::collect(&hidden, &snap);
+    let devs: Vec<&str> = entries
+        .iter()
+        .filter(|e| e.section == Section::Devices)
+        .map(|e| e.label.as_str())
+        .collect();
+    assert!(
+        !devs.contains(&"WorkSSD"),
+        "hidden volume stays out of TUI Places: {devs:?}"
+    );
+    assert!(
+        devs.contains(&"Media"),
+        "visible sibling stays in TUI Places: {devs:?}"
+    );
+}
+
 #[path = "places_more_tests.rs"]
 mod more_tests;

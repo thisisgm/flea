@@ -2945,5 +2945,9 @@
   "emblem.excluded": "বাদ দেওয়া",
   "emblem.shared": "শেয়ার করা",
   "emblem.error": "ত্রুটি",
-  "emblem.locked": "লক করা"
+  "emblem.locked": "লক করা",
+  "device.menu.hide": "লুকান",
+  "settings.group.hidden_devices": "লুকানো ড্রাইভ",
+  "settings.places.show_device": "দেখান",
+  "device.hide.limit": "আপনি সর্বাধিক 64টি ড্রাইভ লুকাতে পারেন। প্রথমে সেটিংস > অবস্থান থেকে একটি পুনরুদ্ধার করুন।"
 }

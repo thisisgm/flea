@@ -2830,5 +2830,9 @@
   "emblem.excluded": "除外",
   "emblem.shared": "共有済み",
   "emblem.error": "エラー",
-  "emblem.locked": "ロック済み"
+  "emblem.locked": "ロック済み",
+  "device.menu.hide": "隠す",
+  "settings.group.hidden_devices": "非表示のドライブ",
+  "settings.places.show_device": "表示",
+  "device.hide.limit": "非表示にできるドライブは最大64台です。先に設定 > 場所から1台を復元してください。"
 }

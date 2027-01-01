@@ -1,9 +1,27 @@
-use super::{Kind, Row, SettingsView, Text, LABEL_LINES};
+use super::{wrapped_line_count, Kind, Row, SettingsView, Text, LABEL_LINES};
 use gpui::{px, Font, FontWeight, SharedString, TextRun, Window};
 
 const EXPANDED_LABEL_LINES: usize = 5;
 
 impl SettingsView {
+    pub(in crate::g2::settings_pages) fn body_lines(
+        &self,
+        text: &str,
+        w: f32,
+        win: &Window,
+    ) -> usize {
+        wrapped_line_count(text, &self.typeface.font, self.typeface.body, w, win)
+    }
+
+    pub(in crate::g2::settings_pages) fn caption_lines(
+        &self,
+        text: &str,
+        w: f32,
+        win: &Window,
+    ) -> usize {
+        wrapped_line_count(text, &self.typeface.font, self.typeface.caption, w, win)
+    }
+
     /// Measures already laid-out lines, reusing their precomputed room, label, summary, and hint layout.
     pub(in crate::g2::settings_pages) fn measure_lines(
         &self,
@@ -20,6 +38,13 @@ impl SettingsView {
                 }
                 if row.kind == Kind::KeyPreview {
                     return row.items.len().div_ceil(line.key_columns);
+                }
+                if row.kind == Kind::HiddenDevice {
+                    return if line.hidden.as_ref().is_some_and(|h| h.two_line) {
+                        2
+                    } else {
+                        1
+                    };
                 }
                 if matches!(
                     row.kind,

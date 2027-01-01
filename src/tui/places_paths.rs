@@ -4,7 +4,11 @@ use super::{
     Entry, Glyph, Section,
 };
 use flea::bytename::{self, ExactText as _};
-use flea::ui_logic_device_rail::{devices, mounts as dev_mounts};
+use flea::ui_logic_device_rail::{
+    devices,
+    hidden::{matches_hidden, HiddenDevice},
+    mounts as dev_mounts,
+};
 use flea::ui_logic_network_shares::{self as net_shares, smb};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -280,12 +284,14 @@ pub fn collect_devices(
     snap: &Snapshot,
     home: Option<&Path>,
     mount_map: &HashMap<String, Option<PathBuf>>,
+    hidden: &[HiddenDevice],
     entries: &mut Vec<Entry>,
 ) {
     let mut seen = HashSet::new();
     if !snap.lsblk.is_empty() {
-        for row in devices::parse_devices(&snap.lsblk, false) {
-            if !row.mounted || row.path.is_empty() {
+        let parsed = devices::parse_devices(&snap.lsblk, false);
+        for row in parsed {
+            if !row.mounted || row.path.is_empty() || matches_hidden(&row, hidden) {
                 continue;
             }
             let path = match mount_map.get(&row.path) {
@@ -314,7 +320,12 @@ pub fn collect_devices(
         }
         return;
     }
+    // Defer unresolved /dev/ mounts whenever any hidden drive is saved (including device: aliases such as /dev/dm-*).
+    let defer_dev_mounts = !hidden.is_empty();
     for mount in flea::mount_table::entries(&snap.mountinfo) {
+        if defer_dev_mounts && mount.point != Path::new("/") && mount.source.starts_with("/dev/") {
+            continue;
+        }
         if !is_browsable_device_mount(&mount) || !seen.insert(mount.point.clone()) {
             continue;
         }

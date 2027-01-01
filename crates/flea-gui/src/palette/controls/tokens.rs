@@ -17,6 +17,7 @@ pub(crate) struct Colors {
     pub muted: Hsla,
     pub control_ink: Hsla,
     pub secondary_focus: [Hsla; 3],
+    pub secondary_washed: [Hsla; 3],
     pub secondary: [Hsla; 4],
     pub primary: [Hsla; 3],
     pub primary_tint: [Hsla; 3],

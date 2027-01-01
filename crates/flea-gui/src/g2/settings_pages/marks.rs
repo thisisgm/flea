@@ -121,6 +121,23 @@ pub fn washed(
     )
 }
 
+/// A label with one or more typed runs (in characters) washed in accent, or bold when lifted.
+pub(super) fn washed_multi(label: &str, runs: &[(usize, usize)], lifted: bool, wash: Hsla) -> Div {
+    if runs.len() <= 1 {
+        return washed(label, runs.first().copied(), lifted, wash, 0.);
+    }
+    let highlights: Vec<_> = runs
+        .iter()
+        .filter_map(|&(start, len)| {
+            let (range, style) = highlight(label, start, start + len, lifted, wash);
+            (!range.is_empty()).then_some((range, style))
+        })
+        .collect();
+    div()
+        .whitespace_nowrap()
+        .child(StyledText::new(label.to_owned()).with_highlights(highlights))
+}
+
 /// A heading label wrapped inside `max_width` so narrow panes never clip group titles mid-word.
 pub(super) fn washed_wrapped(
     label: &str,

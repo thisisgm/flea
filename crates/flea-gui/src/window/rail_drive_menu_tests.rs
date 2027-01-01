@@ -41,7 +41,7 @@ fn raildrive_menu_named_key_on_a_mounted_stick_paints_the_device_menu(cx: &mut T
     walk_to_stick(&shell, &mut cx);
     assert_eq!(
         open_painted(&shell, "menu", &mut cx),
-        ["open", "unmountVolume", "eject", "flashImage"],
+        ["open", "unmountVolume", "eject", "flashImage", "hideDevice"],
         "the Menu key opens the device menu"
     );
     shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
@@ -54,7 +54,7 @@ fn raildrive_shift_f10_on_a_mounted_stick_paints_the_device_menu(cx: &mut TestAp
     walk_to_stick(&shell, &mut cx);
     assert_eq!(
         open_painted(&shell, "shift-f10", &mut cx),
-        ["open", "unmountVolume", "eject", "flashImage"],
+        ["open", "unmountVolume", "eject", "flashImage", "hideDevice"],
         "Shift+F10 opens the device menu"
     );
     shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
@@ -107,8 +107,8 @@ fn raildrive_device_menu_mount_runs_on_an_unmounted_stick(cx: &mut TestAppContex
     native_frames(&mut cx);
     assert_eq!(
         menu_rows(&shell, &mut cx),
-        ["mountVolume", "flashImage"],
-        "an unmounted stick offers Mount"
+        ["mountVolume", "flashImage", "hideDevice"],
+        "an unmounted stick offers Mount, Flash Image and Hide"
     );
     choose(&shell, "enter", &mut cx);
     let jobs = argv_lines(&service);

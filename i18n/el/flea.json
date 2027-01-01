@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Εξαιρεμένο",
   "emblem.shared": "Κοινόχρηστο",
   "emblem.error": "Σφάλμα",
-  "emblem.locked": "Κλειδωμένο"
+  "emblem.locked": "Κλειδωμένο",
+  "device.menu.hide": "Απόκρυψη",
+  "settings.group.hidden_devices": "Κρυφές μονάδες",
+  "settings.places.show_device": "Εμφάνιση",
+  "device.hide.limit": "Μπορείτε να αποκρύψετε έως 64 μονάδες. Επαναφέρετε πρώτα μία στις Ρυθμίσεις > Τοποθεσίες."
 }

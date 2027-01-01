@@ -3061,5 +3061,9 @@
   "emblem.excluded": "Exclu",
   "emblem.shared": "Partagé",
   "emblem.error": "Erreur",
-  "emblem.locked": "Verrouillé"
+  "emblem.locked": "Verrouillé",
+  "device.menu.hide": "Masquer",
+  "settings.group.hidden_devices": "Disques masqués",
+  "settings.places.show_device": "Afficher",
+  "device.hide.limit": "Vous pouvez masquer jusqu'à 64 disques. Restaurez-en d'abord un dans Paramètres > Emplacements."
 }

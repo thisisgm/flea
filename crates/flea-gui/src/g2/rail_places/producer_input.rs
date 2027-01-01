@@ -20,6 +20,7 @@ impl Producer {
     }
 
     pub fn activate(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.pending_hide_device = None;
         let Some(entry) = self.entry(index).filter(|entry| !entry.invalid_record()) else {
             return;
         };
@@ -308,6 +309,7 @@ impl Producer {
     }
 
     pub fn key_action(&mut self, action: &str, cx: &mut Context<Self>) {
+        self.pending_hide_device = None;
         // A row that is no longer drawn holds nothing.
         let cursor = self.cursor().filter(|index| *index < self.count());
         let index = cursor.unwrap_or(0);
@@ -346,6 +348,7 @@ impl Producer {
 
     /// The unlock host lands the cursor on the unlocked row, as Sidebar.cursorIndex.
     pub fn set_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.pending_hide_device = None;
         self.model.borrow_mut().heading_cursor = None;
         self.model.borrow_mut().cursor = Some(index);
         cx.notify();

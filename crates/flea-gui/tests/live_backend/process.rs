@@ -62,12 +62,14 @@ impl Drop for Root {
 }
 
 pub(crate) fn marked_root(tag: &str) -> Root {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let parent = scratch();
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = parent.join(format!("{tag}.{}.{nanos}", std::process::id()));
+    let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+    let root = parent.join(format!("{tag}.{}.{nanos}.{seq}", std::process::id()));
     fs::create_dir(&root).unwrap();
     File::create(root.join(".flea-test-sandbox")).unwrap();
     File::create(root.join(".flea-owned")).unwrap();

@@ -3061,5 +3061,9 @@
   "emblem.excluded": "מוחרג",
   "emblem.shared": "משותף",
   "emblem.error": "שגיאה",
-  "emblem.locked": "נעול"
+  "emblem.locked": "נעול",
+  "device.menu.hide": "הסתרה",
+  "settings.group.hidden_devices": "כוננים מוסתרים",
+  "settings.places.show_device": "הצגה",
+  "device.hide.limit": "ניתן להסתיר עד 64 כוננים. יש לשחזר תחילה אחד תחת הגדרות > מיקומים."
 }

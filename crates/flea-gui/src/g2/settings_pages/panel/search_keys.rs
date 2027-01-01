@@ -214,16 +214,7 @@ impl Rows<'_> {
                 row.kind,
                 Kind::Action | Kind::Group | Kind::Favourite | Kind::TagName
             );
-        let row_label = if steps || row.kind == Kind::TagName {
-            let value = row.value.resolve(&self.view.panel.catalog);
-            if value.is_empty() {
-                self.text(row)
-            } else {
-                format!("{} ({value})", self.text(row))
-            }
-        } else {
-            self.text(row)
-        };
+        let row_label = self.accessible_row_label(line, steps);
         let base =
             crate::controls::hover_row(base, self.ink.controls, line.lifted, line.hoverable(cx));
         if line.checkbox_state().is_some() {
@@ -377,12 +368,11 @@ impl SettingsView {
 #[test]
 fn only_enabled_external_about_rows_take_the_hand() {
     use gpui::CursorStyle::{Arrow, PointingHand};
-
     let rows = super::about::rows(&Default::default(), false, "English", Vec::new());
     let links: Vec<_> = rows
         .iter()
-        .filter(|row| row_cursor(row) == PointingHand)
-        .map(|row| row.id.as_str())
+        .filter(|r| row_cursor(r) == PointingHand)
+        .map(|r| r.id.as_str())
         .collect();
     assert_eq!(links, ["reportIssue", "support"]);
     for mut row in rows {

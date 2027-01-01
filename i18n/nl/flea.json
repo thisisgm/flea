@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Uitgesloten",
   "emblem.shared": "Gedeeld",
   "emblem.error": "Fout",
-  "emblem.locked": "Vergrendeld"
+  "emblem.locked": "Vergrendeld",
+  "device.menu.hide": "Verbergen",
+  "settings.group.hidden_devices": "Verborgen schijven",
+  "settings.places.show_device": "Tonen",
+  "device.hide.limit": "Je kunt maximaal 64 schijven verbergen. Herstel er eerst een in Instellingen > Locaties."
 }

@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Изключен",
   "emblem.shared": "Споделен",
   "emblem.error": "Грешка",
-  "emblem.locked": "Заключен"
+  "emblem.locked": "Заключен",
+  "device.menu.hide": "Скрий",
+  "settings.group.hidden_devices": "Скрити устройства",
+  "settings.places.show_device": "Покажи",
+  "device.hide.limit": "Можете да скриете до 64 устройства. Първо възстановете едно в Настройки > Места."
 }

@@ -3061,5 +3061,9 @@
   "emblem.excluded": "Vyloučeno",
   "emblem.shared": "Sdíleno",
   "emblem.error": "Chyba",
-  "emblem.locked": "Zamčeno"
+  "emblem.locked": "Zamčeno",
+  "device.menu.hide": "Skrýt",
+  "settings.group.hidden_devices": "Skryté disky",
+  "settings.places.show_device": "Zobrazit",
+  "device.hide.limit": "Můžete skrýt nejvýše 64 disků. Nejprve jeden obnovte v Nastavení > Místa."
 }

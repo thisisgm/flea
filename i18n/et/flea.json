@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Välistatud",
   "emblem.shared": "Jagatud",
   "emblem.error": "Tõrge",
-  "emblem.locked": "Lukustatud"
+  "emblem.locked": "Lukustatud",
+  "device.menu.hide": "Peida",
+  "settings.group.hidden_devices": "Peidetud kettad",
+  "settings.places.show_device": "Näita",
+  "device.hide.limit": "Saad peita kuni 64 ketast. Taasta esmalt üks jaotises Sätted > Asukohad."
 }

@@ -2945,5 +2945,9 @@
   "emblem.excluded": "Chiqarib tashlangan",
   "emblem.shared": "Ulashilgan",
   "emblem.error": "Xato",
-  "emblem.locked": "Qulflangan"
+  "emblem.locked": "Qulflangan",
+  "device.menu.hide": "Yashirish",
+  "settings.group.hidden_devices": "Yashirin disklar",
+  "settings.places.show_device": "Koʻrsatish",
+  "device.hide.limit": "Ko'pi bilan 64 ta diskni yashirishingiz mumkin. Avval Sozlamalar > Manzillar bo'limidan birini tiklang."
 }
