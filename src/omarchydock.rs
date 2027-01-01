@@ -1,8 +1,9 @@
 use crate::error::io_message;
 use crate::userfile::state_home;
 use flea::omarchydock::{
-    default_slot, dock_command, dock_id, has_pin, is_default_file_manager, parse_pins, pin_count,
-    pins_match_normalized, DOCK_STDERR_CAPTURE_MAX, DOCK_STDOUT_MAX, FLEA_DOCK_ID,
+    default_slot, dock_command_for_run, dock_id, has_pin, is_default_file_manager, parse_pins,
+    pin_count, pins_match_normalized, spawn_dock_command, DOCK_STDERR_CAPTURE_MAX, DOCK_STDOUT_MAX,
+    FLEA_DOCK_ID,
 };
 #[cfg(test)]
 use record::MARK;
@@ -13,9 +14,7 @@ use record::{
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 #[path = "omarchydock_record.rs"]
@@ -296,6 +295,15 @@ fn write_pins(
         .ok_or_else(|| "dock: could not update pins, omarchy-dock is not installed".to_string())
 }
 
+fn spawn_run(
+    program: &Path,
+    verb: &str,
+    pins: &[&str],
+) -> io::Result<Option<(std::process::Child, Option<String>)>> {
+    let (cmd, miss_token) = dock_command_for_run(program, verb, pins);
+    spawn_dock_command(program, verb, pins, cmd, miss_token)
+}
+
 fn run_before(
     program: &Path,
     verb: &str,
@@ -303,27 +311,39 @@ fn run_before(
     deadline: Instant,
     stderr_rem: &mut usize,
 ) -> Result<Option<Vec<u8>>, String> {
+    run_spawned_before(verb, deadline, stderr_rem, || {
+        spawn_run(program, verb, pins)
+    })
+}
+
+fn run_spawned_before(
+    verb: &str,
+    deadline: Instant,
+    stderr_rem: &mut usize,
+    spawn: impl FnOnce() -> io::Result<Option<(std::process::Child, Option<String>)>>,
+) -> Result<Option<Vec<u8>>, String> {
     if Instant::now() >= deadline {
         return Err(format!("dock: omarchy-dock {verb} timed out"));
     }
-    let child = match dock_command(program)
-        .arg(verb)
-        .args(pins)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()
-    {
-        Ok(child) => child,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => {
-            return Err(format!(
-                "dock: omarchy-dock {verb} could not run: {}",
-                io_message(&e)
-            ))
-        }
+    let Some((child, miss_token)) = spawn().map_err(|e| {
+        format!(
+            "dock: omarchy-dock {verb} could not run: {}",
+            io_message(&e)
+        )
+    })?
+    else {
+        return Ok(None);
     };
+    finish_run_before(child, miss_token, verb, deadline, stderr_rem)
+}
+
+fn finish_run_before(
+    child: std::process::Child,
+    miss_token: Option<String>,
+    verb: &str,
+    deadline: Instant,
+    stderr_rem: &mut usize,
+) -> Result<Option<Vec<u8>>, String> {
     let output = match flea::child_output::capture_output(
         child,
         deadline,
@@ -331,18 +351,25 @@ fn run_before(
     ) {
         Ok(out) => out,
         Err(e) if e.kind() == ErrorKind::TimedOut => {
-            return Err(format!("dock: omarchy-dock {verb} timed out"))
+            return Err(format!("dock: omarchy-dock {verb} timed out"));
         }
         Err(e) if e.kind() == ErrorKind::InvalidData => {
-            return Err(format!("dock: omarchy-dock {verb} output exceeded limit"))
+            return Err(format!("dock: omarchy-dock {verb} output exceeded limit"));
         }
         Err(e) => {
             return Err(format!(
                 "dock: omarchy-dock {verb} could not finish: {}",
                 io_message(&e)
-            ))
+            ));
         }
     };
+    if let Some(expected_miss) = miss_token.as_deref()
+        && output.status.code() == Some(127)
+        && output.stderr.is_empty()
+        && output.stdout == expected_miss.as_bytes()
+    {
+        return Ok(None);
+    }
     super::mime::forward_stderr_bounded(&output.stderr, stderr_rem, &mut std::io::stderr());
     if !output.status.success() {
         return Err(format!(
@@ -359,6 +386,9 @@ mod deferred_b_tests;
 #[cfg(test)]
 #[path = "omarchydock_deferred_tests.rs"]
 mod deferred_tests;
+#[cfg(test)]
+#[path = "omarchydock_run_tests.rs"]
+mod run_tests;
 #[cfg(test)]
 #[path = "omarchydock_swap_tests.rs"]
 mod swap_tests;
