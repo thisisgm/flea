@@ -5,8 +5,14 @@ use crate::uischema::{
     MAX_LAST_TABS, SORT_KEYS, TEXT_SIZE_STOPS,
 };
 
+#[path = "uistate_hidden_devices.rs"]
+mod hidden_devices;
 #[path = "uistate_tag_names.rs"]
 mod tag_names;
+pub(super) use hidden_devices::{
+    clean_hidden_devices, is_hidden_devices, is_hidden_devices_patch, merge_hidden_devices,
+};
+pub use hidden_devices::{normalize_hidden_id, valid_hidden_id};
 pub use tag_names::sanitize_tag_name;
 pub(super) use tag_names::{
     clean_tag_names, is_tag_names, is_tag_names_patch, tag_name_collides_canonical,
@@ -42,6 +48,7 @@ pub(super) fn check(
             // A null folderViews entry forgets that path, and only a patch may send one.
             Rule::FolderViews if is_folder_views_patch(value) => {}
             Rule::TagNames if is_tag_names_patch(value) => {}
+            Rule::HiddenDevices if is_hidden_devices_patch(value) => {}
             Rule::Plugins if crate::uiplugins::is_patch(value) => {}
             _ if fits(rule, value) => {}
             _ => {
@@ -69,6 +76,7 @@ pub(super) fn fits(rule: &Rule, value: &Json) -> bool {
         Rule::Columns => unique_keys(value, COLUMN_KEYS).is_some_and(|keys| keys.contains(&"name")),
         Rule::ColumnOrder => unique_keys(value, &COLUMN_ORDER).is_some(),
         Rule::Favourites => value.as_array().is_some(),
+        Rule::HiddenDevices => is_hidden_devices(value),
         Rule::SidebarWidth => value.as_f64().is_some_and(f64::is_finite),
         // Handoff 5a stores the two panes or nothing, so a third path is a shape no restore can read.
         Rule::Pair => match value.as_array() {

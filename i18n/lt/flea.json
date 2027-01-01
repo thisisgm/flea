@@ -3062,5 +3062,9 @@
   "emblem.excluded": "Išskirta",
   "emblem.shared": "Bendrinama",
   "emblem.error": "Klaida",
-  "emblem.locked": "Užrakinta"
+  "emblem.locked": "Užrakinta",
+  "device.menu.hide": "Slėpti",
+  "settings.group.hidden_devices": "Paslėpti diskai",
+  "settings.places.show_device": "Rodyti",
+  "device.hide.limit": "Galite paslėpti iki 64 diskų. Pirmiausia atkurkite vieną skiltyje Nuostatos > Vietos."
 }

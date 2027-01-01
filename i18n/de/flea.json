@@ -2946,5 +2946,9 @@
   "emblem.excluded": "Ausgeschlossen",
   "emblem.shared": "Geteilt",
   "emblem.error": "Fehler",
-  "emblem.locked": "Gesperrt"
+  "emblem.locked": "Gesperrt",
+  "device.menu.hide": "Ausblenden",
+  "settings.group.hidden_devices": "Ausgeblendete Laufwerke",
+  "settings.places.show_device": "Anzeigen",
+  "device.hide.limit": "Du kannst bis zu 64 Laufwerke ausblenden. Stelle zuerst eines unter Einstellungen > Orte wieder her."
 }

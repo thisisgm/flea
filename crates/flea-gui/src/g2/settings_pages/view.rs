@@ -6,7 +6,7 @@ use super::marks;
 use super::panel::{Panel, Side};
 use super::seams::{Ink, Request};
 use crate::list::Typeface;
-use flea::ui_logic_settings_pages::{pages::SECTIONS, rows::Row};
+use flea::ui_logic_settings_pages::{pages::SECTIONS, rows};
 use gpui::{
     div, linear_color_stop, linear_gradient, prelude::*, px, Context, Div, EventEmitter,
     FocusHandle, KeyDownEvent, MouseButton, MouseUpEvent, Render, ScrollEvent, Stateful, Window,
@@ -25,6 +25,10 @@ pub struct SettingsView {
     pub probe: super::probe::Probe,
     pub cover: super::cover::Cover,
     pub plugins: Option<gpui::Entity<crate::g2::plugin_settings::view::PluginsPane>>,
+    #[cfg(test)]
+    pub(crate) hidden_layout_passes: std::cell::Cell<usize>,
+    #[cfg(test)]
+    pub(crate) hidden_counters: std::cell::Cell<(usize, usize)>,
 }
 
 impl EventEmitter<Request> for SettingsView {}
@@ -40,6 +44,10 @@ impl SettingsView {
             cover: super::cover::Cover::default(),
             focus: cx.focus_handle(),
             typeface: Typeface::omarchy_default(),
+            #[cfg(test)]
+            hidden_layout_passes: std::cell::Cell::new(0),
+            #[cfg(test)]
+            hidden_counters: std::cell::Cell::new((0, 0)),
         }
     }
 
@@ -148,14 +156,13 @@ impl SettingsView {
         out
     }
 
-    pub(super) fn hint_units(&self, row: &Row, width: f32, window: &Window) -> Vec<String> {
-        let text = row.label.resolve(&self.panel.catalog);
-        let rtl = self.panel.catalog.locale().right_to_left;
-        let room = self.hint_room(row, width);
-        super::hint_bidi::hint_units_in(&text, rtl, room, |unit| self.unit_width(unit, window))
-    }
-
-    fn pane(&mut self, ink: &Ink, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn pane(
+        &mut self,
+        ink: &Ink,
+        precomputed: Option<super::draw::PrecomputedHiddenLayouts>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         if self.panel.section == "plugins"
             && !self.panel.searching()
             && let Some(view) = &self.plugins
@@ -180,9 +187,12 @@ impl SettingsView {
         let width = self.panel.pane.0;
         for line in &mut lines {
             line.lifted &= window.is_window_active() && !self.choice_menu.opened();
-            self.layout_line(line, width, window);
+            if line.row.kind != rows::Kind::HiddenDevice {
+                self.layout_line(line, width, window);
+            }
         }
-        let results: Option<Vec<Row>> =
+        self.apply_or_layout_hidden_devices(&mut lines, precomputed, width, window);
+        let results: Option<Vec<rows::Row>> =
             searching.then(|| lines.iter().map(|line| line.row.clone()).collect());
         let heights = if let Some(rows) = &results {
             let measured = self.measure_lines(&lines, width, window);
@@ -299,9 +309,10 @@ impl Render for SettingsView {
         self.panel.set_scale(s);
         let (window_w, window_h) = (f32::from(viewport.width), f32::from(viewport.height));
         let width = g::pane_size(g::card_size(window_w, window_h, 0., s).0, 0., s).0;
-        let lines = self.measure(self.panel.rows.iter().map(|row| (row, None)), width, window);
+        let (lines, precomputed) = self.measure_active_rows(width, window);
         // The card is as tall as View drawn at this width, so a wrapped hint never leaves View scrolling.
-        let view = (self.panel.section != "view").then(|| self.panel.section_rows("view"));
+        let view = (self.panel.section != "view" || self.panel.searching())
+            .then(|| self.panel.section_rows("view"));
         let (rows, view_lines) = match &view {
             Some(rows) => (
                 rows,
@@ -373,7 +384,7 @@ impl Render for SettingsView {
                         .flex_1()
                         .min_h_0()
                         .child(self.rail(&ink, window, cx))
-                        .child(self.pane(&ink, window, cx)),
+                        .child(self.pane(&ink, precomputed, window, cx)),
                 )
                 .when(dimmed, |sheet| {
                     sheet.child(div().absolute().inset_0().rounded(px(corner)).bg(ink.scrim))

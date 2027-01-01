@@ -2830,5 +2830,9 @@
   "emblem.excluded": "ยกเว้น",
   "emblem.shared": "แชร์แล้ว",
   "emblem.error": "ข้อผิดพลาด",
-  "emblem.locked": "ล็อกแล้ว"
+  "emblem.locked": "ล็อกแล้ว",
+  "device.menu.hide": "ซ่อน",
+  "settings.group.hidden_devices": "ไดรฟ์ที่ซ่อน",
+  "settings.places.show_device": "แสดง",
+  "device.hide.limit": "ซ่อนไดรฟ์ได้สูงสุด 64 รายการ กู้คืนอย่างน้อยหนึ่งรายการใน ตั้งค่า > ตำแหน่ง ก่อน"
 }

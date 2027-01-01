@@ -98,6 +98,7 @@ pub struct Producer {
     /// The window's row-drag receiver: a drag from the listing released over the rows lands through it.
     pub(crate) drop_sink: Option<DropSink>,
     pub(crate) a11y_owner: Option<gpui::WeakEntity<crate::state::Shell>>,
+    pub(super) pending_hide_device: Option<String>,
 }
 
 /// Called with no producer lease held, so the window may read the rows it lands on.
@@ -187,6 +188,7 @@ impl Producer {
             events: RefCell::default(),
             drop_sink: None,
             a11y_owner: None,
+            pending_hide_device: None,
         }
     }
 
@@ -335,6 +337,7 @@ impl Producer {
     }
 
     fn press(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
+        self.pending_hide_device = None;
         let Some(index) = self.row_at(event.position) else {
             self.cancel_rename(cx);
             if event.button == MouseButton::Left && self.press_heading(event.position, cx) {

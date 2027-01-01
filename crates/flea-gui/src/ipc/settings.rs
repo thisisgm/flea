@@ -49,6 +49,7 @@ fn kind(kind: Kind) -> &'static str {
         Kind::Choice => "choice",
         Kind::Action => "action",
         Kind::Favourite => "favourite",
+        Kind::HiddenDevice => "hiddenDevice",
         Kind::Ruler => "ruler",
         Kind::KeyPreview => "keyPreview",
         Kind::Hero => "hero",

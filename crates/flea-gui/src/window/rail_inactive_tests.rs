@@ -20,7 +20,7 @@ fn fx_inactive_drive_native_frames_without_input(cx: &mut TestAppContext) {
     assert_eq!(draws, 0, "the menu requests no follow-up animation frames");
     assert_eq!(
         menu_rows(&shell, &mut cx),
-        ["open", "unmountVolume", "eject", "flashImage"]
+        ["open", "unmountVolume", "eject", "flashImage", "hideDevice"]
     );
     assert!(
         painted > 0,

@@ -2,6 +2,7 @@
 pub mod devices;
 pub mod eject;
 pub mod encrypted;
+pub mod hidden;
 pub mod lsblk;
 pub mod menu;
 pub mod mounts;
@@ -14,6 +15,8 @@ pub mod unlock;
 pub mod usage;
 
 #[cfg(test)]
+mod apple_silicon_hidden_tests;
+#[cfg(test)]
 mod bitlocker_tests;
 #[cfg(test)]
 mod catalog_tests;
@@ -23,6 +26,10 @@ mod devices_b_tests;
 mod devices_tests;
 #[cfg(test)]
 mod filevault_tests;
+#[cfg(test)]
+mod hidden_collision_tests;
+#[cfg(test)]
+mod hidden_luks_tests;
 #[cfg(test)]
 mod loop_tests;
 #[cfg(test)]
@@ -105,6 +112,9 @@ pub struct RailEntry {
     pub fstype: String,
     pub fsver: String,
     pub uuid: String,
+    pub partuuid: String,
+    pub partuuid_collides: bool,
+    pub uuid_collides: bool,
     pub origin: DeviceOrigin,
     pub editable: Option<bool>,
 }
@@ -296,6 +306,11 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("device.menu.unmount", "Unmount"),
     ("device.menu.eject", "Eject"),
     ("device.menu.flash_image", "Flash Image"),
+    ("device.menu.hide", "Hide"),
+    (
+        "device.hide.limit",
+        "You can hide up to 64 drives. Restore one in Settings > Places first.",
+    ),
 ];
 
 /// Plural catalog entries under the device prefix: key, one, other.

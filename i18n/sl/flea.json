@@ -3178,5 +3178,9 @@
   "emblem.excluded": "Izključeno",
   "emblem.shared": "V skupni rabi",
   "emblem.error": "Napaka",
-  "emblem.locked": "Zaklenjeno"
+  "emblem.locked": "Zaklenjeno",
+  "device.menu.hide": "Skrij",
+  "settings.group.hidden_devices": "Skriti pogoni",
+  "settings.places.show_device": "Pokaži",
+  "device.hide.limit": "Skrijete lahko največ 64 pogonov. Najprej obnovite enega v Nastavitve > Mesta."
 }

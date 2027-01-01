@@ -284,12 +284,12 @@ pub(crate) fn password_eye(
 }
 
 mod button;
-#[cfg(test)]
-pub(crate) use button::ButtonPaint;
 pub(crate) use button::{
     button_fill, button_frame, button_height, button_pad, button_paint, center_control_label,
-    control_label_lift, dialog_button, secondary_plate, BUTTON_PAD,
+    control_label_lift, dialog_button, secondary_plate, secondary_plate_on_row, BUTTON_PAD,
 };
+#[cfg(test)]
+pub(crate) use button::{washed_secondary_paint, ButtonPaint};
 
 mod segments;
 mod slider;

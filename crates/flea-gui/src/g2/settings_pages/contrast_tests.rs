@@ -134,6 +134,95 @@ fn focused_tag_swatches_clear_three_to_one_and_stay_distinct_across_all_stock_th
     assert!(saw_latte && saw_tokyo);
 }
 
+#[test]
+fn focused_hidden_device_show_button_clears_plate_and_label_contrast_across_all_stock_themes() {
+    use flea::ui_logic_file_ops::card::ButtonState;
+
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap().as_object().unwrap();
+    assert!(palettes.len() >= 23, "stock palette coverage shrank");
+    for (name, palette) in palettes {
+        let theme = Theme::from_text(palette.as_str().unwrap());
+        let ink = Ink::inherited(&Default::default(), theme);
+        let surface = color(ink.surface).quantized();
+        let row_wash = color(ink.foreground.opacity(crate::controls::ROW_FOCUS))
+            .over(surface)
+            .quantized();
+        let focused = crate::controls::button_paint(
+            ink.controls,
+            ButtonState {
+                focused: true,
+                ..ButtonState::default()
+            },
+        );
+        let resting = crate::controls::button_paint(ink.controls, ButtonState::default());
+        assert!(
+            focused.frame(0.).is_none(),
+            "{name}: focused secondary Show plate must have zero border/ring"
+        );
+        let plate_rest = color(resting.ground).quantized();
+        let plate_focus = color(focused.ground).quantized();
+        let plate_hover = color(ink.controls.secondary_focus[1]).quantized();
+        let plate_press = color(ink.controls.secondary_focus[2]).quantized();
+        let focus_vs_row = ratio(plate_focus, row_wash);
+        let label_vs_focus = ratio(color(focused.label).quantized(), plate_focus);
+        let label_vs_rest = ratio(color(resting.label).quantized(), plate_rest);
+        let min_row_ratio = if matches!(name.as_str(), "tokyo-night" | "catppuccin-latte") {
+            1.45
+        } else {
+            1.25
+        };
+        assert!(
+            focus_vs_row >= min_row_ratio,
+            "{name}: focused Show plate {} on row wash {} contrast {focus_vs_row:.3} < {min_row_ratio}",
+            plate_focus.hex(),
+            row_wash.hex()
+        );
+        assert!(
+            label_vs_focus >= 7.05,
+            "{name}: focused Show label contrast {label_vs_focus:.3} < 7.05"
+        );
+        assert!(
+            label_vs_rest >= 7.05,
+            "{name}: resting Show label contrast {label_vs_rest:.3} < 7.05"
+        );
+        if matches!(name.as_str(), "tokyo-night" | "catppuccin-latte") {
+            assert_ne!(plate_focus, plate_hover, "{name}: focused hover must step");
+            assert_ne!(plate_hover, plate_press, "{name}: focused press must step");
+        }
+        // Highlighted search-result unfocused Show plate stays legible on row wash and distinct from focused plate.
+        let washed = crate::controls::washed_secondary_paint(ink.controls);
+        assert!(washed.frame(0.).is_none());
+        let plate_washed = color(washed.ground).quantized();
+        let washed_vs_row = ratio(plate_washed, row_wash);
+        let label_vs_washed = ratio(color(washed.label).quantized(), plate_washed);
+        assert!(
+            washed_vs_row >= 1.15,
+            "{name}: search-result Show plate {} on row wash {} contrast {washed_vs_row:.3} < 1.15",
+            plate_washed.hex(),
+            row_wash.hex()
+        );
+        assert!(
+            label_vs_washed >= 7.05,
+            "{name}: search-result Show label contrast {label_vs_washed:.3} < 7.05"
+        );
+        if matches!(name.as_str(), "tokyo-night" | "catppuccin-latte") {
+            assert_ne!(
+                plate_washed, plate_focus,
+                "{name}: search-result unfocused plate must differ from focused plate"
+            );
+            assert!(
+                ratio(plate_focus, plate_washed) >= 1.18,
+                "{name}: focused vs search-result Show plate separation {:.3} < 1.18",
+                ratio(plate_focus, plate_washed)
+            );
+        }
+    }
+}
+
 #[gpui::test]
 fn matched_headings_clear_both_grounds_on_search_and_reopen(cx: &mut TestAppContext) {
     for language in ["en", "ar"] {

@@ -11,13 +11,21 @@ use super::{Group, Kind, RailEntry};
 fn label_of(row: &MenuRow) -> String {
     match row {
         MenuRow::Separator => "|".to_string(),
-        MenuRow::Action(a) => a.label_key().and_then(english).unwrap_or_default().to_string(),
+        MenuRow::Action(a) => a
+            .label_key()
+            .and_then(english)
+            .unwrap_or_default()
+            .to_string(),
     }
 }
 
 /// The catalog labels of a menu in order, bars included, joined by commas.
 fn labels(entry: &RailEntry) -> String {
-    rail_menu(entry).iter().map(label_of).collect::<Vec<_>>().join(",")
+    rail_menu(entry)
+        .iter()
+        .map(label_of)
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// The sample lsblk body: an unlocked crypt on a stick, and a plain stick beside it.
@@ -70,9 +78,9 @@ fn locked_rows_offer_unlock_and_removable_ones_flash_image() {
     let removable = RailEntry { label: "Backup".into(), group: Group::Device, kind: Kind::Volume, device: "/dev/sdb1".into(), mounted: false, removable: true, locked: true, ..RailEntry::default() };
     let menu = rail_menu(&removable);
     // Catalog text is "Flash Image"; the JS check read "Flash image" (Menu.js). Kept as the Rust catalog states it.
-    assert_eq!(labels(&removable), "Unlock,|,Flash Image", "a locked removable row offers Unlock, then Flash image");
+    assert_eq!(labels(&removable), "Unlock,|,Flash Image,|,Hide", "a locked removable row offers Unlock, Flash image, and Hide");
     let fixed = RailEntry { label: "Backup".into(), group: Group::Device, kind: Kind::Volume, device: "/dev/nvme0n1p2".into(), mounted: false, removable: false, locked: true, ..RailEntry::default() };
-    assert_eq!(rail_menu(&fixed).len(), 1, "a locked internal row offers Unlock alone");
+    assert_eq!(rail_menu(&fixed).len(), 3, "a locked internal row offers Unlock, separator, and Hide");
     assert_eq!(menu.first().map(label_of).unwrap_or_default(), "Unlock", "and that row is Unlock");
     assert_eq!(menu[0].action(), Some(RailAction::UnlockVolume), "the Unlock row carries the unlock action");
     assert_eq!(RailAction::UnlockVolume.glyph(), "lock", "the Unlock row draws the lock mark");
@@ -83,7 +91,7 @@ fn locked_rows_offer_unlock_and_removable_ones_flash_image() {
 fn unlocked_crypt_row_offers_open_unmount_and_eject_never_unlock() {
     let crypt = RailEntry { label: "Backup".into(), group: Group::Device, kind: Kind::Volume, device: "/dev/dm-0".into(), path: "/run/media/gm/Backup".into(), mounted: true, removable: true, locked: false, ..RailEntry::default() };
     let pairs: Vec<String> = rail_menu(&crypt).iter().filter_map(|r| r.action().map(|a| format!("{}:{}", label_of(r), a.id()))).collect();
-    assert_eq!(pairs.join(","), "Open:open,Unmount:unmountVolume,Eject:eject", "an unlocked row offers open, unmount and eject");
+    assert_eq!(pairs.join(","), "Open:open,Unmount:unmountVolume,Eject:eject,Hide:hideDevice", "an unlocked row offers open, unmount, eject and hide");
     let mapper = RailEntry { label: "vault".into(), group: Group::Device, kind: Kind::Volume, device: "/dev/mapper/luks-vault".into(), path: "/run/media/gm/vault".into(), mounted: true, removable: true, locked: false, ..RailEntry::default() };
     assert!(!(rail_menu(&mapper).iter().filter_map(MenuRow::action).any(|a| a == RailAction::FlashImage)), "an open crypt named by its mapper offers no Flash image");
     let plain = RailEntry { label: "vault".into(), group: Group::Device, kind: Kind::Volume, device: "/dev/sdc1".into(), path: "/run/media/gm/vault".into(), mounted: true, removable: true, locked: false, ..RailEntry::default() };

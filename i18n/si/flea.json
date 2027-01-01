@@ -2946,5 +2946,9 @@
   "emblem.excluded": "බැහැර කළ",
   "emblem.shared": "බෙදාගත්",
   "emblem.error": "දෝෂය",
-  "emblem.locked": "අගුළු දැමූ"
+  "emblem.locked": "අගුළු දැමූ",
+  "device.menu.hide": "සඟවන්න",
+  "settings.group.hidden_devices": "සැඟවුණු ධාවක",
+  "settings.places.show_device": "පෙන්වන්න",
+  "device.hide.limit": "ඔබට ධාවක 64ක් දක්වා සැඟවිය හැක. පළමුව සැකසුම් > ස්ථාන වෙතින් එකක් ප්‍රතිස්ථාපනය කරන්න."
 }

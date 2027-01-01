@@ -3178,5 +3178,9 @@
   "emblem.excluded": "Wykluczono",
   "emblem.shared": "Udostępniono",
   "emblem.error": "Błąd",
-  "emblem.locked": "Zablokowano"
+  "emblem.locked": "Zablokowano",
+  "device.menu.hide": "Ukryj",
+  "settings.group.hidden_devices": "Ukryte dyski",
+  "settings.places.show_device": "Pokaż",
+  "device.hide.limit": "Możesz ukryć maksymalnie 64 dyski. Najpierw przywróć jeden w Ustawienia > Lokalizacje."
 }

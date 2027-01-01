@@ -2830,5 +2830,9 @@
   "emblem.excluded": "Dikecualikan",
   "emblem.shared": "Dibagikan",
   "emblem.error": "Galat",
-  "emblem.locked": "Terkunci"
+  "emblem.locked": "Terkunci",
+  "device.menu.hide": "Sembunyikan",
+  "settings.group.hidden_devices": "Drive tersembunyi",
+  "settings.places.show_device": "Tampilkan",
+  "device.hide.limit": "Anda dapat menyembunyikan hingga 64 drive. Pulihkan satu terlebih dahulu di Pengaturan > Lokasi."
 }

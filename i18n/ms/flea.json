@@ -2830,5 +2830,9 @@
   "emblem.excluded": "Dikecualikan",
   "emblem.shared": "Dikongsi",
   "emblem.error": "Ralat",
-  "emblem.locked": "Dikunci"
+  "emblem.locked": "Dikunci",
+  "device.menu.hide": "Sembunyikan",
+  "settings.group.hidden_devices": "Pemacu tersembunyi",
+  "settings.places.show_device": "Tunjukkan",
+  "device.hide.limit": "Anda boleh menyembunyikan sehingga 64 pemacu. Pulihkan satu dahulu dalam Tetapan > Lokasi."
 }

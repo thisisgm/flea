@@ -121,6 +121,12 @@ impl Colors {
                 .unwrap_or(extreme)
         };
         let secondary = [1.12, 1.24, 1.38, 1.24].map(secondary_plate);
+        let secondary_washed = [1.18, 1.28, 1.38].map(|floor| {
+            steps_toward(row, fg)
+                .chain(steps_toward(row, extreme))
+                .find(|&fill| ratio(fill, row) >= floor && ratio(fill, extreme) >= 7.10)
+                .unwrap_or(secondary[2])
+        });
         let secondary_focus = [1.50, 1.64, 1.78].map(|floor| {
             let candidates = || {
                 steps_toward(secondary[0], extreme).take_while(|&fill| ratio(fill, extreme) >= 7.10)
@@ -211,6 +217,7 @@ impl Colors {
                 5.55,
             )),
             secondary: secondary.map(role),
+            secondary_washed: secondary_washed.map(role),
             secondary_focus: secondary_focus.map(role),
             primary: primary.map(role),
             primary_tint: primary_tint.map(role),

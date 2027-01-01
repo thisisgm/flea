@@ -7,6 +7,7 @@ use super::RailEntry;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
     FlashDrive(String),
+    HideDevice(usize),
     Eject(usize),
     Activate(usize),
     UnmountVolume(usize),
@@ -25,10 +26,15 @@ pub fn route(action: RailAction, key: &str, devices: &[RailEntry], network: &[Ra
     let device = row_by_key(devices, key);
     let share = row_by_key(network, key);
     match action {
-        RailAction::FlashImage => device.map_or(Route::Nothing, |at| Route::FlashDrive(devices[at].device.clone())),
+        RailAction::FlashImage => device.map_or(Route::Nothing, |at| {
+            Route::FlashDrive(devices[at].device.clone())
+        }),
+        RailAction::HideDevice => device.map_or(Route::Nothing, Route::HideDevice),
         RailAction::Eject => device.map_or(Route::Nothing, Route::Eject),
         RailAction::UnmountVolume => device.map_or(Route::Nothing, Route::UnmountVolume),
-        RailAction::MountVolume | RailAction::UnlockVolume => device.map_or(Route::Nothing, Route::Activate),
+        RailAction::MountVolume | RailAction::UnlockVolume => {
+            device.map_or(Route::Nothing, Route::Activate)
+        }
         RailAction::Open => match (device, share) {
             (Some(at), _) => Route::Activate(at),
             (None, Some(at)) => Route::OpenShare(at),
@@ -39,7 +45,9 @@ pub fn route(action: RailAction, key: &str, devices: &[RailEntry], network: &[Ra
         RailAction::Unmount => share.map_or(Route::Nothing, Route::UnmountShare),
         RailAction::EditPlace => share.map_or(Route::Nothing, Route::EditPlace),
         RailAction::Rename => share.map_or(Route::Nothing, Route::RenameShare),
-        RailAction::Remove => share.map_or(Route::Nothing, |at| Route::ForgetShare(network[at].uri.clone())),
+        RailAction::Remove => share.map_or(Route::Nothing, |at| {
+            Route::ForgetShare(network[at].uri.clone())
+        }),
         RailAction::RemoveFavourite => Route::Nothing,
     }
 }

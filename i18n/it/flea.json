@@ -3062,5 +3062,9 @@
   "emblem.excluded": "Escluso",
   "emblem.shared": "Condiviso",
   "emblem.error": "Errore",
-  "emblem.locked": "Bloccato"
+  "emblem.locked": "Bloccato",
+  "device.menu.hide": "Nascondi",
+  "settings.group.hidden_devices": "Unità nascoste",
+  "settings.places.show_device": "Mostra",
+  "device.hide.limit": "Puoi nascondere fino a 64 unità. Ripristinane prima una in Impostazioni > Posizioni."
 }

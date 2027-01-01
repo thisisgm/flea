@@ -3178,5 +3178,9 @@
   "emblem.excluded": "Исключено",
   "emblem.shared": "Общий доступ",
   "emblem.error": "Ошибка",
-  "emblem.locked": "Заблокировано"
+  "emblem.locked": "Заблокировано",
+  "device.menu.hide": "Скрыть",
+  "settings.group.hidden_devices": "Скрытые накопители",
+  "settings.places.show_device": "Показать",
+  "device.hide.limit": "Можно скрыть не более 64 накопителей. Сначала восстановите один в разделе Настройки > Места."
 }

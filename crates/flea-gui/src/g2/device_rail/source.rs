@@ -5,7 +5,11 @@ use super::phones::Phones;
 use super::process::{Runner, Slot};
 use crate::pane::swap::Clock;
 use flea::jsondoc::Json;
-use flea::ui_logic_device_rail::{scope::DeviceScope, Kind, RailEntry};
+use flea::ui_logic_device_rail::{
+    hidden::{hidden_devices, HiddenDevice},
+    scope::DeviceScope,
+    Kind, RailEntry,
+};
 use flea::ui_logic_rail_places::{
     order::{Heading, RailSection},
     rail as places,
@@ -80,6 +84,7 @@ pub struct Source {
     network: NetworkSnapshot,
     network_discovery: NetworkDiscovery,
     scope: DeviceScope,
+    hidden_devices: Vec<HiddenDevice>,
     show_devices: bool,
     show_network: bool,
     hostname_ready: bool,
@@ -123,6 +128,7 @@ impl Source {
             },
             network_discovery: NetworkDiscovery::Listed,
             scope: DeviceScope::All,
+            hidden_devices: Vec::new(),
             show_devices: true,
             show_network: true,
             hostname_ready: hostname.is_some(),
@@ -157,6 +163,7 @@ impl Source {
         let places = state.get("places");
         let shown = |key| places.and_then(|p| p.get(key)).and_then(Json::as_bool) != Some(false);
         self.scope = DeviceScope::stored(state);
+        self.hidden_devices = hidden_devices(state);
         self.show_devices = shown("showDevices");
         self.show_network = shown("showNetwork");
         self.devices.show_unmounted = shown("showUnmounted");

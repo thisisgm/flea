@@ -233,7 +233,36 @@ impl Producer {
             flea::ui_logic_rail_places::placeview::rail_cursor_after(&before, &after, index)
                 .filter(|index| *index < after.len())
         };
-        let cursor = remap(self.cursor());
+        let old_cursor = self.cursor();
+        let mut cursor = remap(old_cursor);
+        let mut hide_reveal = false;
+        if let Some(hidden_dev) = self.pending_hide_device.clone() {
+            let still_present = after
+                .iter()
+                .any(|e| e.group == Group::Device && e.device == hidden_dev);
+            if !still_present {
+                self.pending_hide_device = None;
+                if cursor.is_none()
+                    && let Some(old_index) = old_cursor
+                    && before
+                        .get(old_index)
+                        .is_some_and(|e| e.group == Group::Device && e.device == hidden_dev)
+                    && !after.is_empty()
+                {
+                    let next_sibling = after
+                        .get(old_index)
+                        .is_some_and(|e| e.group == Group::Device)
+                        .then_some(old_index);
+                    let prev_sibling = old_index
+                        .checked_sub(1)
+                        .filter(|&i| after.get(i).is_some_and(|e| e.group == Group::Device));
+                    cursor = next_sibling
+                        .or(prev_sibling)
+                        .or_else(|| Some(old_index.min(after.len() - 1)));
+                    hide_reveal = cursor.is_some();
+                }
+            }
+        }
         let hovered = |index: &usize| {
             remap(Some(*index)) == Some(*index) && same_above(&self.sections, &sections, *index)
         };
@@ -259,7 +288,8 @@ impl Producer {
         model.hovered = row;
         model.mark_hovered = mark;
         model.mark_focused &= cursor.is_some();
-        model.reveal_cursor |= cursor.is_some() && model.cursor != cursor && !model.folds.anchored;
+        model.reveal_cursor |=
+            hide_reveal || (cursor.is_some() && model.cursor != cursor && !model.folds.anchored);
         model.cursor = cursor;
         self.laid.replace_with(|laid| laid.outdated());
         drop(model);
@@ -289,6 +319,10 @@ impl Producer {
         if notify {
             cx.notify();
         }
+    }
+
+    pub fn expect_hide_device(&mut self, device: &str) {
+        self.pending_hide_device = (!device.is_empty()).then(|| device.to_owned());
     }
 }
 

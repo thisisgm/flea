@@ -16,10 +16,13 @@ use gpui::{
 mod checkbox;
 mod controls;
 mod favourite;
+mod hidden_device;
 mod hint;
 mod ruler;
 mod tag_name;
 pub(super) mod user_keys;
+
+pub(super) use hidden_device::PrecomputedHiddenLayouts;
 
 /// The key column of the Settings > Keys board's preview.
 pub const KEYS_W: f32 = 48.;
@@ -50,6 +53,8 @@ pub struct Line<'a> {
     pub units: Vec<String>,
     /// Available heading width when a narrow group title wraps onto multiple lines.
     pub heading_room: Option<f32>,
+    /// Precomputed hidden-device layout from the group-level distinctness and reflow pass.
+    pub hidden: Option<hidden_device::HiddenDeviceLayout>,
 }
 
 impl<'a> Line<'a> {
@@ -77,6 +82,7 @@ impl<'a> Line<'a> {
             summary: Vec::new(),
             units: Vec::new(),
             heading_room: None,
+            hidden: None,
         }
     }
 
@@ -84,29 +90,6 @@ impl<'a> Line<'a> {
     pub fn bold_run(&self) -> Option<(usize, usize)> {
         let run = self.run.filter(|_| self.lifted)?;
         Some((run.start, run.length))
-    }
-}
-
-impl SettingsView {
-    pub(in crate::g2::settings_pages) fn shown_row(
-        &self,
-        generation: u64,
-        index: usize,
-        hit: Option<usize>,
-    ) -> Option<&Row> {
-        if self.editor.retired
-            || self.panel.generation != generation
-            || self.panel.searching() != hit.is_some()
-        {
-            return None;
-        }
-        if let Some(hit) = hit {
-            self.panel
-                .target_at(hit)
-                .and_then(|(section, at)| self.panel.everything_rows(section).get(at))
-        } else {
-            self.panel.rows.get(index)
-        }
     }
 }
 
@@ -282,6 +265,7 @@ impl Rows<'_> {
             Kind::KeyPreview => self.key_preview(base, row, line.keys_w, line.key_columns),
             Kind::Hero => self.hero(base, row),
             Kind::Favourite => self.favourite(base, line, cx),
+            Kind::HiddenDevice => self.hidden_device(base, line, cx),
             Kind::TagName => self.tag_name(base, line, window, cx),
             _ => rows.control(
                 base,

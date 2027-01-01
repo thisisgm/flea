@@ -32,7 +32,10 @@ fn encrypted_rail_rows_ignore_the_unmounted_setting() {
             assert_eq!(row.size, Some(500_000_000_000));
             assert_eq!(row.fstype, *fstype);
             let actions: Vec<_> = rail_menu(row).iter().filter_map(MenuRow::action).collect();
-            assert_eq!(actions, vec![RailAction::UnlockVolume]);
+            assert_eq!(
+                actions,
+                vec![RailAction::UnlockVolume, RailAction::HideDevice]
+            );
         }
     }
 }

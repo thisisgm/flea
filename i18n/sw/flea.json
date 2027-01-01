@@ -2946,5 +2946,9 @@
   "emblem.excluded": "Imetengwa",
   "emblem.shared": "Imeshirikiwa",
   "emblem.error": "Hitilafu",
-  "emblem.locked": "Imefungwa"
+  "emblem.locked": "Imefungwa",
+  "device.menu.hide": "Ficha",
+  "settings.group.hidden_devices": "Viendeshi vilivyofichwa",
+  "settings.places.show_device": "Onyesha",
+  "device.hide.limit": "Unaweza kuficha hadi viendeshi 64. Rejesha kimoja kwanza katika Mipangilio > Maeneo."
 }

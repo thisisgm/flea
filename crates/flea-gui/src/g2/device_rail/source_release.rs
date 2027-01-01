@@ -12,10 +12,31 @@ impl Source {
     /// The block devices DEVICES draws. A disk image left out stays in `rows`, so its release still answers.
     pub fn drawn_devices(&self) -> impl Iterator<Item = &RailEntry> {
         let scope = self.scope;
-        self.devices
-            .entries
-            .iter()
-            .filter(move |entry| scope.draws(entry))
+        let hidden = &self.hidden_devices;
+        self.devices.entries.iter().filter(move |entry| {
+            scope.draws(entry) && !flea::ui_logic_device_rail::hidden::matches_hidden(entry, hidden)
+        })
+    }
+
+    /// Live hide key for a captured volume target, rejecting missing or UUID-replaced rows.
+    pub fn hide_key(&self, captured: &RailEntry) -> Option<String> {
+        if captured.group != flea::ui_logic_device_rail::Group::Device
+            || captured.kind != Kind::Volume
+            || captured.device.trim().is_empty()
+        {
+            return None;
+        }
+        let live = self.drawn_devices().find(|entry| {
+            entry.group == flea::ui_logic_device_rail::Group::Device
+                && entry.kind == Kind::Volume
+                && entry.device == captured.device
+                && entry
+                    .partuuid
+                    .trim()
+                    .eq_ignore_ascii_case(captured.partuuid.trim())
+                && entry.uuid.trim().eq_ignore_ascii_case(captured.uuid.trim())
+        })?;
+        live.hide_key()
     }
 
     /// The DEVICES rows in rail order: drawn block devices, then phones.

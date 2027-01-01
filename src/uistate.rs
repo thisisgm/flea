@@ -9,14 +9,17 @@ use crate::uischema::{
 mod rules;
 
 use rules::{
-    check, clean_folder_sorts, clean_folder_views, clean_tag_names, fits, sanitize_tag_name,
-    tag_name_collides_canonical,
+    check, clean_folder_sorts, clean_folder_views, clean_hidden_devices, clean_tag_names, fits,
+    merge_hidden_devices, sanitize_tag_name, tag_name_collides_canonical,
 };
 #[allow(
     unused_imports,
     reason = "this shared module also builds inside the launcher"
 )]
-pub use rules::{column_order, is_a_place, sanitize_tag_name as sanitize_tag_label};
+pub use rules::{
+    column_order, is_a_place, normalize_hidden_id, sanitize_tag_name as sanitize_tag_label,
+    valid_hidden_id,
+};
 
 // Never fails: a file this cannot read is a file whose every key falls back to the shipped default.
 #[allow(
@@ -100,6 +103,7 @@ fn apply(current: &Json, patch: &Json, schema: &[(&str, Rule)]) -> Json {
             (None, held, Some(Rule::FolderViews)) => merge_folder_views(held, value),
             (None, held, Some(Rule::ColumnWidths)) => merge_column_widths(held, value),
             (None, held, Some(Rule::TagNames)) => merge_tag_names(held, value),
+            (None, held, Some(Rule::HiddenDevices)) => merge_hidden_devices(held, value),
             (None, held, Some(Rule::Plugins)) => crate::uiplugins::merged(held, value),
             _ => normalized(rule, value),
         };
@@ -127,6 +131,7 @@ fn merge(default: &Json, found: &Json, schema: &[(&str, Rule)]) -> Json {
                 // A hand-edited map heals one bad entry rather than losing the key.
                 Rule::FolderSorts => normalized(Some(rule), &clean_folder_sorts(value)),
                 Rule::FolderViews => normalized(Some(rule), &clean_folder_views(value)),
+                Rule::HiddenDevices => clean_hidden_devices(value),
                 Rule::TagNames => clean_tag_names(value),
                 Rule::Plugins => crate::uiplugins::clean(value),
                 Rule::ColumnOrder => normalized(Some(rule), value),
@@ -186,7 +191,9 @@ fn check_tag_names_collisions(held: Option<&Json>, patch: &Json) -> Result<(), S
     for (slot, val) in merged.as_object().unwrap_or(&[]) {
         let Some(name) = val.as_str() else { continue };
         if tag_name_collides_canonical(slot, name) {
-            return Err(format!("tagNames.{slot} cannot match another tag's colour name"));
+            return Err(format!(
+                "tagNames.{slot} cannot match another tag's colour name"
+            ));
         }
         let lower = name.to_lowercase();
         if seen.iter().any(|existing| existing == &lower) {
@@ -242,6 +249,9 @@ fn merge_column_widths(held: Option<Json>, patch: &Json) -> Json {
 }
 
 fn normalized(rule: Option<&Rule>, value: &Json) -> Json {
+    if matches!(rule, Some(Rule::HiddenDevices)) {
+        return clean_hidden_devices(value);
+    }
     if matches!(rule, Some(Rule::ColumnOrder)) {
         let order = column_order(Some(value));
         return Json::Arr(order.map(|key| Json::Str(key.to_string())).to_vec());

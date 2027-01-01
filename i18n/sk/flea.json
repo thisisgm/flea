@@ -3062,5 +3062,9 @@
   "emblem.excluded": "Vylúčené",
   "emblem.shared": "Zdieľané",
   "emblem.error": "Chyba",
-  "emblem.locked": "Zamknuté"
+  "emblem.locked": "Zamknuté",
+  "device.menu.hide": "Skryť",
+  "settings.group.hidden_devices": "Skryté jednotky",
+  "settings.places.show_device": "Zobraziť",
+  "device.hide.limit": "Môžete skryť najviac 64 jednotiek. Najprv jednu obnovte v Nastavenia > Umiestnenia."
 }

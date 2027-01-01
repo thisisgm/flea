@@ -3178,5 +3178,9 @@
   "emblem.excluded": "Виключено",
   "emblem.shared": "Спільний доступ",
   "emblem.error": "Помилка",
-  "emblem.locked": "Заблоковано"
+  "emblem.locked": "Заблоковано",
+  "device.menu.hide": "Приховати",
+  "settings.group.hidden_devices": "Приховані накопичувачі",
+  "settings.places.show_device": "Показати",
+  "device.hide.limit": "Можна приховати щонайбільше 64 накопичувачі. Спочатку відновіть один у розділі Налаштування > Розташування."
 }

@@ -2946,5 +2946,9 @@
   "emblem.excluded": "خارج شدہ",
   "emblem.shared": "مشترکہ",
   "emblem.error": "خرابی",
-  "emblem.locked": "مقفل"
+  "emblem.locked": "مقفل",
+  "device.menu.hide": "چھپائیں",
+  "settings.group.hidden_devices": "چھپی ہوئی ڈرائیوز",
+  "settings.places.show_device": "دکھائیں",
+  "device.hide.limit": "آپ زیادہ سے زیادہ 64 ڈرائیوز چھپا سکتے ہیں۔ پہلے ترتیبات > مقامات میں کسی ایک کو بحال کریں۔"
 }

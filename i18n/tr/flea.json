@@ -2946,5 +2946,9 @@
   "emblem.excluded": "Hariç tutuldu",
   "emblem.shared": "Paylaşıldı",
   "emblem.error": "Hata",
-  "emblem.locked": "Kilitli"
+  "emblem.locked": "Kilitli",
+  "device.menu.hide": "Gizle",
+  "settings.group.hidden_devices": "Gizli sürücüler",
+  "settings.places.show_device": "Göster",
+  "device.hide.limit": "En fazla 64 sürücü gizleyebilirsiniz. Önce Ayarlar > Konumlar bölümünden birini geri yükleyin."
 }

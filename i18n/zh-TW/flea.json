@@ -2830,5 +2830,9 @@
   "emblem.excluded": "已排除",
   "emblem.shared": "已共用",
   "emblem.error": "錯誤",
-  "emblem.locked": "已鎖定"
+  "emblem.locked": "已鎖定",
+  "device.menu.hide": "隱藏",
+  "settings.group.hidden_devices": "已隱藏的磁碟機",
+  "settings.places.show_device": "顯示",
+  "device.hide.limit": "最多可隱藏 64 個磁碟機。請先在設定 > 位置中還原一個。"
 }

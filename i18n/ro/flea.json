@@ -3062,5 +3062,9 @@
   "emblem.excluded": "Exclus",
   "emblem.shared": "Partajat",
   "emblem.error": "Eroare",
-  "emblem.locked": "Blocat"
+  "emblem.locked": "Blocat",
+  "device.menu.hide": "Ascunde",
+  "settings.group.hidden_devices": "Unități ascunse",
+  "settings.places.show_device": "Afișează",
+  "device.hide.limit": "Poți ascunde cel mult 64 de unități. Restaurează mai întâi una în Setări > Locații."
 }

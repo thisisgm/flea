@@ -90,10 +90,40 @@ pub(crate) fn dialog_button(
 }
 
 pub(crate) fn secondary_plate(base: Stateful<Div>, colors: Colors, corner: f32) -> Stateful<Div> {
-    let state = ButtonState::default();
-    let mut paint = button_paint(colors, state);
+    secondary_plate_on_row(base, colors, corner, false, false)
+}
+
+pub(crate) fn secondary_plate_on_row(
+    base: Stateful<Div>,
+    colors: Colors,
+    corner: f32,
+    focused: bool,
+    washed: bool,
+) -> Stateful<Div> {
+    let state = ButtonState {
+        focused,
+        ..ButtonState::default()
+    };
+    let mut paint = if !focused && washed {
+        washed_secondary_paint(colors)
+    } else {
+        button_paint(colors, state)
+    };
     paint.border = None;
     styled_button(base, corner, state, &paint)
+}
+
+pub(crate) fn washed_secondary_paint(colors: Colors) -> ButtonPaint {
+    use crate::palette::{color, on_ground};
+    let [rest, hover, press] = colors.secondary_washed;
+    let label = |fill| on_ground(colors.bright, color(fill).quantized(), 7.05);
+    ButtonPaint {
+        ground: rest,
+        label: label(rest),
+        border: None,
+        hover: (hover, label(hover)),
+        press: (press, label(press)),
+    }
 }
 
 fn styled_button(

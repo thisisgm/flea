@@ -108,6 +108,12 @@ pub fn activate(section: &str, row: &Row, data: &Json, base: u32) -> Edit {
     if row.kind == Kind::Favourite {
         return Edit::Host(row.id.clone());
     }
+    if row.kind == Kind::HiddenDevice {
+        return Edit::Patch(crate::ui_logic_device_rail::hidden::show_patch(
+            data,
+            &row.display,
+        ));
+    }
     if row.kind == Kind::Group {
         return Edit::Host(row.action.to_owned());
     }

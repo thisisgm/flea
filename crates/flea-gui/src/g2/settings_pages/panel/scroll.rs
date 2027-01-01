@@ -80,6 +80,27 @@ impl Panel {
         }
     }
 
+    /// Brings a partially clipped row or search result fully into view without activating it.
+    pub(in crate::g2::settings_pages) fn reveal_shown(&mut self, index: usize, hit: Option<usize>) {
+        if let Some(hit) = hit {
+            self.hit = hit;
+            self.hit_moved = true;
+            return;
+        }
+        let Some(row_id) = self.rows.get(index).map(|row| row.id.clone()) else {
+            return;
+        };
+        self.commit_other_tag_edit(index);
+        if let Some(next_index) = self.rows.iter().position(|row| {
+            row.id == row_id
+                && row.kind == Kind::HiddenDevice
+                && flea::ui_logic_settings_pages::rows::focusable(row)
+        }) {
+            self.focus_pane_row(next_index);
+            self.reveal();
+        }
+    }
+
     /// The drawn results' heights and the lines the highlighted one shows on; returns the scroll they are drawn at.
     pub fn results_laid_out(&mut self, heights: &[f32], hit: Option<(usize, usize)>) -> f32 {
         self.results_height = heights.iter().sum();

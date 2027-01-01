@@ -3062,5 +3062,9 @@
   "emblem.excluded": "Izuzeto",
   "emblem.shared": "Dijeljeno",
   "emblem.error": "Greška",
-  "emblem.locked": "Zaključano"
+  "emblem.locked": "Zaključano",
+  "device.menu.hide": "Sakrij",
+  "settings.group.hidden_devices": "Skriveni diskovi",
+  "settings.places.show_device": "Prikaži",
+  "device.hide.limit": "Možete sakriti najviše 64 diska. Najprije vratite jedan u Postavke > Lokacije."
 }

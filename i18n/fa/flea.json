@@ -2946,5 +2946,9 @@
   "emblem.excluded": "مستثنا",
   "emblem.shared": "اشتراک‌گذاری شده",
   "emblem.error": "خطا",
-  "emblem.locked": "قفل‌شده"
+  "emblem.locked": "قفل‌شده",
+  "device.menu.hide": "پنهان کردن",
+  "settings.group.hidden_devices": "درایوهای پنهان",
+  "settings.places.show_device": "نمایش",
+  "device.hide.limit": "می‌توانید تا 64 درایو را پنهان کنید. ابتدا یکی را در تنظیمات > مکان‌ها بازیابی کنید."
 }

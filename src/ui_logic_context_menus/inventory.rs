@@ -48,8 +48,13 @@ const fn acting(
     }
 }
 
-pub(super) const RENAME_FAVOURITE: Spec =
-    spec("renameFavourite", "menu.row.rename", "rename", "P", "inspect");
+pub(super) const RENAME_FAVOURITE: Spec = spec(
+    "renameFavourite",
+    "menu.row.rename",
+    "rename",
+    "P",
+    "inspect",
+);
 
 pub const INVENTORY: &[Spec] = &[
     spec("open", "menu.row.open", "folder-open", "FTPR", "open"),
@@ -103,6 +108,7 @@ pub const INVENTORY: &[Spec] = &[
     spec("unmount", "menu.row.unmount", "drive", "R", "rrelease"),
     spec("eject", "menu.row.eject", "eject", "R", "rrelease"),
     spec("flashImage", "menu.row.flash_image", "file", "R", "rflash"),
+    spec("hideDevice", "device.menu.hide", "eye-off", "R", "rhide"),
     spec(
         "newFolder",
         "menu.row.new_folder",
@@ -137,7 +143,13 @@ pub const INVENTORY: &[Spec] = &[
     ),
     spec("compress", "menu.row.compress", "archive", "F", "archive"),
     spec("extract", "menu.row.extract", "archive-out", "F", "archive"),
-    spec("convert", "menu.row.convert", "file-exchange", "F", "archive"),
+    spec(
+        "convert",
+        "menu.row.convert",
+        "file-exchange",
+        "F",
+        "archive",
+    ),
     // Combine Images sits under Convert with no key; its card belongs to the convert unit.
     spec(
         "combineImages",

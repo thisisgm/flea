@@ -129,6 +129,21 @@ impl Panel {
         self.reveal();
     }
 
+    pub(super) fn row_visible(&self, index: usize) -> bool {
+        if self.pane.1 <= 0. {
+            return true;
+        }
+        let heights = self.heights();
+        let Some(&height) = heights.get(index) else {
+            return false;
+        };
+        let top: f32 = heights.iter().take(index).sum();
+        let bottom = top + height;
+        let visible_top = top.max(self.scroll);
+        let visible_bottom = bottom.min(self.scroll + self.pane.1);
+        (visible_bottom - visible_top) >= height.min(self.pane.1) - 0.5
+    }
+
     pub(in crate::g2::settings_pages) fn open_search(&mut self) {
         // Results cover the rows, so a held grip has no row to land on.
         self.grip = None;
@@ -173,6 +188,20 @@ impl Panel {
                 .then_some(input.text)
             });
         (key, fallback.unwrap_or(raw).to_owned())
+    }
+
+    fn activate_or_reveal(&mut self) {
+        if self.side == Side::Pane
+            && self
+                .rows
+                .get(self.cursor)
+                .is_some_and(|row| row.kind == Kind::HiddenDevice)
+            && !self.row_visible(self.cursor)
+        {
+            self.reveal();
+        } else {
+            self.activate(self.cursor);
+        }
     }
 
     /// One key press in GPUI's key names; every key stops here, so nothing reaches the listing behind the panel.
@@ -244,12 +273,14 @@ impl Panel {
             ("right", _) | (_, "l") if self.side == Side::Pane => self.step(self.cursor, 1),
             ("left", _) | (_, "h") if self.side == Side::Pane => self.step(self.cursor, -1),
             ("enter" | "space", _) if self.side == Side::Rail => self.enter_pane(),
-            ("enter", _) => self.activate(self.cursor),
-            // Space toggles a check or a master, and never walks a choice.
+            ("enter", _) => self.activate_or_reveal(),
+            // Space toggles a check or a master, activates a hidden-drive Show row, and never walks a choice.
             ("space", _)
-                if row.is_some_and(|row| matches!(row.kind, Kind::Check | Kind::Group)) =>
+                if row.as_ref().is_some_and(|row| {
+                    matches!(row.kind, Kind::Check | Kind::Group | Kind::HiddenDevice)
+                }) =>
             {
-                self.activate(self.cursor)
+                self.activate_or_reveal()
             }
             _ => {}
         }
