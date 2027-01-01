@@ -1,69 +1,35 @@
 // Proves a journal text is byte for byte what undostage.rs writes and marks its records, building no value; any other text is the full parse's to judge.
-use crate::backend::undocodec::{checked_path, checked_text, KNOWN_KINDS, MAX_OP, MAX_PATH, MAX_READ_ENTRIES, MAX_STEPS, MAX_TEXT, VERSION};
+use crate::backend::undocodec::{
+    checked_path, checked_text, KNOWN_KINDS, MAX_OP, MAX_PATH, MAX_READ_ENTRIES, MAX_STEPS,
+    MAX_TEXT, VERSION,
+};
 use crate::backend::undorebase::RebaseMap;
 use crate::json::escape;
 use crate::jsondoc::{Json, INDENT};
 use crate::jsonstring::parse_string;
 use flea::bytename::ExactText as _;
 use std::borrow::Cow;
-use std::ops::Range;
+
+#[path = "undoscan_schema.rs"]
+mod schema;
+use schema::{fields, Is};
+pub(crate) use schema::{Record, Scan};
 
 // A line break and the deepest indent a record reaches, eight levels in a redo's identity times.
 const BREAK: &str = "\n                    ";
 const FIRST_PRINTABLE: u8 = 0x20;
 
-// What a step field holds; Filled and Texts are written only when they hold something.
-#[derive(Clone, Copy)]
-enum Is { Path, Text, Filled, Texts, Link, Id, U32, U64, Nonce, Tree, One, Born, Raw }
-
-// Name, shape, and whether the writer always writes it, in the order the encoders write them.
-type Field = (&'static str, Is, bool);
-
-const MOVED: &[Field] = &[("from", Is::Path, true), ("to", Is::Path, true), ("before", Is::Id, true), ("after", Is::Id, true), ("fat", Is::One, false)];
-const COPIED: &[Field] = &[("from", Is::Path, true), ("to", Is::Path, true), ("src", Is::Id, true), ("made", Is::Id, true),
-    ("nonce", Is::Nonce, false), ("tree", Is::Tree, false), ("merge", Is::One, false), ("fat", Is::One, false)];
-const LINKED: &[Field] = &[("path", Is::Path, true), ("id", Is::Id, true), ("src", Is::Path, true), ("kind", Is::Link, true)];
-const MADE: &[Field] = &[("path", Is::Path, true), ("id", Is::Id, true)];
-const TRASHED: &[Field] = &[("path", Is::Path, true), ("uri", Is::Text, true), ("before", Is::Texts, false), ("time", Is::Filled, false), ("dir", Is::Id, false)];
-const MODE: &[Field] = &[("path", Is::Path, true), ("before", Is::U32, true), ("after", Is::U32, true), ("dev", Is::U64, true),
-    ("ino", Is::U64, true), ("born", Is::Born, true), ("gen", Is::U64, false)];
-const TAGS: &[Field] = &[("path", Is::Path, true), ("before", Is::Raw, true), ("after", Is::Raw, true), ("dev", Is::U64, true),
-    ("ino", Is::U64, true), ("born", Is::Born, true), ("gen", Is::U64, false)];
-
-fn fields(kind: &str) -> Option<&'static [Field]> {
-    Some(match kind {
-        "m" => MOVED,
-        "cp" => COPIED,
-        "l" => LINKED,
-        "md" | "mf" => MADE,
-        "t" => TRASHED,
-        "pm" => MODE,
-        "tg" => TAGS,
-        "c" => &[("path", Is::Path, true)],
-        "re" => &[("path", Is::Path, true), ("mode", Is::U32, true)],
-        "barrier" => &[],
-        _ => return None,
-    })
-}
-
-// One undo or redo record: its bytes, the manifest nonces it names, and the steps that name a moved item.
-pub(crate) struct Record {
-    pub at: Range<usize>,
-    pub nonces: Vec<u64>,
-    pub hits: Vec<Range<usize>>,
-}
-
-pub(crate) struct Scan {
-    pub push_gen: u64,
-    pub job_gen: u64,
-    pub undo: Vec<Record>,
-    pub redo: Vec<Record>,
-}
-
 pub(crate) fn scan(text: &str, map: &RebaseMap) -> Option<Scan> {
     #[cfg(test)]
     crate::backend::undoprobe::decode();
-    let mut cursor = Cursor { text, at: 0, map, named: false, nonces: Vec::new() };
+    let mut cursor = Cursor {
+        text,
+        at: 0,
+        map,
+        in_redo: false,
+        named: false,
+        nonces: Vec::new(),
+    };
     let scan = cursor.document()?;
     (cursor.at == text.len()).then_some(scan)
 }
@@ -72,6 +38,8 @@ struct Cursor<'a> {
     text: &'a str,
     at: usize,
     map: &'a RebaseMap,
+    // Whether the cursor is reading the redo array rather than the undo array.
+    in_redo: bool,
     // Set when an identity of the step being read is one the map moves.
     named: bool,
     nonces: Vec<u64>,
@@ -79,7 +47,9 @@ struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     fn lit(&mut self, want: &str) -> Option<()> {
-        self.text.as_bytes()[self.at..].starts_with(want.as_bytes()).then(|| self.at += want.len())
+        self.text.as_bytes()[self.at..]
+            .starts_with(want.as_bytes())
+            .then(|| self.at += want.len())
     }
 
     fn line(&mut self, depth: usize) -> Option<()> {
@@ -89,8 +59,12 @@ impl<'a> Cursor<'a> {
     // `lead` is the comma after an earlier member, or nothing; a miss moves nothing, so an optional key can be tried.
     fn key(&mut self, lead: &str, depth: usize, name: &str) -> Option<()> {
         let start = self.at;
-        let found = self.lit(lead).and_then(|()| self.line(depth)).and_then(|()| self.lit("\""))
-            .and_then(|()| self.lit(name)).and_then(|()| self.lit("\": "));
+        let found = self
+            .lit(lead)
+            .and_then(|()| self.line(depth))
+            .and_then(|()| self.lit("\""))
+            .and_then(|()| self.lit(name))
+            .and_then(|()| self.lit("\": "));
         if found.is_none() {
             self.at = start;
         }
@@ -103,7 +77,12 @@ impl<'a> Cursor<'a> {
     }
 
     // Items sit one level below `depth`; an empty list is `[]`.
-    fn list(&mut self, depth: usize, most: usize, mut item: impl FnMut(&mut Self) -> Option<()>) -> Option<()> {
+    fn list(
+        &mut self,
+        depth: usize,
+        most: usize,
+        mut item: impl FnMut(&mut Self) -> Option<()>,
+    ) -> Option<()> {
         self.lit("[")?;
         if self.lit("]").is_some() {
             return Some(());
@@ -121,8 +100,15 @@ impl<'a> Cursor<'a> {
     fn number(&mut self) -> Option<u64> {
         let start = self.at;
         let mut value = 0u64;
-        while let Some(digit) = self.text.as_bytes().get(self.at).filter(|b| b.is_ascii_digit()) {
-            value = value.checked_mul(10)?.checked_add(u64::from(digit - b'0'))?;
+        while let Some(digit) = self
+            .text
+            .as_bytes()
+            .get(self.at)
+            .filter(|b| b.is_ascii_digit())
+        {
+            value = value
+                .checked_mul(10)?
+                .checked_add(u64::from(digit - b'0'))?;
             self.at += 1;
         }
         let len = self.at - start;
@@ -149,7 +135,10 @@ impl<'a> Cursor<'a> {
         if rest.as_bytes()[stop] == b'"' {
             let plain = &rest[..stop];
             self.at += stop + 1;
-            return (!plain.bytes().fold(false, |found, b| found | (b < FIRST_PRINTABLE))).then_some(Cow::Borrowed(plain));
+            return (!plain
+                .bytes()
+                .fold(false, |found, b| found | (b < FIRST_PRINTABLE)))
+            .then_some(Cow::Borrowed(plain));
         }
         let mut end = quote;
         let decoded = parse_string(self.text.as_bytes(), &mut end).ok()?;
@@ -159,7 +148,9 @@ impl<'a> Cursor<'a> {
 
     fn path(&mut self) -> Option<()> {
         match self.string()? {
-            Cow::Borrowed(plain) => (plain.starts_with('/') && plain.len() <= MAX_PATH).then_some(()),
+            Cow::Borrowed(plain) => {
+                (plain.starts_with('/') && plain.len() <= MAX_PATH).then_some(())
+            }
             Cow::Owned(text) => {
                 let value = Json::Str(text);
                 let path = checked_path(&value)?;
@@ -175,7 +166,12 @@ impl<'a> Cursor<'a> {
         })
     }
 
-    fn pair(&mut self, depth: usize, second: impl Fn(&mut Self) -> Option<()>, first: impl Fn(&mut Self) -> Option<()>) -> Option<()> {
+    fn pair(
+        &mut self,
+        depth: usize,
+        second: impl Fn(&mut Self) -> Option<()>,
+        first: impl Fn(&mut Self) -> Option<()>,
+    ) -> Option<()> {
         self.lit("[")?;
         self.line(depth + 1)?;
         first(self)?;
@@ -210,7 +206,11 @@ impl<'a> Cursor<'a> {
         }
         self.key(",", inner, "b")?;
         self.born(inner)?;
-        self.named |= self.map.names((dev, ino, kind));
+        self.named |= if self.in_redo {
+            self.map.names_redo((dev, ino, kind))
+        } else {
+            self.map.names_undo((dev, ino, kind))
+        };
         self.close(depth, "}")
     }
 
@@ -219,9 +219,16 @@ impl<'a> Cursor<'a> {
             Is::Path => self.path(),
             Is::Text => self.words().map(drop),
             Is::Filled => self.words().filter(|text| !text.is_empty()).map(drop),
-            Is::Texts => self.text.as_bytes().get(self.at + 1).filter(|next| **next != b']')
+            Is::Texts => self
+                .text
+                .as_bytes()
+                .get(self.at + 1)
+                .filter(|next| **next != b']')
                 .and_then(|_| self.list(depth, usize::MAX, |c| c.words().map(drop))),
-            Is::Link => self.string().filter(|kind| ["relative", "absolute", "hard"].contains(&&**kind)).map(drop),
+            Is::Link => self
+                .string()
+                .filter(|kind| ["relative", "absolute", "hard"].contains(&&**kind))
+                .map(drop),
             Is::Id => self.identity(depth),
             Is::U32 => self.small().map(drop),
             Is::U64 => self.number().map(drop),
@@ -231,7 +238,11 @@ impl<'a> Cursor<'a> {
             Is::Born => self.born(depth),
             Is::Raw => match self.lit("null") {
                 Some(()) => Some(()),
-                None => self.list(depth, crate::backend::tags::MAX_VALUE, |c| c.small().filter(|byte| *byte <= u32::from(u8::MAX)).map(drop)),
+                None => self.list(depth, crate::backend::tags::MAX_VALUE, |c| {
+                    c.small()
+                        .filter(|byte| *byte <= u32::from(u8::MAX))
+                        .map(drop)
+                }),
             },
         }
     }
@@ -240,12 +251,31 @@ impl<'a> Cursor<'a> {
         self.lit("{")?;
         self.key("", depth + 1, "k")?;
         let kind = self.string()?;
+        if self.in_redo
+            && self.map.has_recreated()
+            && matches!(&*kind, "m" | "cp" | "l" | "md" | "mf" | "t" | "re")
+        {
+            self.named = true;
+        }
+        let mut copy_list_flags = 0u8;
         for (name, is, always) in fields(&kind)? {
             match self.key(",", depth + 1, name) {
-                Some(()) => self.value(*is, depth + 1)?,
+                Some(()) => {
+                    if &*kind == "cp" && (*name == "nonce" || *name == "merge") {
+                        copy_list_flags |= 1 << u8::from(*name == "merge");
+                    }
+                    self.value(*is, depth + 1)?;
+                }
                 None if *always => return None,
                 None => {}
             }
+        }
+        if self.in_redo
+            && self.map.has_changes()
+            && self.map.rebases_lists()
+            && copy_list_flags == 3
+        {
+            self.named = true;
         }
         self.close(depth, "}")
     }
@@ -281,7 +311,12 @@ impl<'a> Cursor<'a> {
         self.close(depth, "}")
     }
 
-    fn record(&mut self, depth: usize, step: fn(&mut Self, usize) -> Option<()>, refusals: bool) -> Option<Record> {
+    fn record(
+        &mut self,
+        depth: usize,
+        step: fn(&mut Self, usize) -> Option<()>,
+        refusals: bool,
+    ) -> Option<Record> {
         let (start, inner) = (self.at, depth + 1);
         let mut hits = Vec::new();
         self.lit("{")?;
@@ -289,7 +324,8 @@ impl<'a> Cursor<'a> {
             self.refusal(inner)?;
         } else {
             self.key("", inner, "op")?;
-            self.string().filter(|op| !op.is_empty() && op.len() <= MAX_OP && !op.contains('\0'))?;
+            self.string()
+                .filter(|op| !op.is_empty() && op.len() <= MAX_OP && !op.contains('\0'))?;
             self.key(",", inner, "steps")?;
             self.list(inner, MAX_STEPS, |c| {
                 let from = c.at;
@@ -299,13 +335,23 @@ impl<'a> Cursor<'a> {
                     hits.push(from..c.at);
                 } else {
                     #[cfg(test)]
-                    if !c.map.is_empty() { crate::backend::undoprobe::visit(); }
+                    if if c.in_redo {
+                        !c.map.is_empty()
+                    } else {
+                        c.map.has_changes()
+                    } {
+                        crate::backend::undoprobe::visit();
+                    }
                 }
                 Some(())
             })?;
         }
         self.close(depth, "}")?;
-        Some(Record { at: start..self.at, nonces: std::mem::take(&mut self.nonces), hits })
+        Some(Record {
+            at: start..self.at,
+            nonces: std::mem::take(&mut self.nonces),
+            hits,
+        })
     }
 
     fn document(&mut self) -> Option<Scan> {
@@ -320,12 +366,25 @@ impl<'a> Cursor<'a> {
             None => 0,
         };
         self.key(",", 1, "undo")?;
-        self.list(1, MAX_READ_ENTRIES, |c| c.record(2, Self::step, false).map(|record| undo.push(record)))?;
+        self.in_redo = false;
+        self.list(1, MAX_READ_ENTRIES, |c| {
+            c.record(2, Self::step, false)
+                .map(|record| undo.push(record))
+        })?;
         self.key(",", 1, "redo")?;
-        self.list(1, MAX_READ_ENTRIES, |c| c.record(2, Self::replay_step, true).map(|record| redo.push(record)))?;
+        self.in_redo = true;
+        self.list(1, MAX_READ_ENTRIES, |c| {
+            c.record(2, Self::replay_step, true)
+                .map(|record| redo.push(record))
+        })?;
         self.close(0, "}")?;
         self.lit("\n")?;
-        Some(Scan { push_gen, job_gen, undo, redo })
+        Some(Scan {
+            push_gen,
+            job_gen,
+            undo,
+            redo,
+        })
     }
 }
 

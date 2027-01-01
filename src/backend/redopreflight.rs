@@ -28,7 +28,10 @@ impl Preflight {
             self.remove_inode(prev, path);
         }
         if let Some(key) = dev_ino {
-            self.vacated_inodes.entry(key).or_default().push(path.to_path_buf());
+            self.vacated_inodes
+                .entry(key)
+                .or_default()
+                .push(path.to_path_buf());
         }
     }
 
@@ -111,10 +114,18 @@ impl MoveChain {
 
 impl Replay {
     // sshfs may number an untouched folder anew. Its record takes that number before the first step moves the folder's date.
-    pub(super) fn renumber_folders(&mut self, mounts: &str, cancel: &AtomicBool) -> Result<(), FleaError> {
+    pub(super) fn renumber_folders(
+        &mut self,
+        mounts: &str,
+        cancel: &AtomicBool,
+    ) -> Result<(), FleaError> {
         let mut seen: HashMap<PathBuf, Option<ItemIdentity>> = HashMap::new();
         let mut device = (0, false);
-        for (path, recorded) in self.steps.iter_mut().filter_map(|saved| saved.parent.as_mut()) {
+        for (path, recorded) in self
+            .steps
+            .iter_mut()
+            .filter_map(|saved| saved.parent.as_mut())
+        {
             let dev = recorded.parts().0;
             if device.0 != dev {
                 device = (dev, recorded.on_sshfs(mounts));
@@ -150,6 +161,13 @@ pub(super) struct RunState {
     pub(super) live: HashMap<PathBuf, ItemIdentity>,
     pub(super) chain: MoveChain,
     pub(super) changes: Vec<(ItemIdentity, ItemIdentity)>,
+    pub(super) recreated: Vec<(
+        crate::backend::undorebase::CompactPath,
+        ItemIdentity,
+        ItemIdentity,
+    )>,
+    pub(super) hardlinks: Vec<(ItemIdentity, ItemIdentity)>,
+    pub(super) recreated_dirs: crate::backend::undorebase::PathPool,
     pub(super) notes: Vec<String>,
     pub(super) records: crate::backend::copymanifest::Batch,
     // The last move's item was matched by what a drive repeats for another one, so no older step may follow it.
@@ -173,21 +191,31 @@ fn parked_staged(live: &HashMap<PathBuf, ItemIdentity>, staged: &HashSet<PathBuf
         .map(|path| path.file_name().unwrap_or_else(|| path.as_os_str()))
         .collect();
     names.sort_unstable();
-    let shown: Vec<String> = names.iter().map(|name| name.display().to_string()).collect();
+    let shown: Vec<String> = names
+        .iter()
+        .map(|name| name.display().to_string())
+        .collect();
     shown.join(", ")
 }
 
 // Reverts landed moves while any file remains parked under a staging name so cancel or failure never hides files silently.
 pub(super) fn rollback_staged(state: &mut RunState, staged: &HashSet<PathBuf>, mounts: &str) {
     // Counted once and kept current below, so a long rollback never walks `live` again for each step.
-    let mut parked = state.live.keys().filter(|path| is_staged(path, staged)).count();
+    let mut parked = state
+        .live
+        .keys()
+        .filter(|path| is_staged(path, staged))
+        .count();
     if parked == 0 {
         return;
     }
     let mut dirs: HashSet<PathBuf> = HashSet::new();
     let mut rollback_err: Option<FleaError> = None;
     while parked > 0 {
-        let Some(Step::Moved { from, to, after, .. }) = state.steps.last() else {
+        let Some(Step::Moved {
+            from, to, after, ..
+        }) = state.steps.last()
+        else {
             break;
         };
         let (from, to, expected) = (from.clone(), to.clone(), state.chain.resolve(after));
@@ -271,7 +299,9 @@ impl Drop for HookGuard {
 }
 
 #[cfg(test)]
-pub(super) fn on_after_step(hook: impl FnMut(usize, &std::sync::atomic::AtomicBool) + 'static) -> HookGuard {
+pub(super) fn on_after_step(
+    hook: impl FnMut(usize, &std::sync::atomic::AtomicBool) + 'static,
+) -> HookGuard {
     AFTER_STEP.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
     HookGuard
 }

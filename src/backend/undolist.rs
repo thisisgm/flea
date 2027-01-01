@@ -15,17 +15,26 @@ pub(super) use local::Local;
 mod record;
 #[path = "undolistrun.rs"]
 mod run;
-pub(crate) use record::{moved, List};
+#[cfg(test)]
+pub(crate) use record::moved_split;
+pub(crate) use record::{
+    moved, moved_except, open_lists_dir, rebase_list_step, scan_known_lists, scan_known_lists_in,
+    scan_list_at, scan_list_for_capture, List,
+};
 pub(crate) use run::Run;
+
+pub(crate) fn folder_in(history: &Path) -> PathBuf {
+    history.join(FOLDER)
+}
 
 // A run of fewer copies stays one step each, as it always was.
 pub(crate) const AT_LEAST: usize = 512;
 // All lists together, some 700,000 files; past it the oldest go, and a copy too big alone cannot be undone.
 const MAX_BYTES: u64 = 128 * 1024 * 1024;
-const FOLDER: &str = "undo-lists";
+pub(super) const FOLDER: &str = "undo-lists";
 const TREE_PREFIX: &str = "tree-";
 const OWNER_ONLY: u32 = 0o700;
-const REGULAR: u32 = 0o100000;
+pub(crate) const REGULAR: u32 = 0o100000;
 // Every folder of lists this process has met, so a move patches the lists that name the moved item.
 static FOLDERS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 // The lists whose step no shared history names yet, each under a lock on its folder.
@@ -50,7 +59,8 @@ pub(crate) fn session() -> Option<PathBuf> {
     if cfg!(test) {
         return named;
     }
-    named.or_else(|| crate::userfile::env_dir("XDG_RUNTIME_DIR").map(|runtime| runtime.join("flea")))
+    named
+        .or_else(|| crate::userfile::env_dir("XDG_RUNTIME_DIR").map(|runtime| runtime.join("flea")))
 }
 
 fn meet(folder: &Path) {
@@ -61,7 +71,13 @@ fn meet(folder: &Path) {
 }
 
 // A lock on the folder of lists. A child forked by another thread shares it until its exec, so closing alone would not let go.
-pub(super) struct ListHold(File);
+pub(super) struct ListHold(Arc<File>);
+
+impl ListHold {
+    pub(super) fn dir_fd(&self) -> Arc<File> {
+        Arc::clone(&self.0)
+    }
+}
 
 impl Drop for ListHold {
     fn drop(&mut self) {
@@ -84,11 +100,12 @@ fn hold(folder: &Path) -> Option<ListHold> {
         }
         result => result.ok()?,
     };
-    dir.lock_shared().ok().map(|()| ListHold(dir))
+    dir.lock_shared().ok().map(|()| ListHold(Arc::new(dir)))
 }
 
 fn open_folder(folder: &Path) -> io::Result<File> {
-    let dir = OpenOptions::new().read(true)
+    let dir = OpenOptions::new()
+        .read(true)
         .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW)
         .open(folder)?;
     let meta = dir.metadata()?;
@@ -118,17 +135,31 @@ fn park(nonce: u64, path: PathBuf, held: ListHold) {
     let folder = |hold: &ListHold| hold.0.metadata().map(|meta| (meta.dev(), meta.ino())).ok();
     let here = folder(&held);
     let mut parked = guard(&PARKED);
-    let shared = parked.iter().find(|one| here.is_some() && folder(&one.held) == here).map(|one| one.held.clone());
-    parked.push(Parked { nonce, path, held: shared.unwrap_or_else(|| Arc::new(held)) });
+    let shared = parked
+        .iter()
+        .find(|one| here.is_some() && folder(&one.held) == here)
+        .map(|one| one.held.clone());
+    parked.push(Parked {
+        nonce,
+        path,
+        held: shared.unwrap_or_else(|| Arc::new(held)),
+    });
 }
 
-pub(crate) fn store_manifest(history: &Path, write: impl FnOnce(File) -> std::io::Result<()>) -> std::io::Result<u64> {
+pub(crate) fn store_manifest(
+    history: &Path,
+    write: impl FnOnce(File) -> std::io::Result<()>,
+) -> std::io::Result<u64> {
     let folder = make_folder(history)?;
     meet(&folder);
     let held = hold(&folder).ok_or(std::io::ErrorKind::PermissionDenied)?;
     let nonce = (u64::from(super::nonce_high_once()) << 32) | u64::from(super::nonce_high_once());
     let path = folder.join(format!("{TREE_PREFIX}{nonce:016x}"));
-    let file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path)?;
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)?;
     if let Err(error) = write(file).and_then(|()| held.0.sync_all()) {
         let _ = std::fs::remove_file(&path);
         return Err(error);
@@ -157,18 +188,28 @@ pub(crate) fn open_manifest(nonce: u64) -> std::io::Result<Option<File>> {
 }
 
 // Sample input: a list with nonce 255 is the file 00000000000000ff.
-fn lists_in(folder: &Path, include_trees: bool) -> Vec<(u64, PathBuf)> {
+fn list_entries_in(folder: &Path, include_trees: bool) -> Vec<(u64, String)> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
     entries
         .flatten()
         .filter_map(|entry| {
-            let leaf = entry.file_name();
-            let name = leaf.to_str()?;
-            let hex = if include_trees { name.strip_prefix(TREE_PREFIX).unwrap_or(name) } else { name };
-            Some((u64::from_str_radix(hex, 16).ok()?, entry.path()))
+            let name = entry.file_name().into_string().ok()?;
+            let hex = if include_trees {
+                name.strip_prefix(TREE_PREFIX).unwrap_or(&name)
+            } else {
+                &name
+            };
+            Some((u64::from_str_radix(hex, 16).ok()?, name))
         })
+        .collect()
+}
+
+fn lists_in(folder: &Path, include_trees: bool) -> Vec<(u64, PathBuf)> {
+    list_entries_in(folder, include_trees)
+        .into_iter()
+        .map(|(nonce, name)| (nonce, folder.join(name)))
         .collect()
 }
 
@@ -200,14 +241,22 @@ pub(crate) fn nonce_of(step: &Step) -> Option<u64> {
 }
 
 // Each file once, in filing order: every folder of one batch names the same one.
-pub(super) fn nonces(steps: &[Step]) -> Vec<u64> {
+pub(crate) fn nonces(steps: &[Step]) -> Vec<u64> {
     let mut met = HashSet::new();
-    steps.iter().filter_map(swept_nonce).filter(|nonce| met.insert(*nonce)).collect()
+    steps
+        .iter()
+        .filter_map(swept_nonce)
+        .filter(|nonce| met.insert(*nonce))
+        .collect()
 }
 
 fn swept_nonce(step: &Step) -> Option<u64> {
     match step {
-        Step::Copied { manifest: Some(handle), manifest_nonce, .. } if handle.requires_records() => *manifest_nonce,
+        Step::Copied {
+            manifest: Some(handle),
+            manifest_nonce,
+            ..
+        } if handle.requires_records() => *manifest_nonce,
         _ => nonce_of(step),
     }
 }
@@ -217,7 +266,7 @@ pub(crate) fn needs_sweep_lock(step: &Step) -> bool {
 }
 
 // These lists' steps are in the history, or nowhere, so their locks can go.
-pub(super) fn unpark(nonces: &[u64]) {
+pub(crate) fn unpark(nonces: &[u64]) {
     guard(&PARKED).retain(|one| !nonces.contains(&one.nonce));
 }
 
@@ -227,7 +276,7 @@ pub(crate) fn is_list(step: &Step) -> bool {
 
 // Removes lists no history names, then the oldest past the cap; skipped while any window has a list in hand.
 fn sweep(folder: &Path, cap: u64, live: impl FnOnce() -> Option<HashSet<u64>>) {
-    let Ok(dir) = open_folder(folder).map(ListHold) else {
+    let Ok(dir) = open_folder(folder).map(|f| ListHold(Arc::new(f))) else {
         return;
     };
     if !crate::uistore::try_lock_exclusive(&dir.0).unwrap_or(false) {
