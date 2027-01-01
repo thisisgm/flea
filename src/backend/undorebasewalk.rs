@@ -1,7 +1,8 @@
 // Replay-order symlink and hard-link walker driving lock-free Capture over local and JSON redo steps.
 use super::super::path::split_path;
 use super::super::sym::{
-    disk_lstat, disk_read_link, push_components, stops_probe, MAX_SYMLINK_HOPS,
+    disk_lstat, disk_read_link, follows_final_symlink, push_components, stops_probe,
+    MAX_SYMLINK_HOPS,
 };
 use super::super::trie::{LinkState, Origin, PathTrie};
 use super::{Capture, ScanOutcome};
@@ -36,8 +37,7 @@ impl<'a> Walker<'a> {
         hardlinks: &[(ItemIdentity, ItemIdentity)],
         probe: bool,
     ) -> Self {
-        let mut by_item: HashMap<(u64, u64, u32), Vec<(ItemIdentity, ItemIdentity)>> =
-            HashMap::new();
+        let mut by_item: HashMap<_, Vec<_>> = HashMap::new();
         for (old, new) in hardlinks {
             by_item
                 .entry(old.parts())
@@ -185,6 +185,13 @@ impl<'a> Walker<'a> {
     }
 
     fn resolve_parent(&mut self, path: &Path) -> (PathBuf, Option<PathBuf>) {
+        self.resolve_parent_mode(path, true)
+    }
+
+    fn resolve_parent_mode(&mut self, path: &Path, follow: bool) -> (PathBuf, Option<PathBuf>) {
+        if follow && follows_final_symlink(path) {
+            return self.resolve_dir(path);
+        }
         let norm = spelled(path);
         let (parent, name) = split_path(&norm);
         if name.is_empty() {
@@ -220,12 +227,10 @@ impl<'a> Walker<'a> {
             return;
         }
         self.cap.probed_hardlinks.insert(dc.to_path_buf());
-        if self
-            .cap
-            .mounts
-            .as_deref()
-            .is_none_or(|m| stops_probe(dc, m))
-        {
+        let Some(mounts) = self.cap.mounts.as_deref() else {
+            return;
+        };
+        if stops_probe(dc, mounts) {
             return;
         }
         if let Ok(meta) = disk_lstat(dc) {
@@ -343,12 +348,9 @@ impl<'a> Walker<'a> {
             }
         }
         for (explicit, name, id) in &summary.hardlink_sources {
-            let (_, disk_src) = match explicit {
-                Some(p) => self.resolve_parent(p),
-                None => (
-                    res_base.join(name),
-                    disk_base.as_ref().map(|d| d.join(name)),
-                ),
+            let disk_src = match explicit {
+                Some(p) => self.resolve_parent(p).1,
+                None => disk_base.as_ref().map(|d| d.join(name)),
             };
             self.check_hardlink(disk_src.as_deref(), Some(id));
         }
@@ -370,10 +372,11 @@ impl<'a> Walker<'a> {
         }
         let target = match kind {
             LinkKind::Absolute => Some(spelled(source).into_owned()),
-            LinkKind::Relative => Some(relative_target(
-                res_path.parent().unwrap_or(Path::new("/")),
-                &res_src,
-            )),
+            LinkKind::Relative => {
+                let (rel_src, _) = self.resolve_parent_mode(source, false);
+                let dest_dir = res_path.parent().unwrap_or(Path::new("/"));
+                Some(relative_target(dest_dir, &rel_src))
+            }
             LinkKind::Hard => self.trie.lookup(&res_src).map(Path::to_path_buf),
         };
         match target {

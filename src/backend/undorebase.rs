@@ -21,7 +21,7 @@ mod trie;
 pub(crate) use cap::{Capture, ListCapture, ScanOutcome};
 use path::Recreated;
 pub(crate) use path::{split_path, CompactPath, PathPool};
-pub(crate) use sym::{DiskLinks, ExpectedListMeta, ListStream};
+pub(crate) use sym::{follows_final_symlink, DiskLinks, ExpectedListMeta, ListStream};
 
 // Applies moved pairs in order and path-qualified recreated pairs at most once, keeping recreated items off undo entries.
 #[derive(Default)]

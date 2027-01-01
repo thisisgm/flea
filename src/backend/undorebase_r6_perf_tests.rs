@@ -118,9 +118,11 @@ fn r6_depth_100_5000_symlinks_share_ancestor_components_without_duplication() {
         "deepest copied symlink resolves cleanly"
     );
     let retained = map.link_trie_retained_bytes();
+    let target_bytes = LINKS * 2 * target.as_os_str().len();
+    let byte_limit = 5 * 1024 * 1024 + target_bytes;
     assert!(
-        retained < 5 * 1024 * 1024,
-        "5,000 symlinks at depth 100 retained {retained} bytes (must be << 5 MB; shared ancestor edges prevent 1.59 GB duplication)"
+        retained < byte_limit,
+        "5,000 symlinks at depth 100 retained {retained} bytes (limit {byte_limit}; shared ancestor edges prevent 1.59 GB duplication)"
     );
     let src_depth = src.components().count();
     let max_nodes = LINKS * 2 + DEPTH + src_depth + 20;

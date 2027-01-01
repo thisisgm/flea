@@ -11,10 +11,17 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::ErrorKind;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 pub(super) const MAX_SYMLINK_HOPS: usize = 40;
+
+// POSIX directory resolution follows a final symlink when the raw path ends with `/` or `/.`.
+pub(crate) fn follows_final_symlink(path: &Path) -> bool {
+    let bytes = path.as_os_str().as_bytes();
+    bytes.len() > 1 && (bytes.ends_with(b"/") || bytes.ends_with(b"/."))
+}
 
 pub(super) fn push_components(target: &Path, into: &mut Vec<OsString>) {
     for comp in target.components() {
@@ -247,8 +254,17 @@ impl SymlinkView {
         self.trie.resolve_dir(dir)
     }
 
-    // Resolves ONLY parent directory components, preserving the final filename verbatim (never follows a leaf symlink).
+    // Resolves ONLY parent directory components, preserving the final filename verbatim (never follows a leaf symlink),
+    // except when the raw path ends with `/` or `/.`, where POSIX resolves the final symlink as a directory.
     pub(super) fn resolve_parent_only<'a>(&self, path: &'a Path) -> Cow<'a, Path> {
+        if follows_final_symlink(path) {
+            return self.trie.resolve_dir(path);
+        }
+        self.resolve_parent_keep_leaf(path)
+    }
+
+    // Resolves ONLY parent directory components, keeping the final leaf unfollowed even on trailing `/` or `/.`.
+    fn resolve_parent_keep_leaf<'a>(&self, path: &'a Path) -> Cow<'a, Path> {
         let norm = spelled(path);
         if !norm.is_absolute() {
             return norm;
@@ -274,7 +290,7 @@ impl SymlinkView {
             LinkKind::Absolute => Some(spelled(source).into_owned()),
             LinkKind::Relative => {
                 let dest_dir = resolved_path.parent().unwrap_or(Path::new("/"));
-                let resolved_src = self.resolve_parent_only(source);
+                let resolved_src = self.resolve_parent_keep_leaf(source);
                 Some(relative_target(dest_dir, resolved_src.as_ref()))
             }
             LinkKind::Hard => {

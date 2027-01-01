@@ -5,7 +5,7 @@ use crate::backend::manifestdir::current_uid;
 use crate::backend::opsreq::destdir::spelled;
 use crate::backend::trashmanifest::Manifest;
 use crate::backend::undo::{ItemIdentity, Step};
-use crate::backend::undorebase::{split_path, RebaseMap, ScanOutcome};
+use crate::backend::undorebase::{follows_final_symlink, split_path, RebaseMap, ScanOutcome};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::io;
@@ -139,8 +139,13 @@ fn rebase_manifest_with_plan(
                     if from.is_empty() {
                         map.redo_moved_at_resolved(base_dir, name, &mut now);
                     } else {
-                        let (dir, leaf) = split_path(Path::new(OsStr::from_bytes(from)));
-                        map.redo_moved_at_parts(Some((dir, leaf)), &mut now);
+                        let from_path = Path::new(OsStr::from_bytes(from));
+                        if follows_final_symlink(from_path) {
+                            map.redo_moved_at(Some(from_path), &mut now);
+                        } else {
+                            let (dir, leaf) = split_path(from_path);
+                            map.redo_moved_at_parts(Some((dir, leaf)), &mut now);
+                        }
                     }
                 } else {
                     map.moved(&mut now);

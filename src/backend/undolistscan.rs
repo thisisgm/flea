@@ -5,7 +5,7 @@ use crate::backend::manifestdir::current_uid;
 use crate::backend::trashmanifest::Manifest;
 use crate::backend::undo::ItemIdentity;
 use crate::backend::undorebase::{
-    split_path, ExpectedListMeta, ListCapture, ListStream, ScanOutcome,
+    follows_final_symlink, split_path, ExpectedListMeta, ListCapture, ListStream, ScanOutcome,
 };
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CString, OsStr};
@@ -196,7 +196,11 @@ fn scan_manifest(
             None
         } else {
             let p = Path::new(OsStr::from_bytes(from));
-            let (dir, _) = split_path(p);
+            let dir = if follows_final_symlink(p) {
+                p
+            } else {
+                split_path(p).0
+            };
             if dir.is_absolute() && last_explicit.as_deref() != Some(dir) {
                 let owned = dir.to_path_buf();
                 if seen_dirs.insert(owned.clone()) {

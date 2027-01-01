@@ -381,3 +381,9 @@ fn r11_symlink_resolves_before_parent_dir_collapse() {
         );
     }
 }
+
+#[path = "undorebase_r13_tests.rs"]
+mod r13_tests;
+
+#[path = "undorebase_r14_tests.rs"]
+mod r14_tests;
