@@ -2,10 +2,12 @@ use crate::state::Shell;
 use flea::ui_logic_settings_pages::{about, update};
 use flea::update_local::Layout;
 use gpui::Context;
-use std::ffi::{c_char, c_int, CString};
+use std::ffi::{c_char, c_int, CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 #[cfg(test)]
 #[path = "provenance_tests.rs"]
@@ -15,16 +17,35 @@ mod tests;
 #[path = "package_tests.rs"]
 mod package_tests;
 
-// Sample input: /usr/bin/flea, which pacman reports as owned by flea.
-fn owner(binary: &Path) -> String {
-    Command::new("pacman")
-        .arg("-Qqo")
-        .arg(binary)
-        .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-        .unwrap_or_default()
+const PACMAN_TIMEOUT: Duration = Duration::from_secs(5);
+const PACMAN_OUTPUT_MAX: usize = 64 * 1024;
+
+fn spawn_pacman(args: &[&OsStr], lc_c: bool) -> Option<std::process::Child> {
+    let mut cmd = Command::new("pacman");
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .process_group(0);
+    if lc_c {
+        cmd.env("LC_ALL", "C");
+    }
+    cmd.spawn().ok()
+}
+
+fn finish_pacman(child: std::process::Child, deadline: Instant) -> Option<String> {
+    let (stdout, status) =
+        flea::child_output::capture(child, deadline, PACMAN_OUTPUT_MAX, &mut [0; 4096]).ok()?;
+    status
+        .success()
+        .then(|| String::from_utf8_lossy(&stdout).into_owned())
+}
+
+fn run_pacman(args: &[&OsStr], deadline: Instant, lc_c: bool) -> Option<String> {
+    if Instant::now() >= deadline {
+        return None;
+    }
+    finish_pacman(spawn_pacman(args, lc_c)?, deadline)
 }
 
 const DEFAULT_PATH: &str = "/bin:/usr/bin";
@@ -59,21 +80,25 @@ fn resolve(binary: PathBuf) -> Option<PathBuf> {
 
 // Both pacman queries and the standalone layout check run on the background executor.
 pub(super) fn probe() -> (String, about::PackageFacts, bool) {
+    let deadline = Instant::now() + PACMAN_TIMEOUT;
+    probe_with(|args, lc_c| run_pacman(args, deadline, lc_c))
+}
+
+fn probe_with(
+    mut run: impl FnMut(&[&OsStr], bool) -> Option<String>,
+) -> (String, about::PackageFacts, bool) {
     let Some(binary) = resolve(crate::window::startup::binary()) else {
         return (String::new(), about::PackageFacts::default(), false);
     };
-    let owner = owner(&binary);
+    let owner = run(&[OsStr::new("-Qqo"), binary.as_os_str()], false)
+        .map(|out| out.trim().to_owned())
+        .unwrap_or_default();
     let standalone = owner.is_empty() && Layout::detect(&binary).is_some();
     let package = if owner.is_empty() {
         about::PackageFacts::default()
     } else {
-        Command::new("pacman")
-            .args(["-Qi", &owner])
-            .env("LC_ALL", "C")
-            .output()
-            .ok()
-            .filter(|out| out.status.success())
-            .map(|out| about::package_facts(&String::from_utf8_lossy(&out.stdout)))
+        run(&[OsStr::new("-Qi"), OsStr::new(&owner)], true)
+            .map(|out| about::package_facts(&out))
             .unwrap_or_default()
     };
     (owner, package, standalone)

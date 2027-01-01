@@ -41,11 +41,13 @@ pub mod mcp;
 #[path = "backend/aliases.rs"]
 pub mod mime_aliases;
 pub mod mime_dirs;
-#[path = "backend/packedmap.rs"]
-pub mod packedmap;
 mod mount_fields;
 pub mod mount_table;
 pub mod oflags;
+#[path = "omarchydock_probe.rs"]
+pub mod omarchydock;
+#[path = "backend/packedmap.rs"]
+pub mod packedmap;
 pub mod ui_logic_preview_core;
 pub mod uischema;
 pub mod uistate;

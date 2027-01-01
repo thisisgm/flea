@@ -76,6 +76,7 @@ pub(crate) struct Host {
     pub network_favourite: Option<(u64, u64)>,
     pub revision: u64,
     pub claim: settings_pages::claim::Claim,
+    pub(super) about_read_latest: std::sync::Arc<std::sync::atomic::AtomicU64>,
     update: flea::ui_logic_settings_pages::update::Status,
     updating: bool,
     poll: Option<Task<()>>,
