@@ -1,5 +1,6 @@
 use super::{
-    Scale, CAPTION_SHARE, CHECK, GAP, LAYOUT_SLACK, MARK_SLOT, PAD_X, VALUE_SHARE, VIEW_MARK,
+    Scale, BORDER, CAPTION_SHARE, CHECK, FADE, GAP, GROUP_ACTION_GAP, GROUP_BOTTOM, GROUP_LINE,
+    LAYOUT_SLACK, MARK_SLOT, PAD_X, VALUE_SHARE, VIEW_MARK,
 };
 use crate::controls::SegmentedTrack;
 use flea::ui_logic_settings_pages::{
@@ -10,6 +11,117 @@ use flea::ui_logic_settings_pages::{
 
 /// Minimum pane width before overflowing captions stack under their label; keeps compact tiny windows single-line.
 const STACK_CAPTION_MIN_PANE: f32 = 240.;
+
+/// Heading layout mode for `Kind::Group` rows, shared between paint and height/scroll geometry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GroupLayoutKind {
+    /// Plain heading or inline search-result heading (fits beside section label on one line).
+    #[default]
+    Plain,
+    /// Master checkbox heading on a section page.
+    Master,
+    /// Group action button rendered inline beside the heading.
+    InlineAction,
+    /// Group action button stacked onto a second row below the heading.
+    StackedAction,
+    /// Search-result section label stacked onto a bounded second line below the heading.
+    StackedSection,
+}
+
+impl GroupLayoutKind {
+    pub fn default_for(row: &Row) -> Self {
+        if row.kind != Kind::Group {
+            Self::Plain
+        } else if row.master {
+            Self::Master
+        } else if !row.action.is_empty() {
+            Self::InlineAction
+        } else {
+            Self::Plain
+        }
+    }
+
+    pub fn title_height(self, lines: f32, s: Scale) -> f32 {
+        let action_h = s.segment_pill().max(crate::controls::HIT_MIN);
+        match self {
+            Self::Master => s.even(CHECK).max(s.line(GROUP_LINE) * lines),
+            Self::StackedAction => s.line(GROUP_LINE) * lines + s.of(GROUP_ACTION_GAP) + action_h,
+            Self::StackedSection => {
+                s.line(GROUP_LINE) * lines + s.of(GROUP_ACTION_GAP) + s.line(GROUP_LINE)
+            }
+            Self::InlineAction => action_h.max(s.line(GROUP_LINE) * lines),
+            Self::Plain => s.line(GROUP_LINE) * lines,
+        }
+    }
+}
+
+/// Actionable vertical band `(band_top, band_bottom)` for a row: for a `StackedAction` group
+/// heading, the painted action plate; for all other rows, the full row span.
+pub fn actionable_band(
+    row: &Row,
+    row_top: f32,
+    row_height: f32,
+    group: GroupLayoutKind,
+    s: Scale,
+) -> (f32, f32) {
+    let row_bottom = row_top + row_height;
+    if row.kind == Kind::Group && group == GroupLayoutKind::StackedAction {
+        let action_h = s.segment_pill().max(crate::controls::HIT_MIN);
+        let band_bottom = (row_bottom - s.line(GROUP_BOTTOM)).clamp(row_top, row_bottom);
+        let band_top = (band_bottom - action_h).clamp(row_top, band_bottom);
+        (band_top, band_bottom)
+    } else {
+        (row_top, row_bottom)
+    }
+}
+
+/// Scroll target for `cursor`, prioritizing the actionable plate band when a `StackedAction`
+/// group heading is taller than `viewport` and preserving `geometry::reveal` otherwise.
+pub fn reveal_with_groups(
+    rows: &[Row],
+    heights: &[f32],
+    groups: &[GroupLayoutKind],
+    cursor: usize,
+    scroll: f32,
+    viewport: f32,
+    s: Scale,
+) -> f32 {
+    let (Some(row), Some(&height)) = (rows.get(cursor), heights.get(cursor)) else {
+        return super::reveal(rows, heights, cursor, scroll, viewport, s);
+    };
+    let group = groups
+        .get(cursor)
+        .copied()
+        .unwrap_or_else(|| GroupLayoutKind::default_for(row));
+    if row.kind != Kind::Group
+        || group != GroupLayoutKind::StackedAction
+        || height <= viewport
+        || viewport <= 0.
+    {
+        return super::reveal(rows, heights, cursor, scroll, viewport, s);
+    }
+    let total: f32 = heights.iter().sum();
+    let most = (total - viewport).max(0.);
+    let row_top: f32 = heights.iter().take(cursor).sum();
+    let row_bottom = row_top + height;
+    let (band_top, band_bottom) = actionable_band(row, row_top, height, group, s);
+    let min_scroll = (band_bottom - viewport).max(0.);
+    let max_scroll = band_top.min(most);
+    if min_scroll > max_scroll {
+        return band_top.clamp(0., most);
+    }
+    let fade = if total - row_bottom > BORDER {
+        s.of(FADE)
+    } else {
+        0.
+    };
+    let target_bottom = row_bottom + fade;
+    let desired = (target_bottom - viewport).clamp(min_scroll, max_scroll);
+    if band_top < scroll || target_bottom > scroll + viewport {
+        return desired;
+    }
+    scroll.clamp(0., most)
+}
 
 /// What a control row gives its label, value and caption, in SettingsRow.qml's order.
 #[derive(Clone, Copy, Debug, PartialEq)]

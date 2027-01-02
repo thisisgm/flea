@@ -38,7 +38,12 @@ unsafe extern "C" {
 }
 
 // A one-word SVG builds the font database before the first SVG child forks.
-const WARM_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><text y="12">Aa</text></svg>"#;
+const WARM_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><text y="12" font-family="sans-serif">Aa</text></svg>"#;
+
+/// Builds the worker's `SvgRenderer` backed by Latin system fallback fonts.
+pub fn svg_renderer() -> SvgRenderer {
+    super::svg_fonts::svg_renderer()
+}
 
 /// The worker process: stdin is the request socket, and the first byte says whether it can serve.
 pub fn run() -> i32 {
@@ -49,7 +54,7 @@ pub fn run() -> i32 {
         let _ = fdpass::send_byte(&requests, forkjail::NO_LANDLOCK);
         return 1;
     };
-    let renderer = SvgRenderer::new(Arc::new(()));
+    let renderer = svg_renderer();
     if fdpass::send_byte(&requests, forkjail::READY).is_err() {
         return 1;
     }

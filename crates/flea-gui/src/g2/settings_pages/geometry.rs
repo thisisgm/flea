@@ -3,7 +3,7 @@ use crate::controls::{SegmentMetrics, HIT_MIN};
 use flea::ui_logic_settings_pages::rows::{focusable, Kind, Row};
 
 mod room;
-pub use room::{control_room, Room};
+pub use room::{actionable_band, control_room, reveal_with_groups, GroupLayoutKind, Room};
 
 // At text size 14 the 760 by 684 card has a 27px head, 168px rail, 29px rail rows and 37px pane rows.
 pub const CARD_W: f32 = 760.;
@@ -35,6 +35,7 @@ pub const PANE_FOOT: f32 = 8.;
 // Headings: 16px over the first, a hairline 7px under the row above and 19px over every later one, 7.8 under.
 pub const GROUP_LINE: f32 = 14.4;
 pub const GROUP_BOTTOM: f32 = 7.8;
+pub const GROUP_ACTION_GAP: f32 = 4.;
 // A hint: 4 over, 2 under, 18px lines; the footer: 10 over its hairline, 10 and 12 around 16px lines.
 pub const HINT_LINE: f32 = 18.;
 pub const FOOTER_LINE: f32 = 16.;
@@ -139,20 +140,19 @@ impl Default for Scale {
     }
 }
 
-/// A row's height with its wrapped line count at a text size; only hints wrap.
-pub fn row_height(row: &Row, first: bool, lines: usize, s: Scale) -> f32 {
+/// A row's height with its wrapped line count and explicit group heading layout at a text size.
+pub fn row_height_with_group(
+    row: &Row,
+    first: bool,
+    lines: usize,
+    group: GroupLayoutKind,
+    s: Scale,
+) -> f32 {
     let lines = if row.elide_right { 1 } else { lines.max(1) } as f32;
-    let title = if row.master {
-        s.even(CHECK).max(s.line(GROUP_LINE) * lines)
-    } else if !row.action.is_empty() {
-        s.segment_pill().max(s.line(GROUP_LINE) * lines)
-    } else {
-        s.line(GROUP_LINE) * lines
-    };
-    let heading = title + s.line(GROUP_BOTTOM);
+    let heading = group.title_height(lines, s) + s.line(GROUP_BOTTOM);
     match row.kind {
-        Kind::Group if first => s.of(16.) + heading,
-        Kind::Group => s.of(7.) + BORDER + s.of(19.) + heading,
+        Kind::Group if first => (s.of(16.) + heading).round(),
+        Kind::Group => (s.of(7.) + BORDER + s.of(19.) + heading).round(),
         Kind::Hint if row.footer => {
             s.of(10.) + BORDER + s.of(10.) + s.of(FOOTER_LINE) * lines + s.of(12.)
         }
@@ -178,17 +178,44 @@ pub fn row_height(row: &Row, first: bool, lines: usize, s: Scale) -> f32 {
             crate::controls::even_px(2. * s.of(ROW_PAD_Y) + s.line(WRAP_LINE) * lines)
                 .max(s.control_row(row.kind))
         }
-        _ if lines > 1. => 2. * s.of(ROW_PAD_Y) + s.line(WRAP_LINE) * lines,
+        _ if lines > 1. => (2. * s.of(ROW_PAD_Y) + s.line(WRAP_LINE) * lines).round(),
         _ => s.control_row(row.kind),
     }
 }
 
-/// Every row's height, from the hint and colliding label lines the window shaped, and one line elsewhere.
-pub fn heights(rows: &[Row], lines: &[usize], s: Scale) -> Vec<f32> {
+/// A row's height with its wrapped line count at a text size; only hints and colliding labels wrap.
+pub fn row_height(row: &Row, first: bool, lines: usize, s: Scale) -> f32 {
+    row_height_with_group(row, first, lines, GroupLayoutKind::default_for(row), s)
+}
+
+/// Every row's height using explicit per-row group heading layout decisions when present.
+pub fn heights_with_groups(
+    rows: &[Row],
+    lines: &[usize],
+    groups: &[GroupLayoutKind],
+    s: Scale,
+) -> Vec<f32> {
     rows.iter()
         .enumerate()
-        .map(|(index, row)| row_height(row, index == 0, lines.get(index).copied().unwrap_or(1), s))
+        .map(|(index, row)| {
+            let group = groups
+                .get(index)
+                .copied()
+                .unwrap_or_else(|| GroupLayoutKind::default_for(row));
+            row_height_with_group(
+                row,
+                index == 0,
+                lines.get(index).copied().unwrap_or(1),
+                group,
+                s,
+            )
+        })
         .collect()
+}
+
+/// Every row's height, from the hint and colliding label lines the window shaped, and one line elsewhere.
+pub fn heights(rows: &[Row], lines: &[usize], s: Scale) -> Vec<f32> {
+    heights_with_groups(rows, lines, &[], s)
 }
 
 /// Where a row's first ink starts: a heading's label under its rule and padding, any other row under its padding.

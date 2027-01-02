@@ -103,14 +103,7 @@ fn row_node(
     let display = crate::list::outline::display(facts);
     let mut node = Node::new(Role::ListItem);
     node.set_label(crate::row::shown_name(&display.name).as_ref());
-    let badges: Vec<&str> = emblems
-        .into_iter()
-        .flatten()
-        .map(|emblem| words.emblem_label(emblem))
-        .collect();
-    if !badges.is_empty() {
-        node.set_description(badges.join(", "));
-    }
+    crate::accessibility::listing::set_emblem_description(&mut node, emblems, words);
     node.set_selected(state.selected);
     node.add_action(Action::Click);
     if state.cursor {

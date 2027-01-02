@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     accessibility::{
-        listing::{row_node, ListingRow},
+        listing::{row_node, set_emblem_description, ListingRow},
         set_active_descendant, PaneOwner, Viewport,
     },
     state::Shell,
@@ -96,7 +96,10 @@ impl TrackElement {
                 },
             });
             let id = builder.synthetic_node_id((&view.path, row.name()));
-            let node = row_node(row.name(), selected, cursor, enabled);
+            let mut node = row_node(row.name(), selected, cursor, enabled);
+            if let Some(&emblems) = paint.emblems.get(at) {
+                set_emblem_description(&mut node, emblems, &self.words);
+            }
             let child = viewport.push(builder, id, row_bounds, node, target);
             set_active_descendant(builder.parent_node(), child, cursor);
         }

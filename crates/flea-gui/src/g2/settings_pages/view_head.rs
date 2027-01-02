@@ -1,6 +1,7 @@
 mod heading;
 #[cfg(test)]
 pub(super) use heading::heading_text;
+pub(in crate::g2::settings_pages) use heading::GroupHeadingLayout;
 
 use super::{
     geometry::{self as g, PAD_X},

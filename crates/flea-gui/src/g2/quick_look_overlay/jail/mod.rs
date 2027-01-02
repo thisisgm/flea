@@ -8,6 +8,12 @@ mod client;
 pub mod pdf;
 mod rest;
 mod stream;
+pub(crate) mod svg_fonts;
+#[cfg(test)]
+mod svg_fonts_tests;
+mod svg_sfnt;
+#[cfg(test)]
+mod svg_sfnt_tests;
 pub(crate) mod turbo;
 pub mod wire;
 #[cfg(test)]
@@ -132,7 +138,7 @@ pub fn picture(
         let file = file.try_clone().ok()?;
         let far = theirs.try_clone().ok()?;
         std::thread::spawn(move || {
-            let renderer = gpui::SvgRenderer::new(Arc::new(()));
+            let renderer = worker::svg_renderer();
             art::serve(file, far.as_raw_fd(), ask, &renderer)
         })
     };
@@ -154,7 +160,7 @@ pub fn decode(
     let image = {
         let _ = current;
         let file = regfile::open_regular(path).ok_or(RasterRefusal::Unreadable)?;
-        let renderer = gpui::SvgRenderer::new(Arc::new(()));
+        let renderer = worker::svg_renderer();
         let image = worker::decode_open(file.into_inner(), mode, target, &renderer)?;
         // Match the first answer of a streamed GIF or WebP without starting a jailed worker.
         if mode == Mode::First

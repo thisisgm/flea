@@ -24,6 +24,13 @@ impl Rows<'_> {
             } else {
                 format!("{} ({value})", self.text(row))
             }
+        } else if row.kind == Kind::Group && line.section.is_none() && !row.action.is_empty() {
+            let action = row.value.resolve(&self.view.panel.catalog);
+            if action.is_empty() {
+                self.text(row)
+            } else {
+                action
+            }
         } else if row.kind == Kind::HiddenDevice {
             if let Some(layout) = line.hidden.as_ref()
                 && !layout.accessible_drive.is_empty()

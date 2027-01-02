@@ -43,7 +43,7 @@ impl SettingsView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        self.panel.side == Side::Pane
+        if !(self.panel.side == Side::Pane
             && self.panel.query.is_none()
             && !stroke.modifiers.control
             && !stroke.modifiers.alt
@@ -51,8 +51,22 @@ impl SettingsView {
             && matches!(
                 stroke.key.as_str(),
                 "enter" | "return" | "kp_enter" | "space"
-            )
-            && self.open_choice(self.panel.generation, self.panel.cursor, None, window, cx)
+            ))
+        {
+            return false;
+        }
+        let overflowing_choice = self.panel.rows.get(self.panel.cursor).is_some_and(|row| {
+            row.kind == Kind::Choice
+                && focusable(row)
+                && !row.inert
+                && !row.labels.is_empty()
+                && !self.fits(row, self.panel.pane.0, window)
+        });
+        if overflowing_choice && self.panel.section == "places" && self.panel.reveal_if_hidden() {
+            cx.notify();
+            return true;
+        }
+        self.open_choice(self.panel.generation, self.panel.cursor, None, window, cx)
     }
 
     pub(super) fn open_choice(

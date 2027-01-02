@@ -57,6 +57,7 @@ pub struct Panel {
     /// The results' scroll while a query stands, and their drawn height that holds it.
     pub results_scroll: f32,
     pub results_height: f32,
+    results_layout: scroll::ResultsLayout,
     /// A key moved the highlight, so the next frame brings that result into view.
     pub hit_moved: bool,
     pub rows: Vec<Row>,
@@ -68,9 +69,10 @@ pub struct Panel {
     pub requests: Vec<Request>,
     pub catalog: Arc<I18n>,
     pub facts: Facts,
-    /// The pane's inside as last laid out, and each row's line count as the window shaped it.
+    /// The pane's inside as last laid out, each row's line count, and each group heading's layout kind.
     pub pane: (f32, f32),
     pub lines: Vec<usize>,
+    pub group_layouts: Vec<geometry::GroupLayoutKind>,
     /// The text size every row and the card measure at.
     pub scale: Scale,
     /// View's height, which sets the card's, so the card keeps one height whichever section is open.
@@ -98,6 +100,7 @@ impl Panel {
             hit: 0,
             results_scroll: 0.,
             results_height: 0.,
+            results_layout: scroll::ResultsLayout::default(),
             hit_moved: false,
             rows: Vec::new(),
             results: Vec::new(),
@@ -109,6 +112,7 @@ impl Panel {
             facts,
             pane: geometry::pane_size(CARD_W, geometry::BOARD_CARD_H, Scale::default()),
             lines: Vec::new(),
+            group_layouts: Vec::new(),
             scale: Scale::default(),
             view_height: 0.,
             grip: None,
@@ -243,18 +247,15 @@ impl Panel {
 
     /// The window's own layout: a pane of another size or a hint that wraps otherwise moves the scroll.
     pub fn laid_out(&mut self, pane: (f32, f32), lines: Vec<usize>) {
-        if pane != self.pane || lines != self.lines {
-            self.pane = pane;
-            self.lines = lines;
-            self.reveal();
-        }
+        self.laid_out_with_groups(pane, lines, Vec::new());
     }
 
     pub(crate) fn reveal(&mut self) {
         self.pending_reveal = false;
-        self.scroll = geometry::reveal(
+        self.scroll = geometry::reveal_with_groups(
             &self.rows,
             &self.heights(),
+            &self.group_layouts,
             self.cursor,
             self.scroll,
             self.pane.1,
