@@ -8,7 +8,7 @@ use flea::{
     jsondoc::Json,
     protocol::{Reply, RowFacts},
 };
-use gpui::{px, size, Context, TestAppContext, Window, WindowHandle};
+use gpui::{px, size, AppContext, Context, TestAppContext, Window, WindowHandle};
 use std::time::Duration;
 
 pub fn context() -> TestAppContext {
@@ -194,4 +194,31 @@ pub fn call(
     let reply = receive.try_recv().unwrap().reply;
     assert_eq!(reply.code, 0, "{}", reply.stderr);
     reply
+}
+
+pub fn has_accent_hairline(
+    vcx: &mut gpui::VisualTestContext,
+    handle: WindowHandle<Shell>,
+    expected_x: f32,
+) -> bool {
+    let (quads, focus, scale) = vcx
+        .update_window(handle.into(), |_, window, cx| {
+            let theme = cx
+                .try_global::<crate::palette::Theme>()
+                .copied()
+                .unwrap_or_default();
+            let focus: gpui::Background =
+                crate::columns::paint::Palette::inherited(&window.text_style(), theme)
+                    .controls
+                    .focus
+                    .into();
+            (window.painted_quads(), focus, window.scale_factor())
+        })
+        .unwrap();
+    quads.iter().any(|quad| {
+        quad.background == focus
+            && (quad.bounds.size.width.0 / scale - 1.).abs() < 0.1
+            && (quad.bounds.origin.x.0 / scale - expected_x).abs() < 0.5
+            && quad.bounds.size.height.0 / scale > 100.
+    })
 }

@@ -7,7 +7,6 @@ use crate::feedback::delay;
 pub const START_DRAG_DISTANCE: f32 = 10.;
 /// ResizeHandle's zone width, centred on the hairline just left of the edge.
 pub const EDGE_ZONE: f32 = 9.;
-pub const EDGE_MARK: f32 = 16.;
 
 /// The cursor row's shape as the third column reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

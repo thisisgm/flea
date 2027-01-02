@@ -1,5 +1,4 @@
-//! The preview edge's hover paint: the accent line on the hairline and the move-horizontal mark beside it, over the area.
-use super::glyphs::{paint_svg, MOVE_SVG};
+//! The preview edge's hover paint: the 1 px accent line on the hairline, over the area.
 use super::paint::Palette;
 use crate::palette::Theme;
 use gpui::{
@@ -11,7 +10,6 @@ use gpui::{
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EdgePaint {
     pub line: Option<(f32, f32, f32, f32)>,
-    pub mark: Option<(f32, f32, f32)>,
 }
 
 impl super::Area {
@@ -19,7 +17,6 @@ impl super::Area {
         let height = self.tracks.height;
         EdgePaint {
             line: self.host.edge.line(&self.layout, height),
-            mark: self.host.edge.mark(&self.layout, height),
         }
     }
 }
@@ -81,7 +78,7 @@ impl Element for EdgeElement {
         _: &mut (),
         palette: &mut Palette,
         window: &mut Window,
-        cx: &mut App,
+        _: &mut App,
     ) {
         let origin = bounds.origin;
         if let Some((x, y, width, height)) = self.paint.line {
@@ -90,16 +87,6 @@ impl Element for EdgeElement {
                 Bounds::new(at, size(px(width), px(height))),
                 palette.controls.focus,
             ));
-        }
-        if let Some((x, y, side)) = self.paint.mark {
-            let at = point(origin.x + px(x), origin.y + px(y));
-            paint_svg(
-                MOVE_SVG,
-                Bounds::new(at, size(px(side), px(side))),
-                palette.foreground,
-                window,
-                cx,
-            );
         }
     }
 }

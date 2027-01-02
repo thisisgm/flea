@@ -1,6 +1,10 @@
 //! Parity outcomes exercised through the mounted Columns window and its normal IPC entry.
 use super::host;
-use crate::{backend::Backend, columns::geometry::Slot, state::Shell};
+use crate::{
+    backend::Backend,
+    columns::geometry::{Line, Slot},
+    state::Shell,
+};
 use flea::jsondoc::Json;
 use gpui::{point, px, Modifiers, MouseButton, MouseDownEvent, VisualTestContext};
 use std::cell::RefCell;
@@ -41,6 +45,17 @@ fn pb_columns2_edge_hover_and_drag_reach_the_mounted_surface() {
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     vcx.run_until_parked();
+    let painted = crate::bfx_cols_tests::frame(&mut vcx, handle);
+    assert!(
+        painted
+            .iter()
+            .all(|item| item.mark != "flea-mark:move-horizontal"),
+        "hovered preview divider must paint no centered resize mark"
+    );
+    assert!(
+        host::has_accent_hairline(&mut vcx, handle, f32::from(at.x)),
+        "hovered preview divider paints the 1 px accent hairline"
+    );
     handle
         .read_with(&vcx, |shell, _| {
             let area = &shell.panes[0]
@@ -51,23 +66,43 @@ fn pb_columns2_edge_hover_and_drag_reach_the_mounted_surface() {
                 .unwrap()
                 .area;
             assert!(area.host.edge.hovered, "the painted edge receives hover");
-            assert!(area.edge_paint().line.is_some() && area.edge_paint().mark.is_some());
-            let (x, _, width, height) = area.edge_paint().line.unwrap();
-            let (mark_x, mark_y, mark_width) = area.edge_paint().mark.unwrap();
-            assert!(
-                (mark_y + mark_width / 2. - height / 2.).abs() <= 0.5,
-                "the move mark is centred on the hairline's middle row"
-            );
-            assert_eq!(
-                mark_x + mark_width / 2.,
-                x + width / 2.,
-                "EY-168 move mark is centred on the hairline"
-            );
+            assert_eq!(area.host.edge.at, Line::Preview);
+            let (x, y, width, height) = area
+                .edge_paint()
+                .line
+                .expect("hovered preview divider shows the 1 px accent hairline");
+            assert_eq!((x, y, width), (area.layout.edge() - 1., 0., 1.));
+            assert!(height > 0.);
         })
         .unwrap();
     vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     let moved = at + point(px(-70.), px(0.));
     vcx.simulate_mouse_move(moved, Some(MouseButton::Left), Modifiers::none());
+    let painted_drag = crate::bfx_cols_tests::frame(&mut vcx, handle);
+    assert!(
+        painted_drag
+            .iter()
+            .all(|item| item.mark != "flea-mark:move-horizontal"),
+        "dragged preview divider must paint no centered resize mark"
+    );
+    handle
+        .read_with(&vcx, |shell, _| {
+            let area = &shell.panes[0]
+                .as_ref()
+                .unwrap()
+                .columns
+                .as_ref()
+                .unwrap()
+                .area;
+            assert!(area.host.edge.dragging);
+            let (x, y, width, height) = area
+                .edge_paint()
+                .line
+                .expect("dragged preview divider keeps the 1 px accent hairline");
+            assert_eq!((x, y, width), (area.layout.edge() - 1., 0., 1.));
+            assert!(height > 0.);
+        })
+        .unwrap();
     vcx.simulate_mouse_up(moved, MouseButton::Left, Modifiers::none());
     vcx.run_until_parked();
     handle

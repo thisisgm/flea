@@ -352,6 +352,7 @@ pub struct HeaderElement {
     state: Rc<RefCell<ListState>>,
     owner: Option<crate::accessibility::PaneOwner>,
     name_only: bool,
+    stopped: bool,
 }
 
 impl HeaderElement {
@@ -360,12 +361,18 @@ impl HeaderElement {
             state,
             owner: None,
             name_only: false,
+            stopped: false,
         }
     }
 
     /// A share browser over the rows lists names alone, so one plain title stands above it and sorts nothing.
     pub(crate) fn name_only(mut self, on: bool) -> Self {
         self.name_only = on;
+        self
+    }
+
+    pub(crate) fn stopped(mut self, on: bool) -> Self {
+        self.stopped = on;
         self
     }
 

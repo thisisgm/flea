@@ -2,7 +2,7 @@
 use crate::{
     columns::{
         edge::{EdgeElement, EdgePaint},
-        preview_host::{EDGE_MARK, EDGE_ZONE, START_DRAG_DISTANCE},
+        preview_host::{EDGE_ZONE, START_DRAG_DISTANCE},
     },
     rail::geometry::{width_stop, DEFAULT_WIDTH},
     state::Shell,
@@ -65,7 +65,25 @@ pub fn zone(geometry: &Geometry) -> Option<(f32, f32, f32, f32)> {
 }
 
 impl Shell {
-    /// The sidebar hairline in Columns: the resize cursor on its zone, and while hovered or held the accent line and the mark.
+    fn sidebar_paint_with_height(&self, height: f32) -> EdgePaint {
+        let lit = self.sidebar.hovered || self.sidebar.dragging();
+        let line = (EDGE_ZONE / 2.).floor();
+        EdgePaint {
+            line: lit.then_some((line, 0., 1., height)),
+        }
+    }
+
+    /// The sidebar hairline paint in Columns: a 1 px accent line while hovered or held, with no centered mark.
+    #[cfg(test)]
+    pub(crate) fn sidebar_edge_paint(&self, geometry: &Geometry) -> Option<EdgePaint> {
+        if self.view != View::Columns {
+            return None;
+        }
+        let (_, _, _, height) = zone(geometry)?;
+        Some(self.sidebar_paint_with_height(height))
+    }
+
+    /// The sidebar hairline in Columns: the resize cursor on its zone, and while hovered or held the 1 px accent line.
     pub(crate) fn sidebar_edge(
         &self,
         geometry: &Geometry,
@@ -75,20 +93,7 @@ impl Shell {
             return None;
         }
         let (left, top, width, height) = zone(geometry)?;
-        let lit = self.sidebar.hovered || self.sidebar.dragging();
-        // The mark sits on the Columns area's middle row, where every Columns hairline draws it.
-        let area_top =
-            geometry.panes[0].y + self.slots.strip_height_for(0) + self.columns_search_strip(0);
-        let area_height = (geometry.panes[0].height - (area_top - geometry.panes[0].y)).max(0.);
-        let line = (EDGE_ZONE / 2.).floor();
-        let paint = EdgePaint {
-            line: lit.then_some((line, 0., 1., height)),
-            mark: lit.then_some((
-                line + 0.5 - EDGE_MARK / 2.,
-                area_top - top + ((area_height - EDGE_MARK) / 2.).round(),
-                EDGE_MARK,
-            )),
-        };
+        let paint = self.sidebar_paint_with_height(height);
         Some(
             div()
                 .id("sidebar-edge")

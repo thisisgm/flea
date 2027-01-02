@@ -66,6 +66,7 @@ impl Shell {
                 .child(
                     HeaderElement::new(Rc::clone(&host.list))
                         .name_only(shares)
+                        .stopped(host.stopped)
                         .with_accessibility(crate::accessibility::PaneOwner::new(side, cx)),
                 )
                 .child(header::probe_element(side, Rc::clone(&host.list)))

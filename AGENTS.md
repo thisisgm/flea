@@ -35,6 +35,9 @@ justify adding another cue.
   buttons use a tonal fill. Never add a focus ring or inner border.
 - The active toolbar view mode (List, Columns, Grid or Dual) highlights only
   its icon ink at rest. A plate appears only on hover, press or keyboard focus.
+- Resize dividers app-wide use only the mouse resize cursor and 1 px accent
+  hairline on hover or drag, never a centered resize icon or mark on the
+  divider.
 - Fix legibility in the existing foreground, fill or weight. Keep focus,
   selection and hover distinguishable. Hover must leave keyboard actions on
   their current target, except in popup and context menus (decided 2026-12-13).

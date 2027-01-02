@@ -1,10 +1,11 @@
 //! The header Element implementation, with state and drag ownership in header.
 use super::*;
 use crate::accessibility::Viewport;
+use gpui::{CursorStyle, Hitbox, HitboxBehavior};
 
 impl Element for HeaderElement {
     type RequestLayoutState = ();
-    type PrepaintState = (HeaderFrame, Viewport<&'static str>);
+    type PrepaintState = (HeaderFrame, Viewport<&'static str>, [Option<Hitbox>; 5]);
 
     fn id(&self) -> Option<ElementId> {
         Some(
@@ -26,7 +27,7 @@ impl Element for HeaderElement {
 
     fn a11y_synthetic_children(
         &mut self,
-        (header, viewport): &mut Self::PrepaintState,
+        (header, viewport, _): &mut Self::PrepaintState,
         builder: &mut gpui::A11ySubtreeBuilder,
     ) {
         self.accessible_columns(header, viewport, builder);
@@ -59,7 +60,7 @@ impl Element for HeaderElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> (HeaderFrame, Viewport<&'static str>) {
+    ) -> (HeaderFrame, Viewport<&'static str>, [Option<Hitbox>; 5]) {
         let mut state = self.state.borrow_mut();
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = state.palette(window, theme);
@@ -125,7 +126,7 @@ impl Element for HeaderElement {
             frames: header.drawn.frames + 1,
             shaped: header.drawn.shaped,
         };
-        let active = !view.dual && !view.searching;
+        let active = !view.dual && !view.searching && !self.name_only && !self.stopped;
         let frame = HeaderFrame {
             palette,
             hair: theme.rule(palette.foreground, HAIRLINE),
@@ -136,7 +137,18 @@ impl Element for HeaderElement {
                 .or(header.hot)
                 .filter(|column| active && layout.shown(*column)),
         };
-        (frame, Viewport::new(bounds, window))
+        let mut handle_hits = [const { None }; 5];
+        if active {
+            for handle in handles(&layout, &metrics, view) {
+                let zone = Bounds::new(
+                    point(bounds.origin.x + px(handle.x), bounds.origin.y),
+                    size(px(handle.width), bounds.size.height),
+                );
+                handle_hits[handle.column.slot()] =
+                    Some(window.insert_hitbox(zone, HitboxBehavior::Normal));
+            }
+        }
+        (frame, Viewport::new(bounds, window), handle_hits)
     }
 
     fn paint(
@@ -145,11 +157,14 @@ impl Element for HeaderElement {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        (header, viewport): &mut Self::PrepaintState,
+        (header, viewport, handle_hits): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
         self.accessible_actions(viewport, window);
+        for hit in handle_hits.iter().flatten() {
+            window.set_cursor_style(CursorStyle::ResizeLeftRight, hit);
+        }
         let HeaderFrame {
             palette,
             hair,
@@ -208,3 +223,7 @@ impl Element for HeaderElement {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "header_cursor_tests.rs"]
+mod cursor_tests;
