@@ -408,8 +408,10 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
    Flea's icon marker survive (Flea leaves the file alone on `flea --default`, while
    `flea --default off` still restores only the marked `Icon=` line). A system-package override
    carries the same `# Written by ...` provenance line as `FileManager1` (so Flea refreshes and
-   removes it on repeat runs and `flea --default off`); non-Omarchy systems or personal Flea pins
-   without a replaced default file manager keep `Icon=com.thisisgm.flea`.
+   removes it on repeat runs and `flea --default off`); if you switch from a system package to
+   `install.sh` while that marked override exists, run `flea --default off` and rerun the installer
+   so `install.sh` can manage the standalone desktop entry. Non-Omarchy systems or personal Flea
+   pins without a replaced default file manager keep `Icon=com.thisisgm.flea`.
 
 6. **Omarchy themeable icons.** For each built-in set present under `$OMARCHY_PATH/icons/`
    (`papercraft` and `arcade`), Flea installs `com.thisisgm.flea.svg.tpl` (dock and launcher) and

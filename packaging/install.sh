@@ -308,6 +308,15 @@ def section_header(raw):
     trimmed = raw.strip(" \t")
     return trimmed[1:-1] if trimmed.startswith("[") and trimmed.endswith("]") else None
 
+def has_default_mark(raw):
+    if raw is None:
+        return False
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return text.partition("\n")[0] == DEFAULT_MARK
+
 owned = {}
 raw_manifest = read_regular_bounded(manifest, MANIFEST_MAX)
 if raw_manifest is not None:
@@ -531,7 +540,13 @@ for name, data in wanted.items():
         continue
     is_ours, ident, raw, desktop_stripped = inspect_owned(name)
     if os.path.lexists(target) and not is_ours:
-        print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
+        if name == DESKTOP_REL and has_default_mark(raw):
+            print(
+                f"flea installer: left {target} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
+                file=sys.stderr,
+            )
+        else:
+            print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
         continue
     on_disk = data
     if name == DESKTOP_REL and is_ours and desktop_stripped is not None:

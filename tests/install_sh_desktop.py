@@ -218,6 +218,51 @@ class DesktopFilesTest(InstallerTestCase):
         self.assertIn(f"left {desktop} in place", un.stderr)
         self.assertEqual(desktop.read_text(), edited)
 
+    def test_existing_route_a_override_prompts_default_off_on_standalone_install(self):
+        mark = "# Written by `flea --default`; `flea --default off` removes it."
+        self.release(STABLE)
+        share = Path(self.env["XDG_DATA_HOME"])
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        desktop.parent.mkdir(parents=True, exist_ok=True)
+        route_a = f"{mark}\n[Desktop Entry]\nName=Flea\nExec=flea --gui %u\nIcon=folio\n"
+        desktop.write_text(route_a, encoding="utf-8")
+
+        res = self.install("--stable")
+        self.assertIn(
+            f"left {desktop} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
+            res.stderr,
+        )
+        self.assertNotIn("Flea did not write it", res.stderr)
+        self.assertEqual(desktop.read_text(encoding="utf-8"), route_a)
+
+        # A CRLF-converted marker is not removed by `flea --default off`, so do not offer that recovery loop.
+        crlf = route_a.replace("\n", "\r\n").encode("utf-8")
+        desktop.write_bytes(crlf)
+        crlf_res = self.install("--stable")
+        self.assertIn(f"left {desktop} in place, Flea did not write it", crlf_res.stderr)
+        self.assertNotIn("run `flea --default off`", crlf_res.stderr)
+        self.assertEqual(desktop.read_bytes(), crlf)
+        manifest = json.loads((self.data / "desktop-files.json").read_text(encoding="utf-8"))
+        self.assertNotIn("applications/com.thisisgm.flea.desktop", manifest)
+
+        # A symlink to a marked override is still rejected as foreign (never followed).
+        backed = self.temp / "marked-target.desktop"
+        backed.write_text(route_a, encoding="utf-8")
+        desktop.unlink()
+        desktop.symlink_to(backed)
+        sym_res = self.install("--stable")
+        self.assertIn(f"left {desktop} in place, Flea did not write it", sym_res.stderr)
+        self.assertNotIn("run `flea --default off`", sym_res.stderr)
+        self.assertTrue(desktop.is_symlink())
+        desktop.unlink()
+
+        # Uninstall leaves a plain foreign desktop intact with the standard diagnostic.
+        foreign = "[Desktop Entry]\nName=Mine\nExec=flea --gui %u\nIcon=custom\n"
+        desktop.write_text(foreign, encoding="utf-8")
+        for_res = self.install("--stable")
+        self.assertIn(f"left {desktop} in place, Flea did not write it", for_res.stderr)
+        self.assertEqual(desktop.read_text(encoding="utf-8"), foreign)
+
     def test_unicode_line_separators_controls_and_utf8_byte_cap_match_rust(self):
         icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
         for label, bad_icon in [
