@@ -2,8 +2,6 @@ use crate::backend::regfile::open_if_regular_with_meta;
 use crate::claims::shown_path;
 use crate::error::io_message;
 use crate::userfile::{remove_file_versioned, replace_file_versioned, FileVersion, VersionError};
-use flea::omarchydock::{dock_id, is_default_file_manager};
-use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
@@ -11,63 +9,23 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[path = "omarchydock_record_fmt.rs"]
+mod fmt;
+
+#[cfg(test)]
+pub(super) use fmt::NO_LEGACY_ICON;
+pub(super) use fmt::{pins_digest, reconcile_record, DockRecord, Reconciled, MARK};
+
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
-pub(super) const MARK: &str = "# Written by `flea --default`; `flea --default off` removes it.";
-const PENDING_COPIN: &str = "pending-copin";
 pub(super) const RECORD: &str = "default-dock.txt";
 const RECORD_MAX: u64 = 1024;
 const RECORD_MODE: u32 = 0o644;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum DockRecord {
-    Confirmed(String),
-    PendingCoPin {
-        replaced: String,
-        previous: Option<String>,
-        expected_hash: String,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct LoadedRecord {
     pub(super) record: DockRecord,
     pub(super) version: FileVersion,
-}
-
-pub(super) enum Reconciled<'a> {
-    Confirmed(&'a str),
-    Fallback(Option<&'a str>),
-}
-
-pub(super) fn pins_digest(pins: &[String]) -> String {
-    let mut hasher = Sha256::new();
-    for pin in pins {
-        hasher.update(dock_id(pin).as_bytes());
-        hasher.update(b"\n");
-    }
-    format!("{:x}", hasher.finalize())
-}
-
-fn is_sha256_hex(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-pub(super) fn reconcile_record<'a>(record: &'a DockRecord, pins: &[String]) -> Reconciled<'a> {
-    match record {
-        DockRecord::Confirmed(id) => Reconciled::Confirmed(id.as_str()),
-        DockRecord::PendingCoPin {
-            replaced,
-            previous,
-            expected_hash,
-        } => {
-            if pins_digest(pins) == *expected_hash {
-                Reconciled::Confirmed(replaced.as_str())
-            } else {
-                Reconciled::Fallback(previous.as_deref())
-            }
-        }
-    }
 }
 
 fn version_from_meta(real_path: PathBuf, meta: &fs::Metadata) -> FileVersion {
@@ -86,35 +44,24 @@ fn version_from_meta(real_path: PathBuf, meta: &fs::Metadata) -> FileVersion {
 
 fn verify_record_version(path: &Path, expected: &FileVersion) -> Result<(), String> {
     let conflict = |reason: &str| format!("dock: could not replace {}: {reason}", shown_path(path));
-    let lmeta = fs::symlink_metadata(path).map_err(|e| {
+    let map_missing = |p: &Path, action: &str, e: io::Error| {
         if e.kind() == ErrorKind::NotFound {
             conflict("file was removed concurrently; left untouched")
         } else {
-            path_error(path, "read", &e)
+            path_error(p, action, &e)
         }
-    })?;
+    };
+    let lmeta = fs::symlink_metadata(path).map_err(|e| map_missing(path, "read", e))?;
     if !lmeta.is_file() {
         return Err(conflict(
             "path file type changed concurrently; left untouched",
         ));
     }
-    let real = fs::canonicalize(path).map_err(|e| {
-        if e.kind() == ErrorKind::NotFound {
-            conflict("file was removed concurrently; left untouched")
-        } else {
-            path_error(path, "resolved", &e)
-        }
-    })?;
+    let real = fs::canonicalize(path).map_err(|e| map_missing(path, "resolved", e))?;
     if real != expected.real_path {
         return Err(conflict("path target changed concurrently; left untouched"));
     }
-    let meta = fs::metadata(&real).map_err(|e| {
-        if e.kind() == ErrorKind::NotFound {
-            conflict("file was removed concurrently; left untouched")
-        } else {
-            path_error(&real, "read", &e)
-        }
-    })?;
+    let meta = fs::metadata(&real).map_err(|e| map_missing(&real, "read", e))?;
     if !meta.is_file()
         || version_from_meta(real.clone(), &lmeta) != *expected
         || version_from_meta(real, &meta) != *expected
@@ -127,20 +74,15 @@ fn verify_record_version(path: &Path, expected: &FileVersion) -> Result<(), Stri
 }
 
 pub(super) fn capture_version(path: &Path, meta: &fs::Metadata) -> Result<FileVersion, String> {
+    let replaced = || format!("dock: {} was replaced while reading", shown_path(path));
     let real_path = fs::canonicalize(path).map_err(|e| path_error(path, "read", &e))?;
     let lmeta = fs::symlink_metadata(path).map_err(|e| path_error(path, "read", &e))?;
-    if !lmeta.is_file() || lmeta.dev() != meta.dev() || lmeta.ino() != meta.ino() {
-        return Err(format!(
-            "dock: {} was replaced while reading",
-            shown_path(path)
-        ));
-    }
     let real_meta = fs::metadata(&real_path).map_err(|e| path_error(path, "read", &e))?;
-    if real_meta.dev() != meta.dev() || real_meta.ino() != meta.ino() {
-        return Err(format!(
-            "dock: {} was replaced while reading",
-            shown_path(path)
-        ));
+    if !lmeta.is_file()
+        || (lmeta.dev(), lmeta.ino()) != (meta.dev(), meta.ino())
+        || (real_meta.dev(), real_meta.ino()) != (meta.dev(), meta.ino())
+    {
+        return Err(replaced());
     }
     Ok(version_from_meta(real_path, meta))
 }
@@ -168,62 +110,31 @@ pub(super) fn read_record(path: &Path) -> Result<Option<LoadedRecord>, String> {
             shown_path(path)
         ));
     }
-    let invalid = || {
-        format!(
-            "dock: {} does not contain a valid replaced file manager ID",
-            shown_path(path)
-        )
-    };
-    let mut lines = text.split_terminator('\n');
-    if lines.next() != Some(MARK) {
-        return Err(format!(
-            "dock: {} was not written by flea --default",
-            shown_path(path)
-        ));
-    }
-    let Some(id) = lines.next().filter(|id| is_default_file_manager(id)) else {
-        return Err(invalid());
-    };
-    let record = match (lines.next(), lines.next()) {
-        (None, _) => DockRecord::Confirmed(id.to_string()),
-        (Some(line), None) => match line.strip_prefix("pending-copin ") {
-            Some(rest) => {
-                let mut parts = rest.split(' ');
-                let Some(hash) = parts.next().filter(|h| is_sha256_hex(h)) else {
-                    return Err(invalid());
-                };
-                let previous = match (parts.next(), parts.next()) {
-                    (None, _) => None,
-                    (Some(prev), None) if is_default_file_manager(prev) => Some(prev.to_string()),
-                    _ => return Err(invalid()),
-                };
-                DockRecord::PendingCoPin {
-                    replaced: id.to_string(),
-                    previous,
-                    expected_hash: hash.to_string(),
-                }
-            }
-            None => return Err(invalid()),
-        },
-        _ => return Err(invalid()),
-    };
+    let record = fmt::parse_record(path, &text)?;
     let version = capture_version(path, &meta)?;
     Ok(Some(LoadedRecord { record, version }))
 }
 
-fn format_record(record: &DockRecord) -> String {
-    match record {
-        DockRecord::Confirmed(id) => format!("{MARK}\n{id}\n"),
-        DockRecord::PendingCoPin {
-            replaced,
-            previous: None,
-            expected_hash,
-        } => format!("{MARK}\n{replaced}\n{PENDING_COPIN} {expected_hash}\n"),
-        DockRecord::PendingCoPin {
-            replaced,
-            previous: Some(prev),
-            expected_hash,
-        } => format!("{MARK}\n{replaced}\n{PENDING_COPIN} {expected_hash} {prev}\n"),
+pub(super) fn settle_record(path: &Path, pins: &[String]) -> Result<Option<String>, String> {
+    let Some(existing) = read_record(path)? else {
+        return Ok(None);
+    };
+    match &existing.record {
+        DockRecord::Confirmed { .. } => Ok(existing.record.legacy_id().map(str::to_owned)),
+        DockRecord::PendingCoPin { .. } => match reconcile_record(&existing.record, pins) {
+            Reconciled::Confirmed(id, _) | Reconciled::Fallback(Some(id)) => {
+                store_record(
+                    path,
+                    &DockRecord::confirmed(id.to_owned(), false),
+                    Some(&existing),
+                )?;
+                Ok(None)
+            }
+            Reconciled::Fallback(None) => {
+                remove_record(path, &existing.version)?;
+                Ok(None)
+            }
+        },
     }
 }
 
@@ -239,16 +150,12 @@ impl Drop for TempFile {
 
 #[cfg(test)]
 type AfterCreateHook = Box<dyn FnMut(&Path)>;
-
 #[cfg(test)]
 thread_local! {
-    static AFTER_CREATE_PUBLISH: std::cell::RefCell<Option<AfterCreateHook>> =
-        const { std::cell::RefCell::new(None) };
+    static AFTER_CREATE_PUBLISH: std::cell::RefCell<Option<AfterCreateHook>> = const { std::cell::RefCell::new(None) };
 }
-
 #[cfg(test)]
 pub(super) struct AfterCreatePublishGuard(Option<AfterCreateHook>);
-
 #[cfg(test)]
 impl Drop for AfterCreatePublishGuard {
     fn drop(&mut self) {
@@ -256,19 +163,16 @@ impl Drop for AfterCreatePublishGuard {
         AFTER_CREATE_PUBLISH.with(|slot| *slot.borrow_mut() = prev);
     }
 }
-
 #[cfg(test)]
 pub(super) fn on_after_create_publish(
     hook: impl FnMut(&Path) + 'static,
 ) -> AfterCreatePublishGuard {
-    let prev = AFTER_CREATE_PUBLISH.with(|slot| slot.borrow_mut().replace(Box::new(hook)));
-    AfterCreatePublishGuard(prev)
+    AfterCreatePublishGuard(AFTER_CREATE_PUBLISH.with(|s| s.borrow_mut().replace(Box::new(hook))))
 }
-
 #[cfg(test)]
 fn run_after_create_publish(path: &Path) {
-    AFTER_CREATE_PUBLISH.with(|slot| {
-        if let Some(hook) = slot.borrow_mut().as_mut() {
+    AFTER_CREATE_PUBLISH.with(|s| {
+        if let Some(hook) = s.borrow_mut().as_mut() {
             hook(path);
         }
     });
@@ -358,7 +262,7 @@ pub(super) fn store_record(
         verify_record_version(path, &prev.version)?;
         return Ok(prev.clone());
     }
-    let text = format_record(next);
+    let text = fmt::format_record(next);
     let version = match previous {
         Some(prev) => {
             replace_file_versioned(path, &prev.version, &text, None).map_err(|err| match err {

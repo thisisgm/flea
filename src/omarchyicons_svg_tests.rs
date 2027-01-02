@@ -1,8 +1,7 @@
 use super::*;
 
-// foreground and the eleven icon roles Omarchy 4.6 gives a template, for one dark and one light theme.
-const DARK: [(&str, &str); 12] = [
-    ("foreground", "#a9b1d6"),
+// The icon roles Omarchy 4.6 gives a template, for dark, light, and monochrome themes.
+const DARK: [(&str, &str); 11] = [
     ("icon_main", "#7aa2f7"),
     ("icon_main_end", "#9ab8f9"),
     ("icon_mark", "#bb9af7"),
@@ -15,8 +14,7 @@ const DARK: [(&str, &str); 12] = [
     ("icon_red", "#f7768e"),
     ("icon_orange", "#ff9e64"),
 ];
-const LIGHT: [(&str, &str); 12] = [
-    ("foreground", "#4c4f69"),
+const LIGHT: [(&str, &str); 11] = [
     ("icon_main", "#1e66f5"),
     ("icon_main_end", "#1a56cf"),
     ("icon_mark", "#8839ef"),
@@ -28,6 +26,19 @@ const LIGHT: [(&str, &str); 12] = [
     ("icon_contrast", "#ffffff"),
     ("icon_red", "#d20f39"),
     ("icon_orange", "#fe640b"),
+];
+const MONO: [(&str, &str); 11] = [
+    ("icon_main", "#d4d4d4"),
+    ("icon_main_end", "#a3a3a3"),
+    ("icon_mark", "#e5e5e5"),
+    ("icon_paper", "#f5f5f5"),
+    ("icon_body", "#121212"),
+    ("icon_edge", "#333333"),
+    ("icon_ink", "#737373"),
+    ("icon_shadow", "#080808"),
+    ("icon_contrast", "#080808"),
+    ("icon_red", "#d4d4d4"),
+    ("icon_orange", "#a3a3a3"),
 ];
 
 fn fill(template: &str, palette: &[(&str, &str)]) -> String {
@@ -75,47 +86,68 @@ fn mark(svg: &str) -> &str {
 }
 
 #[test]
-fn every_template_renders_in_a_dark_and_a_light_theme() {
+fn every_template_renders_cleanly_across_dark_light_and_monochrome_themes() {
     for (set, file, template) in TEMPLATES {
-        for palette in [DARK, LIGHT] {
-            let label = format!("{set}/{file} on {}", palette[5].1);
+        for palette in [DARK, LIGHT, MONO] {
+            let label = format!("{set}/{file} on {}", palette[4].1);
             let rendered = fill(template, &palette);
             assert!(
                 !rendered.contains("{{") && !rendered.contains("}}"),
                 "{label}: {rendered}"
             );
             assert_well_formed_svg(&label, &rendered);
-            let ink = format!("<path fill=\"{}\"", palette[0].1);
-            assert_eq!(
-                rendered.matches(&ink).count(),
-                1,
-                "{label} inks the mark once"
-            );
-            let group = format!("<g fill=\"{}\">", palette[1].1);
-            let at = rendered.find(&group).expect("the accent fallback group");
-            assert!(
-                rendered[at..].contains(&ink),
-                "{label} keeps the mark in the fallback group"
-            );
+            if set == "papercraft" {
+                assert!(
+                    rendered.contains("<linearGradient id=\"main\"")
+                        && rendered.contains(&format!("stop-color=\"{}\"", palette[0].1))
+                        && rendered.contains(&format!("stop-color=\"{}\"", palette[1].1))
+                        && rendered.contains("fill=\"url(#main)\""),
+                    "{label} missing papercraft main gradient"
+                );
+                if file == ICON_FILE {
+                    assert!(
+                        rendered.contains(&format!("fill=\"{}\"", palette[7].1)),
+                        "{label} missing papercraft hard shadow"
+                    );
+                }
+            } else {
+                assert!(
+                    rendered.contains("shape-rendering=\"crispEdges\"")
+                        && rendered.contains(&format!("fill=\"{}\"", palette[0].1)),
+                    "{label} missing crisp arcade main fill"
+                );
+            }
         }
     }
 }
 
 #[test]
-fn the_tile_takes_its_colors_from_the_theme_and_the_logo_has_none() {
+fn templates_are_bare_oem_marks_without_tile_boxes_or_qtsvg_hazards() {
     for (set, file, template) in TEMPLATES {
-        let tile = file == ICON_FILE;
+        let is_papercraft = set == "papercraft";
+        let is_papercraft_icon = is_papercraft && file == ICON_FILE;
         for (token, wanted) in [
-            ("{{ icon_body }}", tile),
-            ("{{ icon_edge }}", tile),
-            ("{{ icon_shadow }}", tile && set == "papercraft"),
+            ("{{ icon_main }}", true),
+            ("{{ icon_main_end }}", is_papercraft),
+            ("{{ icon_shadow }}", is_papercraft_icon),
+            ("{{ icon_body }}", false),
+            ("{{ icon_edge }}", false),
+            ("{{ foreground }}", false),
         ] {
             assert_eq!(template.contains(token), wanted, "{set}/{file} {token}");
         }
-        assert!(
-            !template.contains("fill=\"#"),
-            "{set}/{file} holds a fixed color"
-        );
+        for forbidden in [
+            "fill=\"#",
+            "stroke=\"#",
+            "stop-color=\"#",
+            "<clipPath",
+            "<filter",
+        ] {
+            assert!(
+                !template.contains(forbidden),
+                "{set}/{file} contains forbidden {forbidden}"
+            );
+        }
     }
 }
 

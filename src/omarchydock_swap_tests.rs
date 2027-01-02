@@ -127,7 +127,7 @@ fn co_pinned_folio_and_flea_swaps_deduplicates_idempotent_and_undoes() {
         "dock: com.thisisgm.flea pinned in place of folio"
     );
     assert_eq!(dock.pins(), "com.thisisgm.flea\nchrome\n");
-    let expected_record = format!("{MARK}\nfolio\n");
+    let expected_record = format!("{MARK}\nfolio\n{NO_LEGACY_ICON}\n");
     assert_eq!(fs::read_to_string(dock.record()).unwrap(), expected_record);
     assert_eq!(dock.calls().matches("write\n").count(), 1);
 
@@ -160,7 +160,7 @@ fn co_pinned_flea_before_folio_places_flea_once_in_folder_slot() {
     assert_eq!(dock.pins(), "chrome\ncom.thisisgm.flea\n");
     assert_eq!(
         fs::read_to_string(dock.record()).unwrap(),
-        format!("{MARK}\nfolio\n")
+        format!("{MARK}\nfolio\n{NO_LEGACY_ICON}\n")
     );
     dock.release().unwrap();
     assert_eq!(dock.pins(), "chrome\nfolio\n");
@@ -177,7 +177,7 @@ fn folio_and_nautilus_are_both_removed_leaving_one_flea_in_slot_zero() {
     assert_eq!(dock.pins(), "com.thisisgm.flea\nchrome\n");
     assert_eq!(
         fs::read_to_string(dock.record()).unwrap(),
-        format!("{MARK}\nfolio\n")
+        format!("{MARK}\nfolio\n{NO_LEGACY_ICON}\n")
     );
     assert_eq!(dock.claim().unwrap(), ALREADY_PINNED);
     dock.release().unwrap();
@@ -268,7 +268,7 @@ fn co_pinned_unconfirmed_timeouts_handle_no_write_and_write_with_and_without_pri
     assert_eq!(dock.pins(), "folio\nchrome\n");
     assert!(!dock.record().exists());
 
-    // 3a. Prior record + no-write timeout: failed retry restores the prior record verbatim.
+    // 3a. Prior record + no-write timeout: failed retry restores the prior ID with legacy-icon=none.
     let dock = SwapDock::new("folio\nchrome\ncom.thisisgm.flea\n");
     dock.seed_record(&previous);
     dock.root.file("stall-before-write", "");
@@ -278,7 +278,10 @@ fn co_pinned_unconfirmed_timeouts_handle_no_write_and_write_with_and_without_pri
     fs::remove_file(dock.root.join("stall-before-write")).unwrap();
     dock.root.file("fail-write", "");
     assert!(dock.claim().is_err());
-    assert_eq!(fs::read_to_string(dock.record()).unwrap(), previous);
+    assert_eq!(
+        fs::read_to_string(dock.record()).unwrap(),
+        format!("{MARK}\norg.gnome.Nautilus\n{NO_LEGACY_ICON}\n")
+    );
 
     // 3b. Prior record + no-write timeout: later release restores prior Nautilus, not deleting Flea for folio.
     let dock = SwapDock::new("folio\nchrome\ncom.thisisgm.flea\n");

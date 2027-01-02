@@ -59,7 +59,10 @@ fn drop_only_folio_with_timeout_or_failed_readback_never_claims_personal_pin() {
             .file("pins", "org.gnome.Nautilus\nchrome\ncom.thisisgm.flea\n");
         dock.root.file("fail-write", "");
         assert!(dock.claim().is_err());
-        assert_eq!(fs::read_to_string(dock.record()).unwrap(), previous);
+        assert_eq!(
+            fs::read_to_string(dock.record()).unwrap(),
+            format!("{MARK}\norg.gnome.Nautilus\n{NO_LEGACY_ICON}\n")
+        );
     }
 }
 
@@ -271,8 +274,8 @@ fn no_default_retry_reconciles_mismatch_pending_record_before_later_reorder_and_
     assert_eq!(dock.claim().unwrap(), ALREADY_PINNED);
     assert_eq!(
         fs::read_to_string(dock.record()).unwrap(),
-        previous,
-        "mismatch retry must restore prior Confirmed(org.gnome.Nautilus) record"
+        format!("{MARK}\norg.gnome.Nautilus\n{NO_LEGACY_ICON}\n"),
+        "mismatch retry must restore prior Confirmed(org.gnome.Nautilus) without legacy icon authority"
     );
 
     dock.root.file("pins", "com.thisisgm.flea\nchrome\n");
@@ -299,7 +302,7 @@ fn no_default_retry_reconciles_mismatch_pending_record_before_later_reorder_and_
 #[test]
 fn no_default_retry_promotes_exact_landed_pending_record_before_later_append_and_off() {
     let previous = format!("{MARK}\norg.gnome.Nautilus\n");
-    let confirmed_folio = format!("{MARK}\nfolio\n");
+    let confirmed_folio = format!("{MARK}\nfolio\n{NO_LEGACY_ICON}\n");
     let budget = Duration::from_millis(600);
 
     for with_prior in [false, true] {

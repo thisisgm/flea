@@ -5,16 +5,12 @@ use crate::defaults::DESKTOP_ID;
 use crate::jsondoc;
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
 use crate::userfile::{
-    create_file_versioned, data_home, remove_file_versioned, replace_file_versioned, FileVersion,
-    VersionError,
+    data_home, remove_file_versioned, replace_file_versioned, FileVersion, VersionError,
 };
-use flea::omarchydock::dock_id;
-use fmt::{
-    apply_route_a as fmt_route_a, apply_route_b as fmt_route_b, desktop_entry_icon as parse_icon,
-    has_leading_mark, strip_route_b, DEFAULT_ICON,
-};
+use flea::omarchydock::{dock_id, is_default_file_manager};
+use fmt::{desktop_entry_icon, has_leading_mark, strip_route_a, strip_route_b};
 #[cfg(test)]
-pub(super) use fmt::{apply_route_a, apply_route_b, desktop_entry_icon, is_valid_icon, ICON_MARK};
+pub(super) use fmt::{is_valid_icon, ICON_MARK};
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -27,9 +23,10 @@ use std::time::Instant;
 mod fmt;
 
 const DESKTOP_REL: &str = "applications/com.thisisgm.flea.desktop";
+const PACKAGED_DESKTOP: &str = include_str!("../packaging/com.thisisgm.flea.desktop");
 pub(super) const DESKTOP_BASE_MAX: u64 = 64 * 1024;
 const DESKTOP_MARKED_MAX: u64 = DESKTOP_BASE_MAX + 512;
-const MANIFEST_MAX: u64 = 64 * 1024;
+const MANIFEST_MAX: u64 = 256 * 1024;
 
 #[derive(Clone, Debug)]
 pub(super) struct IconSite {
@@ -59,18 +56,18 @@ impl IconSite {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum IconClaim {
-    Applied(String),
-    Unchanged,
-    Skipped,
-    Foreign(PathBuf),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum IconRelease {
     Removed,
     Restored,
     None,
+}
+
+enum ReadRegular {
+    Missing,
+    NotRegular,
+    TooLarge,
+    InvalidUtf8,
+    Regular(String, fs::Metadata),
 }
 
 enum LoadedRegular {
@@ -93,6 +90,10 @@ fn system_data_dirs_from(raw: Option<OsString>) -> Vec<PathBuf> {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
+}
+
+fn is_missing_err(e: &std::io::Error) -> bool {
+    e.kind() == ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENOTDIR)
 }
 
 fn lock_data_dir_before(
@@ -123,18 +124,6 @@ fn lock_data_dir_before(
     Ok(Some(file))
 }
 
-enum ReadRegular {
-    Missing,
-    NotRegular,
-    TooLarge(fs::Metadata),
-    InvalidUtf8,
-    Regular(String, fs::Metadata),
-}
-
-fn is_missing_err(e: &std::io::Error) -> bool {
-    e.kind() == ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENOTDIR)
-}
-
 fn read_regular_with_meta(path: &Path, limit: u64, follow: bool) -> Result<ReadRegular, String> {
     let stat = if follow {
         fs::metadata(path)
@@ -158,7 +147,7 @@ fn read_regular_with_meta(path: &Path, limit: u64, follow: bool) -> Result<ReadR
         Err(e) => return Err(path_error(path, "read", &e)),
     };
     if meta.len() > limit {
-        return Ok(ReadRegular::TooLarge(meta));
+        return Ok(ReadRegular::TooLarge);
     }
     let mut buf = Vec::with_capacity(meta.len() as usize);
     let read = file
@@ -166,7 +155,7 @@ fn read_regular_with_meta(path: &Path, limit: u64, follow: bool) -> Result<ReadR
         .read_to_end(&mut buf)
         .map_err(|e| path_error(path, "read", &e))?;
     if read as u64 > limit {
-        return Ok(ReadRegular::TooLarge(meta));
+        return Ok(ReadRegular::TooLarge);
     }
     match String::from_utf8(buf) {
         Ok(text) => Ok(ReadRegular::Regular(text, meta)),
@@ -177,7 +166,7 @@ fn read_regular_with_meta(path: &Path, limit: u64, follow: bool) -> Result<ReadR
 fn load_target_regular(path: &Path) -> Result<LoadedRegular, String> {
     match read_regular_with_meta(path, DESKTOP_MARKED_MAX, false)? {
         ReadRegular::Missing => Ok(LoadedRegular::Missing),
-        ReadRegular::NotRegular | ReadRegular::TooLarge(_) | ReadRegular::InvalidUtf8 => {
+        ReadRegular::NotRegular | ReadRegular::TooLarge | ReadRegular::InvalidUtf8 => {
             Ok(LoadedRegular::Foreign)
         }
         ReadRegular::Regular(text, meta) => {
@@ -187,39 +176,50 @@ fn load_target_regular(path: &Path) -> Result<LoadedRegular, String> {
     }
 }
 
-fn manifest_desktop_digest(site: &IconSite) -> Option<String> {
+fn manifest_desktop_digest(site: &IconSite) -> Result<Option<String>, String> {
     let ReadRegular::Regular(text, _) =
-        read_regular_with_meta(&site.manifest_path(), MANIFEST_MAX, false).ok()?
+        read_regular_with_meta(&site.manifest_path(), MANIFEST_MAX, false)?
     else {
-        return None;
+        return Ok(None);
     };
-    let doc = jsondoc::parse(&text).ok()?;
-    let digest = doc.get(DESKTOP_REL)?.as_str()?;
-    (digest.len() == 64
+    let Ok(doc) = jsondoc::parse(&text) else {
+        return Ok(None);
+    };
+    let Some(digest) = doc.get(DESKTOP_REL).and_then(|v| v.as_str()) else {
+        return Ok(None);
+    };
+    Ok((digest.len() == 64
         && digest
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
-    .then(|| digest.to_string())
+    .then(|| digest.to_string()))
 }
 
-pub(super) fn resolve_replaced_icon(site: &IconSite, replaced: &str) -> String {
+fn resolve_replaced_icon(site: &IconSite, replaced: &str) -> Option<String> {
     let id = dock_id(replaced);
+    if !is_default_file_manager(id) {
+        return None;
+    }
     let rel = format!("applications/{id}.desktop");
     for dir in std::iter::once(&site.data_home).chain(&site.system_data_dirs) {
-        let candidate = dir.join(&rel);
-        match read_regular_with_meta(&candidate, DESKTOP_BASE_MAX, true) {
+        match read_regular_with_meta(&dir.join(&rel), DESKTOP_BASE_MAX, true) {
             Ok(ReadRegular::Missing) => continue,
             Ok(ReadRegular::Regular(text, _)) => {
-                return parse_icon(&text).unwrap_or(id).to_string();
+                return Some(desktop_entry_icon(&text).unwrap_or(id).to_string());
             }
-            Ok(ReadRegular::NotRegular | ReadRegular::TooLarge(_) | ReadRegular::InvalidUtf8)
-            | Err(_) => return id.to_string(),
+            _ => return Some(id.to_string()),
         }
     }
-    id.to_string()
+    Some(id.to_string())
 }
 
-fn read_packaged_flea_desktop(site: &IconSite, target: &Path) -> Result<Option<String>, String> {
+fn matches_packaged_base(site: &IconSite, target: &Path, restored: &str) -> Result<bool, String> {
+    if restored.len() as u64 > DESKTOP_BASE_MAX {
+        return Ok(false);
+    }
+    if restored == PACKAGED_DESKTOP {
+        return Ok(true);
+    }
     let target_id = fs::symlink_metadata(target)
         .ok()
         .map(|m| (m.dev(), m.ino()));
@@ -228,32 +228,19 @@ fn read_packaged_flea_desktop(site: &IconSite, target: &Path) -> Result<Option<S
         if candidate == target {
             continue;
         }
-        match read_regular_with_meta(&candidate, DESKTOP_MARKED_MAX, true)? {
-            ReadRegular::Regular(text, meta)
-                if target_id == Some((meta.dev(), meta.ino())) || has_leading_mark(&text) =>
-            {
+        if let Ok(ReadRegular::Regular(text, meta)) =
+            read_regular_with_meta(&candidate, DESKTOP_BASE_MAX, true)
+        {
+            if target_id == Some((meta.dev(), meta.ino())) || has_leading_mark(&text) {
                 continue;
             }
-            ReadRegular::Regular(text, _) if text.len() as u64 <= DESKTOP_BASE_MAX => {
-                return Ok(Some(text));
+            if text == restored {
+                return Ok(true);
             }
-            ReadRegular::TooLarge(meta) if target_id == Some((meta.dev(), meta.ino())) => continue,
-            ReadRegular::Regular(_, _) | ReadRegular::TooLarge(_) => {
-                return Err(format!(
-                    "dock: {} could not be read: larger than {DESKTOP_BASE_MAX} bytes",
-                    shown_path(&candidate)
-                ));
-            }
-            ReadRegular::InvalidUtf8 => {
-                return Err(format!(
-                    "dock: {} could not be read: not valid UTF-8",
-                    shown_path(&candidate)
-                ));
-            }
-            ReadRegular::Missing | ReadRegular::NotRegular => {}
         }
     }
-    Ok(None)
+    Ok(manifest_desktop_digest(site)?
+        .is_some_and(|expected| sha256_hex(restored.as_bytes()) == expected))
 }
 
 fn map_version_err(path: &Path, action: &str, err: VersionError) -> String {
@@ -265,91 +252,26 @@ fn map_version_err(path: &Path, action: &str, err: VersionError) -> String {
     }
 }
 
-fn route_a_want(site: &IconSite, target: &Path, icon: &str) -> Result<Option<String>, String> {
-    let Some(packaged) = read_packaged_flea_desktop(site, target)? else {
-        return Ok(None);
-    };
-    let Some(want) = fmt_route_a(&packaged, icon) else {
-        return Err(format!(
-            "dock: packaged {DESKTOP_ID} does not contain Icon={DEFAULT_ICON}"
-        ));
-    };
-    if want.len() as u64 > DESKTOP_MARKED_MAX {
-        return Err(format!(
-            "dock: {} would exceed {DESKTOP_MARKED_MAX} bytes",
-            shown_path(target)
-        ));
-    }
-    Ok(Some(want))
-}
-
-pub(super) fn apply_icon_override(
-    site: &IconSite,
-    replaced: &str,
-    deadline: Instant,
-    state_lock_id: Option<(u64, u64)>,
-) -> Result<IconClaim, String> {
-    let target = site.target_desktop();
-    let icon = resolve_replaced_icon(site, replaced);
-    let _data_lock = lock_data_dir_before(&site.data_dir(), deadline, state_lock_id)?;
-    match load_target_regular(&target)? {
-        LoadedRegular::Missing => {
-            let Some(want) = route_a_want(site, &target, &icon)? else {
-                return Ok(IconClaim::Skipped);
-            };
-            create_file_versioned(&target, &want)
-                .map_err(|e| map_version_err(&target, "create", e))?;
-            Ok(IconClaim::Applied(icon))
-        }
-        LoadedRegular::Foreign => Ok(IconClaim::Foreign(target)),
-        LoadedRegular::Regular(text, version) if has_leading_mark(&text) => {
-            let Some(want) = route_a_want(site, &target, &icon)? else {
-                return Ok(IconClaim::Skipped);
-            };
-            if want == text {
-                return Ok(IconClaim::Unchanged);
-            }
-            replace_file_versioned(&target, &version, &want, None)
-                .map_err(|e| map_version_err(&target, "replace", e))?;
-            Ok(IconClaim::Applied(icon))
-        }
-        LoadedRegular::Regular(text, version) => {
-            let Some(expected) = manifest_desktop_digest(site) else {
-                return Ok(IconClaim::Foreign(target));
-            };
-            let stripped = strip_route_b(&text);
-            let base = match &stripped {
-                Some((restored, _)) => restored.as_str(),
-                None => text.as_str(),
-            };
-            if base.len() as u64 > DESKTOP_BASE_MAX || sha256_hex(base.as_bytes()) != expected {
-                return Ok(IconClaim::Foreign(target));
-            }
-            let Some(want) =
-                fmt_route_b(base, &icon).filter(|s| s.len() as u64 <= DESKTOP_MARKED_MAX)
-            else {
-                return Ok(IconClaim::Foreign(target));
-            };
-            if want == text {
-                return Ok(IconClaim::Unchanged);
-            }
-            replace_file_versioned(&target, &version, &want, None)
-                .map_err(|e| map_version_err(&target, "replace", e))?;
-            Ok(IconClaim::Applied(icon))
-        }
-    }
-}
-
 pub(super) fn release_icon_override(
     site: &IconSite,
+    replaced: Option<&str>,
     deadline: Instant,
     state_lock_id: Option<(u64, u64)>,
 ) -> Result<IconRelease, String> {
+    let Some(expected_icon) = replaced.and_then(|id| resolve_replaced_icon(site, id)) else {
+        return Ok(IconRelease::None);
+    };
     let target = site.target_desktop();
     let _data_lock = lock_data_dir_before(&site.data_dir(), deadline, state_lock_id)?;
     match load_target_regular(&target)? {
         LoadedRegular::Missing | LoadedRegular::Foreign => Ok(IconRelease::None),
         LoadedRegular::Regular(text, version) if has_leading_mark(&text) => {
+            let Some((restored, icon)) = strip_route_a(&text) else {
+                return Ok(IconRelease::None);
+            };
+            if icon != expected_icon || !matches_packaged_base(site, &target, &restored)? {
+                return Ok(IconRelease::None);
+            }
             remove_file_versioned(&target, &version)
                 .map_err(|e| map_version_err(&target, "remove", e))?;
             if let Some(dir) = target.parent()
@@ -360,9 +282,16 @@ pub(super) fn release_icon_override(
             Ok(IconRelease::Removed)
         }
         LoadedRegular::Regular(text, version) => {
-            let Some((restored, _)) = strip_route_b(&text) else {
+            let Some((restored, icon)) = strip_route_b(&text) else {
                 return Ok(IconRelease::None);
             };
+            if restored.len() as u64 > DESKTOP_BASE_MAX
+                || icon != expected_icon
+                || !manifest_desktop_digest(site)?
+                    .is_some_and(|expected| sha256_hex(restored.as_bytes()) == expected)
+            {
+                return Ok(IconRelease::None);
+            }
             replace_file_versioned(&target, &version, &restored, None)
                 .map_err(|e| map_version_err(&target, "replace", e))?;
             Ok(IconRelease::Restored)
@@ -370,23 +299,10 @@ pub(super) fn release_icon_override(
     }
 }
 
-pub(super) fn format_claim_status(base: String, claim: IconClaim) -> String {
-    match claim {
-        IconClaim::Applied(icon) => format!("{base} (icon: {icon})"),
-        IconClaim::Unchanged | IconClaim::Skipped => base,
-        IconClaim::Foreign(path) => format!(
-            "{base}; left {} alone, Flea did not write it",
-            shown_path(&path)
-        ),
-    }
-}
-
-pub(super) fn format_release_status(base: String, release: IconRelease, no_record: bool) -> String {
-    match (release, no_record) {
-        (IconRelease::None, _) => base,
-        (IconRelease::Removed, true) => "dock: removed desktop icon override".to_string(),
-        (IconRelease::Restored, true) => "dock: restored desktop icon".to_string(),
-        (IconRelease::Removed, false) => format!("{base}; removed desktop icon override"),
-        (IconRelease::Restored, false) => format!("{base}; restored desktop icon"),
+pub(super) fn format_release_status(base: String, release: IconRelease) -> String {
+    match release {
+        IconRelease::None => base,
+        IconRelease::Removed => format!("{base}; removed desktop icon override"),
+        IconRelease::Restored => format!("{base}; restored desktop icon"),
     }
 }

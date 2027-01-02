@@ -1,7 +1,10 @@
 // The marker files beside the icon record, whether they are inside the home, and the icon set Omarchy draws now.
+use super::plan::Applied;
+use super::shadow::ReconcileSummary;
 use super::store::{icon_err, StatePath};
-use super::FILE_MODE;
+use super::{ALREADY_INSTALLED, FILE_MODE, OMARCHY_SHIPS, SETS};
 use crate::userfile::read_text;
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -86,5 +89,85 @@ pub(super) fn active_set(name: &Path) -> Option<String> {
         }
         Err(e) if e.kind() == ErrorKind::NotFound => Some(DEFAULT_SET.to_string()),
         Err(_) => None,
+    }
+}
+
+pub(super) fn format_claim(
+    applied: &Applied,
+    recorded: &BTreeMap<String, String>,
+    record: &BTreeMap<String, String>,
+    custom: usize,
+    shadow: ReconcileSummary,
+) -> String {
+    let (owned, retired) = (record.len(), applied.retired());
+    let left = format!("{custom} user template{}", plural(custom));
+    let gone = format!(
+        "removed {retired} template{} another Flea icon replaces",
+        plural(retired)
+    );
+    if record.is_empty() {
+        return match (retired, custom) {
+            (0, 0) => OMARCHY_SHIPS.to_string(),
+            (0, _) => format!("icons: left alone, {left} already present"),
+            _ => format!("icons: {gone}"),
+        };
+    }
+    let mut line = if !applied.changed() && shadow.linked == 0 && record == recorded {
+        if shadow.restored > 0 {
+            "icons: restored standalone icons".to_string()
+        } else {
+            ALREADY_INSTALLED.to_string()
+        }
+    } else {
+        let sets: Vec<&str> = SETS
+            .into_iter()
+            .filter(|set| record.keys().any(|rel| rel.starts_with(&format!("{set}/"))))
+            .collect();
+        let verb = if applied.written() > 0 {
+            "installed"
+        } else {
+            "synced"
+        };
+        format!(
+            "icons: {verb} {owned} template{} ({})",
+            plural(owned),
+            sets.join(", ")
+        )
+    };
+    if retired > 0 {
+        line.push_str(&format!(", {gone}"));
+    }
+    if custom > 0 {
+        line.push_str(&format!(", left {left} alone"));
+    }
+    line
+}
+
+pub(super) fn format_release_ok(removed: usize, custom: usize, helper_ran: bool) -> String {
+    let suffix = if helper_ran {
+        ""
+    } else {
+        " (omarchy-theme-set-icons is not installed)"
+    };
+    match (removed, custom) {
+        (0, 0) => format!("icons: cleared record, templates were already absent{suffix}"),
+        (0, c) => format!(
+            "icons: left {c} user-modified template{} alone{suffix}",
+            plural(c)
+        ),
+        (r, 0) => format!("icons: removed {r} template{}{suffix}", plural(r)),
+        (r, c) => format!(
+            "icons: removed {r} template{}, left {c} user-modified template{} alone{suffix}",
+            plural(r),
+            plural(c)
+        ),
+    }
+}
+
+pub(super) fn plural(n: usize) -> &'static str {
+    if n == 1 {
+        ""
+    } else {
+        "s"
     }
 }

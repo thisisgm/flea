@@ -87,7 +87,7 @@ fn stock_dock_claim_repeat_and_release_keep_order_and_spaces() {
     assert_eq!(dock.pins(), claimed);
     assert!(dock.calls().ends_with("write\nread\n"));
     let record = dock.record();
-    let expected_record = format!("{MARK}\nfolio\n");
+    let expected_record = format!("{MARK}\nfolio\n{NO_LEGACY_ICON}\n");
     assert_eq!(fs::read_to_string(&record).unwrap(), expected_record);
 
     let before = fs::metadata(&record).unwrap().modified().unwrap();
@@ -120,7 +120,7 @@ fn nautilus_desktop_suffix_is_matched_and_recorded_exactly() {
     );
     assert_eq!(
         fs::read_to_string(dock.record()).unwrap(),
-        format!("{MARK}\norg.gnome.Nautilus.desktop\n")
+        format!("{MARK}\norg.gnome.Nautilus.desktop\n{NO_LEGACY_ICON}\n")
     );
     dock.release().unwrap();
     assert_eq!(dock.pins(), pins);
@@ -133,7 +133,7 @@ fn multiple_default_file_managers_are_replaced_by_one_flea_pin() {
     assert_eq!(dock.pins(), "com.thisisgm.flea\nGame Vibes\n");
     assert_eq!(
         fs::read_to_string(dock.record()).unwrap(),
-        format!("{MARK}\norg.gnome.Nautilus\n")
+        format!("{MARK}\norg.gnome.Nautilus\n{NO_LEGACY_ICON}\n")
     );
 }
 
@@ -301,7 +301,7 @@ fn a_failed_dock_write_reports_a_failed_record_restore() {
     assert_eq!(dock.pins(), STOCK);
     assert_eq!(
         fs::read_to_string(dock.dir().join("default-dock.txt.before-restore")).unwrap(),
-        format!("{MARK}\nfolio\n")
+        format!("{MARK}\nfolio\n{NO_LEGACY_ICON}\n")
     );
     assert!(
         error.starts_with("dock: omarchy-dock pinned could not finish (exit status: 24); could not restore undo record: "),
