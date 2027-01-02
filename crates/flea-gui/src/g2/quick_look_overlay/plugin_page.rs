@@ -102,6 +102,26 @@ impl QuickLook {
         self.plugin_turn_failure = None;
     }
 
+    pub(crate) fn clear_plugin_paging(&mut self) {
+        self.plugin_page = None;
+        self.plugin_bar_min = 0.;
+        self.clear_plugin_turn_failure();
+        if matches!(self.focused, Some(Hit::Strip(_))) {
+            self.focused = None;
+        }
+        if matches!(self.hovered, Some(Hit::Strip(_))) {
+            self.hovered = None;
+        }
+        if matches!(self.pressed, Some(Hit::Strip(_))) {
+            self.pressed = None;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_plugin_turn_failure(&self) -> bool {
+        self.plugin_turn_failure.is_some()
+    }
+
     pub(super) fn plugin_turn_notice(&self, look: &super::Look) -> Option<AnyElement> {
         (self.plugin_turn_failure.is_some() && self.expanded).then(|| {
             let message = self.i18n.tr("actions.preview.failed");

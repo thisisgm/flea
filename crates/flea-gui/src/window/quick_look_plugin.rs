@@ -26,6 +26,18 @@ impl Asks {
     pub(in crate::window::quick_look) fn stored(&self) -> bool {
         self.task.is_some()
     }
+
+    #[cfg(test)]
+    pub(in crate::window::quick_look) fn has_paging(&self) -> bool {
+        self.paging.is_some()
+    }
+
+    #[cfg(test)]
+    pub(in crate::window::quick_look) fn in_flight(&self) -> bool {
+        self.paging
+            .as_ref()
+            .is_some_and(|paging| paging.in_flight.is_some())
+    }
 }
 
 struct Paging {

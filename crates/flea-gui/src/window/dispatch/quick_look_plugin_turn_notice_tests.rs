@@ -243,3 +243,124 @@ fn quick_look_plugin_pages_expanded_turn_error_restarts_timer_on_second_failure(
     assert_eq!(scroll_y(&mut rig), 0.);
     rig.assert_focus(Hit::Strip(1));
 }
+
+#[gpui::test]
+fn quick_look_plugin_pages_backend_loss_clears_paging_and_restores_error_card_keys(
+    cx: &mut TestAppContext,
+) {
+    let mut rig = open_expanded_37(cx);
+    fail_page_two_text(&mut rig);
+    assert!(rig.cx.debug_bounds(NOTICE).is_some());
+    assert!(rig.shell.read_with(&rig.cx, |shell, cx| {
+        shell
+            .quick_look
+            .as_ref()
+            .is_some_and(|host| host.view.read(cx).has_plugin_turn_failure())
+    }));
+
+    // Start an in-flight page turn while paging and the turn failure notice are active.
+    rig.key("enter");
+    let in_flight = rig.ask(1, "/files/a.torrent");
+    assert!(rig.shell.read_with(&rig.cx, |shell, _| {
+        shell
+            .quick_look
+            .as_ref()
+            .is_some_and(|host| host.previewer_has_paging() && host.previewer_in_flight())
+    }));
+
+    rig.cx.update(|window, cx| {
+        rig.shell.update(cx, |shell, cx| {
+            shell.receive(
+                0,
+                BackendEvent::Failed(crate::backend::Failure {
+                    key: "window.backend_eof",
+                    detail: String::new(),
+                }),
+                window,
+                cx,
+            );
+        });
+    });
+    draw(&mut rig.cx);
+
+    assert!(matches!(
+        body(&rig.shell, &mut rig.cx),
+        Some(Body::CannotShow { error: true, .. })
+    ));
+    assert!(
+        rig.cx.debug_bounds(NOTICE).is_none(),
+        "quick_look_lost must clear the expanded turn failure notice"
+    );
+    assert!(
+        rig.cx.debug_bounds("pv1-counter").is_none(),
+        "quick_look_lost must clear the plugin pager counter"
+    );
+    assert!(
+        rig.shell.read_with(&rig.cx, |shell, cx| {
+            let host = shell.quick_look.as_ref().unwrap();
+            !host.previewer_has_paging()
+                && !host.previewer_in_flight()
+                && !host.view.read(cx).has_plugin_turn_failure()
+        }),
+        "quick_look_lost must clear host.previewer paging/in_flight and plugin_turn_failure"
+    );
+
+    // A late answer for the canceled page turn must not revive paging or overwrite the error card.
+    rig.answer(&in_flight, r#"{"op":"preview","text":"Stale","pages":3}"#);
+    assert!(matches!(
+        body(&rig.shell, &mut rig.cx),
+        Some(Body::CannotShow { error: true, .. })
+    ));
+    assert!(rig.shell.read_with(&rig.cx, |shell, _| {
+        let host = shell.quick_look.as_ref().unwrap();
+        !host.previewer_has_paging() && !host.previewer_in_flight()
+    }));
+
+    // Tab walks Open With and Close rather than trapping focus in undrawn pager controls.
+    rig.key("tab");
+    rig.assert_focus(Hit::OpenWith);
+    rig.key("tab");
+    rig.assert_focus(Hit::Close);
+
+    // Restore the pane listing while the error card remains open; Right/Left navigate files.
+    let mime = "application-x-bittorrent";
+    land(
+        &rig.shell,
+        &mut rig.cx,
+        "/files",
+        vec![file("a.torrent", mime), file("b.torrent", mime)],
+        2,
+    );
+    set_cursor(&rig.shell, &mut rig.cx, 0);
+
+    rig.key("right");
+    let cursor = |rig: &Rig| {
+        rig.shell.read_with(&rig.cx, |shell, _| {
+            shell.panes[0].as_ref().unwrap().pane.cursor
+        })
+    };
+    assert_eq!(
+        cursor(&rig),
+        1,
+        "Right must navigate to the neighboring file after quick_look_lost"
+    );
+    let next_file = rig.ask(0, "/files/b.torrent");
+    rig.answer(
+        &next_file,
+        r#"{"op":"preview","text":"Second file","pages":1}"#,
+    );
+    rig.assert_text("Second file");
+
+    rig.key("left");
+    assert_eq!(
+        cursor(&rig),
+        0,
+        "Left must navigate back to the previous file after quick_look_lost"
+    );
+    let prev_file = rig.ask(0, "/files/a.torrent");
+    rig.answer(
+        &prev_file,
+        r#"{"op":"preview","text":"First file","pages":1}"#,
+    );
+    rig.assert_text("First file");
+}

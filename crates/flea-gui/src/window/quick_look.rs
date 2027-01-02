@@ -108,6 +108,16 @@ impl Host {
     pub(in crate::window) fn previewer_stored(&self) -> bool {
         self.previewer.stored()
     }
+
+    #[cfg(test)]
+    pub(in crate::window) fn previewer_has_paging(&self) -> bool {
+        self.previewer.has_paging()
+    }
+
+    #[cfg(test)]
+    pub(in crate::window) fn previewer_in_flight(&self) -> bool {
+        self.previewer.in_flight()
+    }
 }
 
 impl Shell {
