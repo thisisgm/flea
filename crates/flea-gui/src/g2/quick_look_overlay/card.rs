@@ -44,6 +44,7 @@ impl Render for QuickLook {
             .subject
             .as_ref()
             .is_some_and(|s| s.body.picture_path().is_some());
+        self.plugin_bar_min = self.measure_plugin_bar(window);
         // Start raster work before making the card visible.
         if picture && !self.svg_refused() {
             let card = self.card(window.viewport_size());
@@ -204,8 +205,9 @@ impl QuickLook {
         let shown = self.shown_body(subject, raster.refusal, cx);
         let floating_close =
             visible_close && !is_held && self.surface_has_floating_close(shown.as_ref());
-        let framed =
-            shown.framed(cx) || (self.name_bar.is_shown() && shown.picture_path().is_some());
+        let framed = shown.framed(cx)
+            || ((self.name_bar.is_shown() || self.plugin_pager().is_some())
+                && shown.picture_path().is_some());
         let look = &look.on_ground(framed, window, cx);
         let mut surface = crate::accessibility::dialog(
             div().id(id).debug_selector(move || id.into()),
@@ -352,7 +354,7 @@ impl QuickLook {
                 parts
             }
             Body::Pending => Vec::new(),
-            Body::Doc(doc) => self.doc_parts(subject, doc, look, is_held, window, cx),
+            Body::Doc(doc) => self.doc_parts(subject, doc, card, look, is_held, window, cx),
             // A Compare whose diff is still out draws its bar alone, and the waiting mark after the hold.
             Body::Refused { title, sentence } if sentence.is_empty() => {
                 vec![bar::refusal_bar(mark_of, title, look, self, cx)]
@@ -370,7 +372,9 @@ impl QuickLook {
                 ),
             ],
         };
-        let surface = surface.children(children);
+        let surface = surface
+            .children(children)
+            .children((!is_held).then(|| self.plugin_turn_notice(look)).flatten());
         if let Some(info) = (!is_held)
             .then(|| self.info_card(subject, &shown, card, window.viewport_size(), look, cx))
             .flatten()

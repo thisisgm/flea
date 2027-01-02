@@ -30,3 +30,36 @@ fn plugin_preview_column_reshows_a_hidden_frame_and_asks_again(cx: &mut TestAppC
     });
     assert!(mounted, "the fresh answer reaches the frame");
 }
+
+#[gpui::test]
+fn plugin_preview_column_paged_preview_only_requests_page_zero(cx: &mut TestAppContext) {
+    let mut plugin = previewer(true);
+    let Some((_, Json::Obj(fields))) = plugin
+        .manifest
+        .blocks
+        .iter_mut()
+        .find(|(key, _)| key == "previewer")
+    else {
+        panic!("previewer declaration");
+    };
+    fields.push(("pages".into(), Json::Bool(true)));
+    let (mut rig, mut cx) = rig(cx, plugin);
+    rig.follow(subject("a.torrent", "application-x-bittorrent"), &mut cx);
+    let asks = rig.previews();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(
+        asks[0]
+            .get("request")
+            .and_then(|request| request.get("page"))
+            .and_then(Json::as_f64),
+        Some(0.)
+    );
+    rig.answer(
+        &asks[0],
+        r#"{"op":"preview","text":"Column page","pages":3}"#,
+        &mut cx,
+    );
+    cx.run_until_parked_with_frame();
+    assert!(cx.debug_bounds("pv1-counter").is_none());
+    assert!(rig.previews().is_empty());
+}

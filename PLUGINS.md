@@ -626,6 +626,26 @@ files.
 {"op":"preview","text":"photos\n2 files, 511 bytes\n\nlake.png  412 bytes\nnotes.txt  99 bytes"}
 ```
 
+Add `"pages": true` to the `previewer` object to opt in to paging for either output type. The request gains
+a zero-based integer `page` from 0 through 9,999. An opted-in reply may include an integer `pages` from 1
+through 10,000. The requested index must be less than that count. A reply without a count describes a
+single page and is valid only for page 0. An omitted or false manifest flag preserves the original
+exchange. Flea sends no `page` and ignores any `pages` in those replies.
+
+The preview column always shows page 0. Quick Look opens at page 0 and uses its PDF page controls and
+shortcuts when the reply reports more than one page. Page Up, Page Down, Ctrl+U, Ctrl+D, F and B
+scroll a text page until its top or bottom is reached, then turn the page. Left, Right, h and l turn
+directly. Each requested page runs in a fresh sandbox with the same resource limits, including the
+64 KiB message limit.
+
+```json
+{"op":"preview","path":"/in/file","outDir":"/out","width":900,"height":600,"page":1}
+{"op":"preview","text":"Contents of the second page","pages":3}
+```
+
+For PNG output, include the count alongside the fixed path, for example
+`{"op":"preview","png":"/out/preview.png","pages":3}`.
+
 #### shelf
 
 A shelf plugin names an Omarchy bar plugin in `shelf.omarchyPlugin`: ASCII letters, digits, `.`, `_` and `-`, not

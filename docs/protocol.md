@@ -2445,6 +2445,17 @@ The `/in/file` path in the guide's executable exchange is a sandbox path, not th
 request. `width` and `height` accept numbers from 1 through 8,192 and are rounded; each defaults to 900 when absent
 or invalid.
 
+If the manifest's `previewer.pages` is true, this request accepts an integer `page` from 0 through 9,999,
+defaulting to 0. The backend forwards that index to the executable. An opted-in executable may return an
+integer `pages` from 1 through 10,000 with its text or PNG reply. The index must be below the count, or be
+0 when the count is absent. The backend forwards the validated count in the reply's `message` alongside the
+text or the published PNG's path and dimensions. With an omitted or false manifest flag, the backend omits
+`page` from the executable request and ignores `pages` in its reply. Each page runs in a fresh sandbox with
+the same limits. The preview column requests page 0. Quick Look uses its PDF page controls.
+Page Up, Page Down, Ctrl+U, Ctrl+D, F and B scroll within text pages before turning at the edge.
+Left, Right, h and l turn directly. Quick Look coalesces overlapping turns to the latest requested page
+and keeps the displayed page until the new text or decoded PNG is ready.
+
 Two nested operations are handled by the host rather than forwarded as ordinary plugin requests:
 
 ```json

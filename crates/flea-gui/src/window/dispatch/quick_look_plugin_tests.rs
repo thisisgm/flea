@@ -242,3 +242,6 @@ fn full_plugin_host_falls_back_to_unsupported_instead_of_staying_pending(cx: &mu
     });
     assert!(revealed, "fallback refusal card must reveal");
 }
+
+#[path = "quick_look_plugin_pages_tests.rs"]
+mod pages;

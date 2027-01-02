@@ -310,8 +310,8 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "item.control.name_key()",
-      "line": 300,
-      "path": "crates/flea-gui/src/g2/doc_preview/view.rs",
+      "line": 30,
+      "path": "crates/flea-gui/src/g2/doc_preview/pdf_bar.rs",
       "pattern": null,
       "possible_keys": [],
       "surface": "gui"
@@ -320,7 +320,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 311,
+      "line": 301,
       "path": "crates/flea-gui/src/g2/doc_preview/view.rs",
       "pattern": null,
       "possible_keys": [],
@@ -1177,7 +1177,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 267,
+      "line": 272,
       "path": "crates/flea-gui/src/g2/quick_look_overlay/bar.rs",
       "pattern": null,
       "possible_keys": [],
@@ -7996,6 +7996,20 @@
     "actions.preview.failed": {
       "call_sites": [
         {
+          "excerpt": "let message = self.i18n.tr(\"actions.preview.failed\");",
+          "line": 107,
+          "path": "crates/flea-gui/src/g2/quick_look_overlay/plugin_page.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "let message = shell.locale.catalog.tr(\"actions.preview.failed\");",
+          "line": 83,
+          "path": "crates/flea-gui/src/window/quick_look_plugin_turn.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
           "excerpt": "pub const PREVIEW_FAILED_KEY: &str = \"actions.preview.failed\";",
           "line": 177,
           "path": "src/ui_logic_custom_actions/wire.rs",
@@ -8004,7 +8018,7 @@
         }
       ],
       "context": "actions.preview.failed: src/ui_logic_mn2/wire.rs:168",
-      "coverage": "occurrence-needs-owner-verification",
+      "coverage": "existing-translated-call",
       "english": "Preview action failed.",
       "kind": "text",
       "omarchy_reference": null,
@@ -8070,14 +8084,14 @@
       "call_sites": [
         {
           "excerpt": "Some(Failure::NoSandbox) => \"actions.preview.no_sandbox\",",
-          "line": 308,
+          "line": 298,
           "path": "crates/flea-gui/src/g2/doc_preview/view.rs",
           "surface": "gui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "sentence: self.i18n.tr(\"actions.preview.no_sandbox\"),",
-          "line": 241,
+          "line": 255,
           "path": "crates/flea-gui/src/g2/quick_look_overlay/body.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -68434,8 +68448,8 @@
       "call_sites": [
         {
           "excerpt": "\"document.pdf_page_count\",",
-          "line": 293,
-          "path": "crates/flea-gui/src/g2/doc_preview/view.rs",
+          "line": 23,
+          "path": "crates/flea-gui/src/g2/doc_preview/pdf_bar.rs",
           "surface": "gui",
           "usage": "translated-call"
         }
@@ -104843,7 +104857,7 @@
       "call_sites": [
         {
           "excerpt": "self.i18n.tr(\"keys.preview\"),",
-          "line": 212,
+          "line": 214,
           "path": "crates/flea-gui/src/g2/quick_look_overlay/card.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -114763,7 +114777,7 @@
       "call_sites": [
         {
           "excerpt": "&i18n.tr(\"pane.reading\"),",
-          "line": 301,
+          "line": 304,
           "path": "crates/flea-gui/src/g2/quick_look_overlay/doc_card.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -125846,7 +125860,7 @@
       "call_sites": [
         {
           "excerpt": "let label = self.i18n.tr(\"preview.close\");",
-          "line": 80,
+          "line": 81,
           "path": "crates/flea-gui/src/g2/quick_look_overlay/close_chip.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -165515,7 +165529,7 @@
     },
     {
       "excerpt": "look.svg.as_mut().expect(\"raster slot\").refusal = Some(RasterRefusal::TooLarge);",
-      "line": 278,
+      "line": 291,
       "literal": "raster slot",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165524,7 +165538,7 @@
     },
     {
       "excerpt": "assert!(cx.debug_bounds(\"pv1-bar\").is_none(), \"calm card has no bar\");",
-      "line": 282,
+      "line": 295,
       "literal": "calm card has no bar",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165533,7 +165547,7 @@
     },
     {
       "excerpt": "\"calm card draws no Close\"",
-      "line": 285,
+      "line": 298,
       "literal": "calm card draws no Close",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165542,7 +165556,7 @@
     },
     {
       "excerpt": "\"Enter on Open With does not close Quick Look\"",
-      "line": 294,
+      "line": 307,
       "literal": "Enter on Open With does not close Quick Look",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165551,7 +165565,7 @@
     },
     {
       "excerpt": "caption: \"Embedded JPEG preview\".into(),",
-      "line": 323,
+      "line": 336,
       "literal": "Embedded JPEG preview",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165560,7 +165574,7 @@
     },
     {
       "excerpt": "let card = cx.debug_bounds(\"pv1-card\").expect(\"raw card draws\");",
-      "line": 337,
+      "line": 350,
       "literal": "raw card draws",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165569,7 +165583,7 @@
     },
     {
       "excerpt": "let bar = cx.debug_bounds(\"pv1-bar\").expect(\"raw name bar draws\");",
-      "line": 338,
+      "line": 351,
       "literal": "raw name bar draws",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165578,7 +165592,7 @@
     },
     {
       "excerpt": "let caption = cx.debug_bounds(\"pv1-caption\").expect(\"raw caption draws\");",
-      "line": 339,
+      "line": 352,
       "literal": "raw caption draws",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165587,7 +165601,7 @@
     },
     {
       "excerpt": "let picture = cx.debug_bounds(\"pv1-picture\").expect(\"raw picture draws\");",
-      "line": 340,
+      "line": 353,
       "literal": "raw picture draws",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165596,7 +165610,7 @@
     },
     {
       "excerpt": "let surface_on = cx.debug_bounds(\"pv1-surface\").expect(\"zoomed surface\");",
-      "line": 358,
+      "line": 371,
       "literal": "zoomed surface",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165605,7 +165619,7 @@
     },
     {
       "excerpt": "let view_on = look.read_with(&cx, |look, _| look.scroll.view.expect(\"scroll viewport\"));",
-      "line": 359,
+      "line": 372,
       "literal": "scroll viewport",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165614,7 +165628,7 @@
     },
     {
       "excerpt": "let card_off = cx.debug_bounds(\"pv1-card\").expect(\"unframed card off\");",
-      "line": 374,
+      "line": 387,
       "literal": "unframed card off",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165623,7 +165637,7 @@
     },
     {
       "excerpt": "let surface_off = cx.debug_bounds(\"pv1-surface\").expect(\"zoomed surface off\");",
-      "line": 375,
+      "line": 388,
       "literal": "zoomed surface off",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165632,7 +165646,7 @@
     },
     {
       "excerpt": "look.scroll.view.expect(\"scroll viewport off\")",
-      "line": 377,
+      "line": 390,
       "literal": "scroll viewport off",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/act.rs",
@@ -165659,7 +165673,7 @@
     },
     {
       "excerpt": "let subject = self.subject.as_ref().expect(\"an open card has a subject\");",
-      "line": 202,
+      "line": 203,
       "literal": "an open card has a subject",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/card.rs",
@@ -165848,7 +165862,7 @@
     },
     {
       "excerpt": "\"card inner width matches fitted image width\"",
-      "line": 238,
+      "line": 261,
       "literal": "card inner width matches fitted image width",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs",
@@ -165857,7 +165871,7 @@
     },
     {
       "excerpt": "\"card inner height equals fitted image plus bar\"",
-      "line": 243,
+      "line": 266,
       "literal": "card inner height equals fitted image plus bar",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs",
@@ -165866,7 +165880,7 @@
     },
     {
       "excerpt": "assert_eq!(fit.x, 0., \"zero left/right pillarbox strip\");",
-      "line": 245,
+      "line": 268,
       "literal": "zero left/right pillarbox strip",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs",
@@ -165875,7 +165889,7 @@
     },
     {
       "excerpt": "assert_eq!(fit.y, 30., \"image starts flush beneath header bar\");",
-      "line": 246,
+      "line": 269,
       "literal": "image starts flush beneath header bar",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs",
@@ -165884,7 +165898,7 @@
     },
     {
       "excerpt": "\"4:3 video narrows card to eliminate pillarbox strips\"",
-      "line": 290,
+      "line": 313,
       "literal": "4:3 video narrows card to eliminate pillarbox strips",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs",
@@ -165893,7 +165907,7 @@
     },
     {
       "excerpt": "\"{w}x{h} at scale {device} keeps usable zoomed viewport height, got {viewport_h}\"",
-      "line": 326,
+      "line": 349,
       "literal": "{w}x{h} at scale {device} keeps usable zoomed viewport height, got {viewport_h}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs",
@@ -165902,7 +165916,7 @@
     },
     {
       "excerpt": "\"{w}x{h} at scale {device} preserves fit height when zoomed\"",
-      "line": 349,
+      "line": 372,
       "literal": "{w}x{h} at scale {device} preserves fit height when zoomed",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs",
@@ -165911,7 +165925,7 @@
     },
     {
       "excerpt": "\"{w}x{h} at scale {device} preserves fit width within aspect rounding\"",
-      "line": 353,
+      "line": 376,
       "literal": "{w}x{h} at scale {device} preserves fit width within aspect rounding",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs",
@@ -166370,7 +166384,7 @@
     },
     {
       "excerpt": "let inks = theme.glass.chrome_inks.expect(\"glass inks\");",
-      "line": 141,
+      "line": 143,
       "literal": "glass inks",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs",
@@ -166379,7 +166393,7 @@
     },
     {
       "excerpt": "sentence: \"Cannot show\".into(),",
-      "line": 172,
+      "line": 174,
       "literal": "Cannot show",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs",
@@ -166388,7 +166402,7 @@
     },
     {
       "excerpt": ".expect(\"Quick Look window\");",
-      "line": 181,
+      "line": 183,
       "literal": "Quick Look window",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs",
@@ -166397,7 +166411,7 @@
     },
     {
       "excerpt": ".expect(\"Quick Look frame\");",
-      "line": 187,
+      "line": 189,
       "literal": "Quick Look frame",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs",
@@ -166406,7 +166420,7 @@
     },
     {
       "excerpt": "font: gpui::font(\"JetBrains Mono\"),",
-      "line": 227,
+      "line": 229,
       "literal": "JetBrains Mono",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs",
@@ -166415,7 +166429,7 @@
     },
     {
       "excerpt": "assert_eq!(view.lines.token, 0, \"preview is finished, not loading\");",
-      "line": 270,
+      "line": 272,
       "literal": "preview is finished, not loading",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs",
@@ -166424,7 +166438,7 @@
     },
     {
       "excerpt": "\"no close request while another code view holds the slot\"",
-      "line": 316,
+      "line": 318,
       "literal": "no close request while another code view holds the slot",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs",
@@ -166433,7 +166447,7 @@
     },
     {
       "excerpt": "assert_eq!(spy.asks.borrow().len(), 6, \"no spurious code asks on close\");",
-      "line": 382,
+      "line": 384,
       "literal": "no spurious code asks on close",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs",
@@ -166554,6 +166568,15 @@
       "literal": "cancelled",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/observations.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": ".expect(\"staged plugin PNG\")",
+      "line": 159,
+      "literal": "staged plugin PNG",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/quick_look_overlay/plugin_picture.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "gui"
     },
@@ -179672,7 +179695,7 @@
     },
     {
       "excerpt": "let host = self.quick_look.as_mut().expect(\"asked through the host\");",
-      "line": 121,
+      "line": 122,
       "literal": "asked through the host",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/quick_look_compare.rs",
@@ -179717,7 +179740,7 @@
     },
     {
       "excerpt": ".expect(\"an unsupported kind has a sentence\")",
-      "line": 54,
+      "line": 102,
       "literal": "an unsupported kind has a sentence",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/quick_look_plugin.rs",
@@ -180304,6 +180327,24 @@
       "excerpt": "assert!(mounted, \"the fresh answer reaches the frame\");",
       "line": 31,
       "literal": "the fresh answer reaches the frame",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/window/selection_preview_plugin_tests_reshow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "panic!(\"previewer declaration\");",
+      "line": 43,
+      "literal": "previewer declaration",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/window/selection_preview_plugin_tests_reshow.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "r#\"{\"op\":\"preview\",\"text\":\"Column page\",\"pages\":3}\"#,",
+      "line": 59,
+      "literal": "{\"op\":\"preview\",\"text\":\"Column page\",\"pages\":3}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/selection_preview_plugin_tests_reshow.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -211091,7 +211132,7 @@
     },
     {
       "excerpt": "\"plugin message exceeds 64 KiB\".into()",
-      "line": 89,
+      "line": 90,
       "literal": "plugin message exceeds 64 KiB",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211100,7 +211141,7 @@
     },
     {
       "excerpt": "\"plugin closed stdout\".into()",
-      "line": 91,
+      "line": 92,
       "literal": "plugin closed stdout",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211109,7 +211150,7 @@
     },
     {
       "excerpt": "jailed.child.stdin.take().ok_or(\"missing plugin stdin\")?,",
-      "line": 107,
+      "line": 108,
       "literal": "missing plugin stdin",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211118,7 +211159,7 @@
     },
     {
       "excerpt": "let output = jailed.child.stdout.take().ok_or(\"missing plugin stdout\")?;",
-      "line": 109,
+      "line": 110,
       "literal": "missing plugin stdout",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211127,7 +211168,7 @@
     },
     {
       "excerpt": "Err(_) => return Err(\"plugin timed out\".into()),",
-      "line": 144,
+      "line": 145,
       "literal": "plugin timed out",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211136,7 +211177,7 @@
     },
     {
       "excerpt": "return Err(\"previewer requires bwrap and prlimit\".into());",
-      "line": 209,
+      "line": 210,
       "literal": "previewer requires bwrap and prlimit",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211145,7 +211186,7 @@
     },
     {
       "excerpt": ".ok_or(\"previewer must be installed from a folder\")?;",
-      "line": 215,
+      "line": 216,
       "literal": "previewer must be installed from a folder",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211154,7 +211195,7 @@
     },
     {
       "excerpt": "_ => return Err(refuse(\"preview takes exactly one selected file\")),",
-      "line": 253,
+      "line": 254,
       "literal": "preview takes exactly one selected file",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211163,7 +211204,7 @@
     },
     {
       "excerpt": "return Err(refuse(\"previewer does not handle this type\"));",
-      "line": 270,
+      "line": 271,
       "literal": "previewer does not handle this type",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211172,7 +211213,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| refuse(\"preview input must be a regular file\"))",
-      "line": 273,
+      "line": 274,
       "literal": "preview input must be a regular file",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211180,17 +211221,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let refuse = || \"invalid plugin preview picture\".to_string();",
-      "line": 292,
-      "literal": "invalid plugin preview picture",
-      "owner": "controller",
-      "path": "src/backend/pluginpreview.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "let answer = answer.ok_or_else(|| failed(\"plugin did not answer\".into()))?;",
-      "line": 347,
+      "line": 322,
       "literal": "plugin did not answer",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
@@ -211198,11 +211230,29 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"plugin preview does not match its declared output\".into(),",
-      "line": 373,
-      "literal": "plugin preview does not match its declared output",
+      "excerpt": "\"plugin preview page is out of range\",",
+      "line": 335,
+      "literal": "plugin preview page is out of range",
       "owner": "controller",
       "path": "src/backend/pluginpreview.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "_ => return Err(\"plugin preview does not match its declared output\".into()),",
+      "line": 31,
+      "literal": "plugin preview does not match its declared output",
+      "owner": "controller",
+      "path": "src/backend/pluginpreview_output.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let refuse = || \"invalid plugin preview picture\".to_string();",
+      "line": 55,
+      "literal": "invalid plugin preview picture",
+      "owner": "controller",
+      "path": "src/backend/pluginpreview_output.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -232403,7 +232453,7 @@
     },
     {
       "excerpt": "format!(\"dock: could not {action} {}: {msg}\", shown_path(path))",
-      "line": 241,
+      "line": 249,
       "literal": "dock: could not {action} {}: {msg}",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232412,7 +232462,7 @@
     },
     {
       "excerpt": "IconRelease::Removed => format!(\"{base}; removed desktop icon override\"),",
-      "line": 297,
+      "line": 305,
       "literal": "{base}; removed desktop icon override",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232421,7 +232471,7 @@
     },
     {
       "excerpt": "IconRelease::Restored => format!(\"{base}; restored desktop icon\"),",
-      "line": 298,
+      "line": 306,
       "literal": "{base}; restored desktop icon",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232880,7 +232930,7 @@
     },
     {
       "excerpt": "\"icons: {} is occupied; kept backup in {}\",",
-      "line": 233,
+      "line": 265,
       "literal": "icons: {} is occupied; kept backup in {}",
       "owner": "controller",
       "path": "src/omarchyicons_shadow.rs",
@@ -232889,7 +232939,7 @@
     },
     {
       "excerpt": "\"{} is occupied; kept backup in {}\",",
-      "line": 302,
+      "line": 334,
       "literal": "{} is occupied; kept backup in {}",
       "owner": "controller",
       "path": "src/omarchyicons_shadow.rs",
@@ -232898,7 +232948,7 @@
     },
     {
       "excerpt": "\"icons: pending recovery; {}; retry once clear\",",
-      "line": 318,
+      "line": 350,
       "literal": "icons: pending recovery; {}; retry once clear",
       "owner": "controller",
       "path": "src/omarchyicons_shadow.rs",
@@ -233114,7 +233164,7 @@
     },
     {
       "excerpt": "Err(_) => \"missing\".to_string(),",
-      "line": 317,
+      "line": 320,
       "literal": "missing",
       "owner": "controller",
       "path": "src/omarchyicons_shadow_state.rs",
@@ -233123,7 +233173,7 @@
     },
     {
       "excerpt": "Ok(TemplateHash::Missing) => \"missing\".to_string(),",
-      "line": 324,
+      "line": 327,
       "literal": "missing",
       "owner": "controller",
       "path": "src/omarchyicons_shadow_state.rs",
@@ -233743,8 +233793,26 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": ".ok_or_else(|| \"invalid plugin preview page\".into()),",
+      "line": 39,
+      "literal": "invalid plugin preview page",
+      "owner": "controller",
+      "path": "src/plugin_runtime/protocol.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".ok_or_else(|| \"invalid plugin preview page count\".into())",
+      "line": 50,
+      "literal": "invalid plugin preview page count",
+      "owner": "controller",
+      "path": "src/plugin_runtime/protocol.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "pub const HELLO_TIMEOUT: &str = \"plugin did not answer hello in time\";",
-      "line": 22,
+      "line": 56,
       "literal": "plugin did not answer hello in time",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233753,7 +233821,7 @@
     },
     {
       "excerpt": "return Err(\"plugin message exceeds 64 KiB\".into());",
-      "line": 60,
+      "line": 94,
       "literal": "plugin message exceeds 64 KiB",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233762,7 +233830,7 @@
     },
     {
       "excerpt": "let text = std::str::from_utf8(line).map_err(|_| \"plugin message is not UTF-8\")?;",
-      "line": 66,
+      "line": 100,
       "literal": "plugin message is not UTF-8",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233771,7 +233839,7 @@
     },
     {
       "excerpt": ".ok_or(\"plugin message must be an object\")?;",
-      "line": 70,
+      "line": 104,
       "literal": "plugin message must be an object",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233780,7 +233848,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| format!(\"invalid plugin {key}\"))",
-      "line": 79,
+      "line": 113,
       "literal": "invalid plugin {key}",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233789,7 +233857,7 @@
     },
     {
       "excerpt": ".ok_or(\"unknown plugin operation\")?;",
-      "line": 87,
+      "line": 121,
       "literal": "unknown plugin operation",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233798,7 +233866,7 @@
     },
     {
       "excerpt": "return Err(\"plugin did not declare this kind\".into());",
-      "line": 89,
+      "line": 123,
       "literal": "plugin did not declare this kind",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233807,7 +233875,7 @@
     },
     {
       "excerpt": "return Err(\"plugin did not declare folder access\".into());",
-      "line": 97,
+      "line": 131,
       "literal": "plugin did not declare folder access",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233816,7 +233884,7 @@
     },
     {
       "excerpt": "return Err(\"plugin discovery receives no selection paths\".into());",
-      "line": 100,
+      "line": 134,
       "literal": "plugin discovery receives no selection paths",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233825,7 +233893,7 @@
     },
     {
       "excerpt": "return Err(\"plugin did not declare this action\".into());",
-      "line": 116,
+      "line": 150,
       "literal": "plugin did not declare this action",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233834,7 +233902,7 @@
     },
     {
       "excerpt": "let value = values[0].1.as_str().ok_or(\"invalid plugin action input\")?;",
-      "line": 125,
+      "line": 159,
       "literal": "invalid plugin action input",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233843,7 +233911,7 @@
     },
     {
       "excerpt": "return Err(\"invalid plugin action input\".into());",
-      "line": 130,
+      "line": 164,
       "literal": "invalid plugin action input",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233852,7 +233920,7 @@
     },
     {
       "excerpt": "_ => return Err(\"plugin action input does not match its declaration\".into()),",
-      "line": 134,
+      "line": 168,
       "literal": "plugin action input does not match its declaration",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233861,7 +233929,7 @@
     },
     {
       "excerpt": ".ok_or(\"invalid plugin selection\")?;",
-      "line": 141,
+      "line": 175,
       "literal": "invalid plugin selection",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233870,7 +233938,7 @@
     },
     {
       "excerpt": "return Err(\"invalid plugin selection path\".into());",
-      "line": 146,
+      "line": 180,
       "literal": "invalid plugin selection path",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233879,7 +233947,7 @@
     },
     {
       "excerpt": "return Err(\"plugin did not answer ready\".into());",
-      "line": 158,
+      "line": 192,
       "literal": "plugin did not answer ready",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233888,7 +233956,7 @@
     },
     {
       "excerpt": "return Err(\"unsupported plugin protocol version\".into());",
-      "line": 164,
+      "line": 198,
       "literal": "unsupported plugin protocol version",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233897,7 +233965,7 @@
     },
     {
       "excerpt": ".ok_or(\"invalid plugin progress\")",
-      "line": 180,
+      "line": 214,
       "literal": "invalid plugin progress",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233906,7 +233974,7 @@
     },
     {
       "excerpt": "return Err(\"invalid plugin progress\".into());",
-      "line": 183,
+      "line": 217,
       "literal": "invalid plugin progress",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233915,7 +233983,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| \"invalid plugin preview text\".into())",
-      "line": 205,
+      "line": 239,
       "literal": "invalid plugin preview text",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233924,7 +233992,7 @@
     },
     {
       "excerpt": "Err(\"invalid plugin preview output\".into())",
-      "line": 211,
+      "line": 245,
       "literal": "invalid plugin preview output",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233933,7 +234001,7 @@
     },
     {
       "excerpt": "_ => Err(\"unexpected plugin response\".into()),",
-      "line": 220,
+      "line": 254,
       "literal": "unexpected plugin response",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233942,7 +234010,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| format!(\"invalid plugin {key}\"))?;",
-      "line": 234,
+      "line": 268,
       "literal": "invalid plugin {key}",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233951,7 +234019,7 @@
     },
     {
       "excerpt": "row.as_object().ok_or(\"invalid plugin row\")?;",
-      "line": 237,
+      "line": 271,
       "literal": "invalid plugin row",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233960,7 +234028,7 @@
     },
     {
       "excerpt": "return Err(\"duplicate or empty plugin row identity\".into());",
-      "line": 243,
+      "line": 277,
       "literal": "duplicate or empty plugin row identity",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -233969,7 +234037,7 @@
     },
     {
       "excerpt": "return Err(\"invalid plugin entry name\".into());",
-      "line": 246,
+      "line": 280,
       "literal": "invalid plugin entry name",
       "owner": "controller",
       "path": "src/plugin_runtime/protocol.rs",
@@ -246947,7 +247015,7 @@
     },
     {
       "excerpt": "Some(home.join(\"Dropbox\")),",
-      "line": 335,
+      "line": 341,
       "literal": "Dropbox",
       "owner": "controller",
       "path": "src/ui_logic_plugin_settings/contributions.rs",
@@ -319564,7 +319632,7 @@
     "crates/flea-gui/src/g2/doc_preview/code/paint.rs": "8d57ca5cffcbd0f387d13b57adc59e839c9b03fbf2ec8397404a080b3eed8255",
     "crates/flea-gui/src/g2/doc_preview/code/plain.rs": "029ad5724d88f253145dc70e06d8b198d3a72b5368611d4324039ad009d339cc",
     "crates/flea-gui/src/g2/doc_preview/code/plain/source.rs": "ecc025288576f9bd20507ffb1d554a2e7d3c320f13a77d5d6689dda87cd4f5f6",
-    "crates/flea-gui/src/g2/doc_preview/code/scroll.rs": "34449128b8c5b48a9d4fbcd30c9c6dbd4921c3841a7c3370ecb69a0dc6dcbee4",
+    "crates/flea-gui/src/g2/doc_preview/code/scroll.rs": "1de13da7d87884b387b7cf4d4a49bd4e56283cec504871c0fa710ee3ceca1df4",
     "crates/flea-gui/src/g2/doc_preview/code/search_match.rs": "4597140ac886519853b791f7dc6700b2969d357ca73cd277762565d215242481",
     "crates/flea-gui/src/g2/doc_preview/code/selection.rs": "8e77eeaa3d5f3f1053cef4935543bfb7330ef569609d634143b5f7f7816f54fe",
     "crates/flea-gui/src/g2/doc_preview/code/selection_source.rs": "c53c9630d844082160074eb3a4490f37d00644a039c8f0e3805d0e61bf684b0a",
@@ -319612,6 +319680,7 @@
     "crates/flea-gui/src/g2/doc_preview/office/m9_g2rows_14.rs": "f6fb47a49aa0e12155d140b27459b2a2187952926650f5970a39739c758b0f5b",
     "crates/flea-gui/src/g2/doc_preview/office/mod.rs": "0841f1ae6aa5b7a1cc040f843302f9ab6d496773428cfd054c20ca511961814f",
     "crates/flea-gui/src/g2/doc_preview/paging.rs": "bd5c824f7b05bab61ed86f189e3f79e5faafe00d0e977580c264e50cb71b8648",
+    "crates/flea-gui/src/g2/doc_preview/pdf_bar.rs": "f3cacf45d64edabe5eb1eae77a69adfd61f6ebb975e68090188ef651bf34838b",
     "crates/flea-gui/src/g2/doc_preview/pdf_jail.rs": "179607fabd9cad1ff3e82202f8fab859211e76e8d6205eea7159a7eee0e6144a",
     "crates/flea-gui/src/g2/doc_preview/pdf_selection.rs": "9520a4dd5791dd8fb5a8d7fed3b5b436211893bb84f8f03d4f6e37941bc5ed8a",
     "crates/flea-gui/src/g2/doc_preview/pdf_selection_geometry.rs": "66a500f44b726e7c9549716c87de3e266eba4910f250e28a28db0ac5410cd028",
@@ -319628,7 +319697,7 @@
     "crates/flea-gui/src/g2/doc_preview/selection_text.rs": "6161435ef578e585589281a7e9ec4edae67679b7c64ead790db223c9285fd888",
     "crates/flea-gui/src/g2/doc_preview/surface.rs": "dfcf91c49af7d665a3e795ba60b60bcd278361a66c9f947ed71ba1d273ee4c37",
     "crates/flea-gui/src/g2/doc_preview/surface_want.rs": "8e6656550f5e823f117cf09b36e0ded9aaab3f3062508cb6c5e2fef758218834",
-    "crates/flea-gui/src/g2/doc_preview/view.rs": "c4011a405630b541c969d6e5c894a6f957f4543522cb1add9f0e4b8f001a1f26",
+    "crates/flea-gui/src/g2/doc_preview/view.rs": "d99e845cc910bfb7f6749bc0804daf028a470ab87e0468ff35222fee76ebda49",
     "crates/flea-gui/src/g2/doc_preview/view_paint.rs": "78602d4330031b9cecc66df22e3484c968096d12566621d48cf162184cbb64e0",
     "crates/flea-gui/src/g2/doc_preview/view_scroll.rs": "b4bdeeb235e54e903a08979ea663379c4108316ad04fef50e70fc9e367a219c8",
     "crates/flea-gui/src/g2/drag_drop/arrival.rs": "407e7d899515a3e9776210b284909585ba952d713a0a5a79f49a4f27c23f0665",
@@ -320030,31 +320099,31 @@
     "crates/flea-gui/src/g2/print_convert/seam.rs": "2c99be19843bad557d970a9ab1efa2f4e61c2ed9b539998b8e89f05d1827c1b8",
     "crates/flea-gui/src/g2/print_convert/view.rs": "57c3a061d03cdd6c3cd2eaf4dcf0156c01d38ba6b09bddc7158e7626e0bc666a",
     "crates/flea-gui/src/g2/print_convert/wire.rs": "f76a43e9e0720a5e51af11ddda285b553721c7fd71fd1c7bbb11338a668057e2",
-    "crates/flea-gui/src/g2/quick_look_overlay/act.rs": "1d9f8f852b19fc0af616ef5f174a80366b6cb7b7fd29ee16df82d3052e02161f",
+    "crates/flea-gui/src/g2/quick_look_overlay/act.rs": "8867e186335818b4efdbd8b6e06202a116b1585fe75fabef900d3a519c3bebd3",
     "crates/flea-gui/src/g2/quick_look_overlay/backdrop/analyze.rs": "6b6bf827b14bbef4e74e5a523d414e1c28d0200f544af03d5c64eca22a105de9",
     "crates/flea-gui/src/g2/quick_look_overlay/backdrop/matte.rs": "b54a870008bd3cfaa76243867de8701a4812c05b610cdd529714b3fea4e9a11d",
     "crates/flea-gui/src/g2/quick_look_overlay/backdrop/mod.rs": "bba7f8832fd1791337e9de37d85db05eefea8f5b5b9e7c2f963c833e3527f542",
     "crates/flea-gui/src/g2/quick_look_overlay/backdrop/paint.rs": "0e429f132fc2a02841a177baed353373a47b37a0caebb6f2373a232d8e548a48",
-    "crates/flea-gui/src/g2/quick_look_overlay/bar.rs": "66ed1720270e6d8443d07781daa57d8e6465704fe86f2b3faccc948be40c3c42",
-    "crates/flea-gui/src/g2/quick_look_overlay/bar/accessibility.rs": "eb030037912855476125896c2149a22c5c1a42d10aad3494c6a2761cf2ad9979",
-    "crates/flea-gui/src/g2/quick_look_overlay/body.rs": "d2eabfddfa9a7824f7c98b8240768c3c6b5af94dfac9571f2cc3f29aabc1fb80",
+    "crates/flea-gui/src/g2/quick_look_overlay/bar.rs": "a5c814ab607efae00c9217b109709041ad0bd2c37b249cd272ace180d1378857",
+    "crates/flea-gui/src/g2/quick_look_overlay/bar/accessibility.rs": "0405f6f7a46e7f4f48f92025eb21392ca77d37e921f8eb67b2b78b018d5614ba",
+    "crates/flea-gui/src/g2/quick_look_overlay/body.rs": "9d9f80577b6fe46360d86fdd81777cb8a5429f896ec54130fb580c4b075fde90",
     "crates/flea-gui/src/g2/quick_look_overlay/button.rs": "09cd12622857ac43d12f4b517f0a3913ee53a9811b06a093b8348aad9d0e1892",
     "crates/flea-gui/src/g2/quick_look_overlay/cache.rs": "baedfd0718efde4a43f76355147025e0944eda9d3097cdde69eb4dccc4d431c3",
-    "crates/flea-gui/src/g2/quick_look_overlay/cache_reopen.rs": "4a55c20b6069f217bde3bb0b64a9ea77a58974313f361c1e72a3e2de52d97764",
-    "crates/flea-gui/src/g2/quick_look_overlay/card.rs": "f8b68a75bf6d54a19e678f49bf2b0f3b4f8e44ac155c88f9c73227823d6937c2",
+    "crates/flea-gui/src/g2/quick_look_overlay/cache_reopen.rs": "5c7c2b3c197cc718bfca94628d7eda3d7903abe37b14ae920d3f9df911a8eb88",
+    "crates/flea-gui/src/g2/quick_look_overlay/card.rs": "3424d3745f8feb0f3b2c356c1c6850f4c45fb0c1b2ceb6110d9cc5d1caad10cc",
     "crates/flea-gui/src/g2/quick_look_overlay/card_diff.rs": "2479567fee883a29a6218974c9044ced7ecd6092e3c525a97acd005e5bb9f639",
     "crates/flea-gui/src/g2/quick_look_overlay/catalog.rs": "f454dbe3836dab0e4afcd4c462b77425b68950320975a0558436c30f3a8cb638",
     "crates/flea-gui/src/g2/quick_look_overlay/chrome.rs": "ba68fc6c9ece78de0c2eca463492e9ff02e48e543a1599ac222a58fcd5a94762",
-    "crates/flea-gui/src/g2/quick_look_overlay/close_chip.rs": "ad75ce195fcdef0d2ed5b69bd2b67f39d4fa4ca62d5e97461f3a5711047e995b",
+    "crates/flea-gui/src/g2/quick_look_overlay/close_chip.rs": "626f00f86827d1e6246caca5a992e33c882826f0d5798871b58f71d215afbf5d",
     "crates/flea-gui/src/g2/quick_look_overlay/column.rs": "c8285b2135ad234d75c4ce209b28ed8e1151399ad9ea6045116d1954858d4a55",
     "crates/flea-gui/src/g2/quick_look_overlay/decode.rs": "1e206bfbef5833264a57e2f72699325b849776869b6f21bc17a65b4cf7f1941e",
-    "crates/flea-gui/src/g2/quick_look_overlay/doc.rs": "a6569e9c6fa4db08a664c6dbda4b027d96740f29691a946329a0f4d21f45e414",
-    "crates/flea-gui/src/g2/quick_look_overlay/doc_card.rs": "8f19747bd06d7848ca87e8b297ecda1f0c07a91d3eda3cfbe69a22049c21c99b",
+    "crates/flea-gui/src/g2/quick_look_overlay/doc.rs": "14e0372cb1ba353ce8d376e19875c06b0ca448429e81ee508681b6fdfe543661",
+    "crates/flea-gui/src/g2/quick_look_overlay/doc_card.rs": "0c7eac64b0aa0c5c49d04bfcb309db73c79149fd68730d5fc0431f14f3f43526",
     "crates/flea-gui/src/g2/quick_look_overlay/doc_keys.rs": "8d3f563875aac73ed9cc8c601be88354537a04def128ed5c35fd4f3bda1699c3",
     "crates/flea-gui/src/g2/quick_look_overlay/doc_selection.rs": "edb681752fac5636fd264b06ac612be5b8f8d0ca942952b9bc856b6841d284d8",
-    "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs": "0678a0287440acfc20c6fce965780407cf2d5c1a2a55d5cb79564aeee8449736",
+    "crates/flea-gui/src/g2/quick_look_overlay/geometry.rs": "a90ef655a711bb9b713b5daa4b2ed1e4660cd200686505cafa68e7206c6855a1",
     "crates/flea-gui/src/g2/quick_look_overlay/glyph.rs": "c3306caaeb2ed210639b06d3889e4c51c86a98df8fea09ebf9af16221e986092",
-    "crates/flea-gui/src/g2/quick_look_overlay/hold.rs": "550bf5233459c9d1a618680e97bfeaf3ac3ef172acb49b0c91c243360c07b4b0",
+    "crates/flea-gui/src/g2/quick_look_overlay/hold.rs": "e3bb1ad9b826e813bc6fb032f6007145676a3f162068657d3cc8a0d61f724087",
     "crates/flea-gui/src/g2/quick_look_overlay/info.rs": "56d15917e64b8f457b992e507cd2c8b35b57bfb667238eac9bbbeff3bb5bc6cd",
     "crates/flea-gui/src/g2/quick_look_overlay/jail/answer.rs": "b48f91ff35b4b7f83eef2449bb44ac6fbf359a44dea594e463d97e70f82e64ac",
     "crates/flea-gui/src/g2/quick_look_overlay/jail/art.rs": "3075d4e8e6416b06c63ab87a7d262d2a4a81e7f314f799854777ec2a56990fcc",
@@ -320071,20 +320140,23 @@
     "crates/flea-gui/src/g2/quick_look_overlay/jail/turbo.rs": "da2aeb96a1ba7c27e4be143c7dac9e0b47693e61d83b666e29995930a0894155",
     "crates/flea-gui/src/g2/quick_look_overlay/jail/wire.rs": "c2a584ff0a25528507db2e6e7cc23417b5803364a77c421c11e36063e39fd4c1",
     "crates/flea-gui/src/g2/quick_look_overlay/jail/worker.rs": "786561f37e79e569938cee3e8e0f0019100ac812b72b625891ab22d47c04d95f",
-    "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs": "a628b252a552150fe6c769aa17d59aa92c3de0579acc2135dd32d440cc2244c1",
+    "crates/flea-gui/src/g2/quick_look_overlay/lifetime.rs": "1b92a3f1f18d049e93f738e857061036472c28cabd5189c010827e7e54530ba4",
     "crates/flea-gui/src/g2/quick_look_overlay/look.rs": "040881433c4c4a2722217d0f1dd217d83ca9eb8d7483f066d9c3c83c3d7a17c5",
     "crates/flea-gui/src/g2/quick_look_overlay/media_strip.rs": "08f63f1b8cb2bb3847d0838918fcf7a0ca138967b62ba281fcc0b88d137da502",
-    "crates/flea-gui/src/g2/quick_look_overlay/mod.rs": "f1a879daf64d763c3a047df6cb55849c966a989545ea502e74895b71d27abe61",
+    "crates/flea-gui/src/g2/quick_look_overlay/mod.rs": "ec3128f74575f5ca5f04a0f020b48f16b3927f026bcece9ee1654fcad17e33e4",
     "crates/flea-gui/src/g2/quick_look_overlay/observations.rs": "6337d4aecf6ff31af7d1a40160adea28b1366a23697f11365fe196e988b0f385",
     "crates/flea-gui/src/g2/quick_look_overlay/observed_frames.rs": "7c89936c86ca59052ae759c084f64ab4be3cd2579e2fc68028b14c55fe871e1c",
+    "crates/flea-gui/src/g2/quick_look_overlay/open.rs": "1c23c1a6a145360cb49dda24b64e5be83332b9caf0c652a7ddf7052b4a90965b",
     "crates/flea-gui/src/g2/quick_look_overlay/photo.rs": "3c437ef191fe34969fce692165ec5cd98ae8f5982da76b4886c4d7841d4fe987",
     "crates/flea-gui/src/g2/quick_look_overlay/photo_frames.rs": "e016a261fcad19a7b509630683e445c62d03c18a17ad1838e354ca1af667443f",
     "crates/flea-gui/src/g2/quick_look_overlay/photo_png.rs": "1fc1768829aad58b726cc8f935f6406fcb65085ec3acd808d03d2a647a648e7c",
     "crates/flea-gui/src/g2/quick_look_overlay/photo_png_first.rs": "ab77113fbdc8e0f12f580cfe967fd0accf33e4ad18bb413c89df9b95dbae9ecb",
     "crates/flea-gui/src/g2/quick_look_overlay/photo_source.rs": "f551f1f38d4899e2b6e931b49403b5c8fd179c141fd18209ef895d5efe1edd1b",
-    "crates/flea-gui/src/g2/quick_look_overlay/picture.rs": "3219a2624025641b5c3858c539394de8fc5870baf57740f321972dcab7894051",
+    "crates/flea-gui/src/g2/quick_look_overlay/picture.rs": "31a9e8d6a436c324115d5d59bca3011a172b6a3ec99075c879368fcc62c86b54",
     "crates/flea-gui/src/g2/quick_look_overlay/picture_fit.rs": "96de96d9ddd122e894952ba9fd8066b10b65658918ac8037f12c6afdfded8ad8",
     "crates/flea-gui/src/g2/quick_look_overlay/pinch.rs": "9c144de21c70d2e0a6f9ff1c079927d0061e0daad72d295593c70e38355a4150",
+    "crates/flea-gui/src/g2/quick_look_overlay/plugin_page.rs": "df415a44befd44863a2fa5494250f80a00b82accf07ac54e63d272048e7e394d",
+    "crates/flea-gui/src/g2/quick_look_overlay/plugin_picture.rs": "e6815bfb8f4ca633d3a54aabb3d3f3dccece74a82e3ea75e4ebbb60a952aaa4c",
     "crates/flea-gui/src/g2/quick_look_overlay/pointer.rs": "1614d33a2edc0784be19324a65405824f98c2572466f351b3255813c2b62dbe7",
     "crates/flea-gui/src/g2/quick_look_overlay/prefetch.rs": "c08deb17734074309782d5b55a420248e5605c9c8ab4f631580a5b2a78ea51d2",
     "crates/flea-gui/src/g2/quick_look_overlay/raster.rs": "4179d7ad108cb6deab60b4aa44813d393145802302c6e0d6ad94c6889bbe68ae",
@@ -320093,7 +320165,7 @@
     "crates/flea-gui/src/g2/quick_look_overlay/scroller_capture.rs": "7fa53d9d8780cfe6876f1faec497933d700d27998c314fd6c42471baf246e4f1",
     "crates/flea-gui/src/g2/quick_look_overlay/scroller_overlay.rs": "6d1fdf77f864e9892a896162c7324f2861560b5c15865963e826f2b5d327d940",
     "crates/flea-gui/src/g2/quick_look_overlay/shield.rs": "95541c73d88dc1626690a55c18e11b9653693404e1831cc4881ebe541eb393fd",
-    "crates/flea-gui/src/g2/quick_look_overlay/svg.rs": "4fe0de5533dbdfc1f349249a39b1b68adfd31768adc677ab3156008a8a90dc88",
+    "crates/flea-gui/src/g2/quick_look_overlay/svg.rs": "b62da5d5c335a955aa9dafa56bc26e148ad0e269642fbf4b320bbcfa2405a518",
     "crates/flea-gui/src/g2/quick_look_overlay/viewport.rs": "deca79a28e0c2b257804d3d9f51cc81923073575231010531469b8d02129a04e",
     "crates/flea-gui/src/g2/quick_look_overlay/waiting.rs": "60a7caf8a6a1059e50aa66ef5a715bb0079f17e1568e553d3e3ff4ca9c1e90d6",
     "crates/flea-gui/src/g2/rail_places/content.rs": "bd3130441d0f19db9c2f09bfaaf802fc6100f5a9fe103dc2a20b266e2a4d0207",
@@ -320871,15 +320943,17 @@
     "crates/flea-gui/src/window/preview_locale.rs": "79c785ed78f7dfc5389f15926236af422237fa5723e2d0339d135fa5e3e8093c",
     "crates/flea-gui/src/window/preview_text_selection.rs": "221461a37a4165406df99889fa3e36faab77fd99cdf7b9242a6426745e45dac8",
     "crates/flea-gui/src/window/properties.rs": "aff645eb6656fa7513ed869bbcfa59800ff9b8c72977461c2b131c10a3db5e58",
-    "crates/flea-gui/src/window/quick_look.rs": "def6b722cb88a478f6ee73748b0431b16091011368292299b934ddda3baf357f",
+    "crates/flea-gui/src/window/quick_look.rs": "fa09495540d73aed84a20a432de9d55071eb8972a88e23574445741a106ca61b",
     "crates/flea-gui/src/window/quick_look_archive.rs": "013a8ae2a3a94a6aaec0f8197027d3a2c65228953d89883735bca9e8f47d5748",
-    "crates/flea-gui/src/window/quick_look_compare.rs": "694ed2703b207782b66cb94f8cbab0bc8ce72b39142b475bf99ba0b817aab7af",
+    "crates/flea-gui/src/window/quick_look_compare.rs": "4b7a69c8dec07dd0f5d5dcd48e3e62cdb5f4c969ea5163fdac7e4116c32df677",
     "crates/flea-gui/src/window/quick_look_docs.rs": "d270220d8a9bc03eaee5735df25e97e3f268f4c33967e02134a5c435476b6dd2",
-    "crates/flea-gui/src/window/quick_look_events.rs": "c05aca33a131866bfb103dac648ef845494c1c2b55b8f7ebed692ecdfb55acef",
-    "crates/flea-gui/src/window/quick_look_interim.rs": "a97b31acdb7a0c4114e375bae98e0abc5bae9cc0e07604f8540c72c26c71696b",
+    "crates/flea-gui/src/window/quick_look_events.rs": "ad0473f862b86806e294db584dcf427307fddae014f5e8c122021e512612baf7",
+    "crates/flea-gui/src/window/quick_look_interim.rs": "4a3576f81e77605d61fe4b0ac08d011f234493f8be68fa3e87f4463e1e9a8c6a",
     "crates/flea-gui/src/window/quick_look_keys.rs": "901caf01001be58111fe2df5f6faad3df26957eaa6d1b57682e16fe1db8c5c96",
-    "crates/flea-gui/src/window/quick_look_mount.rs": "5401c7534ec4637b84f57fd5a3facfa2d11c6619e58a96c7374f7ff95c926955",
-    "crates/flea-gui/src/window/quick_look_plugin.rs": "1848559bdacc4206bcf95c86636885e077c531935b73ca39db363bbb3581a05a",
+    "crates/flea-gui/src/window/quick_look_mount.rs": "3719bcc3ecf7d75b0fb431e9501d440d9cc0eefbc53f718b89fd0018d8fea5d7",
+    "crates/flea-gui/src/window/quick_look_plugin.rs": "dd0206e0adc24ee59c9e4cab0de6425964c2410b2c2d6f57971c25761acb59dc",
+    "crates/flea-gui/src/window/quick_look_plugin_answer.rs": "863c962ee15da9da6cf2cd3aaa4fa03455e8387681a2d8fe1ac659d45554e56c",
+    "crates/flea-gui/src/window/quick_look_plugin_turn.rs": "0bb500470100a08dae46efb4d26ae693564b5267d404e9b713c2d02bfdba0932",
     "crates/flea-gui/src/window/quick_look_prepare.rs": "6cdb626574e7198fbdae6acbf52160508fa4c8c98f908bfdbd14ed2944b63db2",
     "crates/flea-gui/src/window/quick_look_reader_geometry.rs": "43db6e7fa818d635d4086c8d8dfcbf3c83496542be409cf110b045a38a73f99d",
     "crates/flea-gui/src/window/quick_look_readers.rs": "7453bad28014cfc7b23b4ee5851abcdc3818a95076e8de781a78418d59bf9ff1",
@@ -320946,8 +321020,8 @@
     "crates/flea-gui/src/window/selection_preview_owner.rs": "1ae603718e47d105296c5420bb496a54939f3a21502b9b53ecbdc220563c3852",
     "crates/flea-gui/src/window/selection_preview_picture.rs": "44f06747312e09f944432f3925f67bde065a6c754f463d9530d7f5fc80701952",
     "crates/flea-gui/src/window/selection_preview_play.rs": "9e45634aa2fe5e19f539a8e5b80265e44c6ac3dcb30b25eab1193b86e1b97a41",
-    "crates/flea-gui/src/window/selection_preview_plugin.rs": "ea6e22b8f3ffc50dc335a00995ad104803afab6d0175cdf5defe19bdb2696b70",
-    "crates/flea-gui/src/window/selection_preview_plugin_tests_reshow.rs": "5f9ef332588bf8361d12257caaa22982c9921cb0197cb364c55c5dccb911112f",
+    "crates/flea-gui/src/window/selection_preview_plugin.rs": "15404280a6bdcdf69308645bd5b19b97d0e394afc4382a81aa611d93a9a597a5",
+    "crates/flea-gui/src/window/selection_preview_plugin_tests_reshow.rs": "8185818d553bd5f7a069722387414b714fc8f0f553ba7a60dab8fe52850a40aa",
     "crates/flea-gui/src/window/selection_preview_quality.rs": "36dd2f20c595886ad1035b0c2659cf50f2fd7a2fbac8bea334a7d97f3317757d",
     "crates/flea-gui/src/window/selection_preview_readers.rs": "cf0caee9d04155dfc0ed1c65d0951e9aba080bbe0bb7c19515d2aeb07d4cfd74",
     "crates/flea-gui/src/window/selection_preview_render.rs": "0fb70b4296f8d0e14b8b50a3c7546de2b395fce98afa978d4a40d2b453376cbf",
@@ -321472,7 +321546,8 @@
     "src/backend/pluginhost.rs": "e189a7b6e29f41762e6b114dab956b920b922ba15699fb8523a103e2d8ce251f",
     "src/backend/pluginops.rs": "f86efd5b1dfb2b93d2d4cb67893ef8bc6bd004f30d70b5ca1c53ea91f2461654",
     "src/backend/pluginpool.rs": "7b6c7fdcbecb828e10be77872c817fdb5d3dd5571a64ed6a70bbee06d99688c7",
-    "src/backend/pluginpreview.rs": "0f66d751d3944f7b99eaf3bfef1b9b3a1fa0a5e4d235cbd8a05028d8dd455ea6",
+    "src/backend/pluginpreview.rs": "8ee217cbb0fe3f6616d538079f2e1a6449e9d5c21e91c23bd5840b810d0c720a",
+    "src/backend/pluginpreview_output.rs": "7ffe74b698258a13316da8b26d9516461a47b49838e17f35fc27338ba4bd748b",
     "src/backend/pluginpreview_png.py": "5f6fbd75a3a499997e4d234a4044652fd8b04f893329dad61a7f73e9f7f70c13",
     "src/backend/pluginpreview_png.rs": "62428a90a1de41f5aa45a77efe35bac3e46847110cf24ba614715f7afc1f7daa",
     "src/backend/pluginpreview_retention.rs": "75cde7daed33485acaca84b91588140a0d7295b6537721a5cc429d9bdb677b51",
@@ -322002,17 +322077,17 @@
     "src/mount_table_watch.rs": "63dc08dc5550aac039002465ac91bcb5610e88531bb25d0bcce3133214c72068",
     "src/oflags.rs": "4cd11587f4151bc2b4b37c6839bfe52c6aab190d83c7736dd7fd2bf4fe735ca0",
     "src/omarchydock.rs": "b2ce0812a555b3c49af9e1956845e6f8ebda15382fba18410fd6e876b48d6fa0",
-    "src/omarchydock_icon.rs": "13ed67fef46ed976ff74b7e2479b6a12487cc6569e259ba0c51ddc57ae1d31b2",
+    "src/omarchydock_icon.rs": "9dba6193c9206a2822e27c9c5e22da8e88c2470410941ec2dd2fa6f6d21b5ad6",
     "src/omarchydock_icon_fmt.rs": "8e5aea9971b01a854834b84ea5c60ef72736ba16bf0780e115c4abcb01d92c05",
     "src/omarchydock_probe.rs": "2ff590818c2be9b18d7638df8b862141f963410fc1bbeb1df13a819d051f3700",
     "src/omarchydock_record.rs": "054ad1cf3135b9f9c394dcf11ad98245e1bb855f729b1247956322dd4cbaa58e",
     "src/omarchydock_record_fmt.rs": "c03b75609c0cc520875683aba0e07221e893689e39b307d83c4a7d81a1a390d6",
     "src/omarchydock_run.rs": "0b8fd09b45f7fbac994756079a82943cb2e1938afaaec996a5c6fa3e9849cdb7",
-    "src/omarchyicons.rs": "cd6134129d6c8b09e0e1023e2ecc2aa2dd76e62a1a0ada619731fad4e1e81805",
+    "src/omarchyicons.rs": "bbdb8aba81968a187818362931a49859b87d4dec6f40129e15b490cb182aa94a",
     "src/omarchyicons_plan.rs": "5c75aea50941e4e16699d1b4e1129eab043d3c5070f999095329a0ef4ea92fa8",
-    "src/omarchyicons_shadow.rs": "d67a75b7ce2e1867051f94008d8f54893a13f70ea46131564b11faa9bee1f1b8",
+    "src/omarchyicons_shadow.rs": "bd0c2b31a0bc36ae757bef8bfa001fc68ae9b7c5b939cccec39ac05500367eb5",
     "src/omarchyicons_shadow_guard.rs": "c3171a3cbffc52a29c62996a5bf9ecfcd5cf0355d698442cc235019deef462c1",
-    "src/omarchyicons_shadow_state.rs": "cd68815703d3e88eb7a31ef170e64613d614c67702e9c8fbdf20e08b0f7914f3",
+    "src/omarchyicons_shadow_state.rs": "58562f025465156585e8be7c77de22c13f7f0c477cd7a95e14208b51378b0202",
     "src/omarchyicons_state.rs": "db1521e8960309d2132d1ebeba331c183b38bdb10e57b25653412462c7ccac57",
     "src/omarchyicons_store.rs": "ffd1cd3b9d78a22cabf5e1bc879f1c8f1c16c3b7094608f6acdea1620bdb6804",
     "src/omarchyicons_templates.rs": "e9401775a8def9cdbd164b3c1d6eac8ad3b9a450df8cc27d71f58c7679e61ee2",
@@ -322028,7 +322103,7 @@
     "src/plugin_runtime/framing.rs": "5d4a2cbd537894d61847d2c9fa7eb205183af9967cf75b8b50fd89d83d97cf38",
     "src/plugin_runtime/process.rs": "26bf847b3d5df0f7fd41bb1b207401842df5520c8b933209f550e161cb1258f9",
     "src/plugin_runtime/progress.rs": "52e342c5d415072d12cd2f6844706094b762d6bb45786d0c03c14ad03a126921",
-    "src/plugin_runtime/protocol.rs": "a160a504d626f58481c95a2af2eeb8b7e0788cbc0e54ae9dd62a237fed7ab41a",
+    "src/plugin_runtime/protocol.rs": "9ee36dfd7a1d2735f4aedbf3618d54986f913e6351549b484f642614be8899b5",
     "src/plugin_runtime/protocol_proptest.rs": "eadb062427ac241f761400db8f9f565c9feb2b5202c7df1fa6e098c33ba67953",
     "src/plugin_runtime/session.rs": "8919468bd4f2aefc1c15c61d51c9976aa1d36d0089676c3434850c1058482c18",
     "src/plugin_runtime/session_worker.rs": "098f97733c34646d3a45c9343fbc7f8dbef81470dfe2cb691159da7af8fd9362",
@@ -322509,11 +322584,11 @@
     "src/ui_logic_plugin_settings.rs": "bf812a107ed41435d9da3f33c853be93d033d80f0da718e0a0d3ed0956e8cafa",
     "src/ui_logic_plugin_settings/airdrop.rs": "9e6c45d62ca66c112dae5e7cf63fdc097636746ce00052234fbc431fd28fab04",
     "src/ui_logic_plugin_settings/builtin.rs": "addf4b50e0b0959865e5da01271b75bf7c61dc59aae1881a758c6c344928334e",
-    "src/ui_logic_plugin_settings/contributions.rs": "a532d83a4fbab0fc1ad939e206e5ec7ca86cd331523637f1b4c6875676ce2d20",
+    "src/ui_logic_plugin_settings/contributions.rs": "6a7777ffec079d97221b8d2fa8fd0b21df168444179fd260a5f1585bd7372e47",
     "src/ui_logic_plugin_settings/emblems.rs": "875f56dcc0dbee0997e487ed69ea398a95299a88abc60620573ce5a406e3f3a7",
     "src/ui_logic_plugin_settings/file_icons.rs": "45d3e7e3dfdb8e0ee8f43b53c47b71fe2da70a14f76e37ffbe85b80c7038238d",
     "src/ui_logic_plugin_settings/flux.rs": "94e001727ecc4a0ddc60d9596419ebec043cedceca27f6ac4052db9758c7dad0",
-    "src/ui_logic_plugin_settings/manifest.rs": "66ca826b6532ea2ed57d288f9cdc683b58564c2cee4daeb6da523b67346ad7d8",
+    "src/ui_logic_plugin_settings/manifest.rs": "73a015859f043c302b4ffb63613ebcfa1867f34e7a465df5a5ae3f9762793056",
     "src/ui_logic_plugin_settings/pages.rs": "167797348f31727dc1f8f1018507870920761dc74a371271bd0c2b3def132629",
     "src/ui_logic_plugin_settings/pages/access.rs": "d47dce12886aa4a9904ae428bd989d0ae86afce705c7822b85fc89033b7ea14e",
     "src/ui_logic_plugin_settings/pages/schema_rows.rs": "127c3d3e3cb122c42059fad705e37bd9d6c8a42949090d0c9515673fbc56c183",
@@ -323273,13 +323348,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "dccf32fbe46725af3414130346e89ae8df1dc59d",
-  "source_sha": "dccf32fbe46725af3414130346e89ae8df1dc59d",
+  "source_ref_sha": "ee260e2a61fd7aff783e56028df76f5d106d4153",
+  "source_sha": "ee260e2a61fd7aff783e56028df76f5d106d4153",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1444,
-      "missing_literal_candidates": 7260,
-      "source_files": 1637
+      "missing_literal_candidates": 7263,
+      "source_files": 1638
     },
     "generated/tooling": {
       "keys_with_occurrences": 233,
@@ -323287,9 +323362,9 @@
       "source_files": 184
     },
     "gui": {
-      "keys_with_occurrences": 867,
-      "missing_literal_candidates": 3283,
-      "source_files": 1715
+      "keys_with_occurrences": 868,
+      "missing_literal_candidates": 3286,
+      "source_files": 1721
     },
     "qml-reference": {
       "keys_with_occurrences": 0,

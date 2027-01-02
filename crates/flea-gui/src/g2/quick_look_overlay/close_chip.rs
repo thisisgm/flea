@@ -14,9 +14,10 @@ impl QuickLook {
     /// True when an expanded barless image or RAW card shows its floating close chip.
     pub(super) fn expanded_image_has_close(&self, body: Option<&Body>) -> bool {
         self.expanded
-            && !self.name_bar.is_shown()
             && self.chrome_visible(Hit::Close)
-            && body.is_some_and(|b| matches!(b, Body::Image { .. } | Body::Raw { .. }))
+            && body.is_some_and(|b| {
+                matches!(b, Body::Image { .. } | Body::Raw { .. }) && !self.picture_has_bar(b)
+            })
             && self.svg.as_ref().is_none_or(|svg| svg.refusal.is_none())
     }
 

@@ -115,7 +115,7 @@ fn strip(
         .collect()
 }
 
-fn pdf_chrome(bar: Option<crate::g2::doc_preview::Bar>) -> Chrome {
+pub(super) fn pdf_chrome(bar: Option<crate::g2::doc_preview::Bar>) -> Chrome {
     let bar = bar.unwrap_or(crate::g2::doc_preview::Bar {
         counter: None,
         items: Vec::new(),

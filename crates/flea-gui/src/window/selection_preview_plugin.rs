@@ -3,13 +3,33 @@ use super::*;
 use flea::ui_logic_plugin_settings::wire::Source;
 use gpui::{AppContext, Window};
 
+#[derive(Clone)]
+pub(crate) struct Previewer {
+    pub id: String,
+    pub paged: bool,
+}
+
+impl Previewer {
+    pub(crate) fn request(&self, mut request: Json, page: u32) -> Json {
+        if self.paged
+            && let Json::Obj(fields) = &mut request
+        {
+            fields.push(("page".into(), Json::Num(page.to_string())));
+        }
+        request
+    }
+}
+
 /// Enabled, unfailed third-party plugins that declare a previewer, in listing order.
-pub(crate) fn previewers(host: &crate::g2::plugins::Host) -> Vec<String> {
+pub(crate) fn previewers(host: &crate::g2::plugins::Host) -> Vec<Previewer> {
     host.plugins
         .iter()
         .filter(|p| p.enabled && p.failure.is_none() && p.source != Source::Builtin)
         .filter(|p| p.manifest.block("previewer").is_some())
-        .map(|p| p.manifest.id.clone())
+        .map(|p| Previewer {
+            id: p.manifest.id.clone(),
+            paged: p.manifest.preview_pages(),
+        })
         .collect()
 }
 
@@ -66,7 +86,9 @@ impl SelectionPreview {
                 let asked = this
                     .update(cx, |view, cx| {
                         view.is_latest(generation).then(|| {
-                            host.update(cx, |h, cx| h.request_wait(&plugin, request.clone(), cx))
+                            host.update(cx, |h, cx| {
+                                h.request_wait(&plugin.id, plugin.request(request.clone(), 0), cx)
+                            })
                         })
                     })
                     .ok()

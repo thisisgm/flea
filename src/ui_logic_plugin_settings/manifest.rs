@@ -206,6 +206,13 @@ pub fn parse(text_in: &str, builtin: bool) -> Result<Manifest, Invalid> {
 }
 
 impl Manifest {
+    pub fn preview_pages(&self) -> bool {
+        self.block("previewer")
+            .and_then(|block| block.get("pages"))
+            .and_then(Json::as_bool)
+            == Some(true)
+    }
+
     pub fn block(&self, kind: &str) -> Option<&Json> {
         let (_, name) = KINDS.iter().find(|(name, _)| *name == kind)?;
         self.kinds

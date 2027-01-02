@@ -5,6 +5,12 @@ use gpui::{px, Bounds, Context, Pixels, Point, ScrollEvent};
 use std::time::Duration;
 
 impl CodeView {
+    pub(crate) fn page_if_scrollable(&mut self, direction: i64, cx: &mut Context<Self>) -> bool {
+        let before = (self.top, self.offset);
+        self.page(direction, self.frame.1, cx);
+        before != (self.top, self.offset)
+    }
+
     /// F and B: one page by whole rows, snapping a partial row under the top padding.
     pub fn page(&mut self, direction: i64, fallback: f32, cx: &mut Context<Self>) {
         let viewport = if self.frame.1 > 0. {

@@ -15,11 +15,18 @@ pub(super) struct Geometry {
     tokens: rect::Tokens,
     device: f64,
     name_bar: bool,
+    plugin_bar_min: f64,
 }
 
 impl Geometry {
     pub(super) fn with_name_bar(mut self, name_bar: bool) -> Self {
         self.name_bar = name_bar;
+        self
+    }
+
+    pub(super) fn with_plugin_bar(mut self, min: f64) -> Self {
+        self.name_bar = true;
+        self.plugin_bar_min = min;
         self
     }
 
@@ -81,7 +88,7 @@ impl Geometry {
         } else {
             0.
         };
-        let min_w = NAME_BAR_MIN_W.min(avail_w);
+        let min_w = NAME_BAR_MIN_W.max(self.plugin_bar_min).min(avail_w);
         let mut inner_w = fit.w.ceil().max(min_w).min(avail_w);
         let mut inner_h = (fit.h.ceil() + self.tokens.bar + bottom).min(avail_h);
         if let Some((_, settled, _)) =
@@ -112,13 +119,27 @@ impl Geometry {
 impl QuickLook {
     /// The card in window coordinates, for a window of this whole size.
     pub fn card(&self, window: gpui::Size<Pixels>) -> Bounds<Pixels> {
+        self.card_with_plugin_bar(window, self.plugin_bar_min)
+    }
+
+    pub(super) fn card_with_plugin_bar(
+        &self,
+        window: gpui::Size<Pixels>,
+        plugin_bar_min: f64,
+    ) -> Bounds<Pixels> {
         let shape = self
             .subject
             .as_ref()
             .map_or(Shape::unknown(State::Unsupported), |s| s.shape);
         let body = self.subject.as_ref().map(|s| &s.body);
         let refused = self.svg.as_ref().and_then(|s| s.refusal).is_some();
-        let geometry = self.card_geometry(window, self.device_scale);
+        let mut geometry = self.card_geometry(window, self.device_scale);
+        if self
+            .plugin_pager()
+            .is_some_and(|page| page.picture.is_some())
+        {
+            geometry = geometry.with_plugin_bar(plugin_bar_min);
+        }
         let mut card = geometry.card_for(&shape, body, refused, self.zoom > 1.);
         card.origin.y += self.band;
         card
@@ -126,7 +147,7 @@ impl QuickLook {
 
     pub(super) fn picture_inset(&self) -> f64 {
         if !self.expanded
-            && self.name_bar.is_shown()
+            && (self.name_bar.is_shown() || self.plugin_pager().is_some())
             && self.svg.as_ref().and_then(|s| s.refusal).is_none()
             && self
                 .subject
@@ -170,6 +191,7 @@ impl QuickLook {
             },
             device,
             name_bar: self.name_bar.is_shown(),
+            plugin_bar_min: 0.,
         }
     }
 }
@@ -211,6 +233,7 @@ mod tests {
             },
             device: 1.,
             name_bar,
+            plugin_bar_min: 0.,
         }
     }
 

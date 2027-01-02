@@ -165,7 +165,7 @@ impl Shell {
         let early = replies::header_path(&ask, &subject.body).filter(|_| interim.is_none());
         let host = self.quick_look_host(side, window, cx);
         host.token = token;
-        host.previewer = None;
+        host.previewer = Default::default();
         host.row = Some(index);
         host.ask = ask;
         self.show(subject, false, Some(line), window, cx);

@@ -37,14 +37,9 @@ pub trait CopyHost {
     fn pdf_copy(&self, path: &str, slot: &str) -> u64;
 }
 
-/// Quick Look's strip as the host's chrome bar draws it, every string already through the catalog.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Bar {
-    /// The counter beside the pager, "1 / 3", None until the pages are known.
-    pub counter: Option<String>,
-    /// The controls in drawing order with their glyph names and accessible names.
-    pub items: Vec<(viewer::Item, &'static str, String)>,
-}
+#[path = "pdf_bar.rs"]
+mod chrome;
+pub use chrome::Bar;
 
 pub struct PdfView {
     pub surface: Surface,
@@ -287,19 +282,14 @@ impl PdfView {
     /// The strip for Quick Look's bar; None for the column, which has no strip.
     pub fn bar(&self, i18n: &I18n) -> Option<Bar> {
         let viewer = self.viewer.as_ref()?;
-        let (page, count) = (self.surface.page, self.surface.page_count());
-        let counter = viewer::counter(self.surface.drawn_page(), count).map(|(drawn, count)| {
-            i18n.tr_args(
-                "document.pdf_page_count",
-                &[&drawn.to_string(), &viewer::count_text(count, self.first)],
-            )
-        });
-        let items = viewer
-            .strip(page, count)
-            .into_iter()
-            .map(|item| (item, item.control.glyph(), i18n.tr(item.control.name_key())))
-            .collect();
-        Some(Bar { counter, items })
+        Some(Bar::pages(
+            viewer,
+            self.surface.page,
+            self.surface.drawn_page(),
+            self.surface.page_count(),
+            self.first,
+            i18n,
+        ))
     }
 
     /// The one sentence a failed document gets, which the host's error recipe draws under its alert mark.

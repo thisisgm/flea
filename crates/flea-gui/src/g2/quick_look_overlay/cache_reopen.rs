@@ -1,8 +1,36 @@
 use super::{Key, QuickLook};
 use crate::g2::quick_look_overlay::{Body, Event, Shape, State, SvgPicture};
 use gpui::Context;
+use std::sync::atomic::Ordering;
 
 impl QuickLook {
+    pub(in crate::g2::quick_look_overlay) fn refine_picture(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.raster_in_flight || self.raster.is_some() {
+            return;
+        }
+        let Some(picture) = self.svg.as_mut().filter(|picture| picture.image.is_some()) else {
+            return;
+        };
+        if picture.quality.ready {
+            return;
+        }
+        let size = picture.size;
+        let version = (self.raster_latest.load(Ordering::SeqCst), 0);
+        let path = picture.path.clone();
+        if let Some(Ok(image)) = picture.quality.poll(path, size, version, window, cx) {
+            let key = picture
+                .quality
+                .identity
+                .map(|id| Key::new(&picture.path, size, id));
+            picture.quality.ready = false;
+            self.land_refinement(image, key, cx);
+        }
+    }
+
     pub(in crate::g2::quick_look_overlay) fn reopen_raster(&mut self, cx: &mut Context<Self>) {
         let Some(subject) = self.subject.as_ref().filter(|subject| {
             subject.state == State::Image

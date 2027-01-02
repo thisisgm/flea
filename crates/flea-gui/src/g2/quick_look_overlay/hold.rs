@@ -7,6 +7,7 @@ use gpui::{
 /// The shown card a move replaced, drawn until the new subject reveals.
 pub(super) struct Held {
     subject: Option<Subject>,
+    plugin_page: Option<super::PluginPage>,
     pub(super) svg: Option<SvgPicture>,
     scroll: Scroll,
     zoom: f64,
@@ -27,6 +28,7 @@ impl QuickLook {
         }
         self.held = Some(Held {
             subject: Some(subject),
+            plugin_page: self.plugin_page.take(),
             svg,
             scroll: std::mem::take(&mut self.scroll),
             zoom: self.zoom,
@@ -69,7 +71,8 @@ impl QuickLook {
     ) -> Option<AnyElement> {
         let mut held = self.held.take()?;
         self.swap_held(&mut held);
-        let card = self.card(window.viewport_size());
+        let bar_min = self.measure_plugin_bar(window);
+        let card = self.card_with_plugin_bar(window.viewport_size(), bar_min);
         let raster = self.svg.as_ref().map(SvgPicture::state).unwrap_or_default();
         let surface = self.surface(card, Some(raster), look, window, cx);
         self.swap_held(&mut held);
@@ -94,6 +97,7 @@ impl QuickLook {
 
     fn swap_held(&mut self, held: &mut Held) {
         std::mem::swap(&mut self.subject, &mut held.subject);
+        std::mem::swap(&mut self.plugin_page, &mut held.plugin_page);
         std::mem::swap(&mut self.svg, &mut held.svg);
         std::mem::swap(&mut self.scroll, &mut held.scroll);
         std::mem::swap(&mut self.zoom, &mut held.zoom);

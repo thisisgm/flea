@@ -51,9 +51,11 @@ impl QuickLook {
             return;
         }
         let chrome = if matches!(hit, Hit::Strip(_) | Hit::Word(_)) {
-            self.subject()
-                .and_then(|subject| subject.body.doc())
-                .map(|doc| doc.chrome(&self.i18n, cx))
+            self.plugin_chrome().or_else(|| {
+                self.subject()
+                    .and_then(|subject| subject.body.doc())
+                    .map(|doc| doc.chrome(&self.i18n, cx))
+            })
         } else {
             None
         };

@@ -6,6 +6,7 @@ use flea::jsondoc::Json;
 use flea::plugin_runtime::{protocol, Reply};
 use flea::ui_logic_custom_actions::plugins::mime_match;
 use flea::ui_logic_plugin_settings::manifest::{Invalid, Manifest};
+use flea::ui_logic_plugin_settings::wire;
 use std::io::{BufRead, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
@@ -216,7 +217,7 @@ fn run(
     let work = Work::new(&limits.root)?;
     let checkout = plugins::checkout::runtime_lock(env, &manifest.id)?;
     let settings = plugins::checkout::settings(env, found)?;
-    let hello = flea::ui_logic_plugin_settings::wire::compact(&plugins::greeting(manifest, Some(settings)));
+    let hello = wire::compact(&plugins::greeting(manifest, Some(settings)));
     let folder = folder.canonicalize().map_err(|e| e.to_string())?;
     let entry = super::pluginfs::entry(&folder, &manifest.run).map_err(|e| e.detail)?;
     // Keep the checkout locked until the sandboxed executable answers hello.
@@ -273,41 +274,10 @@ fn selected(manifest: &Manifest, request: &Json) -> Result<super::regfile::Regul
         .ok_or_else(|| refuse("preview input must be a regular file"))
 }
 
-// Plain text only: no control characters but newline and tab, and a bounded line count.
-fn plain(text: &str) -> String {
-    text.replace("\r\n", "\n")
-        .lines()
-        .take(MAX_TEXT_LINES)
-        .map(|line| {
-            line.chars()
-                .filter(|c| *c == '\t' || !c.is_control())
-                .collect::<String>()
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn picture(work: &Path, root: &Path) -> Result<(PathBuf, u32, u32), String> {
-    let path = work.join(PNG_NAME);
-    let refuse = || "invalid plugin preview picture".to_string();
-    let mut input =
-        super::regfile::open_if_regular(&path, crate::oflags::O_NOFOLLOW).map_err(|_| refuse())?;
-    if input.metadata().map_err(|_| refuse())?.len() > FILE_BYTES {
-        return Err(refuse());
-    }
-    let mut head = [0u8; 24];
-    input.read_exact(&mut head).map_err(|_| refuse())?;
-    if !head.starts_with(PNG_SIGNATURE) {
-        return Err(refuse());
-    }
-    let (w, h) = super::imagesize::from_header(&head).ok_or_else(refuse)?;
-    if !(1..=MAX_SIDE).contains(&w) || !(1..=MAX_SIDE).contains(&h) {
-        return Err(refuse());
-    }
-    png::check(&input, root)?;
-    let shown = retention::publish(&path, root)?;
-    Ok((shown, w, h))
-}
+#[path = "pluginpreview_output.rs"]
+mod output;
+#[cfg(test)]
+use output::picture;
 
 #[path = "pluginpreview_png.rs"]
 mod png;
@@ -326,6 +296,8 @@ pub(super) fn preview_with(
     limits: &Limits,
 ) -> Result<Reply, Invalid> {
     let manifest = &found.plugin.manifest;
+    let page = protocol::preview_page(manifest, request)
+        .map_err(|error| Invalid::new("request", error))?;
     let input = selected(manifest, request)?;
     let number = |key: &str| {
         request
@@ -334,15 +306,18 @@ pub(super) fn preview_with(
             .filter(|n| (1.0..=8192.0).contains(n))
             .map_or(900.0, f64::round)
     };
-    let message = Json::Obj(vec![
+    let mut fields = vec![
         ("op".into(), Json::Str("preview".into())),
         ("path".into(), Json::Str(INPUT.into())),
         ("outDir".into(), Json::Str(OUTPUT.into())),
         ("width".into(), Json::Num(number("width").to_string())),
         ("height".into(), Json::Num(number("height").to_string())),
-    ]);
+    ];
+    if let Some(page) = page {
+        fields.push(("page".into(), Json::Num(page.to_string())));
+    }
     let failed = |e: String| Invalid::new("start", e);
-    let (answer, work) = run(env, found, Some(&input), Some(message), limits)
+    let (answer, work) = run(env, found, Some(&input), Some(Json::Obj(fields)), limits)
         .map_err(|e| super::pluginruntime::start_failure(manifest, e))?;
     let answer = answer.ok_or_else(|| failed("plugin did not answer".into()))?;
     protocol::response(&answer, "preview").map_err(failed)?;
@@ -352,28 +327,20 @@ pub(super) fn preview_with(
             progress: Vec::new(),
         });
     }
-    let declared = manifest
-        .block("previewer")
-        .and_then(|b| b.get("output"))
-        .and_then(Json::as_str);
-    let op = ("op".to_string(), Json::Str("preview".into()));
-    let message = match (declared, answer.get("text").and_then(Json::as_str)) {
-        (Some("text"), Some(text)) => Json::Obj(vec![op, ("text".into(), Json::Str(plain(text)))]),
-        (Some("png"), None) => {
-            let (path, w, h) = picture(&work.0, &limits.root).map_err(failed)?;
-            Json::Obj(vec![
-                op,
-                ("png".into(), Json::Str(path.to_string_lossy().into_owned())),
-                ("width".into(), Json::Num(w.to_string())),
-                ("height".into(), Json::Num(h.to_string())),
-            ])
+    let pages = if let Some(page) = page {
+        let pages = protocol::preview_total(&answer).map_err(failed)?;
+        if page >= pages.unwrap_or(1) {
+            return Err(Invalid::new(
+                "request",
+                "plugin preview page is out of range",
+            ));
         }
-        _ => {
-            return Err(failed(
-                "plugin preview does not match its declared output".into(),
-            ))
-        }
+        pages
+    } else {
+        None
     };
+    let message =
+        output::answer(manifest, &answer, pages, &work.0, &limits.root).map_err(failed)?;
     Ok(Reply {
         message,
         progress: Vec::new(),
