@@ -36,7 +36,7 @@ macro_rules! glyph {
     };
 }
 
-// Lucide's chevron-right, copy, scissors and move-horizontal in the Omarchy cut ui/js/Icons.js carries.
+// Lucide's chevron-right, copy and scissors in the Omarchy cut ui/js/Icons.js carries.
 pub const CHEVRON_SVG: (&str, &[u8]) =
     ("flea-mark:chevron-right", crate::row::marks::CHEVRON_RIGHT);
 pub const CHEVRON_LEFT_SVG: (&str, &[u8]) =
@@ -45,11 +45,6 @@ pub const COPY_SVG: (&str, &[u8]) = glyph!("flea-mark:copy", "M9 8h12v13H9z M4 1
 pub const SCISSORS_SVG: (&str, &[u8]) = glyph!(
     "flea-mark:scissors",
     "M5 3l14 14 M19 3L5 17 M2 17h5v5H2z M17 17h5v5h-5z"
-);
-
-pub const MOVE_SVG: (&str, &[u8]) = glyph!(
-    "flea-mark:move-horizontal",
-    "M4 12h16 M8 8l-4 4 4 4 M16 8l4 4-4 4"
 );
 
 pub(super) fn paint_svg(

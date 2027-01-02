@@ -1,6 +1,6 @@
 //! Finder rule 5 in Columns: a right click opens the menu for its row, or the selection it is in, and moves nothing.
 use super::host;
-use crate::columns::geometry::Slot;
+use crate::columns::geometry::{Line, Slot};
 use gpui::{point, px, MouseButton, MouseDownEvent};
 
 fn right_click(
@@ -173,9 +173,65 @@ fn finder_mounted_column_hairline_drags_its_track_and_stores_the_tracks() {
         .unwrap();
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     vcx.simulate_mouse_move(at, None, Modifiers::none());
+    vcx.run_until_parked();
+    let painted_hover = crate::bfx_cols_tests::frame(&mut vcx, handle);
+    assert!(
+        painted_hover
+            .iter()
+            .all(|item| item.mark != "flea-mark:move-horizontal"),
+        "hovered column track divider must paint no centered resize mark"
+    );
+    assert!(
+        host::has_accent_hairline(&mut vcx, handle, f32::from(at.x)),
+        "hovered column track divider paints the 1 px accent hairline"
+    );
+    handle
+        .read_with(&vcx, |shell, _| {
+            let area = &shell.panes[0]
+                .as_ref()
+                .unwrap()
+                .columns
+                .as_ref()
+                .unwrap()
+                .area;
+            assert!(area.host.edge.hovered);
+            assert_eq!(area.host.edge.at, Line::Column(0));
+            let (x, y, width, height) = area
+                .edge_paint()
+                .line
+                .expect("hovered column track divider shows the 1 px accent hairline");
+            assert_eq!((x, y, width), (before - 1., 0., 1.));
+            assert!(height > 0.);
+        })
+        .unwrap();
     vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     let moved = at + point(px(60.), px(0.));
     vcx.simulate_mouse_move(moved, Some(MouseButton::Left), Modifiers::none());
+    let painted_drag = crate::bfx_cols_tests::frame(&mut vcx, handle);
+    assert!(
+        painted_drag
+            .iter()
+            .all(|item| item.mark != "flea-mark:move-horizontal"),
+        "dragged column track divider must paint no centered resize mark"
+    );
+    handle
+        .read_with(&vcx, |shell, _| {
+            let area = &shell.panes[0]
+                .as_ref()
+                .unwrap()
+                .columns
+                .as_ref()
+                .unwrap()
+                .area;
+            assert!(area.host.edge.dragging);
+            let (_, y, width, height) = area
+                .edge_paint()
+                .line
+                .expect("dragged column track divider keeps the 1 px accent hairline");
+            assert_eq!((y, width), (0., 1.));
+            assert!(height > 0.);
+        })
+        .unwrap();
     vcx.simulate_mouse_up(moved, MouseButton::Left, Modifiers::none());
     vcx.run_until_parked();
     handle
@@ -220,10 +276,61 @@ fn finder_sidebar_hairline_drags_through_the_width_stops_and_a_double_click_rest
         })
         .unwrap();
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
+    handle
+        .update(&mut vcx, |shell, window, _| {
+            let geometry = shell.geometry(window);
+            assert_eq!(
+                shell.sidebar_edge_paint(&geometry).and_then(|p| p.line),
+                None,
+                "sidebar divider paints no accent hairline at rest"
+            );
+        })
+        .unwrap();
     vcx.simulate_mouse_move(at, None, Modifiers::none());
+    vcx.run_until_parked();
+    let painted_hover = crate::bfx_cols_tests::frame(&mut vcx, handle);
+    assert!(
+        painted_hover
+            .iter()
+            .all(|item| item.mark != "flea-mark:move-horizontal"),
+        "hovered sidebar divider must paint no centered resize mark"
+    );
+    assert!(
+        host::has_accent_hairline(&mut vcx, handle, f32::from(at.x)),
+        "hovered sidebar divider paints the 1 px accent hairline"
+    );
+    handle
+        .update(&mut vcx, |shell, window, _| {
+            let geometry = shell.geometry(window);
+            assert!(shell.sidebar.hovered);
+            let (x, y, width, height) = shell
+                .sidebar_edge_paint(&geometry)
+                .and_then(|p| p.line)
+                .expect("hovered sidebar divider shows the 1 px accent hairline");
+            assert_eq!((x, y, width, height), (4., 0., 1., geometry.rail.height));
+        })
+        .unwrap();
     vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     let moved = at + point(px(40.), px(0.));
     vcx.simulate_mouse_move(moved, Some(MouseButton::Left), Modifiers::none());
+    let painted_drag = crate::bfx_cols_tests::frame(&mut vcx, handle);
+    assert!(
+        painted_drag
+            .iter()
+            .all(|item| item.mark != "flea-mark:move-horizontal"),
+        "dragged sidebar divider must paint no centered resize mark"
+    );
+    handle
+        .update(&mut vcx, |shell, window, _| {
+            let geometry = shell.geometry(window);
+            assert!(shell.sidebar.dragging());
+            let (x, y, width, height) = shell
+                .sidebar_edge_paint(&geometry)
+                .and_then(|p| p.line)
+                .expect("dragged sidebar divider keeps the 1 px accent hairline");
+            assert_eq!((x, y, width, height), (4., 0., 1., geometry.rail.height));
+        })
+        .unwrap();
     vcx.simulate_mouse_up(moved, MouseButton::Left, Modifiers::none());
     vcx.run_until_parked();
     handle

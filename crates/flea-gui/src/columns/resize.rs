@@ -1,12 +1,12 @@
 //! Resize state, persistence and width constraints shared by every Columns hairline.
 use super::geometry::{Layout, Line};
-use super::preview_host::{EDGE_MARK, EDGE_ZONE, START_DRAG_DISTANCE};
+use super::preview_host::{EDGE_ZONE, START_DRAG_DISTANCE};
 
 /// Hairlines resize their left track live, the third takes the difference, and release stores the share once.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Edge {
     pub dragging: bool,
-    /// The pointer is over the zone, which shows the line and mark at rest.
+    /// The pointer is over the zone, which shows the 1 px accent line at rest.
     pub hovered: bool,
     /// The hairline hovered or held.
     pub at: Line,
@@ -55,17 +55,6 @@ impl Edge {
     /// ResizeHandle's accent line, 1 px on the hairline, while hovered or dragged.
     pub fn line(&self, layout: &Layout, height: f32) -> Option<(f32, f32, f32, f32)> {
         (self.hovered || self.dragging).then(|| (self.x(layout) - 1., 0., 1., height))
-    }
-
-    /// The move-horizontal mark, 16 px square, centred on the hairline and on the area's middle row.
-    pub fn mark(&self, layout: &Layout, height: f32) -> Option<(f32, f32, f32)> {
-        (self.hovered || self.dragging).then(|| {
-            (
-                self.x(layout) - 0.5 - EDGE_MARK / 2.,
-                ((height - EDGE_MARK) / 2.).round(),
-                EDGE_MARK,
-            )
-        })
     }
 
     pub fn press(&mut self, x: f32, layout: &Layout) {

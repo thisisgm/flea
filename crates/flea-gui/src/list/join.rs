@@ -30,6 +30,7 @@ impl Shell {
         }
         let shares = self.cover(side).is_some();
         let host = self.panes[side].as_ref()?;
+        let blocked = host.stopped || self.card_holds_keyboard(cx);
         {
             let mut list = host.list.borrow_mut();
             list.view.dual = self.view == View::Dual;
@@ -40,7 +41,7 @@ impl Shell {
             list.view.order = host.nav.drawn_order();
             list.view.set_searching(host.pane.state.search);
             // A listing out keeps the handles, as Header.qml gates only on view, Dual and search.
-            if host.stopped || list.view.dual || list.view.searching || shares {
+            if blocked || list.view.dual || list.view.searching || shares {
                 list.header.drag.cancel();
                 list.header.hot = None;
             }
@@ -66,6 +67,7 @@ impl Shell {
                 .child(
                     HeaderElement::new(Rc::clone(&host.list))
                         .name_only(shares)
+                        .blocked(blocked)
                         .with_accessibility(crate::accessibility::PaneOwner::new(side, cx)),
                 )
                 .child(header::probe_element(side, Rc::clone(&host.list)))
@@ -198,8 +200,7 @@ impl Shell {
                 continue;
             }
             let bounds = list.header.drawn.bounds;
-            let hot = bounds
-                .contains(&event.position)
+            let hot = (!host.stopped && bounds.contains(&event.position))
                 .then(|| {
                     header::handle_at(
                         &list.header.drawn.layout,

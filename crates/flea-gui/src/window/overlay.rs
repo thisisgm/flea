@@ -20,6 +20,20 @@ impl Shell {
         self.modal_card_holds_keyboard(cx) || self.jobs_card_showing(cx)
     }
 
+    /// True when any visible, drawn List header's blocked state lags the live stopped or card state.
+    pub(crate) fn header_block_stale(&self, cx: &App) -> bool {
+        let card = self.card_holds_keyboard(cx);
+        self.panes.iter().enumerate().any(|(side, host)| {
+            self.list_header_visible(side)
+                && host.as_ref().is_some_and(|host| {
+                    !host.search.owner.active() && {
+                        let header = &host.list.borrow().header.drawn;
+                        header.frames > 0 && header.blocked != (host.stopped || card)
+                    }
+                })
+        })
+    }
+
     /// Every keyboard card that also blocks a wheel; the Jobs card is left to `jobs_card_showing`.
     pub(crate) fn modal_card_holds_keyboard(&self, cx: &App) -> bool {
         self.settings.opened || self.settings.sheet.is_some() || self.pane_card_showing(cx)

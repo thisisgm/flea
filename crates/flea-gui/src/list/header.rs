@@ -164,6 +164,7 @@ pub struct HeaderDrawn {
     pub frames: u64,
     /// Title sets shaped so far, so a test can hold a scroll or a hover to zero reshapes.
     pub shaped: u64,
+    pub blocked: bool,
 }
 
 /// The header's state across frames: shaped titles, the drag, the zone under the pointer and the last frame.
@@ -352,6 +353,7 @@ pub struct HeaderElement {
     state: Rc<RefCell<ListState>>,
     owner: Option<crate::accessibility::PaneOwner>,
     name_only: bool,
+    blocked: bool,
 }
 
 impl HeaderElement {
@@ -360,12 +362,18 @@ impl HeaderElement {
             state,
             owner: None,
             name_only: false,
+            blocked: false,
         }
     }
 
     /// A share browser over the rows lists names alone, so one plain title stands above it and sorts nothing.
     pub(crate) fn name_only(mut self, on: bool) -> Self {
         self.name_only = on;
+        self
+    }
+
+    pub(crate) fn blocked(mut self, on: bool) -> Self {
+        self.blocked = on;
         self
     }
 
