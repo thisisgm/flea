@@ -6,6 +6,7 @@ use crate::backend::testdir::TestDir;
 use crate::backend::{extclass, iomount};
 use crate::json::{field_bool, field_str};
 use std::ffi::OsStr;
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -95,6 +96,31 @@ fn gate5_symlink_into_gvfs_and_symlink_loop_leave_existence_unknown() {
     symlink("loop", &looped).unwrap();
     let fields = single_fields(&looped);
     assert!(fields.contains(r#""targetExists":null"#), "{fields}");
+}
+
+#[test]
+fn gate5_symlink_through_procfs_leaves_target_existence_unknown() {
+    let sandbox = TestDir::new("properties-procfs-link");
+    let target = sandbox.file("target", "fixture");
+    let live = sandbox.join("live");
+    let broken = sandbox.join("broken");
+    symlink(&target, &live).unwrap();
+    symlink("missing", &broken).unwrap();
+    assert_eq!(extclass::local_target_exists(&live), Some(true));
+    assert_eq!(extclass::local_target_exists(&broken), Some(false));
+
+    let file = std::fs::File::open(&target).unwrap();
+    sandbox.assert_contains(&target);
+    std::fs::remove_file(&target).unwrap();
+    let link = sandbox.join("proc-fd");
+    symlink(format!("/proc/self/fd/{}", file.as_raw_fd()), &link).unwrap();
+    assert!(std::fs::metadata(&link).is_ok());
+
+    extclass::test_reset_link_reads();
+    assert_eq!(extclass::local_target_exists(&link), None);
+    assert!(extclass::test_link_reads()
+        .iter()
+        .all(|path| !path.starts_with("/proc")));
 }
 
 #[test]

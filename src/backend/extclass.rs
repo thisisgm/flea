@@ -44,9 +44,10 @@ pub(super) fn local_target_exists(path: &Path) -> Option<bool> {
     let table = super::iomount::mount_table().ok()?;
     let blocks = |at: &Path| {
         gvfs_class(at).is_some()
-            || table
-                .enclosing_raw(at)
-                .is_some_and(MountRef::stops_link_walk)
+            || table.enclosing_raw(at).is_some_and(|mount| {
+                // A procfs magic link's readlink text may not name its live target.
+                mount.stops_link_walk() || mount.fstype() == "proc"
+            })
     };
     if table.is_empty() || blocks(Path::new("/")) {
         return None;

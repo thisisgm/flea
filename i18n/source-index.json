@@ -193799,7 +193799,7 @@
     },
     {
       "excerpt": "if removable.is_some_and(|v| v.trim() == \"1\") {",
-      "line": 139,
+      "line": 140,
       "literal": "1",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193808,7 +193808,7 @@
     },
     {
       "excerpt": "return \"network\";",
-      "line": 169,
+      "line": 170,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193817,7 +193817,7 @@
     },
     {
       "excerpt": "return \"network\";",
-      "line": 172,
+      "line": 173,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193826,7 +193826,7 @@
     },
     {
       "excerpt": ".then_some(\"network\")",
-      "line": 210,
+      "line": 211,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193835,7 +193835,7 @@
     },
     {
       "excerpt": ".then_some(\"network\")",
-      "line": 220,
+      "line": 221,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193844,7 +193844,7 @@
     },
     {
       "excerpt": "return \"network\";",
-      "line": 244,
+      "line": 245,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193853,7 +193853,7 @@
     },
     {
       "excerpt": "return \"network\";",
-      "line": 267,
+      "line": 268,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -321555,7 +321555,7 @@
     "src/backend/durable_pinned.rs": "20a2d567f0512a3abb1901741a1d8a2dbbf8003cff34dc2600ae923a145c8ad8",
     "src/backend/events.rs": "fe14ea6a74ffbe07386626c0da9da47fc22b8b9cc3d84836a4a82aa40b6e78d7",
     "src/backend/exiffacts.rs": "01fd6d274ccb8d155a330aa20d812e806df447548475ce768df5b1c64cbaefd9",
-    "src/backend/extclass.rs": "0649b9571f1854bab1f97f018454db566728eefab727d0dab9af86d4bb0de7ee",
+    "src/backend/extclass.rs": "1dd9f0d90a99af827031f81a2016a8a2477f1b5ea96b06fd6efb1c0928cf535f",
     "src/backend/extclass_watch.rs": "97dc162dd89b1be43e8927e299457be4c693183dd184943b14e76f463afb6fe7",
     "src/backend/extractindex.rs": "5d21ef586e35938705373579379418a3f2b417f4efb0dd44e3de5c6c1a48c6d3",
     "src/backend/extractnames.rs": "4cc50b39f84b6f3dffeed32e4297331b064e7ce4c07b854acabbfcde5992f05d",
@@ -323689,8 +323689,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "53e47e1ca506c3f25ee6c8bd1f1e0f701084f576",
-  "source_sha": "53e47e1ca506c3f25ee6c8bd1f1e0f701084f576",
+  "source_ref_sha": "e435a82ca3fc6b052694d75b641d7fdfb8647555",
+  "source_sha": "e435a82ca3fc6b052694d75b641d7fdfb8647555",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1456,
