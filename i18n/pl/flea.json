@@ -417,13 +417,13 @@
   "dialogs.file.permissions.write": "Zapis",
   "dialogs.file.properties.close": "Zamknij",
   "dialogs.file.properties.combined": "Łącznie",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Zawiera",
   "dialogs.file.properties.contains_floor": {
-    "few": "> %1 elementy",
-    "many": "> %1 elementów",
-    "one": "> %1 element",
-    "other": "> %1 elementu"
+    "few": "≥ %1 elementy",
+    "many": "≥ %1 elementów",
+    "one": "≥ %1 element",
+    "other": "≥ %1 elementu"
   },
   "dialogs.file.properties.counting": " · zliczanie…",
   "dialogs.file.properties.err_cancelled": "Anulowano żądanie menu.",
@@ -454,7 +454,7 @@
   "dialogs.file.properties.path": "Ścieżka",
   "dialogs.file.properties.permissions": "Uprawnienia",
   "dialogs.file.properties.size": "%1 (%2 bajtów)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bajtów)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bajtów)",
   "dialogs.file.properties.size_label": "Rozmiar",
   "dialogs.file.properties.tags": "Tagi",
   "dialogs.file.properties.title": "Właściwości",
@@ -3182,5 +3182,55 @@
   "device.menu.hide": "Ukryj",
   "settings.group.hidden_devices": "Ukryte dyski",
   "settings.places.show_device": "Pokaż",
-  "device.hide.limit": "Możesz ukryć maksymalnie 64 dyski. Najpierw przywróć jeden w Ustawienia > Lokalizacje."
+  "device.hide.limit": "Możesz ukryć maksymalnie 64 dyski. Najpierw przywróć jeden w Ustawienia > Lokalizacje.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 foldery",
+    "many": "%1 folderów",
+    "one": "%1 folder",
+    "other": "%1 folderu"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 dowiązania symboliczne",
+    "many": "%1 dowiązań symbolicznych",
+    "one": "%1 dowiązanie symboliczne",
+    "other": "%1 dowiązania symbolicznego"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 pliki tekstowe",
+    "many": "%1 plików tekstowych",
+    "one": "%1 plik tekstowy",
+    "other": "%1 pliku tekstowego"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 obrazy",
+    "many": "%1 obrazów",
+    "one": "%1 obraz",
+    "other": "%1 obrazu"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 pliki wideo",
+    "many": "%1 plików wideo",
+    "one": "%1 plik wideo",
+    "other": "%1 pliku wideo"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 pliki dźwiękowe",
+    "many": "%1 plików dźwiękowych",
+    "one": "%1 plik dźwiękowy",
+    "other": "%1 pliku dźwiękowego"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 pliki",
+    "many": "%1 plików",
+    "one": "%1 plik",
+    "other": "%1 pliku"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 pliki specjalne",
+    "many": "%1 plików specjalnych",
+    "one": "%1 plik specjalny",
+    "other": "%1 pliku specjalnego"
+  },
+  "dialogs.file.properties.target_missing": " · brak",
+  "dialogs.file.properties.err_not_responding": "%1: Ten udział nie odpowiada."
 }

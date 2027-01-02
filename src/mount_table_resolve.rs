@@ -60,7 +60,7 @@ fn has_parent_dir(path: &Path) -> bool {
     path.components().any(|c| matches!(c, Component::ParentDir))
 }
 
-fn push_parts(mut todo: Vec<OsString>, path: &Path) -> Vec<OsString> {
+fn push_parts(mut todo: Vec<OsString>, path: &Path, strict: bool) -> Vec<OsString> {
     let start = todo.len();
     for component in path.components() {
         match component {
@@ -68,6 +68,10 @@ fn push_parts(mut todo: Vec<OsString>, path: &Path) -> Vec<OsString> {
             Component::ParentDir => todo.push(OsString::from("..")),
             Component::RootDir | Component::CurDir | Component::Prefix(_) => {}
         }
+    }
+    let spelled = path.as_os_str().as_encoded_bytes();
+    if strict && (spelled.ends_with(b"/") || spelled.ends_with(b"/.")) {
+        todo.push(OsString::from("."));
     }
     todo[start..].reverse();
     todo
@@ -100,14 +104,14 @@ pub fn resolve_to_mount<'a>(
             }
             match read_link(&at) {
                 Ok(target) => {
-                    let mut todo = push_parts(Vec::new(), iter.as_path());
+                    let mut todo = push_parts(Vec::new(), iter.as_path(), false);
                     if target.is_absolute() {
                         at.clear();
                         at.push("/");
                     } else {
                         at.pop();
                     }
-                    todo = push_parts(todo, &target);
+                    todo = push_parts(todo, &target, false);
                     return match walk_from(at, todo, 1, false, stop, read_link) {
                         Some(resolved) => Cow::Owned(resolved),
                         None => Cow::Borrowed(path),
@@ -119,7 +123,7 @@ pub fn resolve_to_mount<'a>(
         }
         return Cow::Borrowed(path);
     }
-    let todo = push_parts(Vec::new(), path);
+    let todo = push_parts(Vec::new(), path, false);
     match walk_from(PathBuf::from("/"), todo, 0, false, stop, read_link) {
         Some(resolved) => Cow::Owned(resolved),
         None => Cow::Borrowed(path),
@@ -135,7 +139,7 @@ pub fn resolve_existing_to_mount(
     if !path.is_absolute() {
         return None;
     }
-    let todo = push_parts(Vec::new(), path);
+    let todo = push_parts(Vec::new(), path, true);
     walk_from(PathBuf::from("/"), todo, 0, true, stop, read_link)
 }
 
@@ -146,7 +150,7 @@ pub fn resolve_under_mount(
     stop: impl Fn(&Path, &Ahead<'_>) -> bool,
     read_link: impl FnMut(&Path) -> io::Result<PathBuf>,
 ) -> PathBuf {
-    let todo = push_parts(Vec::new(), tail);
+    let todo = push_parts(Vec::new(), tail, false);
     walk_from(base.to_path_buf(), todo, 0, false, stop, read_link)
         .unwrap_or_else(|| base.join(tail))
 }
@@ -161,19 +165,34 @@ fn walk_from(
 ) -> Option<PathBuf> {
     let mut missing = false;
     while let Some(part) = todo.pop() {
-        if part == OsStr::new("..") {
-            if missing {
-                return None;
-            }
-            at.pop();
-            continue;
+        let parent = part == OsStr::new("..");
+        let dot = parent || part == OsStr::new(".");
+        if !dot {
+            at.push(&part);
         }
-        at.push(&part);
-        if stop(&at, &Ahead::todo(&at, &todo)) {
+        if (!dot || strict) && stop(&at, &Ahead::todo(&at, &todo)) {
+            if dot {
+                at.push(&part);
+            }
             for rest in todo.into_iter().rev() {
                 at.push(rest);
             }
             return Some(at);
+        }
+        if dot {
+            if missing {
+                return None;
+            }
+            // A dot, parent component, or trailing slash requires a directory.
+            if strict
+                && !matches!(read_link(&at.join(".")), Err(err) if err.kind() == io::ErrorKind::InvalidInput)
+            {
+                return None;
+            }
+            if parent {
+                at.pop();
+            }
+            continue;
         }
         if missing {
             continue;
@@ -190,7 +209,7 @@ fn walk_from(
                 } else {
                     at.pop();
                 }
-                todo = push_parts(todo, &target);
+                todo = push_parts(todo, &target, strict);
             }
             Err(err) if err.kind() == io::ErrorKind::InvalidInput => {}
             Err(_) if strict => return None,
@@ -300,11 +319,12 @@ impl VolumeLookup {
             if stopped {
                 return resolved_parent.join(name).starts_with(v);
             }
-            let stop = |next: &Path, ahead: &Ahead<'_>| {
-                next == v || stop_in_mounts(next, ahead, mounts)
-            };
-            return resolve_under_mount(&resolved_parent, Path::new(name), stop, |at| std::fs::read_link(at))
-                .starts_with(v);
+            let stop =
+                |next: &Path, ahead: &Ahead<'_>| next == v || stop_in_mounts(next, ahead, mounts);
+            return resolve_under_mount(&resolved_parent, Path::new(name), stop, |at| {
+                std::fs::read_link(at)
+            })
+            .starts_with(v);
         }
         let stop =
             |next: &Path, ahead: &Ahead<'_>| next == v || stop_in_mounts(next, ahead, mounts);

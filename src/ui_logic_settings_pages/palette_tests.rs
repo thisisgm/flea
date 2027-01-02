@@ -151,10 +151,7 @@ fn eligibility_guards_empty_pane_multi_select_read_only_and_contexts() {
         multi.unavailable_reason("duplicate"),
         Some("palette.reason.single_item")
     );
-    assert_eq!(
-        multi.unavailable_reason("properties"),
-        Some("palette.reason.single_item")
-    );
+    assert_eq!(multi.unavailable_reason("properties"), None);
     assert_eq!(multi.unavailable_reason("copy"), None);
 
     let readonly = Eligibility::new(

@@ -1847,12 +1847,12 @@
   "dialogs.file.properties.working": "Feldolgozás…",
   "dialogs.file.properties.counting": " · számlálás…",
   "dialogs.file.properties.size": "%1 (%2 bájt)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bájt)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bájt)",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 elem",
-    "other": "> %1 elem"
+    "one": "≥ %1 elem",
+    "other": "≥ %1 elem"
   },
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.path": "Útvonal",
   "dialogs.file.properties.kind": "Típus",
   "dialogs.file.properties.size_label": "Méret",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Elrejtés",
   "settings.group.hidden_devices": "Rejtett meghajtók",
   "settings.places.show_device": "Megjelenítés",
-  "device.hide.limit": "Legfeljebb 64 meghajtót rejthetsz el. Előbb állíts vissza egyet a Beállítások > Helyek alatt."
+  "device.hide.limit": "Legfeljebb 64 meghajtót rejthetsz el. Előbb állíts vissza egyet a Beállítások > Helyek alatt.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 mappa",
+    "other": "%1 mappa"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 szimbolikus hivatkozás",
+    "other": "%1 szimbolikus hivatkozás"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 szövegfájl",
+    "other": "%1 szövegfájl"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 kép",
+    "other": "%1 kép"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 videó",
+    "other": "%1 videó"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 hangfájl",
+    "other": "%1 hangfájl"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 fájl",
+    "other": "%1 fájl"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 speciális fájl",
+    "other": "%1 speciális fájl"
+  },
+  "dialogs.file.properties.target_missing": " · hiányzik",
+  "dialogs.file.properties.err_not_responding": "%1: A megosztás nem válaszol."
 }

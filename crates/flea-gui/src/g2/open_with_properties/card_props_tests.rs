@@ -50,7 +50,7 @@ fn properties_shows_a_files_facts_on_the_boards_lines_with_close_the_focused_def
         vec![r#"{"c":"menuaction","op":"properties","id":5}"#]
     );
     card.set_extras(Vec::new(), "Plain text document");
-    card.reply(&i18n, &parse(r#"{"op":"properties","id":5,"ok":true,"path":"/fx/v/work/notes.txt","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000}"#).unwrap());
+    card.reply(&i18n, &parse(r#"{"op":"properties","id":5,"ok":true,"path":"/fx/v/work/notes.txt","kind":"File","bytes":99,"modified":1749981600,"mode":"0644","owner":"gm","uid":1000,"gid":1000}"#).unwrap());
     let drawn = card.card(&i18n);
     assert_eq!((drawn.title.as_str(), drawn.width), ("Properties", 552.));
     let lines = fact_lines(&drawn);
@@ -75,16 +75,25 @@ fn properties_shows_a_files_facts_on_the_boards_lines_with_close_the_focused_def
     assert_eq!(card.key(Key::Enter).len(), 2, "Enter closes as Escape does");
 }
 
+fn ack(card: &mut Properties, i18n: &flea::i18n::I18n, id: u64) {
+    card.reply(
+        i18n,
+        &parse(&format!(r#"{{"op":"snapshot","id":{id},"ok":true}}"#)).unwrap(),
+    );
+}
+
 #[test]
 fn properties_of_a_folder_walk_its_contents_and_a_tagged_file_lists_its_tags() {
     let i18n = english();
     let (mut card, _) = Properties::open(6, 1, &[0], 0);
-    let asked = card.reply(&i18n, &parse(r#"{"op":"properties","id":6,"ok":true,"path":"/fx/v/work/Media","kind":"Directory","directory":true,"bytes":4096,"modified":0,"mode":"0755","owner":"gm","uid":1000,"gid":1000}"#).unwrap());
+    ack(&mut card, &i18n, 6);
+    let asked = card.reply(&i18n, &parse(r#"{"op":"properties","id":6,"ok":true,"path":"/fx/v/work/Media","kind":"Directory","directory":true,"bytes":4096,"modified":1749981600,"mode":"0755","owner":"gm","uid":1000,"gid":1000}"#).unwrap());
     assert_eq!(
         sent(&asked),
         vec![r#"{"c":"menuaction","op":"contents","id":6}"#]
     );
-    assert!(fact_lines(&card.card(&i18n)).contains("Contains=> 0 items \u{b7} counting\u{2026}"));
+    assert!(fact_lines(&card.card(&i18n))
+        .contains("Size=Unknown \u{b7} counting\u{2026}|Contains=Unknown"));
     card.reply(&i18n, &parse(r#"{"op":"contents","id":6,"ok":true,"bytes":2560562,"items":11,"partial":false,"done":true}"#).unwrap());
     let lines = fact_lines(&card.card(&i18n));
     assert!(
@@ -101,7 +110,8 @@ fn properties_of_a_folder_walk_its_contents_and_a_tagged_file_lists_its_tags() {
         "another id's reply changes nothing"
     );
     let (mut tagged, _) = Properties::open(8, 1, &[1], 0);
-    tagged.reply(&i18n, &parse(r#"{"op":"properties","id":8,"ok":true,"path":"/fx/v/work/tagged.txt","kind":"File","bytes":13,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000,"tags":["Red","Blue"]}"#).unwrap());
+    ack(&mut tagged, &i18n, 8);
+    tagged.reply(&i18n, &parse(r#"{"op":"properties","id":8,"ok":true,"path":"/fx/v/work/tagged.txt","kind":"File","bytes":13,"modified":1749981600,"mode":"0644","owner":"gm","uid":1000,"gid":1000,"tags":["Red","Blue"]}"#).unwrap());
     assert!(
         fact_lines(&tagged.card(&i18n)).contains("Size=13 B (13 bytes)|Tags=Red+Blue|Modified=")
     );
@@ -111,12 +121,14 @@ fn properties_of_a_folder_walk_its_contents_and_a_tagged_file_lists_its_tags() {
 fn several_items_properties_summarise_and_a_cancel_closes_quietly() {
     let i18n = english();
     let (mut card, _) = Properties::open(9, 1, &[0, 1, 2], 0);
+    ack(&mut card, &i18n, 9);
     card.reply(&i18n, &parse(r#"{"op":"properties","id":9,"ok":true,"kinds":"2 images, 1 video","bytes":52300000,"newest":"2026-09-23 10:14","oldest":"2026-08-21 12:02","partial":false,"done":true}"#).unwrap());
     assert_eq!(
         fact_lines(&card.card(&i18n)),
-        "Kinds=2 images, 1 video|Combined=52.3 MB|Newest=2026-09-23 10:14|Oldest=2026-08-21 12:02"
+        "Kinds=2 images, 1 video|Combined=52.3 MB (52,300,000 bytes)|Newest=2026-09-23 10:14|Oldest=2026-08-21 12:02"
     );
     let (mut cancelled, _) = Properties::open(10, 1, &[0, 1], 0);
+    ack(&mut cancelled, &i18n, 10);
     assert_eq!(
         cancelled.reply(
             &i18n,
@@ -126,6 +138,7 @@ fn several_items_properties_summarise_and_a_cancel_closes_quietly() {
         "no error toast"
     );
     let (mut refused, _) = Properties::open(11, 1, &[0, 1], 0);
+    ack(&mut refused, &i18n, 11);
     refused.reply(&i18n, &parse(r#"{"op":"properties","id":11,"ok":false,"error":"Selected items changed; reopen the menu."}"#).unwrap());
     assert_eq!(
         notes(&refused.card(&i18n)),
@@ -144,6 +157,7 @@ fn properties_says_working_until_its_first_reply_lands() {
         notes(&card.card(&i18n)),
         vec![("Working\u{2026}".into(), Ink::Muted)]
     );
+    ack(&mut card, &i18n, 12);
     card.reply(&i18n, &parse(r#"{"op":"properties","id":12,"ok":true,"path":"/fx/a","kind":"File","bytes":1,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000}"#).unwrap());
     assert!(notes(&card.card(&i18n)).is_empty());
 }

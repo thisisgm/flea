@@ -363,10 +363,10 @@
   "dialogs.file.permissions.write": "書き込み",
   "dialogs.file.properties.close": "閉じる",
   "dialogs.file.properties.combined": "合計",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "内容",
   "dialogs.file.properties.contains_floor": {
-    "other": "> %1 項目"
+    "other": "≥ %1 項目"
   },
   "dialogs.file.properties.counting": " · 集計中…",
   "dialogs.file.properties.err_cancelled": "メニューのリクエストをキャンセルしました。",
@@ -397,7 +397,7 @@
   "dialogs.file.properties.path": "パス",
   "dialogs.file.properties.permissions": "アクセス権",
   "dialogs.file.properties.size": "%1 (%2 バイト)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 バイト)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 バイト)",
   "dialogs.file.properties.size_label": "サイズ",
   "dialogs.file.properties.tags": "タグ",
   "dialogs.file.properties.title": "プロパティ",
@@ -2835,5 +2835,31 @@
   "device.menu.hide": "隠す",
   "settings.group.hidden_devices": "非表示のドライブ",
   "settings.places.show_device": "表示",
-  "device.hide.limit": "非表示にできるドライブは最大64台です。先に設定 > 場所から1台を復元してください。"
+  "device.hide.limit": "非表示にできるドライブは最大64台です。先に設定 > 場所から1台を復元してください。",
+  "dialogs.file.properties.kinds_folder": {
+    "other": "%1 個のフォルダー"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "other": "%1 個のシンボリックリンク"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "other": "%1 個のテキスト"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "other": "%1 枚の画像"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "other": "%1 本の動画"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "other": "%1 個の音声ファイル"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "other": "%1 個のファイル"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "other": "%1 個の特殊ファイル"
+  },
+  "dialogs.file.properties.target_missing": " · リンク先が見つかりません",
+  "dialogs.file.properties.err_not_responding": "%1 が応答しません。"
 }

@@ -18,7 +18,11 @@ mod permissions_store_tests;
 #[cfg(test)]
 mod permissions_tests;
 #[cfg(test)]
+mod properties_floors_i18n_tests;
+#[cfg(test)]
 mod properties_tests;
+#[cfg(test)]
+mod properties_w1_tests;
 #[cfg(test)]
 mod runfile_tests;
 

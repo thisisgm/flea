@@ -53,7 +53,11 @@ fn properties_file() -> Card {
     let i18n = english();
     let (mut card, _) = super::properties::Properties::open(5, 1, &[2], 0);
     card.set_extras(Vec::new(), "Plain text document");
-    card.reply(&i18n, &flea::jsondoc::parse(r#"{"op":"properties","id":5,"ok":true,"path":"/fx/v/work/notes.txt","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000}"#).unwrap());
+    card.reply(
+        &i18n,
+        &flea::jsondoc::parse(r#"{"op":"snapshot","id":5,"ok":true}"#).unwrap(),
+    );
+    card.reply(&i18n, &flea::jsondoc::parse(r#"{"op":"properties","id":5,"ok":true,"path":"/fx/v/work/notes.txt","kind":"File","bytes":99,"modified":1749981600,"mode":"0644","owner":"gm","uid":1000,"gid":1000}"#).unwrap());
     card.card(&i18n)
 }
 
@@ -117,6 +121,10 @@ fn properties_of(id: u64, reply: &str, more: &[&str]) -> Card {
     let i18n = english();
     let (mut card, _) = super::properties::Properties::open(id, 1, &[0], 0);
     card.set_extras(Vec::new(), "Plain text document");
+    card.reply(
+        &i18n,
+        &flea::jsondoc::parse(&format!(r#"{{"op":"snapshot","id":{id},"ok":true}}"#)).unwrap(),
+    );
     for line in std::iter::once(reply).chain(more.iter().copied()) {
         card.reply(&i18n, &flea::jsondoc::parse(line).unwrap());
     }
@@ -160,14 +168,14 @@ fn every_card_matches_its_boards_frame_height(cx: &mut TestAppContext) {
     }
     let folder = properties_of(
         6,
-        r#"{"op":"properties","id":6,"ok":true,"path":"/fx/v/work/Media","kind":"Directory","directory":true,"bytes":4096,"modified":0,"mode":"0755","owner":"gm","uid":1000,"gid":1000}"#,
+        r#"{"op":"properties","id":6,"ok":true,"path":"/fx/v/work/Media","kind":"Directory","directory":true,"bytes":4096,"modified":1749981600,"mode":"0755","owner":"gm","uid":1000,"gid":1000}"#,
         &[
             r#"{"op":"contents","id":6,"ok":true,"bytes":2560562,"items":11,"partial":false,"done":true}"#,
         ],
     );
     let tagged = properties_of(
         8,
-        r#"{"op":"properties","id":8,"ok":true,"path":"/fx/v/work/tagged.txt","kind":"File","bytes":13,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000,"tags":["Red","Blue"]}"#,
+        r#"{"op":"properties","id":8,"ok":true,"path":"/fx/v/work/tagged.txt","kind":"File","bytes":13,"modified":1749981600,"mode":"0644","owner":"gm","uid":1000,"gid":1000,"tags":["Red","Blue"]}"#,
         &[],
     );
     let boards = [

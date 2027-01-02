@@ -6,7 +6,7 @@ use std::path::Path;
 #[path = "imagesize_gif.rs"]
 mod gif_walk;
 #[cfg(test)]
-use gif_walk::gif_frames;
+pub(crate) use gif_walk::{fixture as gif_fixture, gif_frames};
 
 // Enough for every header but a JPEG's, whose frame can sit behind tens of kilobytes of EXIF.
 pub(crate) const PROBE: usize = 8192;

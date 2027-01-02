@@ -195,12 +195,23 @@ or restores its survivors before cancellation stops the next root. The undo jour
 cover permanent deletion.
 
 `{"c":"menuaction","op":"properties","id":4}` describes the identities captured by `snapshot`.
-For one item the existing single-item reply is unchanged. For several items it returns `kinds`,
-combined `bytes`, and `newest` and `oldest`, the selected entries' own modification dates in local
-time as `YYYY-MM-DD HH:MM`. Kinds are counted in this order, omitting empty groups: folders,
+For a symbolic link, `target` carries the original link text. `targetExists` is `true` or `false`
+when a local lookup can confirm the target exists or is missing, and `null` when it cannot confirm
+either result, including remote, GVFS and automount targets. `targetUnreadable` is `true` when the
+link text could not be read. For other items, `targetExists` is `null` and `targetUnreadable` is `false`.
+Verified regular images can return dimensions in `photo.w` and `photo.h`. JPEG frame dimensions
+take precedence over EXIF dimensions, and DXF layout aspect ratios are omitted.
+
+For several items the reply returns `kinds`, combined `bytes`, and `newest` and `oldest`, the selected
+entries' own modification dates in local time as `YYYY-MM-DD HH:MM`. `newestEpoch` and `oldestEpoch`
+carry those timestamps in Unix seconds, or `null` when unavailable. `parent` carries the shared
+parent path, or an empty string when the selected entries have different parents. Kinds are counted
+in this order, omitting empty groups: folders,
 symbolic links, texts, images, videos, audio files, files and special files. Regular files use the MIME
 name database's text, image, video and audio groups, with all other regular files grouped as files.
 Counts use singular words for one and comma grouping for thousands, for example `2 images, 1 video`.
+`kindCounts` contains the same nonzero counts as integers under `folder`, `link`, `text`,
+`image`, `video`, `audio`, `file`, and `special`.
 No file contents are opened to classify them, and a symbolic link keeps its own kind, size and date.
 
 A selection containing folders first answers its known file bytes with `done:false`, then walks
@@ -209,14 +220,15 @@ or containing a remote mountpoint has one 15-second bound covering initial metad
 and final identity revalidation; cancellation frees the menu worker without waiting for a blocked
 remote syscall. A deadline ends with the retained floor, `done:true,partial:true`. A worker lost
 before a terminal reply returns `ok:false,error:"The selected items stopped answering."`.
-Before initial metadata completes, `kinds`, `newest` and `oldest` are empty and `bytes` includes
-only inspected non-folder entries. A silent syscall marks its current remote mount stuck; a
-subsequent request involving that mount returns a zero partial floor before any stat. Each total
+Before initial metadata completes, `kinds`, `parent`, `newest` and `oldest` are empty, `kindCounts`
+is `{}`, the epochs are `null`, and `bytes` includes only inspected non-folder entries. A silent
+syscall marks its current remote mount stuck. A subsequent request involving that mount returns a
+zero partial floor before any stat. Each total
 includes the selected folders' own entries, stays on each starting device and never follows links.
 Each queued child opens without following links through a held directory descriptor and must
 still match its captured identity. A replaced or unreadable descendant leaves a partial floor.
 Progress and the final reply have the same shape:
-`{"t":"menuaction","id":4,"op":"properties","ok":true,"kinds":"2 images, 1 video","bytes":52300000,"newest":"2026-09-23 10:14","oldest":"2026-08-21 12:02","partial":false,"done":true}`.
+`{"t":"menuaction","id":4,"op":"properties","ok":true,"kinds":"2 images, 1 video","kindCounts":{"image":2,"video":1},"parent":"/home/me/Pictures","bytes":52300000,"newest":"2026-09-23 10:14","oldest":"2026-08-21 12:02","newestEpoch":1790158440,"oldestEpoch":1787313720,"partial":false,"done":true}`.
 `done:true` means the request ended, and only `done:true,partial:false` means the total is exact.
 Unreadable or vanished descendants and already-stuck mounts leave a floor with `partial:true`.
 The overall remote deadline also leaves a partial floor. `close` or a newer `snapshot` cancels the request, whose last reply carries
@@ -225,6 +237,9 @@ After a close, the caller discards all replies for that snapshot. A moved, vanis
 selected identity returns `ok:false` with an `error`, including when it changes during the walk.
 Dates and Kinds describe selected entries, not their descendants. Selected roots are summed
 independently, so selecting both a folder and an entry inside it counts that entry in each root.
+Remote aggregate Properties and `contents` share a cap of two workers per mount. A running worker
+holds its slot until it exits. If any required mount is at the cap, a new request returns an empty
+floor immediately with `ok:true,bytes:0,partial:true,done:true`. `contents` also reports `items:0`.
 
 `{"c":"menuaction","op":"contents","id":4}` counts what the one captured folder holds, for Properties on a folder.
 It walks with the folder size walker and never crosses into a nested mount or follows a symbolic link. A local folder

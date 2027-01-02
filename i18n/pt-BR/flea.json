@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "Gravar",
   "dialogs.file.properties.close": "Fechar",
   "dialogs.file.properties.combined": "Combinado",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Contém",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 item",
-    "many": "> %1 itens",
-    "other": "> %1 itens"
+    "one": "≥ %1 item",
+    "many": "≥ %1 itens",
+    "other": "≥ %1 itens"
   },
   "dialogs.file.properties.counting": " · contando…",
   "dialogs.file.properties.err_cancelled": "Solicitação do menu cancelada.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "Caminho",
   "dialogs.file.properties.permissions": "Permissões",
   "dialogs.file.properties.size": "%1 (%2 bytes)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bytes)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bytes)",
   "dialogs.file.properties.size_label": "Tamanho",
   "dialogs.file.properties.tags": "Etiquetas",
   "dialogs.file.properties.title": "Propriedades",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Ocultar",
   "settings.group.hidden_devices": "Unidades ocultas",
   "settings.places.show_device": "Mostrar",
-  "device.hide.limit": "Você pode ocultar até 64 unidades. Restaure uma primeiro em Configurações > Locais."
+  "device.hide.limit": "Você pode ocultar até 64 unidades. Restaure uma primeiro em Configurações > Locais.",
+  "dialogs.file.properties.kinds_folder": {
+    "many": "%1 pastas",
+    "one": "%1 pasta",
+    "other": "%1 pastas"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "many": "%1 links simbólicos",
+    "one": "%1 link simbólico",
+    "other": "%1 links simbólicos"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "many": "%1 arquivos de texto",
+    "one": "%1 arquivo de texto",
+    "other": "%1 arquivos de texto"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "many": "%1 imagens",
+    "one": "%1 imagem",
+    "other": "%1 imagens"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "many": "%1 vídeos",
+    "one": "%1 vídeo",
+    "other": "%1 vídeos"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "many": "%1 arquivos de áudio",
+    "one": "%1 arquivo de áudio",
+    "other": "%1 arquivos de áudio"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "many": "%1 arquivos",
+    "one": "%1 arquivo",
+    "other": "%1 arquivos"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "many": "%1 arquivos especiais",
+    "one": "%1 arquivo especial",
+    "other": "%1 arquivos especiais"
+  },
+  "dialogs.file.properties.target_missing": " · ausente",
+  "dialogs.file.properties.err_not_responding": "%1: Esse compartilhamento não está respondendo."
 }

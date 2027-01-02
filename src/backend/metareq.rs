@@ -9,10 +9,11 @@ use super::owner;
 use super::rawembed::{self, is_raw_name, RawFacts};
 use super::rawpreview::{self, Extracted};
 use super::rawtiff;
-use super::regfile::open_regular;
+use super::regfile::{open_if_regular_with_meta, open_regular};
 use crate::json::escape;
 use flea::bytename::ExactText as _;
 use std::io::{Read, Seek, SeekFrom};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -89,7 +90,14 @@ pub(super) fn read_with_progress(
     archive: Option<&Formats>,
     progress: &mut dyn FnMut() -> bool,
 ) -> Meta {
-    read_in_with(path, text, media, archive, &rawpreview::cache_dir(), progress)
+    read_in_with(
+        path,
+        text,
+        media,
+        archive,
+        &rawpreview::cache_dir(),
+        progress,
+    )
 }
 
 // A camera RAW's copy goes in raw_dir, which a test points at its sandbox instead of the user's cache.
@@ -205,6 +213,68 @@ pub fn photo(path: &Path, jpeg: bool) -> RawFacts {
         .unwrap_or_default()
 }
 
+/// Verified regular-file photo/dimension probe: O_NOFOLLOW + (dev, ino) match, never traverses symlinks or blocks on FIFOs.
+pub(crate) fn photo_verified(path: &Path, expected: (u64, u64), jpeg: bool) -> RawFacts {
+    use flea::ui_logic_preview_core::pixels::{is_dxf_name, is_host_decoded};
+
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    let synthetic = ext.as_deref().map(|e| format!("a.{e}")).unwrap_or_default();
+    if rawembed::is_raw_name(&synthetic) {
+        return rawembed::inspect_verified(path, expected)
+            .map(|(_, facts)| facts)
+            .unwrap_or_default();
+    }
+    let is_jpeg = jpeg && matches!(ext.as_deref(), Some("jpg" | "jpeg"));
+    let is_image = is_jpeg
+        || is_host_decoded(&synthetic)
+        || matches!(
+            ext.as_deref(),
+            Some("png" | "gif" | "webp" | "bmp" | "qoi" | "jxl")
+        );
+    if is_dxf_name(&synthetic) || !is_image {
+        return RawFacts::default();
+    }
+    let Ok((mut file, meta)) = open_if_regular_with_meta(path, crate::oflags::O_NOFOLLOW) else {
+        return RawFacts::default();
+    };
+    if (meta.dev(), meta.ino()) != expected {
+        return RawFacts::default();
+    }
+    let limit = if is_jpeg {
+        JPEG_EXIF_READ
+    } else {
+        imagesize::PROBE as u64
+    };
+    let mut head = Vec::new();
+    if (&mut file).take(limit).read_to_end(&mut head).is_err() {
+        return RawFacts::default();
+    }
+    let mut facts = if is_jpeg {
+        exif_segment(&head)
+            .map(|tiff| rawtiff::facts_from_slice(tiff, false))
+            .unwrap_or_default()
+    } else {
+        RawFacts::default()
+    };
+    let initial = &head[..head.len().min(imagesize::PROBE)];
+    let dimensions = imagesize::from_header(initial).or_else(|| {
+        let mut moved = head.len() > imagesize::PROBE;
+        super::imageformats::header_from(path, &mut file, initial, &mut moved)
+            .map(|(header, _)| (header.width, header.height))
+    });
+    if let Some((width, height)) = dimensions
+        && width > 0
+        && height > 0
+    {
+        facts.width = Some(width);
+        facts.height = Some(height);
+    }
+    facts
+}
+
 // Sample input: FF D8 | FF E0 len(2) JFIF... | FF E1 len(2) "Exif\0\0" TIFF...; answers the TIFF, cut at the end of the bytes in hand.
 fn exif_segment(b: &[u8]) -> Option<&[u8]> {
     let mut at = 2;
@@ -224,9 +294,10 @@ fn exif_segment(b: &[u8]) -> Option<&[u8]> {
         }
         let body = b.get(at + 4..(at + 2 + len).min(b.len()))?;
         if marker == 0xE1
-            && let Some(tiff) = body.strip_prefix(b"Exif\0\0") {
-                return Some(tiff);
-            }
+            && let Some(tiff) = body.strip_prefix(b"Exif\0\0")
+        {
+            return Some(tiff);
+        }
         at += 2 + len;
     }
     None

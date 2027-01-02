@@ -1,10 +1,10 @@
 {
-  "catalog_file_sha256": "249f7664ce494afde54e15c2b8646e29bf43537c05baf78adac60693bc2cacf9",
-  "catalog_sha256": "e8ad7e806d4e24ba946d8dffc29c8bb59a973aa4c9c5a11e9887036d2a903023",
+  "catalog_file_sha256": "e51ab664459ebc58aa9e2c4e752a616dd734fcc79f509abe49dfa21795798dc9",
+  "catalog_sha256": "a5ba735176c5c4dfb56c80b3e608d8332cc8dc7a3c16b8ab5fc20e81833b7bdb",
   "counts": {
     "direct_references": 0,
-    "keys": 2605,
-    "plurals": 116
+    "keys": 2615,
+    "plurals": 124
   },
   "direct_references": {},
   "dynamic_callsite_handoffs": [
@@ -691,7 +691,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "Label::Tags.key()",
-      "line": 204,
+      "line": 255,
       "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
       "pattern": null,
       "possible_keys": [],
@@ -701,7 +701,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "label.key()",
-      "line": 218,
+      "line": 271,
       "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
       "pattern": null,
       "possible_keys": [],
@@ -711,7 +711,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "label.key()",
-      "line": 223,
+      "line": 277,
       "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
       "pattern": null,
       "possible_keys": [],
@@ -1830,7 +1830,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "&message",
-      "line": 378,
+      "line": 380,
       "path": "crates/flea-gui/src/window/events.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2303,6 +2303,15 @@
       "line": 170,
       "path": "src/backend/imgthumb/routes.rs",
       "pattern": "fixture.{}",
+      "possible_keys": [],
+      "surface": "core/backend"
+    },
+    {
+      "coverage": "dynamic-needs-owner-verification",
+      "excerpt": "let synthetic = ext.as_deref().map(|e| format!(\"a.{e}\")).unwrap_or_default();",
+      "line": 224,
+      "path": "src/backend/metareq.rs",
+      "pattern": "a.{e}",
       "possible_keys": [],
       "surface": "core/backend"
     },
@@ -3863,7 +3872,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 153,
+      "line": 198,
       "path": "src/ui_logic_open_with_properties/properties.rs",
       "pattern": null,
       "possible_keys": [],
@@ -3874,17 +3883,7 @@
       "coverage": "unresolved-key-expression",
       "expression": "key",
       "line": 162,
-      "path": "src/ui_logic_open_with_properties/properties.rs",
-      "pattern": null,
-      "possible_keys": [],
-      "surface": "core/backend"
-    },
-    {
-      "blocks_removals": true,
-      "coverage": "unresolved-key-expression",
-      "expression": "key",
-      "line": 328,
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "pattern": null,
       "possible_keys": [],
       "surface": "core/backend"
@@ -4163,7 +4162,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "k",
-      "line": 105,
+      "line": 117,
       "path": "src/ui_logic_preview_core/property.rs",
       "pattern": null,
       "possible_keys": [],
@@ -4173,7 +4172,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 118,
+      "line": 130,
       "path": "src/ui_logic_preview_core/property.rs",
       "pattern": null,
       "possible_keys": [],
@@ -4183,7 +4182,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 125,
+      "line": 137,
       "path": "src/ui_logic_preview_core/property.rs",
       "pattern": null,
       "possible_keys": [],
@@ -4193,7 +4192,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "if on { \"preview.thumbs.on\" } else { \"preview.thumbs.off\" }",
-      "line": 131,
+      "line": 143,
       "path": "src/ui_logic_preview_core/property.rs",
       "pattern": null,
       "possible_keys": [],
@@ -27125,7 +27124,7 @@
         },
         {
           "excerpt": "esc: i18n.tr(\"dialogs.file.esc\"),",
-          "line": 243,
+          "line": 305,
           "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -27234,7 +27233,7 @@
       "call_sites": [
         {
           "excerpt": "let refusal = shell.locale.catalog.tr(\"dialogs.file.open.unlisted\");",
-          "line": 84,
+          "line": 90,
           "path": "crates/flea-gui/src/window/dispatch/menus.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -30904,7 +30903,7 @@
       "call_sites": [
         {
           "excerpt": "label: i18n.tr(\"dialogs.file.properties.close\"),",
-          "line": 248,
+          "line": 310,
           "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -30926,7 +30925,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Combined => \"dialogs.file.properties.combined\",",
-          "line": 198,
+          "line": 258,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -30947,32 +30946,32 @@
     "dialogs.file.properties.combined_floor": {
       "call_sites": [
         {
-          "excerpt": "i18n.tr_args(\"dialogs.file.properties.combined_floor\", &[&size])",
-          "line": 302,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "i18n.tr_args(\"dialogs.file.properties.combined_floor\", &[&size_text])",
+          "line": 92,
+          "path": "src/ui_logic_open_with_properties/properties_several.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         }
       ],
       "context": "dialogs.file.properties.combined_floor: src/ui_logic_op3/properties.rs:234",
       "coverage": "existing-translated-call",
-      "english": "> %1",
+      "english": "≥ %1",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [
         "%1"
       ],
       "plural_categories": [],
-      "resolved_english": "> %1",
-      "resolved_sha256": "8bb036fe5e1520bf5441066aa619105d1fd211f3a4292fdd27a07a56a9ee60b9",
-      "resolved_source_hash": "9f84cf5dacde",
-      "source_hash": "9f84cf5dacde"
+      "resolved_english": "≥ %1",
+      "resolved_sha256": "2f2324413bd2c77ed2407fde6b7783a62ca66316e5cd9e1f45ca3ecb4f4352af",
+      "resolved_source_hash": "f3cfa436e519",
+      "source_hash": "f3cfa436e519"
     },
     "dialogs.file.properties.contains": {
       "call_sites": [
         {
           "excerpt": "Self::Contains => \"dialogs.file.properties.contains\",",
-          "line": 190,
+          "line": 249,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -30993,8 +30992,8 @@
     "dialogs.file.properties.contains_floor": {
       "call_sites": [
         {
-          "excerpt": "let key = if floor(Some(walk)) { \"dialogs.file.properties.contains_floor\" } else { \"items.count\" };",
-          "line": 161,
+          "excerpt": "i18n.trn_u64(\"dialogs.file.properties.contains_floor\", walk.items)",
+          "line": 211,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31003,8 +31002,8 @@
       "context": "dialogs.file.properties.contains_floor: src/ui_logic_op3/properties.rs:107",
       "coverage": "occurrence-needs-owner-verification",
       "english": {
-        "one": "> %1 item",
-        "other": "> %1 items"
+        "one": "≥ %1 item",
+        "other": "≥ %1 items"
       },
       "kind": "plural",
       "omarchy_reference": null,
@@ -31016,18 +31015,18 @@
         "other"
       ],
       "resolved_english": {
-        "one": "> %1 item",
-        "other": "> %1 items"
+        "one": "≥ %1 item",
+        "other": "≥ %1 items"
       },
-      "resolved_sha256": "86b086b78d1c54441b67b822ae91a90c68eb1cc84ea626f534b7748683abef2e",
-      "resolved_source_hash": "75314bcf116e",
-      "source_hash": "75314bcf116e"
+      "resolved_sha256": "70240a5281d7255392d8cf456623361b012b5e5e0962d148349d43656082ec1f",
+      "resolved_source_hash": "0ac837d28c14",
+      "source_hash": "0ac837d28c14"
     },
     "dialogs.file.properties.counting": {
       "call_sites": [
         {
-          "excerpt": "if counting { i18n.tr(\"dialogs.file.properties.counting\") } else { String::new() }",
-          "line": 141,
+          "excerpt": "i18n.tr(\"dialogs.file.properties.counting\")",
+          "line": 172,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -31048,9 +31047,9 @@
     "dialogs.file.properties.err_cancelled": {
       "call_sites": [
         {
-          "excerpt": "(\"Menu request cancelled.\", \"dialogs.file.properties.err_cancelled\"),",
-          "line": 324,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "\"dialogs.file.properties.err_cancelled\",",
+          "line": 148,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
@@ -31070,9 +31069,9 @@
     "dialogs.file.properties.err_dates": {
       "call_sites": [
         {
-          "excerpt": "(\"Could not format the selected items' modification dates.\", \"dialogs.file.properties.err_dates\"),",
-          "line": 321,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "\"dialogs.file.properties.err_dates\",",
+          "line": 136,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
@@ -31093,8 +31092,8 @@
       "call_sites": [
         {
           "excerpt": "None if error.is_empty() => i18n.tr(\"dialogs.file.properties.err_generic\"),",
-          "line": 329,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "line": 163,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         }
@@ -31121,9 +31120,9 @@
           "usage": "key-declaration"
         },
         {
-          "excerpt": "(\"Selected item changed; reopen the menu.\", \"dialogs.file.properties.err_item_changed\"),",
-          "line": 320,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "\"dialogs.file.properties.err_item_changed\",",
+          "line": 132,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
@@ -31143,9 +31142,9 @@
     "dialogs.file.properties.err_items_changed": {
       "call_sites": [
         {
-          "excerpt": "(\"Selected items changed; reopen the menu.\", \"dialogs.file.properties.err_items_changed\"),",
-          "line": 318,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "\"dialogs.file.properties.err_items_changed\",",
+          "line": 124,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
@@ -31165,15 +31164,29 @@
     "dialogs.file.properties.err_menu_stopped": {
       "call_sites": [
         {
-          "excerpt": "(\"The menu stopped answering; reopen this window.\", \"dialogs.file.properties.err_menu_stopped\"),",
-          "line": 325,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "self.shown = Shown::Refused(i18n.tr(\"dialogs.file.properties.err_menu_stopped\"));",
+          "line": 119,
+          "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": ".tr(\"dialogs.file.properties.err_menu_stopped\");",
+          "line": 54,
+          "path": "crates/flea-gui/src/window/properties.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "\"dialogs.file.properties.err_menu_stopped\",",
+          "line": 152,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
       ],
       "context": "dialogs.file.properties.err_menu_stopped: src/ui_logic_op3/properties.rs:256",
-      "coverage": "occurrence-needs-owner-verification",
+      "coverage": "existing-translated-call",
       "english": "The menu stopped answering; reopen this window.",
       "kind": "text",
       "omarchy_reference": null,
@@ -31187,9 +31200,9 @@
     "dialogs.file.properties.err_moved": {
       "call_sites": [
         {
-          "excerpt": "(\"Selected item moved or disappeared; reopen the menu.\", \"dialogs.file.properties.err_moved\"),",
-          "line": 319,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "\"dialogs.file.properties.err_moved\",",
+          "line": 128,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
@@ -31206,12 +31219,36 @@
       "resolved_source_hash": "3e9a79701e20",
       "source_hash": "3e9a79701e20"
     },
+    "dialogs.file.properties.err_not_responding": {
+      "call_sites": [
+        {
+          "excerpt": "return i18n.tr_args(\"dialogs.file.properties.err_not_responding\", &[&shown]);",
+          "line": 159,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
+          "surface": "core/backend",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "dialogs.file.properties.err_not_responding: src/ui_logic_open_with_properties/properties_format.rs:159",
+      "coverage": "existing-translated-call",
+      "english": "%1 is not responding.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [],
+      "resolved_english": "%1 is not responding.",
+      "resolved_sha256": "c619e082f24ad37cf7d5bf0a341d690a41f72d64f8d92af3813027bf7428201a",
+      "resolved_source_hash": "f300e853374a",
+      "source_hash": "f300e853374a"
+    },
     "dialogs.file.properties.err_running": {
       "call_sites": [
         {
-          "excerpt": "(\"A menu request is still running; try again when it finishes.\", \"dialogs.file.properties.err_running\"),",
-          "line": 323,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "\"dialogs.file.properties.err_running\",",
+          "line": 144,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
@@ -31231,15 +31268,29 @@
     "dialogs.file.properties.err_stopped": {
       "call_sites": [
         {
-          "excerpt": "(\"The selected items stopped answering.\", \"dialogs.file.properties.err_stopped\"),",
-          "line": 317,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "self.walk_reason = Some(i18n.tr(\"dialogs.file.properties.err_stopped\"));",
+          "line": 124,
+          "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "self.walk_reason = Some(i18n.tr(\"dialogs.file.properties.err_stopped\"));",
+          "line": 129,
+          "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "\"dialogs.file.properties.err_stopped\",",
+          "line": 120,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
       ],
       "context": "dialogs.file.properties.err_stopped: src/ui_logic_op3/properties.rs:248",
-      "coverage": "occurrence-needs-owner-verification",
+      "coverage": "existing-translated-call",
       "english": "The selected items stopped answering.",
       "kind": "text",
       "omarchy_reference": null,
@@ -31253,9 +31304,9 @@
     "dialogs.file.properties.err_total": {
       "call_sites": [
         {
-          "excerpt": "(\"The selected items are too large to total.\", \"dialogs.file.properties.err_total\"),",
-          "line": 322,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "excerpt": "\"dialogs.file.properties.err_total\",",
+          "line": 140,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
@@ -31276,7 +31327,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Group => \"dialogs.file.properties.group\",",
-          "line": 195,
+          "line": 255,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31305,7 +31356,7 @@
         },
         {
           "excerpt": "i18n.tr_args(\"dialogs.file.properties.group_named\", &[group, &gid])",
-          "line": 239,
+          "line": 305,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -31330,7 +31381,7 @@
       "call_sites": [
         {
           "excerpt": "return i18n.tr_args(\"dialogs.file.properties.group_value\", &[&gid]);",
-          "line": 237,
+          "line": 303,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -31354,7 +31405,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Kind => \"dialogs.file.properties.kind\",",
-          "line": 188,
+          "line": 247,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31376,7 +31427,7 @@
       "call_sites": [
         {
           "excerpt": "_ => i18n.tr(\"dialogs.file.properties.kind_file\"),",
-          "line": 229,
+          "line": 295,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -31398,7 +31449,7 @@
       "call_sites": [
         {
           "excerpt": "_ if facts.directory => i18n.tr(\"dialogs.file.properties.kind_folder\"),",
-          "line": 225,
+          "line": 291,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -31420,7 +31471,7 @@
       "call_sites": [
         {
           "excerpt": "\"Symbolic link\" => i18n.tr(\"dialogs.file.properties.kind_link\"),",
-          "line": 226,
+          "line": 292,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -31442,7 +31493,7 @@
       "call_sites": [
         {
           "excerpt": "\"Special file\" => i18n.tr(\"dialogs.file.properties.kind_special\"),",
-          "line": 227,
+          "line": 293,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -31464,7 +31515,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Kinds => \"dialogs.file.properties.kinds\",",
-          "line": 197,
+          "line": 257,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31482,11 +31533,275 @@
       "resolved_source_hash": "d921748039dd",
       "source_hash": "d921748039dd"
     },
+    "dialogs.file.properties.kinds_audio": {
+      "call_sites": [
+        {
+          "excerpt": "Self::Audio => \"dialogs.file.properties.kinds_audio\",",
+          "line": 37,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "dialogs.file.properties.kinds_audio: src/ui_logic_open_with_properties/properties_format.rs:37",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": {
+        "one": "%1 audio file",
+        "other": "%1 audio files"
+      },
+      "kind": "plural",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [
+        "one",
+        "other"
+      ],
+      "resolved_english": {
+        "one": "%1 audio file",
+        "other": "%1 audio files"
+      },
+      "resolved_sha256": "4380f117baaec1f2597f820742d4374a642285cad602e3fcf3ccd99a2024fe27",
+      "resolved_source_hash": "99274d89d748",
+      "source_hash": "99274d89d748"
+    },
+    "dialogs.file.properties.kinds_file": {
+      "call_sites": [
+        {
+          "excerpt": "Self::File => \"dialogs.file.properties.kinds_file\",",
+          "line": 38,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "dialogs.file.properties.kinds_file: src/ui_logic_open_with_properties/properties_format.rs:38",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": {
+        "one": "%1 file",
+        "other": "%1 files"
+      },
+      "kind": "plural",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [
+        "one",
+        "other"
+      ],
+      "resolved_english": {
+        "one": "%1 file",
+        "other": "%1 files"
+      },
+      "resolved_sha256": "79c6c17f05ee842a761ba3b84c64d3911450f3dee492e678d93717bf5d16c422",
+      "resolved_source_hash": "93998627322a",
+      "source_hash": "93998627322a"
+    },
+    "dialogs.file.properties.kinds_folder": {
+      "call_sites": [
+        {
+          "excerpt": "Self::Folder => \"dialogs.file.properties.kinds_folder\",",
+          "line": 32,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "dialogs.file.properties.kinds_folder: src/ui_logic_open_with_properties/properties_format.rs:32",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": {
+        "one": "%1 folder",
+        "other": "%1 folders"
+      },
+      "kind": "plural",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [
+        "one",
+        "other"
+      ],
+      "resolved_english": {
+        "one": "%1 folder",
+        "other": "%1 folders"
+      },
+      "resolved_sha256": "887ac31bf04166f7338b63cada77371d3dd0d4d3a4931b682da26b3d23e90184",
+      "resolved_source_hash": "06291663a022",
+      "source_hash": "06291663a022"
+    },
+    "dialogs.file.properties.kinds_image": {
+      "call_sites": [
+        {
+          "excerpt": "Self::Image => \"dialogs.file.properties.kinds_image\",",
+          "line": 35,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "dialogs.file.properties.kinds_image: src/ui_logic_open_with_properties/properties_format.rs:35",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": {
+        "one": "%1 image",
+        "other": "%1 images"
+      },
+      "kind": "plural",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [
+        "one",
+        "other"
+      ],
+      "resolved_english": {
+        "one": "%1 image",
+        "other": "%1 images"
+      },
+      "resolved_sha256": "a2452338e45c969138f41402f7c6a0bae432c078590799fa78b0f3b691a4ef1a",
+      "resolved_source_hash": "fa616d09678c",
+      "source_hash": "fa616d09678c"
+    },
+    "dialogs.file.properties.kinds_link": {
+      "call_sites": [
+        {
+          "excerpt": "Self::Link => \"dialogs.file.properties.kinds_link\",",
+          "line": 33,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "dialogs.file.properties.kinds_link: src/ui_logic_open_with_properties/properties_format.rs:33",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": {
+        "one": "%1 symbolic link",
+        "other": "%1 symbolic links"
+      },
+      "kind": "plural",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [
+        "one",
+        "other"
+      ],
+      "resolved_english": {
+        "one": "%1 symbolic link",
+        "other": "%1 symbolic links"
+      },
+      "resolved_sha256": "509d569a912a7f28c8855d46d62a586be9f36543fe5109b480b2cac60295acea",
+      "resolved_source_hash": "26d6ca2f1376",
+      "source_hash": "26d6ca2f1376"
+    },
+    "dialogs.file.properties.kinds_special": {
+      "call_sites": [
+        {
+          "excerpt": "Self::Special => \"dialogs.file.properties.kinds_special\",",
+          "line": 39,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "dialogs.file.properties.kinds_special: src/ui_logic_open_with_properties/properties_format.rs:39",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": {
+        "one": "%1 special file",
+        "other": "%1 special files"
+      },
+      "kind": "plural",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [
+        "one",
+        "other"
+      ],
+      "resolved_english": {
+        "one": "%1 special file",
+        "other": "%1 special files"
+      },
+      "resolved_sha256": "7281a81e886fc348a59ffe5975f5695f559849562f01e74a7ac6a00113c9f2b0",
+      "resolved_source_hash": "3a0926da57c3",
+      "source_hash": "3a0926da57c3"
+    },
+    "dialogs.file.properties.kinds_text": {
+      "call_sites": [
+        {
+          "excerpt": "Self::Text => \"dialogs.file.properties.kinds_text\",",
+          "line": 34,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "dialogs.file.properties.kinds_text: src/ui_logic_open_with_properties/properties_format.rs:34",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": {
+        "one": "%1 text",
+        "other": "%1 texts"
+      },
+      "kind": "plural",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [
+        "one",
+        "other"
+      ],
+      "resolved_english": {
+        "one": "%1 text",
+        "other": "%1 texts"
+      },
+      "resolved_sha256": "8dc1fafe8d381bbebce9ad812ac30bf57b5fa952edc606521a64719202274948",
+      "resolved_source_hash": "55d0d2cca996",
+      "source_hash": "55d0d2cca996"
+    },
+    "dialogs.file.properties.kinds_video": {
+      "call_sites": [
+        {
+          "excerpt": "Self::Video => \"dialogs.file.properties.kinds_video\",",
+          "line": 36,
+          "path": "src/ui_logic_open_with_properties/properties_format.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "dialogs.file.properties.kinds_video: src/ui_logic_open_with_properties/properties_format.rs:36",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": {
+        "one": "%1 video",
+        "other": "%1 videos"
+      },
+      "kind": "plural",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [
+        "one",
+        "other"
+      ],
+      "resolved_english": {
+        "one": "%1 video",
+        "other": "%1 videos"
+      },
+      "resolved_sha256": "ad9a062e5da7a9163a61db6c49a70cf04d86434f9782b020ad677297e76c9980",
+      "resolved_source_hash": "86805d782773",
+      "source_hash": "86805d782773"
+    },
     "dialogs.file.properties.link_target": {
       "call_sites": [
         {
           "excerpt": "Self::LinkTarget => \"dialogs.file.properties.link_target\",",
-          "line": 196,
+          "line": 256,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31508,7 +31823,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Modified => \"dialogs.file.properties.modified\",",
-          "line": 192,
+          "line": 252,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31530,7 +31845,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Newest => \"dialogs.file.properties.newest\",",
-          "line": 199,
+          "line": 259,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31552,7 +31867,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Oldest => \"dialogs.file.properties.oldest\",",
-          "line": 200,
+          "line": 260,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31574,7 +31889,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Owner => \"dialogs.file.properties.owner\",",
-          "line": 194,
+          "line": 254,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31595,8 +31910,8 @@
     "dialogs.file.properties.owner_value": {
       "call_sites": [
         {
-          "excerpt": "out.push(pair(Label::Owner, i18n.tr_args(\"dialogs.file.properties.owner_value\", &[&owner, &facts.uid.to_string()])));",
-          "line": 258,
+          "excerpt": "i18n.tr_args(\"dialogs.file.properties.owner_value\", &[&owner, &facts.uid.to_string()]),",
+          "line": 358,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -31621,7 +31936,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Path => \"dialogs.file.properties.path\",",
-          "line": 187,
+          "line": 245,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31643,7 +31958,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Permissions => \"dialogs.file.properties.permissions\",",
-          "line": 193,
+          "line": 253,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31664,15 +31979,22 @@
     "dialogs.file.properties.size": {
       "call_sites": [
         {
-          "excerpt": "let key = if floor(walk) { \"dialogs.file.properties.size_floor\" } else { \"dialogs.file.properties.size\" };",
-          "line": 147,
+          "excerpt": "\"dialogs.file.properties.size\"",
+          "line": 185,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
+        },
+        {
+          "excerpt": "\"dialogs.file.properties.size\",",
+          "line": 88,
+          "path": "src/ui_logic_open_with_properties/properties_several.rs",
+          "surface": "core/backend",
+          "usage": "translated-call"
         }
       ],
       "context": "dialogs.file.properties.size: src/ui_logic_op3/properties.rs:97",
-      "coverage": "occurrence-needs-owner-verification",
+      "coverage": "existing-translated-call",
       "english": "%1 (%2 bytes)",
       "kind": "text",
       "omarchy_reference": null,
@@ -31689,8 +32011,8 @@
     "dialogs.file.properties.size_floor": {
       "call_sites": [
         {
-          "excerpt": "let key = if floor(walk) { \"dialogs.file.properties.size_floor\" } else { \"dialogs.file.properties.size\" };",
-          "line": 147,
+          "excerpt": "\"dialogs.file.properties.size_floor\"",
+          "line": 183,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31698,7 +32020,7 @@
       ],
       "context": "dialogs.file.properties.size_floor: src/ui_logic_op3/properties.rs:97",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "> %1 (%2 bytes)",
+      "english": "≥ %1 (%2 bytes)",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [
@@ -31706,16 +32028,16 @@
         "%2"
       ],
       "plural_categories": [],
-      "resolved_english": "> %1 (%2 bytes)",
-      "resolved_sha256": "b8f271f3bc4003ad8f05a967a9870f348dd1aa08d6d96f37e75f3b25b6d61ebc",
-      "resolved_source_hash": "be14d8f8e3ac",
-      "source_hash": "be14d8f8e3ac"
+      "resolved_english": "≥ %1 (%2 bytes)",
+      "resolved_sha256": "477e55c08f0ee09606ec2ac47000c150d78e87bb68e8386534b5f1245513e0ee",
+      "resolved_source_hash": "99fe0a762aa9",
+      "source_hash": "99fe0a762aa9"
     },
     "dialogs.file.properties.size_label": {
       "call_sites": [
         {
           "excerpt": "Self::Size => \"dialogs.file.properties.size_label\",",
-          "line": 189,
+          "line": 248,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31737,7 +32059,7 @@
       "call_sites": [
         {
           "excerpt": "Self::Tags => \"dialogs.file.properties.tags\",",
-          "line": 191,
+          "line": 250,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -31755,18 +32077,40 @@
       "resolved_source_hash": "1331275bc537",
       "source_hash": "1331275bc537"
     },
+    "dialogs.file.properties.target_missing": {
+      "call_sites": [
+        {
+          "excerpt": "i18n.tr(\"dialogs.file.properties.target_missing\")",
+          "line": 366,
+          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "surface": "core/backend",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "dialogs.file.properties.target_missing: src/ui_logic_open_with_properties/properties.rs:366",
+      "coverage": "existing-translated-call",
+      "english": " · target missing",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": " · target missing",
+      "resolved_sha256": "3a5a5c58a1d8fbd4e610d7f4ac0e63210670b71f73ee64b29a3e5b8f2ace6497",
+      "resolved_source_hash": "47a2fceabf62",
+      "source_hash": "47a2fceabf62"
+    },
     "dialogs.file.properties.title": {
       "call_sites": [
         {
           "excerpt": "i18n.tr(\"dialogs.file.properties.title\")",
-          "line": 241,
+          "line": 303,
           "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
         {
           "excerpt": "\"dialogs.file.properties.title\",",
-          "line": 233,
+          "line": 268,
           "path": "crates/flea-gui/src/window/properties.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -31795,22 +32139,36 @@
         },
         {
           "excerpt": "i18n.tr(\"dialogs.file.properties.unknown\")",
-          "line": 151,
-          "path": "src/ui_logic_open_with_properties/properties.rs",
-          "surface": "core/backend",
-          "usage": "translated-call"
-        },
-        {
-          "excerpt": "let owner = if facts.owner.is_empty() { i18n.tr(\"dialogs.file.properties.unknown\") } else { facts.owner.clone() };",
-          "line": 257,
+          "line": 196,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "i18n.tr(\"dialogs.file.properties.unknown\")",
-          "line": 298,
+          "line": 209,
           "path": "src/ui_logic_open_with_properties/properties.rs",
+          "surface": "core/backend",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "i18n.tr(\"dialogs.file.properties.unknown\")",
+          "line": 352,
+          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "surface": "core/backend",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "(i18n.tr(\"dialogs.file.properties.unknown\"), String::new())",
+          "line": 363,
+          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "surface": "core/backend",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "i18n.tr(\"dialogs.file.properties.unknown\")",
+          "line": 85,
+          "path": "src/ui_logic_open_with_properties/properties_several.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         }
@@ -31838,7 +32196,7 @@
         },
         {
           "excerpt": "text: i18n.tr(\"dialogs.file.properties.working\"),",
-          "line": 191,
+          "line": 242,
           "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -71694,7 +72052,7 @@
         },
         {
           "excerpt": "let text = self.locale.catalog.tr(\"filter.row_hidden\");",
-          "line": 51,
+          "line": 64,
           "path": "crates/flea-gui/src/window/properties.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -72219,7 +72577,7 @@
         },
         {
           "excerpt": "i18n.trn(\"items.count\", self.count as i64)",
-          "line": 239,
+          "line": 301,
           "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -72302,8 +72660,8 @@
           "usage": "translated-call"
         },
         {
-          "excerpt": "let key = if floor(Some(walk)) { \"dialogs.file.properties.contains_floor\" } else { \"items.count\" };",
-          "line": 161,
+          "excerpt": "i18n.trn_u64(\"items.count\", walk.items)",
+          "line": 213,
           "path": "src/ui_logic_open_with_properties/properties.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -107614,7 +107972,7 @@
         },
         {
           "excerpt": "shell.locale.catalog.tr(\"menu.refusal.favourite_unread\"),",
-          "line": 120,
+          "line": 126,
           "path": "crates/flea-gui/src/window/dispatch/menus.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -110828,6 +111186,13 @@
           "line": 132,
           "path": "src/tui/preview/words.rs",
           "surface": "tui",
+          "usage": "key-declaration"
+        },
+        {
+          "excerpt": "(\"model3d.fact.dimensions\", dimensions),",
+          "line": 107,
+          "path": "src/ui_logic_preview_core/property.rs",
+          "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
@@ -114077,14 +114442,14 @@
         },
         {
           "excerpt": "Some(\"palette.reason.no_items\")",
-          "line": 177,
+          "line": 175,
           "path": "src/ui_logic_settings_pages/palette_eligibility.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "Some(\"palette.reason.no_items\")",
-          "line": 191,
+          "line": 189,
           "path": "src/ui_logic_settings_pages/palette_eligibility.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114235,7 +114600,7 @@
         },
         {
           "excerpt": "Some(\"palette.reason.read_only\")",
-          "line": 179,
+          "line": 177,
           "path": "src/ui_logic_settings_pages/palette_eligibility.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114280,13 +114645,6 @@
         {
           "excerpt": "Some(\"palette.reason.single_item\")",
           "line": 159,
-          "path": "src/ui_logic_settings_pages/palette_eligibility.rs",
-          "surface": "core/backend",
-          "usage": "key-declaration"
-        },
-        {
-          "excerpt": "Some(\"palette.reason.single_item\")",
-          "line": 170,
           "path": "src/ui_logic_settings_pages/palette_eligibility.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114465,6 +114823,13 @@
           "excerpt": "self.status_note(&self.locale.catalog.tr(\"pane.busy\"), cx);",
           "line": 280,
           "path": "crates/flea-gui/src/window/input_run.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "let text = self.locale.catalog.tr(\"pane.busy\");",
+          "line": 59,
+          "path": "crates/flea-gui/src/window/properties.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
@@ -119492,7 +119857,7 @@
       "call_sites": [
         {
           "excerpt": "let name = self.locale.catalog.tr(\"places.row.recent\");",
-          "line": 353,
+          "line": 355,
           "path": "crates/flea-gui/src/window/events.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -125693,7 +126058,7 @@
       "call_sites": [
         {
           "excerpt": "(Class::Network, false) => \"preview.class.network\",",
-          "line": 111,
+          "line": 123,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -125715,7 +126080,7 @@
       "call_sites": [
         {
           "excerpt": "(Class::Network, true) => \"preview.class.network_title\",",
-          "line": 114,
+          "line": 126,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -125744,7 +126109,7 @@
       "call_sites": [
         {
           "excerpt": "(Class::Phone, false) => \"preview.class.phone\",",
-          "line": 112,
+          "line": 124,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -125766,7 +126131,7 @@
       "call_sites": [
         {
           "excerpt": "(Class::Phone, true) => \"preview.class.phone_title\",",
-          "line": 115,
+          "line": 127,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -125795,7 +126160,7 @@
       "call_sites": [
         {
           "excerpt": "(Class::Usb, false) => \"preview.class.usb\",",
-          "line": 113,
+          "line": 125,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -125817,7 +126182,7 @@
       "call_sites": [
         {
           "excerpt": "(Class::Usb, true) => \"preview.class.usb_title\",",
-          "line": 116,
+          "line": 128,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126199,7 +126564,7 @@
       "call_sites": [
         {
           "excerpt": "(\"preview.fact.bit_rate\", photo::bit_rate(r.bps, i18n)),",
-          "line": 97,
+          "line": 109,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126228,7 +126593,7 @@
         },
         {
           "excerpt": "(\"preview.fact.camera\", camera),",
-          "line": 98,
+          "line": 110,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126250,7 +126615,7 @@
       "call_sites": [
         {
           "excerpt": "(\"preview.fact.codecs\", photo::codecs(&r.vcodec, &r.acodec)),",
-          "line": 96,
+          "line": 108,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126366,7 +126731,7 @@
         },
         {
           "excerpt": "(\"preview.fact.exposure\", exposure),",
-          "line": 100,
+          "line": 112,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126504,7 +126869,7 @@
         },
         {
           "excerpt": "(\"preview.fact.lens\", lens),",
-          "line": 99,
+          "line": 111,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126895,7 +127260,7 @@
         },
         {
           "excerpt": "(\"preview.fact.taken\", photo::taken(&taken)),",
-          "line": 101,
+          "line": 113,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127778,6 +128143,13 @@
           "usage": "translated-call"
         },
         {
+          "excerpt": "\"preview.pixels\",",
+          "line": 97,
+          "path": "src/ui_logic_preview_core/property.rs",
+          "surface": "core/backend",
+          "usage": "translated-call"
+        },
+        {
           "excerpt": "catalog.tr_args(\"preview.pixels\", &[&locale.format_count(width), &locale.format_count(height)]),",
           "line": 50,
           "path": "src/ui_logic_preview_core/quick_info.rs",
@@ -128089,7 +128461,7 @@
       "call_sites": [
         {
           "excerpt": "let key = if class_on(storage_class, switches) { \"preview.thumbs.hide\" } else { \"preview.thumbs.show\" };",
-          "line": 124,
+          "line": 136,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -128113,7 +128485,7 @@
       "call_sites": [
         {
           "excerpt": "Some(i18n.tr_args(if on { \"preview.thumbs.on\" } else { \"preview.thumbs.off\" }, &[&noun(class, true, i18n)]))",
-          "line": 131,
+          "line": 143,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -128137,7 +128509,7 @@
       "call_sites": [
         {
           "excerpt": "Some(i18n.tr_args(if on { \"preview.thumbs.on\" } else { \"preview.thumbs.off\" }, &[&noun(class, true, i18n)]))",
-          "line": 131,
+          "line": 143,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -128161,7 +128533,7 @@
       "call_sites": [
         {
           "excerpt": "let key = if class_on(storage_class, switches) { \"preview.thumbs.hide\" } else { \"preview.thumbs.show\" };",
-          "line": 124,
+          "line": 136,
           "path": "src/ui_logic_preview_core/property.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -128855,6 +129227,13 @@
           "line": 15,
           "path": "src/tui/detail.rs",
           "surface": "tui",
+          "usage": "key-declaration"
+        },
+        {
+          "excerpt": "Self::Created => \"properties.birth\",",
+          "line": 251,
+          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "surface": "core/backend",
           "usage": "key-declaration"
         }
       ],
@@ -147048,7 +147427,7 @@
         },
         {
           "excerpt": "key: \"window.backend_protocol\",",
-          "line": 377,
+          "line": 379,
           "path": "crates/flea-gui/src/window/events.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -147367,7 +147746,14 @@
         },
         {
           "excerpt": "key: \"window.backend_stopped\",",
-          "line": 200,
+          "line": 226,
+          "path": "crates/flea-gui/src/window/properties.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        },
+        {
+          "excerpt": "key: \"window.backend_stopped\",",
+          "line": 231,
           "path": "crates/flea-gui/src/window/properties.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -147513,6 +147899,13 @@
           "path": "crates/flea-gui/src/row/format.rs",
           "surface": "gui",
           "usage": "translated-call"
+        },
+        {
+          "excerpt": "Self::Location => \"window.column_location\",",
+          "line": 246,
+          "path": "src/ui_logic_open_with_properties/properties.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
         }
       ],
       "context": "window.column_location: crates/flea-gui/src/row/format.rs:44",
@@ -154481,7 +154874,7 @@
     },
     {
       "excerpt": "\"default\",",
-      "line": 157,
+      "line": 161,
       "literal": "default",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/compositor_surface_tests/dialogs.rs",
@@ -163021,8 +163414,8 @@
       "surface": "gui"
     },
     {
-      "excerpt": "&& reply.get(\"cancelled\").and_then(Json::as_bool) == Some(true) =>",
-      "line": 139,
+      "excerpt": "let cancelled = reply.get(\"cancelled\").and_then(Json::as_bool) == Some(true);",
+      "line": 155,
       "literal": "cancelled",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/open_with_properties/properties.rs",
@@ -176135,7 +176528,7 @@
     },
     {
       "excerpt": "\"Close\"",
-      "line": 122,
+      "line": 128,
       "literal": "Close",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/activation.rs",
@@ -176144,7 +176537,7 @@
     },
     {
       "excerpt": "let (shell, mut cx) = open_root(cx, \"default\");",
-      "line": 130,
+      "line": 136,
       "literal": "default",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/activation.rs",
@@ -177935,7 +178328,7 @@
     },
     {
       "excerpt": "BackendEvent::Plugins(_) => unreachable!(\"plugins handled above\"),",
-      "line": 190,
+      "line": 192,
       "literal": "plugins handled above",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/events.rs",
@@ -177944,7 +178337,7 @@
     },
     {
       "excerpt": "unreachable!(\"filesystem fanout handled above\")",
-      "line": 192,
+      "line": 194,
       "literal": "filesystem fanout handled above",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/events.rs",
@@ -177953,7 +178346,7 @@
     },
     {
       "excerpt": "unreachable!(\"producer handled above\")",
-      "line": 198,
+      "line": 200,
       "literal": "producer handled above",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/events.rs",
@@ -177962,7 +178355,7 @@
     },
     {
       "excerpt": "BackendEvent::Garbled(_) => unreachable!(\"refused as parse above\"),",
-      "line": 203,
+      "line": 205,
       "literal": "refused as parse above",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/events.rs",
@@ -179645,7 +180038,7 @@
     },
     {
       "excerpt": ".expect(\"an open card\")",
-      "line": 174,
+      "line": 200,
       "literal": "an open card",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/properties.rs",
@@ -179654,7 +180047,7 @@
     },
     {
       "excerpt": ".expect(\"an open card\")",
-      "line": 265,
+      "line": 300,
       "literal": "an open card",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/properties.rs",
@@ -193388,7 +193781,7 @@
     },
     {
       "excerpt": "matches!(class, \"network\" | \"phone\")",
-      "line": 24,
+      "line": 26,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193397,7 +193790,7 @@
     },
     {
       "excerpt": "matches!(class, \"network\" | \"phone\")",
-      "line": 24,
+      "line": 26,
       "literal": "phone",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193406,7 +193799,7 @@
     },
     {
       "excerpt": "if removable.is_some_and(|v| v.trim() == \"1\") {",
-      "line": 103,
+      "line": 139,
       "literal": "1",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193415,7 +193808,7 @@
     },
     {
       "excerpt": "return \"network\";",
-      "line": 133,
+      "line": 169,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193424,7 +193817,7 @@
     },
     {
       "excerpt": "return \"network\";",
-      "line": 136,
+      "line": 172,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193433,7 +193826,7 @@
     },
     {
       "excerpt": ".then_some(\"network\")",
-      "line": 174,
+      "line": 210,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193442,7 +193835,7 @@
     },
     {
       "excerpt": ".then_some(\"network\")",
-      "line": 184,
+      "line": 220,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193451,7 +193844,7 @@
     },
     {
       "excerpt": "return \"network\";",
-      "line": 207,
+      "line": 244,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -193460,7 +193853,7 @@
     },
     {
       "excerpt": "return \"network\";",
-      "line": 230,
+      "line": 267,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/extclass.rs",
@@ -199013,7 +199406,7 @@
     },
     {
       "excerpt": ".map_err(|_| \"Selected item moved or disappeared; reopen the menu.\")?;",
-      "line": 228,
+      "line": 231,
       "literal": "Selected item moved or disappeared; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199022,7 +199415,7 @@
     },
     {
       "excerpt": "return Err(\"Selected item changed; reopen the menu.\".into());",
-      "line": 234,
+      "line": 237,
       "literal": "Selected item changed; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199031,7 +199424,7 @@
     },
     {
       "excerpt": "Err(error) => return Err(format!(\"Could not inspect {}: {}.\", item.path.display(), error)),",
-      "line": 262,
+      "line": 265,
       "literal": "Could not inspect {}: {}.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199040,7 +199433,7 @@
     },
     {
       "excerpt": "if !selected.current()?.is_dir() { return Err(\"The Dropbox account path is not a folder.\".into()); }",
-      "line": 272,
+      "line": 275,
       "literal": "The Dropbox account path is not a folder.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199049,7 +199442,7 @@
     },
     {
       "excerpt": "let cursor = self.cursor.as_ref().ok_or(\"The item under the cursor changed; reopen the menu.\")?;",
-      "line": 308,
+      "line": 311,
       "literal": "The item under the cursor changed; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199058,7 +199451,7 @@
     },
     {
       "excerpt": "if self.items.len() != 1 { return Err(\"This action requires one selected item.\".into()); }",
-      "line": 319,
+      "line": 322,
       "literal": "This action requires one selected item.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199067,7 +199460,7 @@
     },
     {
       "excerpt": "return Err(format!(\"Opened it, but {} has no file type to set a default for.\", item.path.display()));",
-      "line": 342,
+      "line": 345,
       "literal": "Opened it, but {} has no file type to set a default for.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199076,7 +199469,7 @@
     },
     {
       "excerpt": "return Err(format!(\"Opened it, but the default was not saved: {}.\", error.trim_end_matches('.')));",
-      "line": 345,
+      "line": 348,
       "literal": "Opened it, but the default was not saved: {}.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199085,7 +199478,7 @@
     },
     {
       "excerpt": "_ => Err(\"Unknown menu operation.\".into()),",
-      "line": 350,
+      "line": 353,
       "literal": "Unknown menu operation.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199094,7 +199487,7 @@
     },
     {
       "excerpt": ".ok_or(\"Dropbox account folder changed; reopen the menu.\")?;",
-      "line": 359,
+      "line": 362,
       "literal": "Dropbox account folder changed; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199103,7 +199496,7 @@
     },
     {
       "excerpt": "selected.current().map_err(|_| \"Dropbox account folder changed or disappeared; reopen the menu.\")?;",
-      "line": 360,
+      "line": 363,
       "literal": "Dropbox account folder changed or disappeared; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -199724,7 +200117,7 @@
     },
     {
       "excerpt": "Ok(_) => return report(Err(\"Only a folder has contents to count.\".into())),",
-      "line": 110,
+      "line": 120,
       "literal": "Only a folder has contents to count.",
       "owner": "controller",
       "path": "src/backend/menucontents.rs",
@@ -199732,11 +200125,29 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "Ok(_) => Err(\"Only a folder has contents to count.\".into()),",
-      "line": 266,
-      "literal": "Only a folder has contents to count.",
+      "excerpt": "Ok(_) => return report(Err(\"Selected item changed; reopen the menu.\".into())),",
+      "line": 158,
+      "literal": "Selected item changed; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menucontents.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "Ok(_) => Err(\"Selected item changed; reopen the menu.\".into()),",
+      "line": 164,
+      "literal": "Selected item changed; reopen the menu.",
+      "owner": "controller",
+      "path": "src/backend/menucontents_remote.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "Ok(_) => Err(\"Only a folder has contents to count.\".into()),",
+      "line": 171,
+      "literal": "Only a folder has contents to count.",
+      "owner": "controller",
+      "path": "src/backend/menucontents_remote.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -199868,7 +200279,7 @@
     },
     {
       "excerpt": "return send(Err(\"Menu selection expired; reopen the menu.\".into()));",
-      "line": 34,
+      "line": 35,
       "literal": "Menu selection expired; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menufacts.rs",
@@ -199877,7 +200288,7 @@
     },
     {
       "excerpt": "Ok(_) => return Err(\"Only a file has codecs or photo facts.\".into()),",
-      "line": 60,
+      "line": 64,
       "literal": "Only a file has codecs or photo facts.",
       "owner": "controller",
       "path": "src/backend/menufacts.rs",
@@ -199885,8 +200296,17 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "(Kind::Link, \"symbolic link\", \"symbolic links\"),",
-      "line": 20,
+      "excerpt": "(Kind::Link, \"link\", \"symbolic link\", \"symbolic links\"),",
+      "line": 23,
+      "literal": "link",
+      "owner": "controller",
+      "path": "src/backend/menuproperties.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "(Kind::Link, \"link\", \"symbolic link\", \"symbolic links\"),",
+      "line": 23,
       "literal": "symbolic link",
       "owner": "controller",
       "path": "src/backend/menuproperties.rs",
@@ -199894,8 +200314,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "(Kind::Link, \"symbolic link\", \"symbolic links\"),",
-      "line": 20,
+      "excerpt": "(Kind::Link, \"link\", \"symbolic link\", \"symbolic links\"),",
+      "line": 23,
       "literal": "symbolic links",
       "owner": "controller",
       "path": "src/backend/menuproperties.rs",
@@ -199903,8 +200323,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "(Kind::Audio, \"audio file\", \"audio files\"),",
-      "line": 24,
+      "excerpt": "(Kind::Audio, \"audio\", \"audio file\", \"audio files\"),",
+      "line": 27,
       "literal": "audio file",
       "owner": "controller",
       "path": "src/backend/menuproperties.rs",
@@ -199912,8 +200332,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "(Kind::Audio, \"audio file\", \"audio files\"),",
-      "line": 24,
+      "excerpt": "(Kind::Audio, \"audio\", \"audio file\", \"audio files\"),",
+      "line": 27,
       "literal": "audio files",
       "owner": "controller",
       "path": "src/backend/menuproperties.rs",
@@ -199921,8 +200341,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "(Kind::Special, \"special file\", \"special files\"),",
-      "line": 26,
+      "excerpt": "(Kind::Special, \"special\", \"special file\", \"special files\"),",
+      "line": 29,
       "literal": "special file",
       "owner": "controller",
       "path": "src/backend/menuproperties.rs",
@@ -199930,8 +200350,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "(Kind::Special, \"special file\", \"special files\"),",
-      "line": 26,
+      "excerpt": "(Kind::Special, \"special\", \"special file\", \"special files\"),",
+      "line": 29,
       "literal": "special files",
       "owner": "controller",
       "path": "src/backend/menuproperties.rs",
@@ -199939,53 +200359,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"Symbolic link\"",
-      "line": 31,
-      "literal": "Symbolic link",
-      "owner": "controller",
-      "path": "src/backend/menuproperties.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"Directory\"",
-      "line": 33,
-      "literal": "Directory",
-      "owner": "controller",
-      "path": "src/backend/menuproperties.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"File\"",
-      "line": 35,
-      "literal": "File",
-      "owner": "controller",
-      "path": "src/backend/menuproperties.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"Special file\"",
-      "line": 37,
-      "literal": "Special file",
-      "owner": "controller",
-      "path": "src/backend/menuproperties.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": ".map_err(|e| format!(\"Could not read the link: {}.\", crate::error::io_message(&e)))?",
-      "line": 41,
-      "literal": "Could not read the link: {}.",
-      "owner": "controller",
-      "path": "src/backend/menuproperties.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "}).collect::<Vec<_>>().join(\", \");",
-      "line": 108,
+      "excerpt": ".join(\", \");",
+      "line": 95,
       "literal": ", ",
       "owner": "controller",
       "path": "src/backend/menuproperties.rs",
@@ -199993,8 +200368,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "left.checked_add(right).ok_or_else(|| \"The selected items are too large to total.\".into())",
-      "line": 120,
+      "excerpt": ".ok_or_else(|| \"The selected items are too large to total.\".into())",
+      "line": 157,
       "literal": "The selected items are too large to total.",
       "owner": "controller",
       "path": "src/backend/menuproperties.rs",
@@ -200003,7 +200378,7 @@
     },
     {
       "excerpt": "|| field_bool(&line, \"cancelled\");",
-      "line": 141,
+      "line": 161,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/menuproperties_remote.rs",
@@ -200012,7 +200387,7 @@
     },
     {
       "excerpt": "Ok(_) => unreachable!(\"Properties emits only menu replies\"),",
-      "line": 150,
+      "line": 170,
       "literal": "Properties emits only menu replies",
       "owner": "controller",
       "path": "src/backend/menuproperties_remote.rs",
@@ -200021,7 +200396,7 @@
     },
     {
       "excerpt": "break Err(\"The selected items stopped answering.\".into())",
-      "line": 153,
+      "line": 173,
       "literal": "The selected items stopped answering.",
       "owner": "controller",
       "path": "src/backend/menuproperties_remote.rs",
@@ -200030,7 +200405,7 @@
     },
     {
       "excerpt": "Ok(_) => return report(Err(\"Only a folder has contents to count.\".into())),",
-      "line": 194,
+      "line": 214,
       "literal": "Only a folder has contents to count.",
       "owner": "controller",
       "path": "src/backend/menuproperties_remote.rs",
@@ -200039,10 +200414,46 @@
     },
     {
       "excerpt": "panic!(\"test: Properties worker panicked during directory walk\");",
-      "line": 219,
+      "line": 239,
       "literal": "test: Properties worker panicked during directory walk",
       "owner": "controller",
       "path": "src/backend/menuproperties_remote.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"Symbolic link\"",
+      "line": 15,
+      "literal": "Symbolic link",
+      "owner": "controller",
+      "path": "src/backend/menuproperties_single.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"Directory\"",
+      "line": 17,
+      "literal": "Directory",
+      "owner": "controller",
+      "path": "src/backend/menuproperties_single.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"File\"",
+      "line": 19,
+      "literal": "File",
+      "owner": "controller",
+      "path": "src/backend/menuproperties_single.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"Special file\"",
+      "line": 21,
+      "literal": "Special file",
+      "owner": "controller",
+      "path": "src/backend/menuproperties_single.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -213260,15 +213671,6 @@
     },
     {
       "excerpt": "let meta = f.metadata().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, \"not a regular file\"))?;",
-      "line": 107,
-      "literal": "not a regular file",
-      "owner": "controller",
-      "path": "src/backend/regfile.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, \"not a regular file\"));",
       "line": 109,
       "literal": "not a regular file",
       "owner": "controller",
@@ -213277,8 +213679,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, \"not a regular file\"));",
+      "line": 111,
+      "literal": "not a regular file",
+      "owner": "controller",
+      "path": "src/backend/regfile.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "return Err(io::Error::new(io::ErrorKind::InvalidData, format!(\"larger than {limit} bytes\")));",
-      "line": 119,
+      "line": 121,
       "literal": "larger than {limit} bytes",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213287,7 +213698,7 @@
     },
     {
       "excerpt": "return Err(Error::new(ErrorKind::InvalidInput, \"not a regular file\"));",
-      "line": 129,
+      "line": 131,
       "literal": "not a regular file",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213296,7 +213707,7 @@
     },
     {
       "excerpt": "return Err(Error::new(ErrorKind::InvalidData, format!(\"larger than {limit} bytes\")));",
-      "line": 134,
+      "line": 136,
       "literal": "larger than {limit} bytes",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213305,7 +213716,7 @@
     },
     {
       "excerpt": "let row = text.lines().find(|l| l.starts_with(\"flags:\")).expect(\"a flags row\");",
-      "line": 151,
+      "line": 153,
       "literal": "a flags row",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213314,7 +213725,7 @@
     },
     {
       "excerpt": "let octal = row.split_whitespace().nth(1).expect(\"a flags value\");",
-      "line": 152,
+      "line": 154,
       "literal": "a flags value",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213323,7 +213734,7 @@
     },
     {
       "excerpt": "i32::from_str_radix(octal, 8).expect(\"octal flags\")",
-      "line": 153,
+      "line": 155,
       "literal": "octal flags",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213332,7 +213743,7 @@
     },
     {
       "excerpt": "open_regular(&d.file(\"real.txt\", \"body\\n\")).expect(\"a regular file is what this opens\");",
-      "line": 160,
+      "line": 162,
       "literal": "a regular file is what this opens",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213341,7 +213752,7 @@
     },
     {
       "excerpt": "\"without O_NONBLOCK the racy open is the hang this exists to stop\"",
-      "line": 164,
+      "line": 166,
       "literal": "without O_NONBLOCK the racy open is the hang this exists to stop",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213350,7 +213761,7 @@
     },
     {
       "excerpt": "assert!(within(\"open_regular\", move || open_regular(&fifo)).is_none(), \"a fifo is refused, and before the open rather than inside it\");",
-      "line": 173,
+      "line": 175,
       "literal": "a fifo is refused, and before the open rather than inside it",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213359,7 +213770,7 @@
     },
     {
       "excerpt": "assert!(open_regular(&d.dir(\"sub\")).is_none(), \"a directory opens fine and reads EISDIR\");",
-      "line": 174,
+      "line": 176,
       "literal": "a directory opens fine and reads EISDIR",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213368,7 +213779,7 @@
     },
     {
       "excerpt": "assert!(open_regular(&d.join(\"never-existed\")).is_none(), \"a row that vanished has nothing to open\");",
-      "line": 175,
+      "line": 177,
       "literal": "a row that vanished has nothing to open",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213377,7 +213788,7 @@
     },
     {
       "excerpt": "assert!(open_regular(&d.join(\"toreal\")).is_some(), \"the open follows a link, so the check has to as well\");",
-      "line": 178,
+      "line": 180,
       "literal": "the open follows a link, so the check has to as well",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213386,7 +213797,7 @@
     },
     {
       "excerpt": "let link = d.join(\"link\");",
-      "line": 195,
+      "line": 197,
       "literal": "link",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -213395,7 +213806,7 @@
     },
     {
       "excerpt": "assert_eq!(kind(read_text(Path::new(\"/dev/zero\"), 64)), Err(ErrorKind::InvalidInput), \"a device is never opened\");",
-      "line": 209,
+      "line": 211,
       "literal": "a device is never opened",
       "owner": "controller",
       "path": "src/backend/regfile.rs",
@@ -232403,7 +232814,7 @@
     },
     {
       "excerpt": "format!(\"dock: could not {action} {}: {msg}\", shown_path(path))",
-      "line": 241,
+      "line": 249,
       "literal": "dock: could not {action} {}: {msg}",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232412,7 +232823,7 @@
     },
     {
       "excerpt": "IconRelease::Removed => format!(\"{base}; removed desktop icon override\"),",
-      "line": 297,
+      "line": 305,
       "literal": "{base}; removed desktop icon override",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232421,7 +232832,7 @@
     },
     {
       "excerpt": "IconRelease::Restored => format!(\"{base}; restored desktop icon\"),",
-      "line": 298,
+      "line": 306,
       "literal": "{base}; restored desktop icon",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232880,7 +233291,7 @@
     },
     {
       "excerpt": "\"icons: {} is occupied; kept backup in {}\",",
-      "line": 233,
+      "line": 265,
       "literal": "icons: {} is occupied; kept backup in {}",
       "owner": "controller",
       "path": "src/omarchyicons_shadow.rs",
@@ -232889,7 +233300,7 @@
     },
     {
       "excerpt": "\"{} is occupied; kept backup in {}\",",
-      "line": 302,
+      "line": 334,
       "literal": "{} is occupied; kept backup in {}",
       "owner": "controller",
       "path": "src/omarchyicons_shadow.rs",
@@ -232898,7 +233309,7 @@
     },
     {
       "excerpt": "\"icons: pending recovery; {}; retry once clear\",",
-      "line": 318,
+      "line": 350,
       "literal": "icons: pending recovery; {}; retry once clear",
       "owner": "controller",
       "path": "src/omarchyicons_shadow.rs",
@@ -233114,7 +233525,7 @@
     },
     {
       "excerpt": "Err(_) => \"missing\".to_string(),",
-      "line": 317,
+      "line": 320,
       "literal": "missing",
       "owner": "controller",
       "path": "src/omarchyicons_shadow_state.rs",
@@ -233123,7 +233534,7 @@
     },
     {
       "excerpt": "Ok(TemplateHash::Missing) => \"missing\".to_string(),",
-      "line": 324,
+      "line": 327,
       "literal": "missing",
       "owner": "controller",
       "path": "src/omarchyicons_shadow_state.rs",
@@ -246677,7 +247088,7 @@
     },
     {
       "excerpt": "symlink: flag(reply, \"symlink\"),",
-      "line": 46,
+      "line": 52,
       "literal": "symlink",
       "owner": "controller",
       "path": "src/ui_logic_open_with_properties/properties.rs",
@@ -246686,7 +247097,7 @@
     },
     {
       "excerpt": "self.kind == \"File\"",
-      "line": 62,
+      "line": 81,
       "literal": "File",
       "owner": "controller",
       "path": "src/ui_logic_open_with_properties/properties.rs",
@@ -246695,7 +247106,7 @@
     },
     {
       "excerpt": "ok: flag(reply, \"ok\") && !flag(reply, \"cancelled\"),",
-      "line": 69,
+      "line": 88,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/ui_logic_open_with_properties/properties.rs",
@@ -246703,8 +247114,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if flag(reply, \"cancelled\") {",
-      "line": 120,
+      "excerpt": "if flag(reply, \"cancelled\") || !flag(reply, \"ok\") {",
+      "line": 143,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/ui_logic_open_with_properties/properties.rs",
@@ -246713,7 +247124,7 @@
     },
     {
       "excerpt": "\"Symbolic link\" => i18n.tr(\"dialogs.file.properties.kind_link\"),",
-      "line": 226,
+      "line": 292,
       "literal": "Symbolic link",
       "owner": "controller",
       "path": "src/ui_logic_open_with_properties/properties.rs",
@@ -246722,7 +247133,7 @@
     },
     {
       "excerpt": "\"Special file\" => i18n.tr(\"dialogs.file.properties.kind_special\"),",
-      "line": 227,
+      "line": 293,
       "literal": "Special file",
       "owner": "controller",
       "path": "src/ui_logic_open_with_properties/properties.rs",
@@ -246731,7 +247142,7 @@
     },
     {
       "excerpt": "out.push(pair(Label::Tags, facts.tags.join(\", \")));",
-      "line": 253,
+      "line": 340,
       "literal": ", ",
       "owner": "controller",
       "path": "src/ui_logic_open_with_properties/properties.rs",
@@ -246739,92 +247150,119 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "cancelled: flag(reply, \"cancelled\"),",
-      "line": 287,
-      "literal": "cancelled",
+      "excerpt": "(\"link\", KindBucket::Link),",
+      "line": 20,
+      "literal": "link",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(\"The selected items stopped answering.\", \"dialogs.file.properties.err_stopped\"),",
-      "line": 317,
+      "excerpt": ".join(\", \")",
+      "line": 106,
+      "literal": ", ",
+      "owner": "controller",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"The selected items stopped answering.\",",
+      "line": 119,
       "literal": "The selected items stopped answering.",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(\"Selected items changed; reopen the menu.\", \"dialogs.file.properties.err_items_changed\"),",
-      "line": 318,
+      "excerpt": "\"Selected items changed; reopen the menu.\",",
+      "line": 123,
       "literal": "Selected items changed; reopen the menu.",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(\"Selected item moved or disappeared; reopen the menu.\", \"dialogs.file.properties.err_moved\"),",
-      "line": 319,
+      "excerpt": "\"Selected item moved or disappeared; reopen the menu.\",",
+      "line": 127,
       "literal": "Selected item moved or disappeared; reopen the menu.",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(\"Selected item changed; reopen the menu.\", \"dialogs.file.properties.err_item_changed\"),",
-      "line": 320,
+      "excerpt": "\"Selected item changed; reopen the menu.\",",
+      "line": 131,
       "literal": "Selected item changed; reopen the menu.",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(\"Could not format the selected items' modification dates.\", \"dialogs.file.properties.err_dates\"),",
-      "line": 321,
+      "excerpt": "\"Could not format the selected items' modification dates.\",",
+      "line": 135,
       "literal": "Could not format the selected items' modification dates.",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(\"The selected items are too large to total.\", \"dialogs.file.properties.err_total\"),",
-      "line": 322,
+      "excerpt": "\"The selected items are too large to total.\",",
+      "line": 139,
       "literal": "The selected items are too large to total.",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(\"A menu request is still running; try again when it finishes.\", \"dialogs.file.properties.err_running\"),",
-      "line": 323,
+      "excerpt": "\"A menu request is still running; try again when it finishes.\",",
+      "line": 143,
       "literal": "A menu request is still running; try again when it finishes.",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(\"Menu request cancelled.\", \"dialogs.file.properties.err_cancelled\"),",
-      "line": 324,
+      "excerpt": "\"Menu request cancelled.\",",
+      "line": 147,
       "literal": "Menu request cancelled.",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(\"The menu stopped answering; reopen this window.\", \"dialogs.file.properties.err_menu_stopped\"),",
-      "line": 325,
+      "excerpt": "\"The menu stopped answering; reopen this window.\",",
+      "line": 151,
       "literal": "The menu stopped answering; reopen this window.",
       "owner": "controller",
-      "path": "src/ui_logic_open_with_properties/properties.rs",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "if let Some(mount) = error.strip_suffix(\" is not responding.\")",
+      "line": 155,
+      "literal": " is not responding.",
+      "owner": "controller",
+      "path": "src/ui_logic_open_with_properties/properties_format.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "cancelled: flag(reply, \"cancelled\"),",
+      "line": 36,
+      "literal": "cancelled",
+      "owner": "controller",
+      "path": "src/ui_logic_open_with_properties/properties_several.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -314977,15 +315415,6 @@
       "surface": "qml-reference"
     },
     {
-      "excerpt": "var SIZE = {exact: \"%1 (%2 bytes)\", floor: \"> %1 (%2 bytes)\"}",
-      "line": 7,
-      "literal": "> %1 (%2 bytes)",
-      "owner": "controller",
-      "path": "ui/js/PropertyFacts.js",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "qml-reference"
-    },
-    {
       "excerpt": "var CONTAINS = {exact: [\"%1 item\", \"%1 items\"], floor: [\"> %1 item\", \"> %1 items\"]}",
       "line": 8,
       "literal": "%1 item",
@@ -314998,24 +315427,6 @@
       "excerpt": "var CONTAINS = {exact: [\"%1 item\", \"%1 items\"], floor: [\"> %1 item\", \"> %1 items\"]}",
       "line": 8,
       "literal": "%1 items",
-      "owner": "controller",
-      "path": "ui/js/PropertyFacts.js",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "qml-reference"
-    },
-    {
-      "excerpt": "var CONTAINS = {exact: [\"%1 item\", \"%1 items\"], floor: [\"> %1 item\", \"> %1 items\"]}",
-      "line": 8,
-      "literal": "> %1 item",
-      "owner": "controller",
-      "path": "ui/js/PropertyFacts.js",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "qml-reference"
-    },
-    {
-      "excerpt": "var CONTAINS = {exact: [\"%1 item\", \"%1 items\"], floor: [\"> %1 item\", \"> %1 items\"]}",
-      "line": 8,
-      "literal": "> %1 items",
       "owner": "controller",
       "path": "ui/js/PropertyFacts.js",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -319374,7 +319785,7 @@
     "crates/flea-gui/src/columns/walks.rs": "72c532c213d3190871acefc4cfebb92e9962ddaa2868444ed940e9c1979ce03e",
     "crates/flea-gui/src/compositor.rs": "03ca050c21daa889b4b30de8bf2b66b43ad9c351a70f2cb878a81cdad1a84761",
     "crates/flea-gui/src/compositor_surface_tests/chrome.rs": "db92aec4a4648d1920409c272683c433bea3f1cb30ce7bd7b749dea9e67c1916",
-    "crates/flea-gui/src/compositor_surface_tests/dialogs.rs": "b6b6657e9139e118a0b3a76687012c7c2f89d013b634e5378a9ce8474d0b9635",
+    "crates/flea-gui/src/compositor_surface_tests/dialogs.rs": "444a3097e188bc5dfae0299f674f408541cc7a939f52acb2ea6781922dd9c727",
     "crates/flea-gui/src/compositor_surface_tests/network.rs": "3d1b72412fb25a162b664690fcf8e71251a14ab67d49f67dab8abb070cdc07d0",
     "crates/flea-gui/src/compositor_surface_tests/operations.rs": "b4fab367d3a86fcf0ddeebd000915ede0ba0f168ed068138f2c5537cda6b87ba",
     "crates/flea-gui/src/compositor_surface_tests/pictures.rs": "c805ccccd4e23c541c73b0804e673c572b1e8146dc8d7f2553f269225dadb177",
@@ -319838,7 +320249,7 @@
     "crates/flea-gui/src/g2/open_with_properties/initial.rs": "fb0229e36b44e8a8bc0b064edf4053699bda9bbc400bbfbd495439a34e49bc43",
     "crates/flea-gui/src/g2/open_with_properties/keys.rs": "5a5b6dcdbbe007b18aec2b8ac3fd33f47d15c964ebc75d66126b5a679de02417",
     "crates/flea-gui/src/g2/open_with_properties/lane.rs": "8398eca73dcb12991c6aef8b9224e8f3da97878cef4ba091eeab6f6dfc4a3a3f",
-    "crates/flea-gui/src/g2/open_with_properties/mod.rs": "4201de7425aba6743d8c1b63a4914cd36608e5ddc60e81511e6af736634d2da7",
+    "crates/flea-gui/src/g2/open_with_properties/mod.rs": "4d6179b3bbe142e6e8466f8d6501717404264f05afb4584ed83e12d57afd2114",
     "crates/flea-gui/src/g2/open_with_properties/openwith.rs": "d9327f2c087fa02f1e3e9b2c7a8cb39128abe5d017e9b512a78d7eb5395fea92",
     "crates/flea-gui/src/g2/open_with_properties/openwith_card.rs": "4ae161c1182904bc67b209c50e2340447e857b34b7d1aad7554d163c43f85c6c",
     "crates/flea-gui/src/g2/open_with_properties/openwith_pointer.rs": "3e5090472d26b1946ebac61e0628243bc8da252cc159e2c8af347b947a2808ea",
@@ -319849,8 +320260,8 @@
     "crates/flea-gui/src/g2/open_with_properties/permissions/host/ime.rs": "19f70af918d0802134b25772d3d72dc9acefb2bdd68a1862422f3df4fbfff9b8",
     "crates/flea-gui/src/g2/open_with_properties/permissions/painted.rs": "cc055610fb014779b572e10dd774a4c3b52b02330f307af206e7c6b2e29aa0c8",
     "crates/flea-gui/src/g2/open_with_properties/permissions/read.rs": "53cc83d626e7090bc1135ba79492a97abcb0a2a239f28ab9e49f2f348d527044",
-    "crates/flea-gui/src/g2/open_with_properties/properties.rs": "699a9db0bef1eb1cffd0635221e8dcd69e3b36e7f01a444c61815914d91a5632",
-    "crates/flea-gui/src/g2/open_with_properties/properties/readers.rs": "9e406e7fbcebe38efa83279a0fd906c1554cbebd25e8bec49efcd224bdd5d798",
+    "crates/flea-gui/src/g2/open_with_properties/properties.rs": "a54342d93cd70b3f57c5f1a73ba7174201c88b52b639a2d5770033b8351dec8f",
+    "crates/flea-gui/src/g2/open_with_properties/properties/readers.rs": "3e80d6d8b1526b8c0078ac48cca26c89ece71369b671df7d38c4e079470c7647",
     "crates/flea-gui/src/g2/open_with_properties/runcard.rs": "ef5305913ecb5ce5704d13a94da4e78f49883f6717024f25c342bbc4ef43c16c",
     "crates/flea-gui/src/g2/open_with_properties/shell.rs": "f162f98a410eb7a61be632a21a17e9c9c335bb1df74d1489f4fef75d0744e070",
     "crates/flea-gui/src/g2/open_with_properties/shell/apps.rs": "6cb6723093b2b8f55d1bcdb7674e854139512e659522f18169dc33a917ee10f0",
@@ -320678,7 +321089,7 @@
     "crates/flea-gui/src/visual/mod.rs": "11ab7db6d7011fc86490640eb3d14956d94b974274ce6e4ed3d50338047faa13",
     "crates/flea-gui/src/visual/state_tests_receipt_conditions.rs": "1f878e2a2dfcc3e8b23ea6e3172ca5f24bf471bc4ab3881c1cf207bfecbc4b2c",
     "crates/flea-gui/src/visual/views.rs": "68f1566ef8a23fdcc9e7e6db8442513974b298f7ca0230e8aa6dec7ff862310a",
-    "crates/flea-gui/src/window/activation.rs": "03303bf7a9fa3158ffc1b1c4ed7ce85b34ae15e6800a3abb128ab025d7360826",
+    "crates/flea-gui/src/window/activation.rs": "b7e285d70e381ff4c26fe8b96bfc48a881361246f1ef1fe96ed9de8f0dfd386a",
     "crates/flea-gui/src/window/backend_recovery.rs": "b6a79e3b9d1460a3d3098ebee8c6999728568516988fda6062950d1bba8a471a",
     "crates/flea-gui/src/window/chrome_move.rs": "92ccc746f81066206d4abb3301d5e80f1cead3c9671335a4b56794ecfb3515e5",
     "crates/flea-gui/src/window/columns.rs": "8f697d0bc57858ba8781f1bb33f985c15277ec826f6f45d2509ba25be09d8962",
@@ -320729,7 +321140,7 @@
     "crates/flea-gui/src/window/dispatch/listing.rs": "3c53d246ad2516d0dd8ed6d5357657123055bd87fdef0b44d8e4c8f2dbe53cea",
     "crates/flea-gui/src/window/dispatch/listing_tests_side_button_and_home.rs": "6c3a4e985148a47398eb5e549fd8aa78216dd9160ff523f71aab6e049c2e24f2",
     "crates/flea-gui/src/window/dispatch/menu_parity.rs": "d0fb2673d6c054c6121dc12ed9de2c692dcc652f26042e6f5cc4b16b44b7093a",
-    "crates/flea-gui/src/window/dispatch/menus.rs": "4adfb7edb4828d496b2505457e523123314d2aa72706f152b3648a7868893f7f",
+    "crates/flea-gui/src/window/dispatch/menus.rs": "42e6661cb25d2329a9e2947119cae3a32213756e4e5d593d3d305f203b2b05c2",
     "crates/flea-gui/src/window/dispatch/menus_refuse_tests_tag_keys.rs": "e6e57df578afa5b95a580c5e0530025b296795810ca2256f02a2d4cbf45c97df",
     "crates/flea-gui/src/window/dispatch/mod.rs": "f147772cbaa75de54c10567d32244b73657e211244cc025d0f97a93954f71557",
     "crates/flea-gui/src/window/dispatch/mtp_reload_tests_recovery.rs": "2c56a6c66ec4465a81e014570d91d8cbed30e3e4bc01d9879ebd207a4428ffee",
@@ -320764,7 +321175,7 @@
     "crates/flea-gui/src/window/dispatch/trash_parity_tests_watch_reread.rs": "f054bb94fecd159b0db9bc7f86d8672568f446fb4788bd1679f556ee97a5eab8",
     "crates/flea-gui/src/window/dispatch/window.rs": "ff23bbedd3107f7477cd3f08e71748a7db721792d527fec02dbeac487577dcd8",
     "crates/flea-gui/src/window/dual_edge.rs": "c7713dc90984d10f8a16665ee7047badba383383c1f8e8c874e60d3a3adaebd3",
-    "crates/flea-gui/src/window/events.rs": "3448cb76128fcbc53677259dbc0021fde55ec90c87aa3659770d5a413e0af65e",
+    "crates/flea-gui/src/window/events.rs": "81c60210b9780232a50f6357663d2f81daffd75c511f7b50258d4e77fd668565",
     "crates/flea-gui/src/window/events_backend.rs": "7213b4a9ae78647e561f9a8f9c4fc067e7ada1f11103e583544fa6c2d903ed4e",
     "crates/flea-gui/src/window/events_batch.rs": "6ca0352f935e00da14a68d7a306103a3f740826b3a8c733efd5ae6d47f2423f5",
     "crates/flea-gui/src/window/events_effect.rs": "1cc298e745f2e2a74366cd86e471dbe6a969f8d86082203816f7c4590e9c5a44",
@@ -320870,7 +321281,7 @@
     "crates/flea-gui/src/window/preview_input.rs": "fb1060f1453e56bf5cb1b5175532af6b291c06926a5999ba2ca1a195afa5ffb8",
     "crates/flea-gui/src/window/preview_locale.rs": "79c785ed78f7dfc5389f15926236af422237fa5723e2d0339d135fa5e3e8093c",
     "crates/flea-gui/src/window/preview_text_selection.rs": "221461a37a4165406df99889fa3e36faab77fd99cdf7b9242a6426745e45dac8",
-    "crates/flea-gui/src/window/properties.rs": "aff645eb6656fa7513ed869bbcfa59800ff9b8c72977461c2b131c10a3db5e58",
+    "crates/flea-gui/src/window/properties.rs": "fe05ca42be2a26eacae2d33fa75b157cc16266b73c15b40d0c5888f4fe4ba582",
     "crates/flea-gui/src/window/quick_look.rs": "def6b722cb88a478f6ee73748b0431b16091011368292299b934ddda3baf357f",
     "crates/flea-gui/src/window/quick_look_archive.rs": "013a8ae2a3a94a6aaec0f8197027d3a2c65228953d89883735bca9e8f47d5748",
     "crates/flea-gui/src/window/quick_look_compare.rs": "694ed2703b207782b66cb94f8cbab0bc8ce72b39142b475bf99ba0b817aab7af",
@@ -321121,7 +321532,8 @@
     "src/backend/devsreq.rs": "85b6f379f781e1b522f2ed9e3316a78fb7207feb29fbed046e66fc78ad1d020e",
     "src/backend/dircount.rs": "faeba19c1dd33026e2bd3809869fa05d08e56af6667f6cf02e4196891a6fec62",
     "src/backend/dircount_stamp.rs": "74ab1c57ce1df572cd7577b837cb7a319edb9176d48c0b080ccb6ffd4859733f",
-    "src/backend/dirsize.rs": "556219057746bb3f68ee1322bdd506c8160431d09a503d7afefa50cc8244815c",
+    "src/backend/dirsize.rs": "8073e3dc5fb023ded3230ffdfa92ad5b2ca6c00e55c0fb60184d8a8b59c2c2d8",
+    "src/backend/dirsize_access.rs": "0aa87331be69697902fd044f867c2c5e62ce33cb968d3431e094725e02825691",
     "src/backend/dirsizeentries.rs": "548b006d873601a8fb3881e992d468b26fa187e87a81d1554bef18bcc7256f8e",
     "src/backend/dirsizeparallel.rs": "bdb66790b9a75703a948ad003027a46339e332678ac3832aa4f82a582d4b341c",
     "src/backend/dirsizepass.rs": "9400042c450ad6ec9d1bc93aea91d70672d49ece5a430f425b912ce64b3d3ad4",
@@ -321132,7 +321544,7 @@
     "src/backend/dirsizetree.rs": "2748ae0c0333ab8badce7d2d47babba58e02f1bc9561de4bbe91f92a26b4136c",
     "src/backend/dirsizetree_build.rs": "064455cea9e3e647fd79f2d3f09d66071d4e4f9af28094b5d6cbd22f933e652c",
     "src/backend/dirsizetree_scan.rs": "9091025a99e8f80623c85d75fed3ece0a72d88ae13dc58962ca365089cc47f26",
-    "src/backend/dirsizewalk.rs": "a5a63c0ec893de34a2a6655cf272fee73bd10bb7180097bf9d8f3a73d866af4c",
+    "src/backend/dirsizewalk.rs": "0e4709d8cb1d25bec9fca232f91518d708ccb4781b3e5351ee279091c84ef0d8",
     "src/backend/dirsizewatch.rs": "ba652b8423ec45844b3ae1663a3920aa8947551d3cca2da32df037caa7bf12d9",
     "src/backend/dirsizewatch_pins.rs": "4b80fcfb245fdb58ccf668dc5762bdf3af9988057413c733f72316a52657eb38",
     "src/backend/dirsizeworker.rs": "f3524a3a93b2f458438bd50595d6a97906ba72e5d262eac0ab2e1c0d16cabea9",
@@ -321142,8 +321554,8 @@
     "src/backend/durable_pathidx.rs": "ede5dd8f126a267ae4405b3c1c6518c3489b9fae84b193d8b16bfcb7dcaf33f3",
     "src/backend/durable_pinned.rs": "20a2d567f0512a3abb1901741a1d8a2dbbf8003cff34dc2600ae923a145c8ad8",
     "src/backend/events.rs": "fe14ea6a74ffbe07386626c0da9da47fc22b8b9cc3d84836a4a82aa40b6e78d7",
-    "src/backend/exiffacts.rs": "f39365fdc35c92111dab017d09da45b0613289385e4acd52b2e89e7cd273716e",
-    "src/backend/extclass.rs": "adc8be4f0eb40ed37f1d04e157c557e58effe0b2633f2562d8d7f33cf1a818b6",
+    "src/backend/exiffacts.rs": "01fd6d274ccb8d155a330aa20d812e806df447548475ce768df5b1c64cbaefd9",
+    "src/backend/extclass.rs": "0649b9571f1854bab1f97f018454db566728eefab727d0dab9af86d4bb0de7ee",
     "src/backend/extclass_watch.rs": "97dc162dd89b1be43e8927e299457be4c693183dd184943b14e76f463afb6fe7",
     "src/backend/extractindex.rs": "5d21ef586e35938705373579379418a3f2b417f4efb0dd44e3de5c6c1a48c6d3",
     "src/backend/extractnames.rs": "4cc50b39f84b6f3dffeed32e4297331b064e7ce4c07b854acabbfcde5992f05d",
@@ -321230,8 +321642,8 @@
     "src/backend/icons.rs": "b5e3bd9ea364f862a5255597766746740cf606981dd19c0e99bb26e423a81bc8",
     "src/backend/imageformats.rs": "b2807586a60faf52bd4af0d731e53d8757011ca5b2f4c186a314f6872f022087",
     "src/backend/imageformats_heif.rs": "ac91e64a6050006f12d25208bbff86d5e5771d6b656e8746c7f832d6eb2b8bff",
-    "src/backend/imagesize.rs": "c482f9a1761e34727e803b98ae7729bff21b36fc22bd37a6ee9d9db4c410ed73",
-    "src/backend/imagesize_gif.rs": "751cf126e447fb5c479e980623eb9de80c062b77cb76f6ac15f8c248aeb92012",
+    "src/backend/imagesize.rs": "a761dafc87500493d8c2fe4beaa29a437c90c44e52190a563dd1cbb9606e8c76",
+    "src/backend/imagesize_gif.rs": "d2efd74fdcb72455df720caca9837ae25b7f4401ea0579b0c83443c750b6f0a4",
     "src/backend/imagesvg.rs": "9f755055eb19c8d9b2b8ef486a82dbd636275f045ea722dd4213310e2414f031",
     "src/backend/imagevector.rs": "11ac0d1ee929e7191e6f35ba0eb48c25138073046da5412cc7cc2236b5ba223b",
     "src/backend/imgthumb/audio_art.rs": "1e8afccb9dd99a3733a38675820ee667499dd3560a6a1ef2d5d94a7eecbe7107",
@@ -321309,28 +321721,30 @@
     "src/backend/manifestdir.rs": "7937e7ed46a737d367766d0155a8ad09b9a36dbe15ebcdd1d8517ca1076b6466",
     "src/backend/md5.rs": "4d797f54868f8c591cf65d1bd4d09b4d197853b9ffb64f7f2d119a008c974b0f",
     "src/backend/mediaprobe.rs": "4a70707303864e3b3db98ae6832fa3db0125edbd3ee242cc7fe0d2b7da6ea7af",
-    "src/backend/menu_actions.rs": "b75722b60970259fa18eda85fe80bacd1ef848a83a04480d781506e9a7f2d584",
+    "src/backend/menu_actions.rs": "6a891ef6c8f3a5e67b89b5a17a48211798c65c832a0266968d5cbbfcb5577194",
     "src/backend/menu_actions/snapshot.rs": "37abea4b5127eb44ee7e784c53dcb4a2a7542533c7eb08319257b53739e6f249",
     "src/backend/menu_deleting.rs": "856aa0aadabeee0954b0d7da4644dd6d0626ac38c221e4c66388a6e01f62db80",
     "src/backend/menu_many.rs": "6af36a2d5af3586e4785bda0006751d41666d61146babd3e3fb4d15e6362ee2b",
     "src/backend/menu_registry.rs": "b45d544184fa191e5fa87e9d8b69817b1673223c89eea12d339cf6a91a3715b1",
     "src/backend/menu_registry_work.rs": "499dd157f3a4b4f2ea3341f76c9dff62f0c7b190bb22b93cf0055f9612ca4381",
-    "src/backend/menu_remote.rs": "3a8bde74c667977e1d0d74aab88ba2efd2589872d93d4ae318be8309f2aaea75",
-    "src/backend/menu_remote_limits.rs": "a8a3c900cac6b8025ee517b1d9e75f9a50c608baa2743aaffe8270e36d85b85e",
+    "src/backend/menu_remote.rs": "7658ca21d6ec653af0c41f2e9de9bd12d261e676bf559b5f0bd91ed4eeefdbd1",
+    "src/backend/menu_remote_limits.rs": "48cb0442766dbbd850e1cc109d882b0a319d2f3e7dca967f07f82f59191f60bd",
     "src/backend/menu_remote_probe_seams.rs": "e81ad98d7ec23be6a31d1f4bdb6c31fb03b8db2f04005c0a932685b9e3ce0930",
-    "src/backend/menu_remote_seams.rs": "43fc7a3cb83678ac1b333002998800d95ac9ce92944974f69ccdc86d73e68286",
+    "src/backend/menu_remote_seams.rs": "efe0f64eda12b74b7f2a0e66ea94e5d88c5dcc7e7e279e5b5a0d47edff596474",
     "src/backend/menu_response.rs": "f36c83f615f1bae22febf9d823ab763ffb4f6f1dd8d00aecb93af7b9f0667742",
     "src/backend/menu_selection.rs": "617b3de8f92d1c88c24a3e26ff11bc7c567fab11397e56dbf9a6d0e352fa68bd",
     "src/backend/menu_slot.rs": "4a4969eefa2f4280632d3ce0243c9ec5e20d6bf0a164a6e464d3d91e30fef4ad",
     "src/backend/menu_types.rs": "e6d9c1c1cc058970a610e4323495e283734106887fd1ba3e4cf1d8541d4b7a7b",
     "src/backend/menu_types_table.rs": "d014e1cca339fb8afb7c39f9886a1012fc572b001bc27cb0ae223026123bca46",
     "src/backend/menu_worker.rs": "9fbb976d9fa0b23b044fd06ab333b68ccc9d024796783fa240b6af7c7d3452cb",
-    "src/backend/menucontents.rs": "722f631d66a21579424512a23ccd53e79a91184196671402ded3dc6570c77406",
-    "src/backend/menucontents_seams.rs": "d10563d967f80bf519f043b528bf9a5e4172ce64bf2232216c8e9af0e1ee6d5a",
+    "src/backend/menucontents.rs": "7a80c15b280ceb818fff332851b478bb56774febd665608467ff0a4d08080c4a",
+    "src/backend/menucontents_remote.rs": "84c5b8d034e295463090383563498597676ac73e0a762c0642143df34ef37661",
+    "src/backend/menucontents_seams.rs": "cf11b54d4aa0545b633a4e26e5e2eaa6e10034ad313f984f9888a7d4bc53c632",
     "src/backend/menudelete.rs": "04885fa250afebb4787dd2e722c5acf5e322e5a9e5422e79cbcc067fc96d3776",
-    "src/backend/menufacts.rs": "dca58e96b027e0f96e566bc93dde6f29a3db617bcba82aeea233a6e7ef8ac481",
-    "src/backend/menuproperties.rs": "98140ecce14e7c9b43c8746e5d177f0501914cf9f9d660162d4d08dfbaea101a",
-    "src/backend/menuproperties_remote.rs": "3cd2d16df00e038592f918e0383c8ac447fd699966f0922e08e4c443467a9146",
+    "src/backend/menufacts.rs": "a8103348dcf60571718279ec9bfbc1169358eadd556c4fb577b3f542342f6de9",
+    "src/backend/menuproperties.rs": "9af91d891233d33802162a546bcbe564c4865e36bcfd0d4f2291d1764529e167",
+    "src/backend/menuproperties_remote.rs": "6d635475c4c85ef7aa3233cf07278efad58380ec5b853d390b1bc025ab99430a",
+    "src/backend/menuproperties_single.rs": "1561d7befca1fea4a9c2b4dccb390e7e5e88e877e619502e9a30b9197137737f",
     "src/backend/menutags_io.rs": "9154a13ecd2decde3f57c4bcf79eb32203cad3f13cedd2fe25662f8e68547ab5",
     "src/backend/menutags_states.rs": "46e0246f7bcb38518aef4464a9cf91f3879914a6b1247149ce67078e230ce0fd",
     "src/backend/merge.rs": "bfc0fb38228dd3c66cbdfb431f7fcdb855bade1697198edcb09a67caa8da4390",
@@ -321342,7 +321756,7 @@
     "src/backend/meta_remote.rs": "8e6cc34b4caa1929da4ec135fdc73fb13773f53623faa58a82202720173c915d",
     "src/backend/meta_rows.rs": "6ff0fd704fc0da9f4d6f11d465866d265c9b97eb9b0ce35f0cf5f22d530950c5",
     "src/backend/meta_window.rs": "d7a1633933ff0c3fe70ea4e62a91ba5676575272ccb20b18c5210cc3cca3839c",
-    "src/backend/metareq.rs": "c6912d4b36be64c7775e8612ef72c3ced2808c09b02eeb5f9c0010f3cf27b305",
+    "src/backend/metareq.rs": "e569fae0189be736caa20dd234b62697b4ec815bb505a6004fd421b1d26e99cc",
     "src/backend/metareq_archive.rs": "9dca7262c3d7beb9d0374f357c7e456c97e982c43de93adb12ee7626fe66a482",
     "src/backend/metareq_worker.rs": "b4299785ff50e88942fd663b1a88820bed34770b523fe0d16b0f64ef04ca3664",
     "src/backend/metareq_worker_probe.rs": "3e9674ac40051990411e118b0620d5106767fb211defe5648a249a31acbc3387",
@@ -321503,8 +321917,8 @@
     "src/backend/quietpanic.rs": "edb0b36a2d1902dcfcd8f7edf18f84539f9167032e232938bc392389cedd374a",
     "src/backend/rastertemp.rs": "755614facadf1a2830bb6614652e0121c73a81a0fba92e45c01fa60920a642b0",
     "src/backend/rawbmff.rs": "b6942b7b3aa167424880d5bff995974c234af161eb64d04e438d5b903a36b88a",
-    "src/backend/rawbuf.rs": "ba80c5b14f7d70e6e48bb62a570b9773b26f8e216059c39c6bd9379919327139",
-    "src/backend/rawembed.rs": "6ba870918e7bb61e183fff839987df6303e0526870dcb427d54166312801e9fb",
+    "src/backend/rawbuf.rs": "fb7112e9472e39f2e1e911e74651533b0ec80146a7a79f27c199255ec3ee5497",
+    "src/backend/rawembed.rs": "50aa784ef894b06d029227ec072058e852851940d7f33d54ae903a8e35f3b9b4",
     "src/backend/rawexif.rs": "96bc14b33047627eca6ce1b51fda6f53126836a40dbdac9c7cffdc2b4de99eab",
     "src/backend/rawnote.rs": "39f6bcd95ad1638040e33539cb0d09d5b6461027ea8bb1c0d47871406473316a",
     "src/backend/rawpreview.rs": "59213f2142401e6eb0f28b015707902b1ff73322bdef7d865e2b9abffb0945ec",
@@ -321524,7 +321938,7 @@
     "src/backend/redocheck.rs": "0b4dd7183b7bd4b3a06def355662ff3a8008896e8b3fbbf7ca45514f43bf46fa",
     "src/backend/redolink.rs": "2fcba402daa6384fcfe36d0ecd14b0d05b8b1306b25d7b3de841ae2e4caa1b18",
     "src/backend/redopreflight.rs": "209479ea129c17e7254b7d4682a75aec5ec27179cda68843d958af025b125a4d",
-    "src/backend/regfile.rs": "7071cd886cb7560272848aa6b10bcd34544bd2d3bc65c9ca8b9f0edb2199bb96",
+    "src/backend/regfile.rs": "fa74d0c5f79437549b422fb98e7718cd6da6c3e7e18e4e5688fd3bb92f7320a1",
     "src/backend/remotewait.rs": "cbb353789a03896d4d0cf5739ed27817a215a86263979328a4aec529b3d459aa",
     "src/backend/removable.rs": "564a6a23149d1a531cd0bf1beed1d2141e71c692c65811a3af12af2e43e72b04",
     "src/backend/rename_selected.rs": "b865e71f44d99a75fc7520d120e90ddd85b4d54d392eb49f7c67af087704c1c1",
@@ -321928,7 +322342,7 @@
     "src/i18n/catalog.rs": "80f2e957d8ffc11716470686dd004391df9f585d4f2812d06c3daacb707bf8c5",
     "src/i18n/desktop_words.rs": "abaa374ca70e8e254e9f5ba48fcb5335c390d5543f2ddd6a19661fdec6ddb2f6",
     "src/i18n/document.rs": "975b7a75a0ba9a6c5fc0af924e4ec9ec130499edb10e3713f7665c95a91c943c",
-    "src/i18n/format.rs": "b63cc1ba48b6022f0ab00aa92dfe185fc725c3b701a465e2bdcee2dd93c42a24",
+    "src/i18n/format.rs": "da656b8ff8b76acf6701ec2bbaf4c7bf0f726b2f601233ac0229d63d6155a9b0",
     "src/i18n/locale.rs": "7c517ae23ad2e6bfc09c784118482b3fd8a4092d38cff1b94dc0f17768d707a9",
     "src/i18n/mod.rs": "7a7b122390911e78374613ffd53cd66ebd11648d8e82ddfe103810a3c3cb6b6b",
     "src/i18n/paths.rs": "e5afc336ec0ead650944beea89705b9d4aa32728239b1576f8ae8cc8e9e4aaa1",
@@ -321959,7 +322373,7 @@
     "src/ipc/wire_frame.rs": "9cb07a37a2be13b5614e671aa8235d820329028bda0efafa9c72af819aa98be3",
     "src/json.rs": "dd6b60fda29df70addac728f5570551570262f6b1f7ade16645d58eb4ce7c54a",
     "src/json_proofs.rs": "a7f4265d5b7c82f957cb9a8c4e27c68f873dab1c51e5939a23867c39e272d851",
-    "src/jsondoc.rs": "b2c66e83e726796a1fbb2d3b17c7292b7968d5ad9c9f66c16fae227a26e5ff06",
+    "src/jsondoc.rs": "fc848d236904b5bcf925b51f5a5bcd6d04ac245f0e49e9250937b661ac41e1b2",
     "src/jsondoc_cost.rs": "af5676c3a6d003b666c33b84b826bbf5565ec5eaad55632095f0564d0096f347",
     "src/jsondoc_parse.rs": "be21cb63d25e572b1378a300e33aca084dd0059b73f70e3c9b87beef3a2a1d23",
     "src/jsonmembers.rs": "de69386bca9dcd9f5970f6dedd71a69d64e8b6cf8adbdaf7965a5bd744136aff",
@@ -321998,21 +322412,21 @@
     "src/mime_dirs.rs": "9321d09e5b63d36cdcad5fe4359f2449bfdc2b28ceb1651894147fbc5ea8b881",
     "src/mount_fields.rs": "e06dee790561293ff9cfd2423e8121bf3f0ca383e4440d872c18caa6f7178382",
     "src/mount_table.rs": "76ef32e356233eeac60c53431dbb35b5b59fda783b7e9c11b0a67b675e39f17d",
-    "src/mount_table_resolve.rs": "d88d3f704d0d0b4ad4f6a62ed5bcd2f6273b61eee0a1ca09bb3384a5d9dd2529",
+    "src/mount_table_resolve.rs": "65de5ad8a727b37971f05da63d3f75694ee48a58d1d91f247d67a0fdf6c4cb20",
     "src/mount_table_watch.rs": "63dc08dc5550aac039002465ac91bcb5610e88531bb25d0bcce3133214c72068",
     "src/oflags.rs": "4cd11587f4151bc2b4b37c6839bfe52c6aab190d83c7736dd7fd2bf4fe735ca0",
     "src/omarchydock.rs": "b2ce0812a555b3c49af9e1956845e6f8ebda15382fba18410fd6e876b48d6fa0",
-    "src/omarchydock_icon.rs": "13ed67fef46ed976ff74b7e2479b6a12487cc6569e259ba0c51ddc57ae1d31b2",
+    "src/omarchydock_icon.rs": "9dba6193c9206a2822e27c9c5e22da8e88c2470410941ec2dd2fa6f6d21b5ad6",
     "src/omarchydock_icon_fmt.rs": "8e5aea9971b01a854834b84ea5c60ef72736ba16bf0780e115c4abcb01d92c05",
     "src/omarchydock_probe.rs": "2ff590818c2be9b18d7638df8b862141f963410fc1bbeb1df13a819d051f3700",
     "src/omarchydock_record.rs": "054ad1cf3135b9f9c394dcf11ad98245e1bb855f729b1247956322dd4cbaa58e",
     "src/omarchydock_record_fmt.rs": "c03b75609c0cc520875683aba0e07221e893689e39b307d83c4a7d81a1a390d6",
     "src/omarchydock_run.rs": "0b8fd09b45f7fbac994756079a82943cb2e1938afaaec996a5c6fa3e9849cdb7",
-    "src/omarchyicons.rs": "cd6134129d6c8b09e0e1023e2ecc2aa2dd76e62a1a0ada619731fad4e1e81805",
+    "src/omarchyicons.rs": "bbdb8aba81968a187818362931a49859b87d4dec6f40129e15b490cb182aa94a",
     "src/omarchyicons_plan.rs": "5c75aea50941e4e16699d1b4e1129eab043d3c5070f999095329a0ef4ea92fa8",
-    "src/omarchyicons_shadow.rs": "d67a75b7ce2e1867051f94008d8f54893a13f70ea46131564b11faa9bee1f1b8",
+    "src/omarchyicons_shadow.rs": "bd0c2b31a0bc36ae757bef8bfa001fc68ae9b7c5b939cccec39ac05500367eb5",
     "src/omarchyicons_shadow_guard.rs": "c3171a3cbffc52a29c62996a5bf9ecfcd5cf0355d698442cc235019deef462c1",
-    "src/omarchyicons_shadow_state.rs": "cd68815703d3e88eb7a31ef170e64613d614c67702e9c8fbdf20e08b0f7914f3",
+    "src/omarchyicons_shadow_state.rs": "58562f025465156585e8be7c77de22c13f7f0c477cd7a95e14208b51378b0202",
     "src/omarchyicons_state.rs": "db1521e8960309d2132d1ebeba331c183b38bdb10e57b25653412462c7ccac57",
     "src/omarchyicons_store.rs": "ffd1cd3b9d78a22cabf5e1bc879f1c8f1c16c3b7094608f6acdea1620bdb6804",
     "src/omarchyicons_templates.rs": "e9401775a8def9cdbd164b3c1d6eac8ad3b9a450df8cc27d71f58c7679e61ee2",
@@ -322254,7 +322668,7 @@
     "src/ui_logic_context_menus/airdrop.rs": "7969ce4f7467b050e8755e6b0dec71bf798f781e2b1d59cf06b64628fb712b0c",
     "src/ui_logic_context_menus/archive.rs": "07fafcce588ad14256d7cd48b79671a67b3e046207d3a9d38bd562c0183233e6",
     "src/ui_logic_context_menus/build.rs": "472258f55aaf0de3ace8e8ae228b298721e09488f160f585fb4ed2484a26890d",
-    "src/ui_logic_context_menus/build_availability.rs": "75b7b14600332a04b6f2b49630719d529e1a72591a76626a0bb44a7bdb81f3b0",
+    "src/ui_logic_context_menus/build_availability.rs": "f508c0a57deeafa08813808d06c82cd8c5ad977d1a02fb2b917e24fa0df08098",
     "src/ui_logic_context_menus/build_context_default.rs": "e170bf25eb13ab8b167f59b8847b0dd4ae1abee309c039a4f2c42612b3a754fd",
     "src/ui_logic_context_menus/copyas.rs": "21e072b39efc639d9f48707161e5939763c5480b36a0787c015160f1bc658c76",
     "src/ui_logic_context_menus/entry.rs": "4d1594c9a0b362735ae9f62305d1a134a067873f01cefb4854b51c34fd3f19ec",
@@ -322482,14 +322896,16 @@
     "src/ui_logic_network_shares/places.rs": "d38fca6e48ed1c4ba47ada07bc358b3a77908b598711af0e058e4d2419b651bd",
     "src/ui_logic_network_shares/rail.rs": "05ddfa51c8115eaedfdc5bdc5a1852818b84b6b673def0005531ec8dad2168f5",
     "src/ui_logic_network_shares/smb.rs": "2f89873f68e5eb954568c2426d85c4ec8cae1a770c525c70d0586e0ddbc3750f",
-    "src/ui_logic_open_with_properties.rs": "3d5e86a454728f75768bd09f8e3d36b5f8e4837d2a96175357c1ef47680fd4e2",
+    "src/ui_logic_open_with_properties.rs": "463452dde1b0aa5f785c83ada5e924be5136442376f848e9d2c79187542b96f6",
     "src/ui_logic_open_with_properties/bulkrename.rs": "3a598173c471323bd58bcfe4b41b535434f19d06a8bc3497fadd662fb77ea9b4",
     "src/ui_logic_open_with_properties/opener.rs": "49b0a4fafe3aeb1ee80ee9bac050c9fcf5a858a92933b086f59de6f98d48c2e4",
     "src/ui_logic_open_with_properties/openwith.rs": "f308da5cefebad5de3a29fe9d0d0f5ded6db6d3e6d119c823fecebe6532a6c76",
     "src/ui_logic_open_with_properties/openwith_icons.rs": "cbe19eb3e40f9653a58255efd8f298a0d5dc32c59c8d90c32efd097d3b494c2c",
     "src/ui_logic_open_with_properties/permissions.rs": "31d214a60d691b6282b1c10555556d7f69e1a11be263583f9c32e6fdc3367b95",
     "src/ui_logic_open_with_properties/permissions/skips.rs": "7b05e6e55402178d738b5d3008969cf7a9268c2867e5d20cbfc751dd698ab0a8",
-    "src/ui_logic_open_with_properties/properties.rs": "98711c58fd7cfaa2651c0cfb2189127156afbace8475d41c0dd6a0199626459f",
+    "src/ui_logic_open_with_properties/properties.rs": "6a61cd2615958f6dff415f0dcc89f88222a66a58c12e70529a93b8a3ec2202b0",
+    "src/ui_logic_open_with_properties/properties_format.rs": "c88fcbccc757c71b1328bef94e981a0306ca7bb9bb3bdab93c319f301adfdc04",
+    "src/ui_logic_open_with_properties/properties_several.rs": "0e98edaadcb1e85da17dfe180042b4bf5cdf22bd5a94132e8cc512a157191c7e",
     "src/ui_logic_open_with_properties/runfile.rs": "bd6929127334c2e68e2149dde0708fa4d2aa00a296dfec071615e193059fc7a8",
     "src/ui_logic_open_with_properties/viewerorder.rs": "628e675a3aece0ab8d36575605114ec14f2330bc6b0f853e425c3bce9d244d8a",
     "src/ui_logic_picker_listing.rs": "9d27e37e0276378b54b440fc8329554c18b0435805bc4e224aa868dc1b195f38",
@@ -322532,7 +322948,7 @@
     "src/ui_logic_preview_core/meta.rs": "0241732559d434c8030b5aa002b8fbed8f29ca6c1321535376181e44e213402e",
     "src/ui_logic_preview_core/photo.rs": "c739c908128ed279d92ebf6ec7f85d9a628bc257ca28493012e40de2c43b7dc4",
     "src/ui_logic_preview_core/pixels.rs": "49d51645d7606c3e8e30e6143e3fa6a14bb00fb161e992795589862ee9bcb4aa",
-    "src/ui_logic_preview_core/property.rs": "84c27cb8eaf01eb71af1910ac369e7b59b8f50588a3744b9da8e5d18395fbf19",
+    "src/ui_logic_preview_core/property.rs": "37140b4270f308942e74538e7dee057f217418a5c6d42d7636f16c386a7734cb",
     "src/ui_logic_preview_core/quick_info.rs": "fe809ea112a5a7bd68155f4a6c171fcd350ce4812830212ad37cc56dfa8b141d",
     "src/ui_logic_preview_core/rect.rs": "e8095175201c75dad28952025825392214c91f5c0406829c7661ac6a187433a2",
     "src/ui_logic_preview_core/scroll.rs": "783e1f7745be9da215cf66471053998cccb583a7fb66af13789b92b96d864d39",
@@ -322597,7 +323013,7 @@
     "src/ui_logic_settings_pages/pages_tests/controls.rs": "a0fe47f90bc011ffcefcb8e5f366f9d0d1582f7ce2ff682a6672f62b5ac37161",
     "src/ui_logic_settings_pages/pages_view.rs": "1ab0c34227b0fbb761c5aa0eb8d80cf19a3a50ecd35b02e422664bdfe9565bfa",
     "src/ui_logic_settings_pages/palette.rs": "9f2b84d4651a3507450e1b4c2331a83a3e40175af8e687ec4c7983051c79165e",
-    "src/ui_logic_settings_pages/palette_eligibility.rs": "1b66dec8a3a2f25849023b10be4418fa5182a5095d5132424dbba83742a5d59b",
+    "src/ui_logic_settings_pages/palette_eligibility.rs": "5551e502753df62f9c6def4faee7f19626e5944186aa93451708440566584ea5",
     "src/ui_logic_settings_pages/palette_fuzzy.rs": "62c650c7a5e1e92851189b49909c9c1e4c616a585f60cc229689bffef13be279",
     "src/ui_logic_settings_pages/rows.rs": "ad1d92f246e463f6eccde5b0f647811a5ca07f67fc1cdc044d4efdceb408f222",
     "src/ui_logic_settings_pages/search.rs": "5b6f3110cc5607211712582079014e9359da80855c2e3a8a2481e3558e6002bd",
@@ -323273,13 +323689,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "dccf32fbe46725af3414130346e89ae8df1dc59d",
-  "source_sha": "dccf32fbe46725af3414130346e89ae8df1dc59d",
+  "source_ref_sha": "53e47e1ca506c3f25ee6c8bd1f1e0f701084f576",
+  "source_sha": "53e47e1ca506c3f25ee6c8bd1f1e0f701084f576",
   "surface_coverage": {
     "core/backend": {
-      "keys_with_occurrences": 1444,
-      "missing_literal_candidates": 7260,
-      "source_files": 1637
+      "keys_with_occurrences": 1456,
+      "missing_literal_candidates": 7265,
+      "source_files": 1642
     },
     "generated/tooling": {
       "keys_with_occurrences": 233,
@@ -323287,13 +323703,13 @@
       "source_files": 184
     },
     "gui": {
-      "keys_with_occurrences": 867,
+      "keys_with_occurrences": 869,
       "missing_literal_candidates": 3283,
       "source_files": 1715
     },
     "qml-reference": {
       "keys_with_occurrences": 0,
-      "missing_literal_candidates": 2222,
+      "missing_literal_candidates": 2219,
       "source_files": 415
     },
     "tui": {

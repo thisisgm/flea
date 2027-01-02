@@ -225,47 +225,7 @@ pub(super) fn walk_display_armed(
     walk_display_with(path, Stop::Local(stop), mounts, arm, None)
 }
 
-pub(crate) enum RowAccess {
-    Refuse { size: u64 },
-    Local { entry: Option<stat::Entry>, blind: bool },
-}
-
-pub(crate) fn probe_row_access(path: &Path, mounts: &str) -> RowAccess {
-    let by_path = super::mountinfo::mount_type_in(path, mounts);
-    // Refuse autofs, GVFS shares/phones and lexical network mounts before stat::at hits them.
-    if by_path.as_deref() == Some("autofs")
-        || super::extclass::gvfs_class(path).is_some_and(refuses_folder_sizes)
-        || by_path
-            .as_deref()
-            .is_some_and(super::netfs::is_network_fstype)
-    {
-        return RowAccess::Refuse { size: 0 };
-    }
-    let entry = stat::at(path);
-    // A symlinked pane can spell another path, so its row's device is checked beside its lexical mount.
-    let kinds = [
-        by_path,
-        entry
-            .as_ref()
-            .and_then(|meta| super::mountinfo::fstype_for_dev(meta.dev, mounts)),
-    ];
-    let automount = entry.as_ref().is_some_and(|meta| meta.automount)
-        || kinds.iter().flatten().any(|kind| kind == "autofs");
-    let remote = automount
-        || kinds
-            .iter()
-            .flatten()
-            .any(|kind| super::netfs::is_network_fstype(kind));
-    if remote {
-        let size = if automount { 0 } else { entry.map(|meta| meta.size).unwrap_or(0) };
-        return RowAccess::Refuse { size };
-    }
-    let blind = kinds
-        .iter()
-        .flatten()
-        .any(|kind| super::netfs::inotify_blind(kind));
-    RowAccess::Local { entry, blind }
-}
+pub(crate) use access::{probe_row_access, RowAccess};
 
 pub(super) fn walk_display_with(
     path: &Path,
@@ -293,6 +253,7 @@ pub(super) fn walk_display_with(
         arm: arm.filter(|_| !blind),
         pin: pin.filter(|_| !blind),
         sync: false,
+        expected_dev_ino: None,
     };
     let tally = traversal::walk_from(path, options, entry);
     (
@@ -338,6 +299,15 @@ pub fn walk_counted<'a>(
     stop: &'a (dyn Fn() -> bool + Sync),
     progress: Option<Progress<'a>>,
 ) -> Tally {
+    walk_counted_expected(path, None, stop, progress)
+}
+
+pub fn walk_counted_expected<'a>(
+    path: &Path,
+    expected_dev_ino: Option<(u64, u64)>,
+    stop: &'a (dyn Fn() -> bool + Sync),
+    progress: Option<Progress<'a>>,
+) -> Tally {
     let options = traversal::Options {
         stop: Stop::Shared(stop),
         dev_of: None,
@@ -345,6 +315,7 @@ pub fn walk_counted<'a>(
         arm: None,
         pin: None,
         sync: true,
+        expected_dev_ino,
     };
     traversal::walk_from(path, options, stat::probe(path, true))
 }
@@ -370,6 +341,9 @@ impl Stop<'_> {
     }
 }
 
+#[path = "dirsize_access.rs"]
+mod access;
+
 #[path = "dirsizepass.rs"]
 pub mod pass;
 
@@ -381,7 +355,9 @@ mod traversal;
 #[cfg(test)]
 use traversal::same_device;
 pub(in crate::backend) use traversal::{for_each_entry, for_each_held, Pin};
+#[cfg(test)]
 pub(super) use traversal::walk_core;
+pub(super) use traversal::walk_core_expected;
 
 #[cfg(test)]
 fn walk_while_with(path: &Path, stop: &dyn Fn() -> bool, dev_of: DevLookup<'_>) -> DirSize {

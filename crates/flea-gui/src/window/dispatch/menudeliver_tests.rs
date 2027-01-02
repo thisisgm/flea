@@ -257,15 +257,23 @@ fn properties_opens_its_card_on_the_menu_row(cx: &mut TestAppContext) {
     let mut sent = wire(&shell, &mut cx);
     open_menu(&shell, &mut cx, &[REG]);
     choose(&shell, &mut cx, "properties");
-    // The menu's own snapshot carries the same rows, so only what the validated choice sends is the card's.
+    // The menu's own acknowledged snapshot is reused directly; no close or second snapshot leaves the window.
     sent();
     validated(&shell, &mut cx, "properties", &["/files/notes.txt"]);
     let lines = sent();
     assert!(
+        !lines.iter().any(|line| line.contains(r#""op":"close""#)),
+        "menu->Properties handoff must not close the acknowledged snapshot: {lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|line| line.contains(r#""op":"snapshot""#)),
+        "menu->Properties handoff must reuse the acknowledged snapshot: {lines:?}"
+    );
+    assert!(
         lines
             .iter()
-            .any(|line| line.contains(r#""op":"snapshot""#) && line.contains(r#""listing":1"#)),
-        "the card snapshots the rows it asks about under their listing: {lines:?}"
+            .any(|line| line.contains(r#""op":"properties""#)),
+        "the card asks properties on the reused snapshot: {lines:?}"
     );
     assert_ne!(status(&shell, &mut cx), UNAVAILABLE);
     cx.update(|window, _| window.refresh());

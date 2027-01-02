@@ -50,6 +50,12 @@ pub(super) fn run(
         shell.open_with_application(chosen.captured.side, chosen.captured.id, &chosen.leaf, cx);
         return true;
     }
+    // Reuse the menu's acknowledged snapshot for listing Properties; close it once on card dismissal.
+    if chosen.action == "properties" && chosen.captured.ready && chosen.captured.target.is_none() {
+        shell.retire_menu(window, cx);
+        shell.open_properties_card(&chosen.captured, window, cx);
+        return true;
+    }
     finish(shell, chosen, window, cx);
     match chosen.action.as_str() {
         // The menu's validated pair opens the Compare card, as Shell::open_compare does for held rows.
@@ -152,3 +158,7 @@ pub(super) fn toggle_lang_marks(shell: &mut Shell, window: &mut Window, cx: &mut
         != Some(false);
     shell.change_settings(edit::setting("langMarks", Json::Bool(!shown)), window, cx);
 }
+
+#[cfg(test)]
+#[path = "properties_w1_tests.rs"]
+mod w1_tests;

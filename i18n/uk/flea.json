@@ -420,13 +420,13 @@
   "dialogs.file.permissions.write": "Запис",
   "dialogs.file.properties.close": "Закрити",
   "dialogs.file.properties.combined": "Разом",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Містить",
   "dialogs.file.properties.contains_floor": {
-    "few": "> %1 об’єкти",
-    "many": "> %1 об’єктів",
-    "one": "> %1 об’єкт",
-    "other": "> %1 об’єкта"
+    "few": "≥ %1 об’єкти",
+    "many": "≥ %1 об’єктів",
+    "one": "≥ %1 об’єкт",
+    "other": "≥ %1 об’єкта"
   },
   "dialogs.file.properties.counting": " · підрахунок…",
   "dialogs.file.properties.err_cancelled": "Запит меню скасовано.",
@@ -457,7 +457,7 @@
   "dialogs.file.properties.path": "Шлях",
   "dialogs.file.properties.permissions": "Права доступу",
   "dialogs.file.properties.size": "%1 (%2 Б)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 Б)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 Б)",
   "dialogs.file.properties.size_label": "Розмір",
   "dialogs.file.properties.tags": "Мітки",
   "dialogs.file.properties.title": "Властивості",
@@ -3182,5 +3182,55 @@
   "device.menu.hide": "Приховати",
   "settings.group.hidden_devices": "Приховані накопичувачі",
   "settings.places.show_device": "Показати",
-  "device.hide.limit": "Можна приховати щонайбільше 64 накопичувачі. Спочатку відновіть один у розділі Налаштування > Розташування."
+  "device.hide.limit": "Можна приховати щонайбільше 64 накопичувачі. Спочатку відновіть один у розділі Налаштування > Розташування.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 теки",
+    "many": "%1 тек",
+    "one": "%1 тека",
+    "other": "%1 теки"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 символічні посилання",
+    "many": "%1 символічних посилань",
+    "one": "%1 символічне посилання",
+    "other": "%1 символічного посилання"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 текстові файли",
+    "many": "%1 текстових файлів",
+    "one": "%1 текстовий файл",
+    "other": "%1 текстового файлу"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 зображення",
+    "many": "%1 зображень",
+    "one": "%1 зображення",
+    "other": "%1 зображення"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 відеофайли",
+    "many": "%1 відеофайлів",
+    "one": "%1 відеофайл",
+    "other": "%1 відеофайлу"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 аудіофайли",
+    "many": "%1 аудіофайлів",
+    "one": "%1 аудіофайл",
+    "other": "%1 аудіофайлу"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 файли",
+    "many": "%1 файлів",
+    "one": "%1 файл",
+    "other": "%1 файлу"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 спеціальні файли",
+    "many": "%1 спеціальних файлів",
+    "one": "%1 спеціальний файл",
+    "other": "%1 спеціального файлу"
+  },
+  "dialogs.file.properties.target_missing": " · відсутній",
+  "dialogs.file.properties.err_not_responding": "%1: Цей спільний ресурс не відповідає."
 }

@@ -388,11 +388,11 @@
   "dialogs.file.permissions.write": "Skriva",
   "dialogs.file.properties.close": "Stäng",
   "dialogs.file.properties.combined": "Sammanlagt",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Innehåller",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 objekt",
-    "other": "> %1 objekt"
+    "one": "≥ %1 objekt",
+    "other": "≥ %1 objekt"
   },
   "dialogs.file.properties.counting": " · räknar…",
   "dialogs.file.properties.err_cancelled": "Menybegäran avbröts.",
@@ -423,7 +423,7 @@
   "dialogs.file.properties.path": "Sökväg",
   "dialogs.file.properties.permissions": "Behörigheter",
   "dialogs.file.properties.size": "%1 (%2 byte)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 byte)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 byte)",
   "dialogs.file.properties.size_label": "Storlek",
   "dialogs.file.properties.tags": "Taggar",
   "dialogs.file.properties.title": "Egenskaper",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Dölj",
   "settings.group.hidden_devices": "Dolda enheter",
   "settings.places.show_device": "Visa",
-  "device.hide.limit": "Du kan dölja upp till 64 enheter. Återställ en under Inställningar > Platser först."
+  "device.hide.limit": "Du kan dölja upp till 64 enheter. Återställ en under Inställningar > Platser först.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 mapp",
+    "other": "%1 mappar"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 symbolisk länk",
+    "other": "%1 symboliska länkar"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 textfil",
+    "other": "%1 textfiler"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 bild",
+    "other": "%1 bilder"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 video",
+    "other": "%1 videor"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 ljudfil",
+    "other": "%1 ljudfiler"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 fil",
+    "other": "%1 filer"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 specialfil",
+    "other": "%1 specialfiler"
+  },
+  "dialogs.file.properties.target_missing": " · saknas",
+  "dialogs.file.properties.err_not_responding": "%1: Utdelningen svarar inte."
 }

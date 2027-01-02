@@ -182,14 +182,14 @@ impl Drop for HoldGuard {
     }
 }
 
-pub(super) struct MultiHoldGuard {
+pub(in crate::backend) struct MultiHoldGuard {
     path: PathBuf,
     mount: Option<PathBuf>,
     gate: Arc<MultiGate>,
 }
 
 impl MultiHoldGuard {
-    pub(super) fn install(path: PathBuf, mount: Option<PathBuf>) -> Self {
+    pub(in crate::backend) fn install(path: PathBuf, mount: Option<PathBuf>) -> Self {
         let gate = MultiGate::new();
         HOLDS
             .lock()
@@ -198,15 +198,15 @@ impl MultiHoldGuard {
         Self { path, mount, gate }
     }
 
-    pub(super) fn entries(&self) -> usize {
+    pub(in crate::backend) fn entries(&self) -> usize {
         self.gate.count()
     }
 
-    pub(super) fn wait_entries(&self, want: usize, limit: Duration) {
+    pub(in crate::backend) fn wait_entries(&self, want: usize, limit: Duration) {
         self.gate.wait_for(want, limit, "worker entries");
     }
 
-    pub(super) fn release(&self) {
+    pub(in crate::backend) fn release(&self) {
         self.gate.release();
     }
 }

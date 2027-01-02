@@ -149,40 +149,33 @@ fn u06_live_menu_waits_for_snapshot_and_routes_the_captured_choice_once(cx: &mut
     let reply = format!("{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"validate\",\"ok\":true,\"action\":\"properties\",\"paths\":[\"/files/a\"]}}");
     receive(cx, handle, &reply);
     receive(cx, handle, &reply);
-    // The card owner re-takes the snapshot once, then asks its facts once it is held; a duplicate reply delivers nothing again.
+    // The card owner reuses the menu's acknowledged snapshot once; a duplicate validate reply delivers nothing again.
     let mut sent = Vec::new();
     while let Some(line) = (fixture.requests)() {
         sent.push(line);
     }
-    assert_eq!(
-        sent.iter()
-            .filter(|line| line.contains("\"op\":\"snapshot\"")
-                && line.contains("\"listing\":2,\"rows\":[0]"))
-            .count(),
-        1,
-        "the card re-takes the captured rows once, under their listing: {sent:?}"
+    assert!(
+        !sent.iter().any(|line| line.contains("\"op\":\"close\"")),
+        "the acknowledged snapshot is reused without closing it early: {sent:?}"
     );
     assert!(
-        !sent
-            .iter()
-            .any(|line| line.contains("\"op\":\"properties\"")),
-        "Properties waits for the snapshot's answer: {sent:?}"
+        !sent.iter().any(|line| line.contains("\"op\":\"snapshot\"")),
+        "the card reuses the menu snapshot rather than recapturing: {sent:?}"
     );
-    let held = format!(
-        "{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"snapshot\",\"ok\":true,\"kinds\":[33188]}}"
-    );
-    receive(cx, handle, &held);
-    receive(cx, handle, &held);
-    let mut sent = Vec::new();
-    while let Some(line) = (fixture.requests)() {
-        sent.push(line);
-    }
     assert_eq!(
         sent,
         [format!(
             "{{\"c\":\"menuaction\",\"op\":\"properties\",\"id\":{id}}}"
         )],
-        "a duplicate backend reply cannot ask again"
+        "a duplicate validate reply cannot ask properties twice"
+    );
+    let held = format!(
+        "{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"snapshot\",\"ok\":true,\"kinds\":[33188]}}"
+    );
+    receive(cx, handle, &held);
+    assert!(
+        (fixture.requests)().is_none(),
+        "a late snapshot reply cannot ask properties again"
     );
 }
 
@@ -245,13 +238,14 @@ fn u06_live_menu_owned_choice_is_delivered_and_snapshot_retired(cx: &mut TestApp
         sent.push(line);
     }
     assert!(
-        sent.iter().any(|line| line.contains("\"op\":\"close\"")),
-        "the menu snapshot is retired: {sent:?}"
+        !sent.iter().any(|line| line.contains("\"op\":\"close\"")),
+        "the menu snapshot transfers to Properties without premature close: {sent:?}"
     );
     assert!(
         sent.iter()
-            .any(|line| line.contains("\"op\":\"snapshot\"") && line.contains("\"listing\":2")),
-        "the card owner is delivered the choice and snapshots its rows: {sent:?}"
+            .any(|line| line.contains("\"op\":\"properties\"")
+                && line.contains(&format!("\"id\":{id}"))),
+        "the card owner reuses the acknowledged snapshot to ask properties: {sent:?}"
     );
     update(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_ref().unwrap();

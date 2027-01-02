@@ -388,11 +388,11 @@
   "dialogs.file.permissions.write": "لکھیں",
   "dialogs.file.properties.close": "بند کریں",
   "dialogs.file.properties.combined": "مجموعی",
-  "dialogs.file.properties.combined_floor": "> ⁨%1⁩",
+  "dialogs.file.properties.combined_floor": "≥ ⁨%1⁩",
   "dialogs.file.properties.contains": "مشمولات",
   "dialogs.file.properties.contains_floor": {
-    "one": "> ⁨%1⁩ آئٹم",
-    "other": "> ⁨%1⁩ آئٹمز"
+    "one": "≥ ⁨%1⁩ آئٹم",
+    "other": "≥ ⁨%1⁩ آئٹمز"
   },
   "dialogs.file.properties.counting": " · گنتی جاری ہے…",
   "dialogs.file.properties.err_cancelled": "مینو کی درخواست منسوخ ہو گئی۔",
@@ -423,7 +423,7 @@
   "dialogs.file.properties.path": "پاتھ",
   "dialogs.file.properties.permissions": "اجازتیں",
   "dialogs.file.properties.size": "⁨%1⁩ (⁨%2⁩ بائٹس)",
-  "dialogs.file.properties.size_floor": "> ⁨%1⁩ (⁨%2⁩ بائٹس)",
+  "dialogs.file.properties.size_floor": "≥ ⁨%1⁩ (⁨%2⁩ بائٹس)",
   "dialogs.file.properties.size_label": "سائز",
   "dialogs.file.properties.tags": "ٹیگز",
   "dialogs.file.properties.title": "خصوصیات",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "چھپائیں",
   "settings.group.hidden_devices": "چھپی ہوئی ڈرائیوز",
   "settings.places.show_device": "دکھائیں",
-  "device.hide.limit": "آپ زیادہ سے زیادہ 64 ڈرائیوز چھپا سکتے ہیں۔ پہلے ترتیبات > مقامات میں کسی ایک کو بحال کریں۔"
+  "device.hide.limit": "آپ زیادہ سے زیادہ 64 ڈرائیوز چھپا سکتے ہیں۔ پہلے ترتیبات > مقامات میں کسی ایک کو بحال کریں۔",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "⁨%1⁩ فولڈر",
+    "other": "⁨%1⁩ فولڈرز"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "⁨%1⁩ علامتی لنک",
+    "other": "⁨%1⁩ علامتی لنکس"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "⁨%1⁩ ٹیکسٹ فائل",
+    "other": "⁨%1⁩ ٹیکسٹ فائلیں"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "⁨%1⁩ تصویر",
+    "other": "⁨%1⁩ تصاویر"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "⁨%1⁩ ویڈیو",
+    "other": "⁨%1⁩ ویڈیوز"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "⁨%1⁩ آڈیو فائل",
+    "other": "⁨%1⁩ آڈیو فائلیں"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "⁨%1⁩ فائل",
+    "other": "⁨%1⁩ فائلیں"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "⁨%1⁩ خاص فائل",
+    "other": "⁨%1⁩ خاص فائلیں"
+  },
+  "dialogs.file.properties.target_missing": " · غائب",
+  "dialogs.file.properties.err_not_responding": "⁨%1⁩: وہ شیئر جواب نہیں دے رہا۔"
 }

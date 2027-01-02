@@ -166,8 +166,6 @@ impl Eligibility {
             "properties" => {
                 if !self.has(Self::HAS_ROWS) {
                     Some("palette.reason.no_items")
-                } else if self.has(Self::MULTI_SELECT) {
-                    Some("palette.reason.single_item")
                 } else {
                     None
                 }

@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "Pisanje",
   "dialogs.file.properties.close": "Zatvori",
   "dialogs.file.properties.combined": "Ukupno",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Sadrži",
   "dialogs.file.properties.contains_floor": {
-    "few": "> %1 stavke",
-    "one": "> %1 stavka",
-    "other": "> %1 stavki"
+    "few": "≥ %1 stavke",
+    "one": "≥ %1 stavka",
+    "other": "≥ %1 stavki"
   },
   "dialogs.file.properties.counting": " · brojanje…",
   "dialogs.file.properties.err_cancelled": "Zahtjev izbornika je otkazan.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "Putanja",
   "dialogs.file.properties.permissions": "Dopuštenja",
   "dialogs.file.properties.size": "%1 (%2 bajtova)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bajtova)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bajtova)",
   "dialogs.file.properties.size_label": "Veličina",
   "dialogs.file.properties.tags": "Oznake",
   "dialogs.file.properties.title": "Svojstva",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Sakrij",
   "settings.group.hidden_devices": "Skriveni diskovi",
   "settings.places.show_device": "Prikaži",
-  "device.hide.limit": "Možete sakriti najviše 64 diska. Najprije vratite jedan u Postavke > Lokacije."
+  "device.hide.limit": "Možete sakriti najviše 64 diska. Najprije vratite jedan u Postavke > Lokacije.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 mape",
+    "one": "%1 mapa",
+    "other": "%1 mapa"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 simboličke poveznice",
+    "one": "%1 simbolička poveznica",
+    "other": "%1 simboličkih poveznica"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 tekstualne datoteke",
+    "one": "%1 tekstualna datoteka",
+    "other": "%1 tekstualnih datoteka"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 slike",
+    "one": "%1 slika",
+    "other": "%1 slika"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 videozapisa",
+    "one": "%1 videozapis",
+    "other": "%1 videozapisa"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 audiodatoteke",
+    "one": "%1 audiodatoteka",
+    "other": "%1 audiodatoteka"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 datoteke",
+    "one": "%1 datoteka",
+    "other": "%1 datoteka"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 posebne datoteke",
+    "one": "%1 posebna datoteka",
+    "other": "%1 posebnih datoteka"
+  },
+  "dialogs.file.properties.target_missing": " · nedostaje",
+  "dialogs.file.properties.err_not_responding": "%1: Taj dijeljeni resurs ne odgovara."
 }

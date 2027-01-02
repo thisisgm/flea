@@ -365,6 +365,10 @@ pub(in crate::backend) fn run<T: Send + 'static>(
 #[path = "menu_remote_limits.rs"]
 mod limits;
 
+pub(in crate::backend) use limits::acquire_worker;
+#[cfg(test)]
+pub(in crate::backend) use limits::{active_counts, MAX_WORKERS_PER_MOUNT};
+
 #[cfg(test)]
 #[path = "menu_remote_seams.rs"]
 pub(in crate::backend) mod test_seams;

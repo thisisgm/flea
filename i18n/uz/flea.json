@@ -388,11 +388,11 @@
   "dialogs.file.permissions.write": "Yozish",
   "dialogs.file.properties.close": "Yopish",
   "dialogs.file.properties.combined": "Jami",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Tarkibi",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 ta obyekt",
-    "other": "> %1 ta obyekt"
+    "one": "≥ %1 ta obyekt",
+    "other": "≥ %1 ta obyekt"
   },
   "dialogs.file.properties.counting": " · sanalmoqda…",
   "dialogs.file.properties.err_cancelled": "Menyu soʻrovi bekor qilindi.",
@@ -423,7 +423,7 @@
   "dialogs.file.properties.path": "Yoʻl",
   "dialogs.file.properties.permissions": "Ruxsatlar",
   "dialogs.file.properties.size": "%1 (%2 bayt)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bayt)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bayt)",
   "dialogs.file.properties.size_label": "Hajm",
   "dialogs.file.properties.tags": "Teglar",
   "dialogs.file.properties.title": "Xususiyatlar",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Yashirish",
   "settings.group.hidden_devices": "Yashirin disklar",
   "settings.places.show_device": "Koʻrsatish",
-  "device.hide.limit": "Ko'pi bilan 64 ta diskni yashirishingiz mumkin. Avval Sozlamalar > Manzillar bo'limidan birini tiklang."
+  "device.hide.limit": "Ko'pi bilan 64 ta diskni yashirishingiz mumkin. Avval Sozlamalar > Manzillar bo'limidan birini tiklang.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 ta jild",
+    "other": "%1 ta jild"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 ta ramziy havola",
+    "other": "%1 ta ramziy havola"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 ta matn fayli",
+    "other": "%1 ta matn fayli"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 ta rasm",
+    "other": "%1 ta rasm"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 ta video",
+    "other": "%1 ta video"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 ta audio fayl",
+    "other": "%1 ta audio fayl"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 ta fayl",
+    "other": "%1 ta fayl"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 ta maxsus fayl",
+    "other": "%1 ta maxsus fayl"
+  },
+  "dialogs.file.properties.target_missing": " · mavjud emas",
+  "dialogs.file.properties.err_not_responding": "%1: Bu umumiy resurs javob bermayapti."
 }

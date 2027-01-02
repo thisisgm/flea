@@ -6,6 +6,7 @@ use super::menu_actions::{response, Selected};
 use super::opsreq::OpMsg;
 use super::trashmanifest::Cancellation;
 use crate::json::{escape, field_usize};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::mpsc::Sender;
 
@@ -55,11 +56,14 @@ pub(super) fn serve_with_mounts(
 
 fn read_facts(item: &Selected, cancel: &Cancellation) -> Result<String, String> {
     // Looked at without a follow or an open, so a fifo, a device or a link is refused before anything blocks.
-    match item.current() {
-        Ok(meta) if meta.is_file() => cancel.note_progress(),
+    let expected = match item.current() {
+        Ok(meta) if meta.is_file() => {
+            cancel.note_progress();
+            (meta.dev(), meta.ino())
+        }
         Ok(_) => return Err("Only a file has codecs or photo facts.".into()),
         Err(error) => return Err(error),
-    }
+    };
     if cancel.check().is_err() {
         return Ok(r#""cancelled":true"#.to_string());
     }
@@ -68,7 +72,7 @@ fn read_facts(item: &Selected, cancel: &Cancellation) -> Result<String, String> 
     if cancel.check().is_err() {
         return Ok(r#""cancelled":true"#.to_string());
     }
-    Ok(fields(&media, &exiffacts::read(path)))
+    Ok(fields(&media, &exiffacts::read_verified(path, expected)))
 }
 
 pub(super) fn fields(media: &Media, photo: &Photo) -> String {

@@ -1,8 +1,9 @@
 // Single-buffer reader for RAW container walks: shares one 4 KiB window across header and SOF reads.
 use super::{BLOB_BUDGET, HEADER_BUDGET, MAX_BLOB, SOF_BUDGET};
-use crate::backend::regfile::open_regular;
+use crate::backend::regfile::{open_if_regular_with_meta, open_regular};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 const BUF_LEN: usize = 4_096;
@@ -36,14 +37,33 @@ pub(crate) struct Ctx {
 }
 
 impl Ctx {
+    fn from_parts(file: File, len: u64) -> Ctx {
+        Ctx {
+            file,
+            len,
+            budget: HEADER_BUDGET,
+            extra_left: EXTRA_BUDGET,
+            blob_left: BLOB_BUDGET,
+            sof_left: SOF_BUDGET,
+            buf: Vec::new(),
+            buf_off: 0,
+            file_pos: Some(0),
+        }
+    }
+
     pub(crate) fn open(path: &Path) -> Option<Ctx> {
         let file = open_regular(path)?.into_inner();
         let len = file.metadata().ok()?.len();
-        Some(Ctx {
-            file, len, budget: HEADER_BUDGET, extra_left: EXTRA_BUDGET,
-            blob_left: BLOB_BUDGET, sof_left: SOF_BUDGET,
-            buf: Vec::new(), buf_off: 0, file_pos: Some(0),
-        })
+        Some(Self::from_parts(file, len))
+    }
+
+    /// Opens without following symlinks and verifies the regular file matches expected (dev, ino).
+    pub(crate) fn open_verified(path: &Path, expected: (u64, u64)) -> Option<Ctx> {
+        let (reg, meta) = open_if_regular_with_meta(path, crate::oflags::O_NOFOLLOW).ok()?;
+        if (meta.dev(), meta.ino()) != expected {
+            return None;
+        }
+        Some(Self::from_parts(reg.into_inner(), meta.len()))
     }
 
     fn buf_range(&self, off: u64, n: usize) -> Option<std::ops::Range<usize>> {

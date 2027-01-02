@@ -388,11 +388,11 @@
   "dialogs.file.permissions.write": "எழுது",
   "dialogs.file.properties.close": "மூடு",
   "dialogs.file.properties.combined": "மொத்தம்",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "உள்ளடக்கம்",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 உருப்படி",
-    "other": "> %1 உருப்படிகள்"
+    "one": "≥ %1 உருப்படி",
+    "other": "≥ %1 உருப்படிகள்"
   },
   "dialogs.file.properties.counting": " · எண்ணுகிறது…",
   "dialogs.file.properties.err_cancelled": "மெனு கோரிக்கை ரத்து செய்யப்பட்டது.",
@@ -423,7 +423,7 @@
   "dialogs.file.properties.path": "பாதை",
   "dialogs.file.properties.permissions": "அனுமதிகள்",
   "dialogs.file.properties.size": "%1 (%2 பைட்டுகள்)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 பைட்டுகள்)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 பைட்டுகள்)",
   "dialogs.file.properties.size_label": "அளவு",
   "dialogs.file.properties.tags": "குறிச்சொற்கள்",
   "dialogs.file.properties.title": "பண்புகள்",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "மறை",
   "settings.group.hidden_devices": "மறைத்த இயக்ககங்கள்",
   "settings.places.show_device": "காட்டு",
-  "device.hide.limit": "அதிகபட்சம் 64 இயக்ககங்களை மறைக்கலாம். முதலில் அமைப்புகள் > இடங்கள் என்பதில் ஒன்றை மீட்டெடுக்கவும்."
+  "device.hide.limit": "அதிகபட்சம் 64 இயக்ககங்களை மறைக்கலாம். முதலில் அமைப்புகள் > இடங்கள் என்பதில் ஒன்றை மீட்டெடுக்கவும்.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 கோப்புறை",
+    "other": "%1 கோப்புறைகள்"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 குறியீட்டு இணைப்பு",
+    "other": "%1 குறியீட்டு இணைப்புகள்"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 உரைக் கோப்பு",
+    "other": "%1 உரைக் கோப்புகள்"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 படம்",
+    "other": "%1 படங்கள்"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 வீடியோ",
+    "other": "%1 வீடியோக்கள்"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 ஆடியோ கோப்பு",
+    "other": "%1 ஆடியோ கோப்புகள்"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 கோப்பு",
+    "other": "%1 கோப்புகள்"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 சிறப்புக் கோப்பு",
+    "other": "%1 சிறப்புக் கோப்புகள்"
+  },
+  "dialogs.file.properties.target_missing": " · காணவில்லை",
+  "dialogs.file.properties.err_not_responding": "%1: அந்தப் பகிர்வு பதிலளிக்கவில்லை."
 }

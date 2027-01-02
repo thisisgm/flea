@@ -92,14 +92,16 @@ impl Shell {
         if self.permissions_event(side, &event, window, cx) {
             return Effect::Frame;
         }
-        if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained)
-            && self
+        if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained) {
+            self.properties_stopped(side, cx);
+            if self
                 .menu
                 .captured
                 .as_ref()
                 .is_some_and(|capture| capture.side == side)
-        {
-            self.retire_menu(window, cx);
+            {
+                self.retire_menu(window, cx);
+            }
         }
         if let BackendEvent::Producer(line) = &event
             && self.listing_query_line(side, line, window, cx)

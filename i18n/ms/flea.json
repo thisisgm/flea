@@ -1776,11 +1776,11 @@
   "dialogs.file.properties.working": "Memproses…",
   "dialogs.file.properties.counting": " · mengira…",
   "dialogs.file.properties.size": "%1 (%2 bait)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bait)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bait)",
   "dialogs.file.properties.contains_floor": {
-    "other": "> %1 item"
+    "other": "≥ %1 item"
   },
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.path": "Laluan",
   "dialogs.file.properties.kind": "Jenis",
   "dialogs.file.properties.size_label": "Saiz",
@@ -2834,5 +2834,31 @@
   "device.menu.hide": "Sembunyikan",
   "settings.group.hidden_devices": "Pemacu tersembunyi",
   "settings.places.show_device": "Tunjukkan",
-  "device.hide.limit": "Anda boleh menyembunyikan sehingga 64 pemacu. Pulihkan satu dahulu dalam Tetapan > Lokasi."
+  "device.hide.limit": "Anda boleh menyembunyikan sehingga 64 pemacu. Pulihkan satu dahulu dalam Tetapan > Lokasi.",
+  "dialogs.file.properties.kinds_folder": {
+    "other": "%1 folder"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "other": "%1 pautan simbolik"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "other": "%1 fail teks"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "other": "%1 imej"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "other": "%1 video"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "other": "%1 fail audio"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "other": "%1 fail"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "other": "%1 fail khas"
+  },
+  "dialogs.file.properties.target_missing": " · hilang",
+  "dialogs.file.properties.err_not_responding": "%1: Perkongsian itu tidak memberi respons."
 }

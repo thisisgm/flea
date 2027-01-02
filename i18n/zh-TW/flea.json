@@ -372,10 +372,10 @@
   "dialogs.file.permissions.write": "寫入",
   "dialogs.file.properties.close": "關閉",
   "dialogs.file.properties.combined": "合計",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "內含",
   "dialogs.file.properties.contains_floor": {
-    "other": "> %1 個項目"
+    "other": "≥ %1 個項目"
   },
   "dialogs.file.properties.counting": " · 正在計算…",
   "dialogs.file.properties.err_cancelled": "已取消選單要求。",
@@ -406,7 +406,7 @@
   "dialogs.file.properties.path": "路徑",
   "dialogs.file.properties.permissions": "權限",
   "dialogs.file.properties.size": "%1（%2 位元組）",
-  "dialogs.file.properties.size_floor": "> %1（%2 位元組）",
+  "dialogs.file.properties.size_floor": "≥ %1（%2 位元組）",
   "dialogs.file.properties.size_label": "大小",
   "dialogs.file.properties.tags": "標籤",
   "dialogs.file.properties.title": "內容",
@@ -2834,5 +2834,31 @@
   "device.menu.hide": "隱藏",
   "settings.group.hidden_devices": "已隱藏的磁碟機",
   "settings.places.show_device": "顯示",
-  "device.hide.limit": "最多可隱藏 64 個磁碟機。請先在設定 > 位置中還原一個。"
+  "device.hide.limit": "最多可隱藏 64 個磁碟機。請先在設定 > 位置中還原一個。",
+  "dialogs.file.properties.kinds_folder": {
+    "other": "%1 個資料夾"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "other": "%1 個符號連結"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "other": "%1 個文字檔"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "other": "%1 張圖片"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "other": "%1 個影片"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "other": "%1 個音訊檔"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "other": "%1 個檔案"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "other": "%1 個特殊檔案"
+  },
+  "dialogs.file.properties.target_missing": " · 目標不存在",
+  "dialogs.file.properties.err_not_responding": "%1 沒有回應。"
 }

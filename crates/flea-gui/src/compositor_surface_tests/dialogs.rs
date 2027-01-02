@@ -114,6 +114,10 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     let catalog = crate::g2::open_with_properties::tests::english();
     let (mut properties, _) =
         crate::g2::open_with_properties::properties::Properties::open(5, 1, &[2], 0);
+    properties.reply(
+        &catalog,
+        &flea::jsondoc::parse(r#"{"op":"snapshot","id":5,"ok":true}"#).unwrap(),
+    );
     properties.reply(&catalog, &flea::jsondoc::parse(r#"{"op":"properties","id":5,"ok":true,"path":"/files/a","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"test","uid":1000,"gid":1000}"#).unwrap());
     let run = crate::g2::open_with_properties::runcard::RunCard::open(&catalog, "flea", "/files/run.sh", r#"{"ask":"run","kind":"script","size":21,"handlerId":"","handlerName":"","dev":"8","ino":"9","mtimeS":1,"mtimeNs":2,"target":"/files/run.sh"}"#).unwrap();
     let mut bulk = crate::g2::open_with_properties::bulkrename::BulkRename::open(vec![

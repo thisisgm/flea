@@ -452,15 +452,15 @@
   "dialogs.file.permissions.write": "كتابة",
   "dialogs.file.properties.close": "إغلاق",
   "dialogs.file.properties.combined": "الإجمالي",
-  "dialogs.file.properties.combined_floor": "⁦>⁩ ⁨%1⁩",
+  "dialogs.file.properties.combined_floor": "⁦≥⁩ ⁨%1⁩",
   "dialogs.file.properties.contains": "يحتوي على",
   "dialogs.file.properties.contains_floor": {
-    "few": "⁦>⁩ ⁨%1⁩ عناصر",
-    "many": "⁦>⁩ ⁨%1⁩ عنصرًا",
-    "one": "⁦>⁩ عنصر واحد (⁨%1⁩)",
-    "other": "⁦>⁩ ⁨%1⁩ عنصر",
-    "two": "⁦>⁩ عنصران (⁨%1⁩)",
-    "zero": "⁦>⁩ ⁨%1⁩ عنصر"
+    "few": "⁦≥⁩ ⁨%1⁩ عناصر",
+    "many": "⁦≥⁩ ⁨%1⁩ عنصرًا",
+    "one": "⁦≥⁩ عنصر واحد (⁨%1⁩)",
+    "other": "⁦≥⁩ ⁨%1⁩ عنصر",
+    "two": "⁦≥⁩ عنصران (⁨%1⁩)",
+    "zero": "⁦≥⁩ ⁨%1⁩ عنصر"
   },
   "dialogs.file.properties.counting": " · جارٍ العد…",
   "dialogs.file.properties.err_cancelled": "أُلغي طلب القائمة.",
@@ -491,7 +491,7 @@
   "dialogs.file.properties.path": "المسار",
   "dialogs.file.properties.permissions": "الأذونات",
   "dialogs.file.properties.size": "⁨%1⁩ (⁨%2⁩ بايت)",
-  "dialogs.file.properties.size_floor": "⁦>⁩ ⁨%1⁩ (⁨%2⁩ بايت)",
+  "dialogs.file.properties.size_floor": "⁦≥⁩ ⁨%1⁩ (⁨%2⁩ بايت)",
   "dialogs.file.properties.size_label": "الحجم",
   "dialogs.file.properties.tags": "الوسوم",
   "dialogs.file.properties.title": "الخصائص",
@@ -3414,5 +3414,71 @@
   "device.menu.hide": "إخفاء",
   "settings.group.hidden_devices": "وحدات التخزين المخفية",
   "settings.places.show_device": "إظهار",
-  "device.hide.limit": "يمكنك إخفاء ما يصل إلى 64 وحدة تخزين. استعد واحدة من الإعدادات > الأماكن أولاً."
+  "device.hide.limit": "يمكنك إخفاء ما يصل إلى 64 وحدة تخزين. استعد واحدة من الإعدادات > الأماكن أولاً.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "⁨%1⁩ مجلدات",
+    "many": "⁨%1⁩ مجلدًا",
+    "one": "مجلد واحد (⁨%1⁩)",
+    "other": "⁨%1⁩ مجلد",
+    "two": "مجلدان (⁨%1⁩)",
+    "zero": "⁨%1⁩ مجلد"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "⁨%1⁩ روابط رمزية",
+    "many": "⁨%1⁩ رابطًا رمزيًا",
+    "one": "رابط رمزي واحد (⁨%1⁩)",
+    "other": "⁨%1⁩ رابط رمزي",
+    "two": "رابطان رمزيان (⁨%1⁩)",
+    "zero": "⁨%1⁩ رابط رمزي"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "⁨%1⁩ ملفات نصية",
+    "many": "⁨%1⁩ ملفًا نصيًا",
+    "one": "ملف نصي واحد (⁨%1⁩)",
+    "other": "⁨%1⁩ ملف نصي",
+    "two": "ملفان نصيان (⁨%1⁩)",
+    "zero": "⁨%1⁩ ملف نصي"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "⁨%1⁩ صور",
+    "many": "⁨%1⁩ صورة",
+    "one": "صورة واحدة (⁨%1⁩)",
+    "other": "⁨%1⁩ صورة",
+    "two": "صورتان (⁨%1⁩)",
+    "zero": "⁨%1⁩ صورة"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "⁨%1⁩ مقاطع فيديو",
+    "many": "⁨%1⁩ فيديو",
+    "one": "فيديو واحد (⁨%1⁩)",
+    "other": "⁨%1⁩ فيديو",
+    "two": "فيديوهان (⁨%1⁩)",
+    "zero": "⁨%1⁩ فيديو"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "⁨%1⁩ ملفات صوتية",
+    "many": "⁨%1⁩ ملفًا صوتيًا",
+    "one": "ملف صوتي واحد (⁨%1⁩)",
+    "other": "⁨%1⁩ ملف صوتي",
+    "two": "ملفان صوتيان (⁨%1⁩)",
+    "zero": "⁨%1⁩ ملف صوتي"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "⁨%1⁩ ملفات",
+    "many": "⁨%1⁩ ملفًا",
+    "one": "ملف واحد (⁨%1⁩)",
+    "other": "⁨%1⁩ ملف",
+    "two": "ملفان (⁨%1⁩)",
+    "zero": "⁨%1⁩ ملف"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "⁨%1⁩ ملفات خاصة",
+    "many": "⁨%1⁩ ملفًا خاصًا",
+    "one": "ملف خاص واحد (⁨%1⁩)",
+    "other": "⁨%1⁩ ملف خاص",
+    "two": "ملفان خاصان (⁨%1⁩)",
+    "zero": "⁨%1⁩ ملف خاص"
+  },
+  "dialogs.file.properties.target_missing": " · الهدف غير موجود",
+  "dialogs.file.properties.err_not_responding": "⁨%1⁩ لا يستجيب."
 }

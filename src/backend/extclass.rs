@@ -1,5 +1,7 @@
 // The directory's class for the thumbnail gate (network, phone, usb or local "") once per directory change.
 use super::mountinfo::{MountEntry, MountRef, MountTable};
+use std::cell::Cell;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 // statfs magics that catch a kernel network mount under an fstype name fstype_is_network does not know.
@@ -35,6 +37,40 @@ fn read_link(path: &Path) -> std::io::Result<PathBuf> {
     #[cfg(test)]
     LINK_READS.with(|v| v.borrow_mut().push(path.to_path_buf()));
     std::fs::read_link(path)
+}
+
+// A complete local link walk proves existence without a followed stat on the original path.
+pub(super) fn local_target_exists(path: &Path) -> Option<bool> {
+    let table = super::iomount::mount_table().ok()?;
+    let blocks = |at: &Path| {
+        gvfs_class(at).is_some()
+            || table
+                .enclosing_raw(at)
+                .is_some_and(MountRef::stops_link_walk)
+    };
+    if table.is_empty() || blocks(Path::new("/")) {
+        return None;
+    }
+    let blocked = Cell::new(false);
+    let mut missing = false;
+    let resolved = flea::mount_table::resolve_existing_to_mount(
+        path,
+        |at, _| {
+            let stop = blocks(at);
+            blocked.set(stop);
+            stop
+        },
+        |at| {
+            read_link(at).inspect_err(|err| {
+                missing = matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory);
+            })
+        },
+    );
+    match resolved {
+        Some(target) if !blocked.get() && !blocks(&target) => Some(true),
+        None if missing => Some(false),
+        _ => None,
+    }
 }
 
 // The one link walk, stopping at the first prefix inside a mount that can wedge; sample input: a link into a cifs mount answers its edge plus the tail.
@@ -194,7 +230,8 @@ pub fn resolved_class(owned: &Path, body: &str) -> &'static str {
     }
     classify_entry(
         owned,
-        super::mountinfo::mount_entry_raw(&crate::backend::opsreq::destdir::spelled(owned), body).as_ref(),
+        super::mountinfo::mount_entry_raw(&crate::backend::opsreq::destdir::spelled(owned), body)
+            .as_ref(),
     )
 }
 

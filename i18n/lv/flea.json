@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "Rakstīt",
   "dialogs.file.properties.close": "Aizvērt",
   "dialogs.file.properties.combined": "Kopā",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Satur",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 vienums",
-    "other": "> %1 vienumi",
-    "zero": "> %1 vienumu"
+    "one": "≥ %1 vienums",
+    "other": "≥ %1 vienumi",
+    "zero": "≥ %1 vienumu"
   },
   "dialogs.file.properties.counting": " · skaita…",
   "dialogs.file.properties.err_cancelled": "Izvēlnes pieprasījums atcelts.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "Ceļš",
   "dialogs.file.properties.permissions": "Atļaujas",
   "dialogs.file.properties.size": "%1 (%2 baiti)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 baiti)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 baiti)",
   "dialogs.file.properties.size_label": "Lielums",
   "dialogs.file.properties.tags": "Birkas",
   "dialogs.file.properties.title": "Īpašības",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Slēpt",
   "settings.group.hidden_devices": "Slēptie diski",
   "settings.places.show_device": "Rādīt",
-  "device.hide.limit": "Varat paslēpt līdz 64 diskiem. Vispirms atjaunojiet vienu sadaļā Iestatījumi > Vietas."
+  "device.hide.limit": "Varat paslēpt līdz 64 diskiem. Vispirms atjaunojiet vienu sadaļā Iestatījumi > Vietas.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 mape",
+    "other": "%1 mapes",
+    "zero": "%1 mapju"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 simboliskā saite",
+    "other": "%1 simboliskās saites",
+    "zero": "%1 simbolisko saišu"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 teksta fails",
+    "other": "%1 teksta faili",
+    "zero": "%1 teksta failu"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 attēls",
+    "other": "%1 attēli",
+    "zero": "%1 attēlu"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 videoklips",
+    "other": "%1 videoklipi",
+    "zero": "%1 videoklipu"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 audio fails",
+    "other": "%1 audio faili",
+    "zero": "%1 audio failu"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 fails",
+    "other": "%1 faili",
+    "zero": "%1 failu"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 īpašs fails",
+    "other": "%1 īpaši faili",
+    "zero": "%1 īpašu failu"
+  },
+  "dialogs.file.properties.target_missing": " · trūkst",
+  "dialogs.file.properties.err_not_responding": "%1: Šis koplietojums neatbild."
 }

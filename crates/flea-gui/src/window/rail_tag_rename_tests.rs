@@ -154,6 +154,10 @@ fn sidebar_tag_context_menu_renames_and_resets_and_propagates_to_menus_propertie
         // Properties tag chips carry canonical key for colour dot + custom display label
         let mut props = Properties::open(9, 1, &[0], 0).0;
         props.set_tag_names(shell.tag_names());
+        props.reply(
+            &shell.locale.catalog,
+            &jsondoc::parse(r#"{"op":"snapshot","id":9,"ok":true}"#).unwrap(),
+        );
         let reply = jsondoc::parse(
             r#"{"op":"properties","id":9,"ok":true,"path":"/fx/a.txt","kind":"File","bytes":1,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000,"tags":["Red","Blue","Foreign"]}"#,
         )

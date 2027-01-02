@@ -372,10 +372,10 @@
   "dialogs.file.permissions.write": "เขียน",
   "dialogs.file.properties.close": "ปิด",
   "dialogs.file.properties.combined": "รวม",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "มี",
   "dialogs.file.properties.contains_floor": {
-    "other": "มากกว่า %1 รายการ"
+    "other": "≥ %1 รายการ"
   },
   "dialogs.file.properties.counting": " · กำลังนับ…",
   "dialogs.file.properties.err_cancelled": "ยกเลิกคำขอเมนูแล้ว",
@@ -406,7 +406,7 @@
   "dialogs.file.properties.path": "พาธ",
   "dialogs.file.properties.permissions": "สิทธิ์",
   "dialogs.file.properties.size": "%1 (%2 ไบต์)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 ไบต์)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 ไบต์)",
   "dialogs.file.properties.size_label": "ขนาด",
   "dialogs.file.properties.tags": "แท็ก",
   "dialogs.file.properties.title": "คุณสมบัติ",
@@ -2834,5 +2834,31 @@
   "device.menu.hide": "ซ่อน",
   "settings.group.hidden_devices": "ไดรฟ์ที่ซ่อน",
   "settings.places.show_device": "แสดง",
-  "device.hide.limit": "ซ่อนไดรฟ์ได้สูงสุด 64 รายการ กู้คืนอย่างน้อยหนึ่งรายการใน ตั้งค่า > ตำแหน่ง ก่อน"
+  "device.hide.limit": "ซ่อนไดรฟ์ได้สูงสุด 64 รายการ กู้คืนอย่างน้อยหนึ่งรายการใน ตั้งค่า > ตำแหน่ง ก่อน",
+  "dialogs.file.properties.kinds_folder": {
+    "other": "%1 โฟลเดอร์"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "other": "%1 ลิงก์สัญลักษณ์"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "other": "%1 ไฟล์ข้อความ"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "other": "%1 รูปภาพ"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "other": "%1 วิดีโอ"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "other": "%1 ไฟล์เสียง"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "other": "%1 ไฟล์"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "other": "%1 ไฟล์พิเศษ"
+  },
+  "dialogs.file.properties.target_missing": " · ไม่พบ",
+  "dialogs.file.properties.err_not_responding": "%1: พื้นที่แชร์นั้นไม่ตอบสนอง"
 }
