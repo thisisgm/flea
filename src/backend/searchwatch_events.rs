@@ -18,44 +18,14 @@ fn read_events(fd: c_int, bytes: &mut [u8]) -> io::Result<usize> {
     // SAFETY: The watch keeps fd open for this read, and bytes refers to a writable stack
     // buffer of bytes.len() bytes for the duration of the syscall.
     let count = unsafe { read(fd, bytes.as_mut_ptr().cast(), bytes.len()) };
-    if count < 0 { Err(io::Error::last_os_error()) } else { Ok(count as usize) }
-}
-
-// One common directory and the strongest reason bound the discarded path detail.
-pub(in crate::backend) struct LostTouch {
-    pub(in crate::backend) dir: PathBuf,
-    pub(in crate::backend) kind: RowTouch,
-}
-
-impl LostTouch {
-    pub(super) fn record(summary: &mut Option<Self>, path: &Path, kind: RowTouch) {
-        let dir = path.parent().unwrap_or(Path::new(""));
-        if let Some(summary) = summary {
-            summary.include(dir, kind);
-        } else {
-            *summary = Some(Self { dir: dir.to_path_buf(), kind });
-        }
-    }
-
-    pub(super) fn merge(summary: &mut Option<Self>, other: Self) {
-        if let Some(summary) = summary {
-            summary.include(&other.dir, other.kind);
-        } else {
-            *summary = Some(other);
-        }
-    }
-
-    fn include(&mut self, dir: &Path, kind: RowTouch) {
-        self.kind = self.kind.max(kind);
-        let mut prefix = self.dir.components();
-        let mut incoming = dir.components();
-        if prefix.by_ref().any(|part| incoming.next() != Some(part)) {
-            for _ in 0..=prefix.count() {
-                self.dir.pop();
-            }
-        }
+    if count < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(count as usize)
     }
 }
+
+pub(in crate::backend) use super::arrivals::LostTouch;
 
 impl Core {
     // Landing synchronously drains the kernel queue, including a burst the pump has already read.
@@ -84,7 +54,10 @@ impl Core {
         loop {
             let _ = self.read_inner(true, READ_LIMIT);
             let seen = {
-                let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let state = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 state.delta.touched_all
                     || state.delta.touched.contains(rel)
                     || state.delta.failed
@@ -117,7 +90,10 @@ impl Core {
         loop {
             let _ = self.read_inner(true, READ_LIMIT);
             let seen = {
-                let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let state = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 state.delta.has_structural()
             };
             if seen {
@@ -131,13 +107,19 @@ impl Core {
         }
     }
 
+    fn lock_state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     // Pump-side drain: ingests kernel events into the pending delta without signalling the loop yet.
     pub(crate) fn read_burst(&self) -> Burst {
         self.read_inner(false, READ_LIMIT).0
     }
 
     pub(crate) fn signal_pending(&self) -> bool {
-        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self.lock_state();
         if state.delta.is_empty() && !self.unmounted() {
             return false;
         }
@@ -151,7 +133,7 @@ impl Core {
         if self.unmounted() {
             return None;
         }
-        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self.lock_state();
         if state.delta.has_structural() {
             return None;
         }
@@ -207,20 +189,41 @@ impl Core {
     }
 
     pub(crate) fn resolve_arrivals(&self, delta: &mut Delta) {
-        if delta.kernel_overflow || !delta.file_arrivals.resolve_links(&self.root) {
+        if delta.kernel_overflow {
             return;
         }
+        let Some(missing) = delta.file_arrivals.resolve_links(&self.root) else {
+            return;
+        };
         // Trust the link count only after checking for queued breaks in name continuity.
         #[cfg(test)]
         let limit = FOLLOW_UP_READ_LIMIT.get();
         #[cfg(not(test))]
         let limit = READ_LIMIT;
         let (_, drained) = self.read_inner(true, limit);
-        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let relocated = {
+            let state = self.lock_state();
+            let pending = &state.delta;
+            delta.file_arrivals.check_departures(
+                &pending.file_arrivals,
+                !drained || pending.kernel_overflow || pending.failed,
+                &missing,
+            )
+        };
+        if relocated.is_empty() {
+            return;
+        }
+        if !FileArrivals::verify_single_links(&self.root, &relocated) {
+            delta.file_arrivals.lose_paths();
+            return;
+        }
+        let (_, drained) = self.read_inner(true, limit);
+        let state = self.lock_state();
         let pending = &state.delta;
-        delta.file_arrivals.check_departures(
+        delta.file_arrivals.confirm_relocated(
             &pending.file_arrivals,
             !drained || pending.kernel_overflow || pending.failed,
+            &relocated,
         );
     }
 
@@ -234,6 +237,7 @@ impl Core {
         let mut state = self.state.lock().unwrap();
         let mut offset = 0;
         let mut moves = HashMap::new();
+        let mut file_moves = arrivals::PendingFileMoves::new();
         let mut out = Burst::default();
         while offset + 16 <= bytes.len() {
             let wd = i32::from_ne_bytes(bytes[offset..offset + 4].try_into().unwrap());
@@ -322,32 +326,40 @@ impl Core {
                 out.any = true;
                 out.structural = true;
                 // Atomic rename over an existing file leaves names unchanged, so track the target for row refresh.
-                if mask & (MOVED_TO | CREATE) != 0 && !name.is_empty() {
+                if !name.is_empty() {
                     let path = rel.join(std::ffi::OsStr::from_bytes(name));
-                    if mask & ISDIR == 0 {
-                        state.delta.file_arrivals.record(&path);
+                    if mask & (MOVED_TO | CREATE) != 0 {
+                        state.delta.file_arrivals.arrive_event(
+                            &mut file_moves,
+                            &path,
+                            mask,
+                            cookie,
+                        );
+                        state
+                            .delta
+                            .record_row_touch(path.clone(), RowTouch::Destination);
                     }
-                    state.delta.record_row_touch(path, RowTouch::Destination);
-                }
-                if mask & (DELETE | MOVED_FROM) != 0 && !name.is_empty() {
-                    state.delta.file_arrivals.depart(rel.join(std::ffi::OsStr::from_bytes(name)));
-                }
-                if mask & ISDIR != 0 && mask & STRUCTURAL != 0 {
-                    state
-                        .delta
-                        .resets
-                        .insert(rel.join(std::ffi::OsStr::from_bytes(name)));
-                }
-                if mask & (MOVED_FROM | MOVED_TO) != 0 {
-                    if cookie != 0 && mask & MOVED_FROM != 0 {
-                        moves.insert(cookie, rel);
+                    if mask & (DELETE | MOVED_FROM) != 0 {
+                        state.delta.file_arrivals.depart_event(
+                            &mut file_moves,
+                            path.clone(),
+                            mask,
+                            cookie,
+                        );
                     }
-                    if cookie != 0
-                        && mask & MOVED_TO != 0
-                        && let Some(from) = moves.remove(&cookie)
-                    {
-                        state.delta.dirs.insert(from);
+                    if mask & ISDIR != 0 && mask & STRUCTURAL != 0 {
+                        state.delta.resets.insert(path);
                     }
+                } else if mask & ISDIR != 0 && mask & STRUCTURAL != 0 {
+                    state.delta.resets.insert(rel.clone());
+                }
+                if cookie != 0 && mask & MOVED_FROM != 0 {
+                    moves.insert(cookie, rel);
+                } else if cookie != 0
+                    && mask & MOVED_TO != 0
+                    && let Some(from) = moves.remove(&cookie)
+                {
+                    state.delta.dirs.insert(from);
                 }
             } else if mask & (ATTRIB | CLOSE_WRITE) != 0 {
                 let target = if name.is_empty() {
@@ -355,11 +367,16 @@ impl Core {
                 } else {
                     rel.join(std::ffi::OsStr::from_bytes(name))
                 };
-                let kind = if mask & ATTRIB != 0 { RowTouch::Changed } else { RowTouch::Close };
+                let kind = if mask & ATTRIB != 0 {
+                    RowTouch::Changed
+                } else {
+                    RowTouch::Close
+                };
                 state.delta.record_row_touch(target, kind);
                 out.any = true;
             }
         }
+        state.delta.file_arrivals.flush_moves(file_moves);
         if offset != bytes.len() {
             state.delta.kernel_overflow = true;
             out = Burst {
