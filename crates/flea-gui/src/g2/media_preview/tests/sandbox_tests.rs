@@ -1,7 +1,7 @@
 use super::fake::Root;
 use crate::g2::media_preview::engine::{feed, Backend, Incoming, Request};
 use crate::g2::media_preview::helper::Options;
-use crate::g2::media_preview::sandbox::{arguments, read, Sandbox};
+use crate::g2::media_preview::sandbox::{arguments, prlimit_arguments, read, Sandbox};
 use flea::ui_logic_media_preview::frame::{header, Event, Failure, Record};
 use std::path::Path;
 
@@ -293,4 +293,34 @@ fn media_and_preview_jails_mount_nix_system_paths_read_only_when_present() {
             );
         }
     }
+}
+
+#[test]
+fn media_sandbox_bounds_tmpfs_size() {
+    let jail = super::super::sandbox::jail();
+    assert!(
+        jail.windows(4)
+            .any(|args| args == ["--size", "67108864", "--tmpfs", "/tmp"]),
+        "tmpfs /tmp must carry an explicit --size bound: {jail:?}"
+    );
+}
+
+#[test]
+fn media_sandbox_wraps_bwrap_in_prlimit() {
+    let words = prlimit_arguments(&request(), Path::new("/b"), Path::new("bwrap"), 3, None);
+    let bwrap_at = words.iter().position(|w| w == "bwrap").expect("bwrap");
+    let before = &words[..bwrap_at];
+    assert!(before.iter().any(|w| w == "--as=4294967296"), "{before:?}");
+    assert!(
+        before.iter().any(|w| w == "--fsize=134217728"),
+        "{before:?}"
+    );
+    assert!(before.iter().any(|w| w == "--nofile=256"), "{before:?}");
+    assert_eq!(before.last().map(String::as_str), Some("--"));
+    assert!(
+        words
+            .windows(3)
+            .any(|args| args == ["--setenv", "MALLOC_ARENA_MAX", "2"]),
+        "MALLOC_ARENA_MAX=2 keeps libmpv decode threads inside RLIMIT_AS: {words:?}"
+    );
 }

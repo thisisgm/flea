@@ -112,14 +112,21 @@ pub fn write_stream(job: &Job, on_progress: &mut dyn FnMut(u64, u64)) -> Result<
         let src = std::fs::File::open(job.image).map_err(|e| Fail::Io(e.to_string()))?;
         return drive(Feed { source: Box::new(src), unpacker: None }, job, on_progress, &mut || {});
     }
-    let (mut child, input) = super::flashpipe::spawn_producer(job)?;
-    let Some(pipe) = child.stdout.take() else {
-        super::flashpipe::try_kill(&mut child);
+    let (mut jailed, input) = super::flashpipe::spawn_producer(job)?;
+    let Some(pipe) = jailed.child.stdout.take() else {
+        crate::backend::jail::kill_tree(&mut jailed);
         return Err(Fail::Decompress("the unpacker has no output".to_string()));
     };
     let feed = Feed { source: Box::new(pipe), unpacker: Some(Unpacker { stall: job.stall, input: input.as_ref() }) };
-    let out = drive(feed, job, on_progress, &mut || super::flashpipe::try_kill(&mut child));
-    let status = child.wait().map_err(|e| Fail::Decompress(e.to_string()))?;
+    let mut killed = false;
+    let out = drive(feed, job, on_progress, &mut || {
+        killed = true;
+        crate::backend::jail::kill_tree(&mut jailed);
+    });
+    if killed {
+        return out;
+    }
+    let status = jailed.child.wait().map_err(|e| Fail::Decompress(e.to_string()))?;
     let done = out?;
     if !status.success() {
         return Err(Fail::Decompress(format!("the unpacker exited with status {status}")));

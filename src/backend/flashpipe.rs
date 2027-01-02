@@ -22,6 +22,7 @@ fn decompressor_argv(kind: &str, image: &std::path::Path, member: &str) -> Optio
                 bsdtar.exact_text().into_owned(),
                 "-xOf".to_string(),
                 image.exact_text().to_string(),
+                "--".to_string(),
                 escape_member(member),
             ])
         }
@@ -63,15 +64,17 @@ pub fn wrap_stream(inner: &[String], image: Option<&std::path::Path>) -> Vec<Str
 
 // The producer's jail argv: a zip binds the image read-only in the stream jail, anything else streams on stdin.
 pub(crate) fn producer_jail(inner: &[String], kind: &str, image: &std::path::Path) -> Vec<String> {
-    if kind == "zip" {
+    let mut full = if kind == "zip" {
         crate::backend::sandbox::wrap_stream(inner, Some(image))
     } else {
         crate::backend::sandbox::wrap_stream(inner, None)
-    }
+    };
+    crate::backend::sandbox::add_status(&mut full, inner.len());
+    full
 }
 
 // Starts the sandboxed producer with the image as stdin; a zip is bound read-only instead of piped.
-pub(crate) fn spawn_producer(job: &Job) -> Result<(std::process::Child, Option<std::fs::File>), Fail> {
+pub(crate) fn spawn_producer(job: &Job) -> Result<(crate::backend::jail::Jailed, Option<std::fs::File>), Fail> {
     let (kind, image, member) = (job.kind, job.image, job.member);
     #[cfg(test)]
     {
@@ -79,7 +82,11 @@ pub(crate) fn spawn_producer(job: &Job) -> Result<(std::process::Child, Option<s
             let child = std::process::Command::new(&argv[0]).args(&argv[1..])
                 .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())
                 .spawn().map_err(|e| Fail::Decompress(e.to_string()))?;
-            return Ok((child, None));
+            let jailed = crate::backend::jail::Jailed {
+                child,
+                sandbox_pid: std::sync::Arc::new(crate::backend::jail::AtomicSandboxPid::empty_status()),
+            };
+            return Ok((jailed, None));
         }
     }
     if !crate::backend::sandbox::available() {
@@ -104,7 +111,7 @@ pub(crate) fn spawn_producer(job: &Job) -> Result<(std::process::Child, Option<s
         cmd.stdout(std::process::Stdio::piped());
         cmd.stderr(std::process::Stdio::null());
     }).map_err(|e| Fail::Decompress(e.to_string()))?;
-    Ok((jailed.child, input))
+    Ok((jailed, input))
 }
 
 // The consumed input offset over the producer's shared description; written stands in where no handle was kept.
@@ -117,10 +124,6 @@ pub(crate) fn input_offset(input: Option<&std::fs::File>, written: u64) -> u64 {
         }
         None => written,
     }
-}
-
-pub(crate) fn try_kill(child: &mut std::process::Child) {
-    let _ = child.kill();
 }
 
 #[cfg(test)]

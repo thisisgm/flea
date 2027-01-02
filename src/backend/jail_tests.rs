@@ -348,3 +348,47 @@ fn the_exit_hook_runs_once_bwrap_exits_and_not_before() {
     assert!(Arc::ptr_eq(&handle, &jailed.sandbox_pid));
     assert_eq!(jailed.child.wait().unwrap().code(), Some(3));
 }
+
+#[test]
+fn status_reader_caps_buffer_on_flood() {
+    use std::io::Write;
+    let (read, mut write) = std::io::pipe().unwrap();
+    let pid = Arc::new(AtomicSandboxPid::pending());
+    let writer = std::thread::spawn(move || {
+        let junk = vec![b' '; 16_384];
+        write.write_all(&junk).unwrap();
+        write.write_all(br#"{"child-pid": 42}"#).unwrap();
+    });
+    status_reader(read.into(), Arc::clone(&pid));
+    writer.join().unwrap();
+    assert_eq!(pid.load(Ordering::SeqCst), SandboxPid::ExitedWithoutPid, "bytes past cap must not be buffered");
+}
+
+#[test]
+fn drain_status_bounds_peak_allocation() {
+    let mut payload = br#"{"child-pid": 42}"#.to_vec();
+    payload.extend(std::iter::repeat_n(b'x', STATUS_BUF_CAP * 4));
+    let out = AtomicSandboxPid::pending();
+    let peak = drain_status(&mut std::io::Cursor::new(payload), &out);
+    assert_eq!(out.load(Ordering::SeqCst), SandboxPid::Running(NonZeroI32::new(42).unwrap()));
+    assert!(peak <= STATUS_BUF_CAP, "peak {peak} exceeded cap {STATUS_BUF_CAP}");
+}
+
+#[test]
+fn spawn_jailed_rejects_bwrap_without_json_status_fd() {
+    if !crate::backend::sandbox::available() {
+        return;
+    }
+    let full = crate::backend::sandbox::wrap_readonly(
+        &["/usr/bin/true".to_string()],
+        std::path::Path::new("/usr/bin/true"),
+    );
+    let err = spawn_jailed(&full, |cmd| {
+        cmd.stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+    })
+    .err()
+    .expect("bwrap without --json-status-fd must fail closed");
+    assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+}

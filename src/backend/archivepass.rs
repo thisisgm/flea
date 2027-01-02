@@ -111,12 +111,62 @@ pub struct SevenFailure {
     pub message: String,
 }
 
+fn wipe_slice(bytes: &mut [u8]) {
+    bytes.fill(0);
+    std::hint::black_box(&*bytes);
+}
+
+// A newline-terminated secret buffer whose bytes are zeroed before deallocation.
+struct SecretLine {
+    bytes: Vec<u8>,
+    #[cfg(test)]
+    wipe_sink: Option<std::sync::Arc<std::sync::Mutex<Vec<u8>>>>,
+}
+
+impl SecretLine {
+    fn from_secret(secret: &str) -> Self {
+        let mut bytes = Vec::with_capacity(secret.len() + 1);
+        bytes.extend_from_slice(secret.as_bytes());
+        bytes.push(b'\n');
+        Self {
+            bytes,
+            #[cfg(test)]
+            wipe_sink: None,
+        }
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    #[cfg(test)]
+    fn observe_wipe(&mut self, sink: std::sync::Arc<std::sync::Mutex<Vec<u8>>>) {
+        self.wipe_sink = Some(sink);
+    }
+
+    fn wipe(&mut self) {
+        wipe_slice(&mut self.bytes);
+        #[cfg(test)]
+        if let Some(sink) = self.wipe_sink.as_ref() {
+            sink.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend_from_slice(&self.bytes);
+        }
+        self.bytes.clear();
+    }
+}
+
+impl Drop for SecretLine {
+    fn drop(&mut self) {
+        self.wipe();
+    }
+}
+
 // The secret on stdin, newline-terminated the way an answered prompt is, then stdin closed.
 pub fn answer_prompt(child: &mut Child, secret: &str) -> std::io::Result<()> {
     if let Some(mut stdin) = child.stdin.take() {
-        let mut line = secret.as_bytes().to_vec();
-        line.push(b'\n');
-        stdin.write_all(&line)?;
+        let line = SecretLine::from_secret(secret);
+        stdin.write_all(line.as_bytes())?;
     }
     Ok(())
 }
@@ -228,7 +278,7 @@ fn run_with_extra(
 // Extraction loops own the nonblocking password pipe, so dropping it never waits for a writer.
 pub(crate) struct Prompt {
     input: std::process::ChildStdin,
-    line: Vec<u8>,
+    line: SecretLine,
     written: usize,
 }
 
@@ -248,11 +298,9 @@ impl Prompt {
         if flags < 0 || unsafe { fcntl(fd, F_SETFL, flags | crate::oflags::O_NONBLOCK) } < 0 {
             return Err(std::io::Error::last_os_error());
         }
-        let mut line = secret.as_bytes().to_vec();
-        line.push(b'\n');
         Ok(Some(Self {
             input,
-            line,
+            line: SecretLine::from_secret(secret),
             written: 0,
         }))
     }
@@ -260,10 +308,11 @@ impl Prompt {
     // One write per poll leaves the caller's deadline and Cancel active even when stdin stays full.
     pub(crate) fn advance(prompt: &mut Option<Self>) {
         let complete = prompt.as_mut().is_some_and(|prompt| {
-            match prompt.input.write(&prompt.line[prompt.written..]) {
+            let bytes = prompt.line.as_bytes();
+            match prompt.input.write(&bytes[prompt.written..]) {
                 Ok(count) => {
                     prompt.written += count;
-                    count == 0 || prompt.written == prompt.line.len()
+                    count == 0 || prompt.written == bytes.len()
                 }
                 Err(error) => !matches!(
                     error.kind(),

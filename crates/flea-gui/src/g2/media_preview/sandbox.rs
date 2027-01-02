@@ -23,6 +23,16 @@ const CLOSE_RANGE_CLOEXEC: c_int = 4;
 const FALLBACK_FD_MAX: c_int = 1024;
 // Where the sandbox mounts the helper binary.
 const HELPER: &str = "/flea-media";
+// bwrap has no rlimit flag, so prlimit wraps it outside the namespace.
+pub const PRLIMIT: &str = "prlimit";
+// 64 MiB cap on the sandbox's private /tmp tmpfs.
+const TMPFS_SIZE: &str = "67108864";
+// Virtual memory cap for flea-gui + libmpv + FFmpeg software decode threads (with MALLOC_ARENA_MAX=2).
+const ADDRESS_SPACE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+// 128 MiB per-file write cap (covers PulseAudio SHM/memfd without permitting unbounded writes).
+const FILE_SIZE_BYTES: u64 = 128 * 1024 * 1024;
+// Open descriptor cap matching the plugin runtime boundary.
+const OPEN_FILES: u64 = 256;
 
 unsafe extern "C" {
     fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
@@ -52,6 +62,8 @@ pub fn arguments(
     pulse: Option<&Path>,
 ) -> Vec<String> {
     let mut words = jail();
+    // Bound glibc per-thread arenas so libmpv/FFmpeg decode threads fit inside ADDRESS_SPACE_BYTES.
+    words.extend(["--setenv".into(), "MALLOC_ARENA_MAX".into(), "2".into()]);
     words.extend([
         "--ro-bind".into(),
         executable.display().to_string(),
@@ -78,6 +90,25 @@ pub fn arguments(
     };
     words.extend(["--".into(), HELPER.into(), FLAG.into()]);
     words.extend(options.words());
+    words
+}
+
+/// The prlimit argv wrapping bubblewrap with finite memory, file-size, and descriptor caps.
+pub fn prlimit_arguments(
+    request: &Request,
+    executable: &Path,
+    bwrap: &Path,
+    input_fd: c_int,
+    pulse: Option<&Path>,
+) -> Vec<String> {
+    let mut words = vec![
+        format!("--as={ADDRESS_SPACE_BYTES}"),
+        format!("--fsize={FILE_SIZE_BYTES}"),
+        format!("--nofile={OPEN_FILES}"),
+        "--".into(),
+        bwrap.display().to_string(),
+    ];
+    words.extend(arguments(request, executable, input_fd, pulse));
     words
 }
 
@@ -119,6 +150,8 @@ fn jail_with(layout: impl Fn(&'static str, &'static str) -> [&'static str; 3]) -
         "/proc",
         "--dev",
         "/dev",
+        "--size",
+        TMPFS_SIZE,
         "--tmpfs",
         "/tmp",
         "--dir",
@@ -197,8 +230,14 @@ fn spawn(request: &Request, executable: &Path, bwrap: &Path) -> Result<Child, (F
     }
     let fd = input.as_raw_fd();
     let pulse = if request.audio { pulse_socket() } else { None };
-    let mut command = std::process::Command::new(bwrap);
-    command.args(arguments(request, executable, fd, pulse.as_deref()));
+    let mut command = std::process::Command::new(PRLIMIT);
+    command.args(prlimit_arguments(
+        request,
+        executable,
+        bwrap,
+        fd,
+        pulse.as_deref(),
+    ));
     // SAFETY: async-signal-safe calls only; bubblewrap passes on all it inherits, so 3 and up are marked close-on-exec, then the input is cleared.
     unsafe {
         command.pre_exec(move || {

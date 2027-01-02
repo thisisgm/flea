@@ -19,6 +19,8 @@ pub(crate) const WAIT_GONE_SECS: u64 = 2;
 const WAIT_GONE_STEP_MS: u64 = 10;
 // The execute bits of st_mode; a launcher needs any one of them.
 const ANY_EXECUTE_BIT: u32 = 0o111;
+// Maximum bytes buffered from bwrap's --json-status-fd before ignoring further bytes; real payloads are ~20 bytes.
+pub(crate) const STATUS_BUF_CAP: usize = 4096;
 
 unsafe extern "C" {
     fn pipe2(fds: *mut i32, flags: i32) -> i32;
@@ -125,29 +127,61 @@ fn kill_owned(state: SandboxPid, bwrap: i32) -> Option<NonZeroI32> {
     Some(pid)
 }
 
-fn status_reader(fd: OwnedFd, out: Arc<AtomicSandboxPid>) {
-    use std::io::Read;
-    let mut file = std::fs::File::from(fd);
+fn drain_status(reader: &mut impl std::io::Read, out: &AtomicSandboxPid) -> usize {
     let mut buf = Vec::new();
+    let mut peak = 0usize;
     let mut tmp = [0u8; 512];
     // EOF without a pid releases a cancel waiting for the init.
     let mut saw_pid = false;
     loop {
-        match file.read(&mut tmp) {
+        match reader.read(&mut tmp) {
             Ok(0) => break,
             Ok(n) => {
-                buf.extend_from_slice(&tmp[..n]);
-                if let Some(pid) = parse_child_pid(&buf) {
-                    saw_pid = true;
-                    out.set_running(pid);
+                if !saw_pid && buf.len() < STATUS_BUF_CAP {
+                    let room = STATUS_BUF_CAP - buf.len();
+                    buf.extend_from_slice(&tmp[..n.min(room)]);
+                    peak = peak.max(buf.len());
+                    if let Some(pid) = parse_child_pid(&buf) {
+                        saw_pid = true;
+                        out.set_running(pid);
+                        buf.clear();
+                        buf.shrink_to_fit();
+                    }
                 }
             }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
     }
     if !saw_pid {
         out.exited_without_pid();
     }
+    peak
+}
+
+fn status_reader(fd: OwnedFd, out: Arc<AtomicSandboxPid>) {
+    let mut file = std::fs::File::from(fd);
+    let _ = drain_status(&mut file, &out);
+}
+
+fn bwrap_at(full: &[String], nested: Option<&(usize, std::path::PathBuf)>) -> Option<usize> {
+    let is_bwrap = |program: &str| {
+        std::path::Path::new(program).file_name()
+            == Some(std::ffi::OsStr::new(crate::backend::sandbox::BWRAP))
+    };
+    if is_bwrap(&full[0]) {
+        Some(0)
+    } else {
+        nested.and_then(|(at, _)| is_bwrap(&full[*at]).then_some(*at))
+    }
+}
+
+fn bwrap_has_status_fd(args: &[String]) -> bool {
+    let before_sep = args.iter().position(|arg| arg == "--").unwrap_or(args.len());
+    let expected = crate::backend::sandbox::STATUS_FD.to_string();
+    args[..before_sep]
+        .windows(2)
+        .any(|pair| pair[0] == "--json-status-fd" && pair[1] == expected)
 }
 
 // Sample argv: ["prlimit","bwrap","--json-status-fd","7",...] with STATUS_FD open.
@@ -173,6 +207,16 @@ pub(crate) fn spawn_watched(
         full.iter().enumerate().skip(1).find(|(_, arg)| !arg.starts_with('-'))
             .map(|(at, program)| launcher_path(program).map(|path| (at, path))).transpose()?
     } else { None };
+    // Fail closed if a bwrap invocation omitted --json-status-fd, so STATUS_FD can never leak to a sandboxed child.
+    if let Some(at) = bwrap_at(full, nested.as_ref())
+        && full[at + 1..] != ["--version"]
+        && !bwrap_has_status_fd(&full[at + 1..])
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "bwrap jail argv missing --json-status-fd",
+        ));
+    }
     let mut fds = [0, 0];
     if unsafe { pipe2(fds.as_mut_ptr(), O_CLOEXEC) } != 0 {
         return Err(std::io::Error::last_os_error());

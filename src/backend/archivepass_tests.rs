@@ -325,3 +325,47 @@ fn a_password_code_line_names_the_archive_and_destination_to_retry() {
     assert!(!line.contains(CANARY));
     assert!(asks_again(ENCRYPTED) && asks_again(WRONG_PASSWORD) && !asks_again("cancelled"));
 }
+
+#[test]
+fn password_staging_buffer_is_zeroized_on_clear_and_drop() {
+    let expected = format!("{CANARY}\n");
+    let expected_zeros = vec![0u8; expected.len()];
+
+    let mut raw = expected.as_bytes().to_vec();
+    wipe_slice(&mut raw);
+    assert_eq!(raw, expected_zeros, "wipe_slice must zero every byte");
+
+    let wipe_sink = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut staged = SecretLine::from_secret(CANARY);
+    assert_eq!(staged.as_bytes(), expected.as_bytes());
+    staged.observe_wipe(Arc::clone(&wipe_sink));
+    staged.wipe();
+    assert_eq!(*wipe_sink.lock().unwrap(), expected_zeros, "explicit wipe must zeroize staged bytes");
+    assert!(staged.as_bytes().is_empty());
+
+    let drop_sink = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut staged_drop = SecretLine::from_secret(CANARY);
+    assert_eq!(staged_drop.as_bytes(), expected.as_bytes());
+    staged_drop.observe_wipe(Arc::clone(&drop_sink));
+    drop(staged_drop);
+    assert_eq!(*drop_sink.lock().unwrap(), expected_zeros, "Drop must zeroize staged bytes");
+
+    let prompt_sink = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut child = std::process::Command::new("cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("cat");
+    let mut prompt = Prompt::new(&mut child, Some(CANARY)).unwrap();
+    assert!(prompt.is_some());
+    prompt.as_mut().unwrap().line.observe_wipe(Arc::clone(&prompt_sink));
+    while prompt.is_some() {
+        Prompt::advance(&mut prompt);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success());
+    assert_eq!(out, expected);
+    assert_eq!(*prompt_sink.lock().unwrap(), expected_zeros, "Prompt completion must zeroize staged bytes");
+}

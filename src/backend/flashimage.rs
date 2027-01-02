@@ -160,18 +160,20 @@ fn parse_xz_robot(text: &str) -> Option<u64> {
     None
 }
 
+fn wrap_probe(inner: &[String], path: &Path) -> Vec<String> {
+    let mut full = crate::backend::sandbox::wrap_readonly(inner, path);
+    crate::backend::sandbox::add_status(&mut full, inner.len());
+    full
+}
+
+fn xz_list_argv(path: &Path) -> Vec<String> {
+    vec!["xz".into(), "--robot".into(), "--list".into(), "--".into(), path.exact_text().into()]
+}
+
 fn xz_size(path: &Path, table: &crate::backend::mountinfo::MountTable) -> (u64, bool) {
-    let inner = vec![
-        "xz".to_string(),
-        "--robot".to_string(),
-        "--list".to_string(),
-        path.exact_text().to_string(),
-    ];
-    match capture_for(&crate::backend::sandbox::wrap_readonly(&inner, path), path, table) {
-        Some(text) => match parse_xz_robot(&text) {
-            Some(n) => (n, true),
-            None => (0, false),
-        },
+    let inner = xz_list_argv(path);
+    match capture_for(&wrap_probe(&inner, path), path, table) {
+        Some(text) => parse_xz_robot(&text).map_or((0, false), |n| (n, true)),
         None => (0, false),
     }
 }
@@ -212,7 +214,7 @@ fn zip_probe(path: &Path, bytes: u64, table: &crate::backend::mountinfo::MountTa
         "-tvf".to_string(),
         path.exact_text().to_string(),
     ];
-    let Some(text) = capture_for(&crate::backend::sandbox::wrap_readonly(&inner, path), path, table) else {
+    let Some(text) = capture_for(&wrap_probe(&inner, path), path, table) else {
         return refused;
     };
     let contents = crate::backend::archivelist::parse_reader(
@@ -232,25 +234,21 @@ fn zip_probe(path: &Path, bytes: u64, table: &crate::backend::mountinfo::MountTa
     Probe { kind: "zip".to_string(), bytes, unpacked: contents.unpacked, known: true, member }
 }
 
-// An .iso member earns its kind only when its head holds CD001, read through the member pipe.
-fn zip_member_is_iso(path: &Path, member: &str, table: &crate::backend::mountinfo::MountTable) -> bool {
-    let Some(bsdtar) = crate::backend::sandbox::programs::bsdtar() else {
-        return false;
-    };
-    let inner = vec![
+fn zip_member_argv(bsdtar: &Path, path: &Path, member: &str) -> Vec<String> {
+    vec![
         bsdtar.exact_text().into_owned(),
         "-xOf".to_string(),
         path.exact_text().to_string(),
+        "--".to_string(),
         crate::backend::flashpipe::escape_member(member),
-    ];
-    let Some(head) = capture_head_for(
-        &crate::backend::sandbox::wrap_readonly(&inner, path),
-        HEAD_BYTES,
-        path,
-        table,
-    ) else {
-        return false;
-    };
+    ]
+}
+
+// An .iso member earns its kind only when its head holds CD001, read through the member pipe.
+fn zip_member_is_iso(path: &Path, member: &str, table: &crate::backend::mountinfo::MountTable) -> bool {
+    let Some(bsdtar) = crate::backend::sandbox::programs::bsdtar() else { return false };
+    let inner = zip_member_argv(&bsdtar, path, member);
+    let Some(head) = capture_head_for(&wrap_probe(&inner, path), HEAD_BYTES, path, table) else { return false };
     iso_signature(&head)
 }
 
