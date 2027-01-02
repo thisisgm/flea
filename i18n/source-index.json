@@ -232115,7 +232115,7 @@
     },
     {
       "excerpt": "const SKIPPED: &str = \"dock: skipped, omarchy-dock is not installed\";",
-      "line": 25,
+      "line": 35,
       "literal": "dock: skipped, omarchy-dock is not installed",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232124,7 +232124,7 @@
     },
     {
       "excerpt": "const ALREADY_PINNED: &str = \"dock: already pinned\";",
-      "line": 26,
+      "line": 36,
       "literal": "dock: already pinned",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232133,7 +232133,7 @@
     },
     {
       "excerpt": "const NO_DEFAULT: &str = \"dock: left alone, no default file manager pin found\";",
-      "line": 27,
+      "line": 37,
       "literal": "dock: left alone, no default file manager pin found",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232142,7 +232142,7 @@
     },
     {
       "excerpt": "const NO_RECORD: &str = \"dock: nothing to undo, no flea --default dock record\";",
-      "line": 28,
+      "line": 38,
       "literal": "dock: nothing to undo, no flea --default dock record",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232150,8 +232150,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: {FLEA_DOCK_ID} pinned in place of {replaced}\"",
-      "line": 157,
+      "excerpt": "let base = format!(\"dock: {FLEA_DOCK_ID} pinned in place of {replaced}\");",
+      "line": 215,
       "literal": "dock: {FLEA_DOCK_ID} pinned in place of {replaced}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232160,7 +232160,7 @@
     },
     {
       "excerpt": "format!(\"dock: omarchy-dock did not pin {FLEA_DOCK_ID} in place of {replaced}\")",
-      "line": 161,
+      "line": 219,
       "literal": "dock: omarchy-dock did not pin {FLEA_DOCK_ID} in place of {replaced}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232169,7 +232169,7 @@
     },
     {
       "excerpt": "format!(\"{error}; could not restore undo record: {restore_err}\")",
-      "line": 174,
+      "line": 232,
       "literal": "{error}; could not restore undo record: {restore_err}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232178,7 +232178,7 @@
     },
     {
       "excerpt": "unreachable!(\"confirmed is Err\")",
-      "line": 182,
+      "line": 240,
       "literal": "confirmed is Err",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232186,8 +232186,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned\"",
-      "line": 219,
+      "excerpt": "format!(\"dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned\"),",
+      "line": 326,
       "literal": "dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232196,7 +232196,7 @@
     },
     {
       "excerpt": "\"dock: omarchy-dock did not restore {replaced} in place of {FLEA_DOCK_ID}\"",
-      "line": 231,
+      "line": 340,
       "literal": "dock: omarchy-dock did not restore {replaced} in place of {FLEA_DOCK_ID}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232204,8 +232204,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: restored {replaced} in place of {FLEA_DOCK_ID}\"",
-      "line": 236,
+      "excerpt": "format!(\"dock: restored {replaced} in place of {FLEA_DOCK_ID}\"),",
+      "line": 346,
       "literal": "dock: restored {replaced} in place of {FLEA_DOCK_ID}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232213,92 +232213,137 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let Some(bytes) = run_before(program, \"pinned\", &[], deadline, stderr_rem)? else {",
-      "line": 270,
-      "literal": "pinned",
+      "excerpt": "\"dock: {} could not be read: larger than {DESKTOP_BASE_MAX} bytes\",",
+      "line": 238,
+      "literal": "dock: {} could not be read: larger than {DESKTOP_BASE_MAX} bytes",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".ok_or_else(|| format!(\"dock: could not verify {action}, omarchy-dock is not installed\"))",
-      "line": 283,
-      "literal": "dock: could not verify {action}, omarchy-dock is not installed",
+      "excerpt": "\"dock: {} could not be read: not valid UTF-8\",",
+      "line": 244,
+      "literal": "dock: {} could not be read: not valid UTF-8",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "run_before(program, \"pinned\", &args, deadline, stderr_rem)?",
-      "line": 293,
-      "literal": "pinned",
+      "excerpt": "format!(\"dock: could not {action} {}: {msg}\", shown_path(path))",
+      "line": 257,
+      "literal": "dock: could not {action} {}: {msg}",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".ok_or_else(|| \"dock: could not update pins, omarchy-dock is not installed\".to_string())",
-      "line": 295,
-      "literal": "dock: could not update pins, omarchy-dock is not installed",
+      "excerpt": "\"dock: packaged {DESKTOP_ID} does not contain Icon={DEFAULT_ICON}\"",
+      "line": 269,
+      "literal": "dock: packaged {DESKTOP_ID} does not contain Icon={DEFAULT_ICON}",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} timed out\"));",
-      "line": 326,
-      "literal": "dock: omarchy-dock {verb} timed out",
+      "excerpt": "\"dock: {} would exceed {DESKTOP_MARKED_MAX} bytes\",",
+      "line": 274,
+      "literal": "dock: {} would exceed {DESKTOP_MARKED_MAX} bytes",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: omarchy-dock {verb} could not run: {}\",",
-      "line": 330,
-      "literal": "dock: omarchy-dock {verb} could not run: {}",
+      "excerpt": "\"{base}; left {} alone, Flea did not write it\",",
+      "line": 373,
+      "literal": "{base}; left {} alone, Flea did not write it",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} timed out\"));",
-      "line": 354,
-      "literal": "dock: omarchy-dock {verb} timed out",
+      "excerpt": "(IconRelease::Removed, true) => \"dock: removed desktop icon override\".to_string(),",
+      "line": 382,
+      "literal": "dock: removed desktop icon override",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} output exceeded limit\"));",
-      "line": 357,
-      "literal": "dock: omarchy-dock {verb} output exceeded limit",
+      "excerpt": "(IconRelease::Restored, true) => \"dock: restored desktop icon\".to_string(),",
+      "line": 383,
+      "literal": "dock: restored desktop icon",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: omarchy-dock {verb} could not finish: {}\",",
-      "line": 361,
-      "literal": "dock: omarchy-dock {verb} could not finish: {}",
+      "excerpt": "(IconRelease::Removed, false) => format!(\"{base}; removed desktop icon override\"),",
+      "line": 384,
+      "literal": "{base}; removed desktop icon override",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: omarchy-dock {verb} could not finish ({})\",",
-      "line": 376,
-      "literal": "dock: omarchy-dock {verb} could not finish ({})",
+      "excerpt": "(IconRelease::Restored, false) => format!(\"{base}; restored desktop icon\"),",
+      "line": 385,
+      "literal": "{base}; restored desktop icon",
       "owner": "controller",
-      "path": "src/omarchydock.rs",
+      "path": "src/omarchydock_icon.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "pub const ICON_MARK: &str = \"# Icon set by `flea --default`; `flea --default off` restores it.\";",
+      "line": 3,
+      "literal": "# Icon set by `flea --default`; `flea --default off` restores it.",
+      "owner": "controller",
+      "path": "src/omarchydock_icon_fmt.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "if section != \"Desktop Entry\" || trimmed.starts_with('#') {",
+      "line": 44,
+      "literal": "Desktop Entry",
+      "owner": "controller",
+      "path": "src/omarchydock_icon_fmt.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "&& key.trim_matches([' ', '\\t']) == \"Icon\"",
+      "line": 48,
+      "literal": "Icon",
+      "owner": "controller",
+      "path": "src/omarchydock_icon_fmt.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "&& section == \"Desktop Entry\"",
+      "line": 82,
+      "literal": "Desktop Entry",
+      "owner": "controller",
+      "path": "src/omarchydock_icon_fmt.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "if section != \"Desktop Entry\" || found.is_some() {",
+      "line": 119,
+      "literal": "Desktop Entry",
+      "owner": "controller",
+      "path": "src/omarchydock_icon_fmt.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -232524,6 +232569,96 @@
       "literal": "dock: {} could not be {action}: {}",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let Some(bytes) = run_before(program, \"pinned\", &[], deadline, stderr_rem)? else {",
+      "line": 17,
+      "literal": "pinned",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".ok_or_else(|| format!(\"dock: could not verify {action}, omarchy-dock is not installed\"))",
+      "line": 30,
+      "literal": "dock: could not verify {action}, omarchy-dock is not installed",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "run_before(program, \"pinned\", &args, deadline, stderr_rem)?",
+      "line": 40,
+      "literal": "pinned",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".ok_or_else(|| \"dock: could not update pins, omarchy-dock is not installed\".to_string())",
+      "line": 42,
+      "literal": "dock: could not update pins, omarchy-dock is not installed",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} timed out\"));",
+      "line": 73,
+      "literal": "dock: omarchy-dock {verb} timed out",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"dock: omarchy-dock {verb} could not run: {}\",",
+      "line": 77,
+      "literal": "dock: omarchy-dock {verb} could not run: {}",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} timed out\"));",
+      "line": 101,
+      "literal": "dock: omarchy-dock {verb} timed out",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(format!(\"dock: omarchy-dock {verb} output exceeded limit\"));",
+      "line": 104,
+      "literal": "dock: omarchy-dock {verb} output exceeded limit",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"dock: omarchy-dock {verb} could not finish: {}\",",
+      "line": 108,
+      "literal": "dock: omarchy-dock {verb} could not finish: {}",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"dock: omarchy-dock {verb} could not finish ({})\",",
+      "line": 123,
+      "literal": "dock: omarchy-dock {verb} could not finish ({})",
+      "owner": "controller",
+      "path": "src/omarchydock_run.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -321481,9 +321616,12 @@
     "src/mount_table_resolve.rs": "d88d3f704d0d0b4ad4f6a62ed5bcd2f6273b61eee0a1ca09bb3384a5d9dd2529",
     "src/mount_table_watch.rs": "63dc08dc5550aac039002465ac91bcb5610e88531bb25d0bcce3133214c72068",
     "src/oflags.rs": "4cd11587f4151bc2b4b37c6839bfe52c6aab190d83c7736dd7fd2bf4fe735ca0",
-    "src/omarchydock.rs": "98b88e9c30ca9f2b4de20003464d48a68ceccb4d02432a65038a9f57897df216",
+    "src/omarchydock.rs": "edf5b62b2d556c4bf70bd2a78a2016499477dafb5dc7c9c5e31d1237c925336e",
+    "src/omarchydock_icon.rs": "2b97d64048ed7604c5ab14efda1a6c17ee79c0ac31a26881533eef965fa75c2e",
+    "src/omarchydock_icon_fmt.rs": "c727832bee8cb82000e65077295c48ef83a6a24f87ac2be2f10b1b1f5bab677e",
     "src/omarchydock_probe.rs": "2ff590818c2be9b18d7638df8b862141f963410fc1bbeb1df13a819d051f3700",
-    "src/omarchydock_record.rs": "b4b695ad78ca698c78a2d97c17cdb728e7d693aaa58cf12510222c1cda41a444",
+    "src/omarchydock_record.rs": "8061810aeb99dc8c7a8c27e127a15952d9adbfaa00259c89651dadb756fc66eb",
+    "src/omarchydock_run.rs": "0b8fd09b45f7fbac994756079a82943cb2e1938afaaec996a5c6fa3e9849cdb7",
     "src/omarchyicons.rs": "3f9745fd1ad153acb2f533a9dc21136d86b328e62cc98ad8cd8d3dd6ffc653e0",
     "src/omarchyicons_plan.rs": "5bf9f68a9c3dfd3be041dd6d43c2de8c69a8648307c6e4fe15734a79e4d2f9f8",
     "src/omarchyicons_state.rs": "794af24c7b84c8d896df2ca61abf984119267330e0f4b630d809cf293987d0ba",
@@ -322746,13 +322884,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "9d9c40de561cd31cf688d7593454308f4562742e",
-  "source_sha": "9d9c40de561cd31cf688d7593454308f4562742e",
+  "source_ref_sha": "6eb2c73ca59bd78831280e3a1865f49c41e627af",
+  "source_sha": "6eb2c73ca59bd78831280e3a1865f49c41e627af",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1444,
-      "missing_literal_candidates": 7224,
-      "source_files": 1629
+      "missing_literal_candidates": 7239,
+      "source_files": 1632
     },
     "generated/tooling": {
       "keys_with_occurrences": 233,

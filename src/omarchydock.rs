@@ -1,9 +1,13 @@
-use crate::error::io_message;
 use crate::userfile::state_home;
+#[cfg(test)]
+use flea::omarchydock::spawn_dock_command;
 use flea::omarchydock::{
-    default_slot, dock_command_for_run, dock_id, has_pin, is_default_file_manager, parse_pins,
-    pin_count, pins_match_normalized, spawn_dock_command, DOCK_STDERR_CAPTURE_MAX, DOCK_STDOUT_MAX,
+    default_slot, dock_id, has_pin, is_default_file_manager, pin_count, pins_match_normalized,
     FLEA_DOCK_ID,
+};
+use icon::{
+    apply_icon_override, format_claim_status, format_release_status, release_icon_override,
+    IconRelease, IconSite,
 };
 #[cfg(test)]
 use record::MARK;
@@ -11,17 +15,23 @@ use record::{
     path_error, pins_digest, read_record, reconcile_record, remove_record, store_record,
     DockRecord, Reconciled, RECORD,
 };
+use run::{checked_pins, read_pins, write_pins, DOCK_STDERR_FORWARD_MAX};
+#[cfg(test)]
+use run::{finish_run_before, run_before, run_spawned_before, spawn_run};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+#[path = "omarchydock_icon.rs"]
+mod icon;
 #[path = "omarchydock_record.rs"]
 mod record;
+#[path = "omarchydock_run.rs"]
+mod run;
 
 const DOCK_DEFAULT_BUDGET: Duration = Duration::from_secs(10);
-const DOCK_STDERR_FORWARD_MAX: usize = 4 * 1024;
 const SKIPPED: &str = "dock: skipped, omarchy-dock is not installed";
 const ALREADY_PINNED: &str = "dock: already pinned";
 const NO_DEFAULT: &str = "dock: left alone, no default file manager pin found";
@@ -33,7 +43,12 @@ pub(super) fn claim() -> Result<String, String> {
 }
 
 pub(super) fn claim_before(deadline: Instant) -> Result<String, String> {
-    claim_with_before(Path::new("omarchy-dock"), record_dir, deadline)
+    claim_with_site_before(
+        Path::new("omarchy-dock"),
+        record_dir,
+        || IconSite::user().map(Some),
+        deadline,
+    )
 }
 
 #[allow(dead_code)]
@@ -42,7 +57,13 @@ pub(super) fn release() -> Result<String, String> {
 }
 
 pub(super) fn release_before(deadline: Instant) -> Result<String, String> {
-    release_with_before(Path::new("omarchy-dock"), &record_dir()?, deadline)
+    let site = IconSite::user().ok();
+    release_with_site_before(
+        Path::new("omarchy-dock"),
+        &record_dir()?,
+        site.as_ref(),
+        deadline,
+    )
 }
 
 fn record_dir() -> Result<PathBuf, String> {
@@ -57,6 +78,15 @@ fn claim_with(
     claim_with_before(program, record_dir, Instant::now() + DOCK_DEFAULT_BUDGET)
 }
 
+#[cfg(test)]
+fn claim_with_before(
+    program: &Path,
+    record_dir: impl FnOnce() -> Result<PathBuf, String>,
+    deadline: Instant,
+) -> Result<String, String> {
+    claim_with_site_before(program, record_dir, || Ok(None), deadline)
+}
+
 fn no_default_status(pins: &[String]) -> String {
     if has_pin(pins, FLEA_DOCK_ID) {
         ALREADY_PINNED
@@ -66,25 +96,48 @@ fn no_default_status(pins: &[String]) -> String {
     .to_string()
 }
 
-fn settle_pending_record(path: &Path, pins: &[String]) -> Result<(), String> {
+fn settle_record(path: &Path, pins: &[String]) -> Result<Option<String>, String> {
     let Some(existing) = read_record(path)? else {
-        return Ok(());
+        return Ok(None);
     };
-    if !matches!(existing.record, DockRecord::PendingCoPin { .. }) {
-        return Ok(());
-    }
-    match reconcile_record(&existing.record, pins) {
-        Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => {
-            store_record(path, &DockRecord::Confirmed(id.to_owned()), Some(&existing))?;
-            Ok(())
-        }
-        Reconciled::Fallback(None) => remove_record(path, &existing.version),
+    match &existing.record {
+        DockRecord::Confirmed(id) => Ok(Some(id.clone())),
+        DockRecord::PendingCoPin { .. } => match reconcile_record(&existing.record, pins) {
+            Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => {
+                let id = id.to_owned();
+                store_record(path, &DockRecord::Confirmed(id.clone()), Some(&existing))?;
+                Ok(Some(id))
+            }
+            Reconciled::Fallback(None) => {
+                remove_record(path, &existing.version)?;
+                Ok(None)
+            }
+        },
     }
 }
 
-fn claim_with_before(
+fn lock_id(file: &File) -> Option<(u64, u64)> {
+    file.metadata().ok().map(|m| (m.dev(), m.ino()))
+}
+
+fn finish_claim_icon(
+    base: String,
+    replaced: &str,
+    icon_site: impl FnOnce() -> Result<Option<IconSite>, String>,
+    deadline: Instant,
+    state_lock_id: Option<(u64, u64)>,
+) -> Result<String, String> {
+    let Some(site) = icon_site()? else {
+        return Ok(base);
+    };
+    let outcome = apply_icon_override(&site, replaced, deadline, state_lock_id)?;
+    Ok(format_claim_status(base, outcome))
+}
+
+fn claim_with_site_before(
     program: &Path,
     record_dir: impl FnOnce() -> Result<PathBuf, String>,
+    icon_site: impl FnOnce() -> Result<Option<IconSite>, String>,
     deadline: Instant,
 ) -> Result<String, String> {
     let mut stderr_rem = DOCK_STDERR_FORWARD_MAX;
@@ -93,10 +146,10 @@ fn claim_with_before(
     };
     let (dir, _lock) = if default_slot(&pins).is_none() {
         let dir = record_dir()?;
-        if !matches!(
-            read_record(&dir.join(RECORD))?.map(|loaded| loaded.record),
-            Some(DockRecord::PendingCoPin { .. })
-        ) {
+        let existing = read_record(&dir.join(RECORD))?.map(|loaded| loaded.record);
+        let needs_lock = matches!(existing, Some(DockRecord::PendingCoPin { .. }))
+            || (existing.is_some() && has_pin(&pins, FLEA_DOCK_ID));
+        if !needs_lock {
             return Ok(no_default_status(&pins));
         }
         let lock = match lock_dir_before(&dir, deadline) {
@@ -117,8 +170,14 @@ fn claim_with_before(
     };
     let path = dir.join(RECORD);
     let Some(slot) = default_slot(&pins) else {
-        settle_pending_record(&path, &pins)?;
-        return Ok(no_default_status(&pins));
+        let settled = settle_record(&path, &pins)?;
+        let status = no_default_status(&pins);
+        if has_pin(&pins, FLEA_DOCK_ID)
+            && let Some(replaced) = settled
+        {
+            return finish_claim_icon(status, &replaced, icon_site, deadline, lock_id(&_lock));
+        }
+        return Ok(status);
     };
     let existing = read_record(&path)?;
     let previous_id =
@@ -153,9 +212,8 @@ fn claim_with_before(
             } else {
                 write?;
             }
-            return Ok(format!(
-                "dock: {FLEA_DOCK_ID} pinned in place of {replaced}"
-            ));
+            let base = format!("dock: {FLEA_DOCK_ID} pinned in place of {replaced}");
+            return finish_claim_icon(base, &replaced, icon_site, deadline, lock_id(&_lock));
         }
         let error = write.err().unwrap_or_else(|| {
             format!("dock: omarchy-dock did not pin {FLEA_DOCK_ID} in place of {replaced}")
@@ -187,19 +245,66 @@ fn release_with(program: &Path, dir: &Path) -> Result<String, String> {
     release_with_before(program, dir, Instant::now() + DOCK_DEFAULT_BUDGET)
 }
 
+#[cfg(test)]
 fn release_with_before(program: &Path, dir: &Path, deadline: Instant) -> Result<String, String> {
+    release_with_site_before(program, dir, None, deadline)
+}
+
+fn release_icon_outcome(
+    site: Option<&IconSite>,
+    deadline: Instant,
+    state_lock_id: Option<(u64, u64)>,
+) -> Result<IconRelease, String> {
+    match site {
+        Some(site) => release_icon_override(site, deadline, state_lock_id),
+        None => Ok(IconRelease::None),
+    }
+}
+
+fn finish_release_icon(
+    base: String,
+    site: Option<&IconSite>,
+    no_record: bool,
+    deadline: Instant,
+    state_lock_id: Option<(u64, u64)>,
+) -> Result<String, String> {
+    let outcome = release_icon_outcome(site, deadline, state_lock_id)?;
+    Ok(format_release_status(base, outcome, no_record))
+}
+
+fn release_with_site_before(
+    program: &Path,
+    dir: &Path,
+    icon_site: Option<&IconSite>,
+    deadline: Instant,
+) -> Result<String, String> {
     let mut stderr_rem = DOCK_STDERR_FORWARD_MAX;
     let _lock = match lock_dir_before(dir, deadline) {
         Ok(lock) => lock,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(NO_RECORD.to_string()),
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return finish_release_icon(NO_RECORD.to_string(), icon_site, true, deadline, None);
+        }
         Err(e) => return Err(path_error(dir, "locked", &e)),
     };
+    let state_lock_id = lock_id(&_lock);
     let path = dir.join(RECORD);
     let Some(loaded) = read_record(&path)? else {
-        return Ok(NO_RECORD.to_string());
+        return finish_release_icon(
+            NO_RECORD.to_string(),
+            icon_site,
+            true,
+            deadline,
+            state_lock_id,
+        );
     };
     let Some(mut pins) = read_pins(program, deadline, &mut stderr_rem)? else {
-        return Ok(SKIPPED.to_string());
+        return finish_release_icon(
+            SKIPPED.to_string(),
+            icon_site,
+            false,
+            deadline,
+            state_lock_id,
+        );
     };
     let (replaced, active) = match reconcile_record(&loaded.record, &pins) {
         Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => {
@@ -209,14 +314,18 @@ fn release_with_before(program: &Path, dir: &Path, deadline: Instant) -> Result<
             (id, active)
         }
         Reconciled::Fallback(None) => {
+            let outcome = release_icon_outcome(icon_site, deadline, state_lock_id)?;
             remove_record(&path, &loaded.version)?;
-            return Ok(NO_RECORD.to_string());
+            return Ok(format_release_status(NO_RECORD.to_string(), outcome, true));
         }
     };
     let Some(slot) = pins.iter().position(|pin| dock_id(pin) == FLEA_DOCK_ID) else {
+        let outcome = release_icon_outcome(icon_site, deadline, state_lock_id)?;
         remove_record(&path, &active.version)?;
-        return Ok(format!(
-            "dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned"
+        return Ok(format_release_status(
+            format!("dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned"),
+            outcome,
+            false,
         ));
     };
     if has_pin(&pins, &replaced) {
@@ -231,9 +340,12 @@ fn release_with_before(program: &Path, dir: &Path, deadline: Instant) -> Result<
             "dock: omarchy-dock did not restore {replaced} in place of {FLEA_DOCK_ID}"
         ));
     }
+    let outcome = release_icon_outcome(icon_site, deadline, state_lock_id)?;
     remove_record(&path, &active.version)?;
-    Ok(format!(
-        "dock: restored {replaced} in place of {FLEA_DOCK_ID}"
+    Ok(format_release_status(
+        format!("dock: restored {replaced} in place of {FLEA_DOCK_ID}"),
+        outcome,
+        false,
     ))
 }
 
@@ -261,131 +373,18 @@ fn replace_default_pins(pins: Vec<String>, slot: usize) -> Vec<String> {
     next
 }
 
-// Sample: "folio\nGame Vibes\n"
-fn read_pins(
-    program: &Path,
-    deadline: Instant,
-    stderr_rem: &mut usize,
-) -> Result<Option<Vec<String>>, String> {
-    let Some(bytes) = run_before(program, "pinned", &[], deadline, stderr_rem)? else {
-        return Ok(None);
-    };
-    parse_pins(&bytes).map(Some)
-}
-
-fn checked_pins(
-    program: &Path,
-    action: &str,
-    deadline: Instant,
-    stderr_rem: &mut usize,
-) -> Result<Vec<String>, String> {
-    read_pins(program, deadline, stderr_rem)?
-        .ok_or_else(|| format!("dock: could not verify {action}, omarchy-dock is not installed"))
-}
-
-fn write_pins(
-    program: &Path,
-    pins: &[String],
-    deadline: Instant,
-    stderr_rem: &mut usize,
-) -> Result<(), String> {
-    let args: Vec<&str> = pins.iter().map(String::as_str).collect();
-    run_before(program, "pinned", &args, deadline, stderr_rem)?
-        .map(|_| ())
-        .ok_or_else(|| "dock: could not update pins, omarchy-dock is not installed".to_string())
-}
-
-fn spawn_run(
-    program: &Path,
-    verb: &str,
-    pins: &[&str],
-) -> io::Result<Option<(std::process::Child, Option<String>)>> {
-    let (cmd, miss_token) = dock_command_for_run(program, verb, pins);
-    spawn_dock_command(program, verb, pins, cmd, miss_token)
-}
-
-fn run_before(
-    program: &Path,
-    verb: &str,
-    pins: &[&str],
-    deadline: Instant,
-    stderr_rem: &mut usize,
-) -> Result<Option<Vec<u8>>, String> {
-    run_spawned_before(verb, deadline, stderr_rem, || {
-        spawn_run(program, verb, pins)
-    })
-}
-
-fn run_spawned_before(
-    verb: &str,
-    deadline: Instant,
-    stderr_rem: &mut usize,
-    spawn: impl FnOnce() -> io::Result<Option<(std::process::Child, Option<String>)>>,
-) -> Result<Option<Vec<u8>>, String> {
-    if Instant::now() >= deadline {
-        return Err(format!("dock: omarchy-dock {verb} timed out"));
-    }
-    let Some((child, miss_token)) = spawn().map_err(|e| {
-        format!(
-            "dock: omarchy-dock {verb} could not run: {}",
-            io_message(&e)
-        )
-    })?
-    else {
-        return Ok(None);
-    };
-    finish_run_before(child, miss_token, verb, deadline, stderr_rem)
-}
-
-fn finish_run_before(
-    child: std::process::Child,
-    miss_token: Option<String>,
-    verb: &str,
-    deadline: Instant,
-    stderr_rem: &mut usize,
-) -> Result<Option<Vec<u8>>, String> {
-    let output = match flea::child_output::capture_output(
-        child,
-        deadline,
-        [DOCK_STDOUT_MAX, DOCK_STDERR_CAPTURE_MAX],
-    ) {
-        Ok(out) => out,
-        Err(e) if e.kind() == ErrorKind::TimedOut => {
-            return Err(format!("dock: omarchy-dock {verb} timed out"));
-        }
-        Err(e) if e.kind() == ErrorKind::InvalidData => {
-            return Err(format!("dock: omarchy-dock {verb} output exceeded limit"));
-        }
-        Err(e) => {
-            return Err(format!(
-                "dock: omarchy-dock {verb} could not finish: {}",
-                io_message(&e)
-            ));
-        }
-    };
-    if let Some(expected_miss) = miss_token.as_deref()
-        && output.status.code() == Some(127)
-        && output.stderr.is_empty()
-        && output.stdout == expected_miss.as_bytes()
-    {
-        return Ok(None);
-    }
-    super::mime::forward_stderr_bounded(&output.stderr, stderr_rem, &mut std::io::stderr());
-    if !output.status.success() {
-        return Err(format!(
-            "dock: omarchy-dock {verb} could not finish ({})",
-            output.status
-        ));
-    }
-    Ok(Some(output.stdout))
-}
-
 #[cfg(test)]
 #[path = "omarchydock_deferred_b_tests.rs"]
 mod deferred_b_tests;
 #[cfg(test)]
 #[path = "omarchydock_deferred_tests.rs"]
 mod deferred_tests;
+#[cfg(test)]
+#[path = "omarchydock_icon_edge_tests.rs"]
+mod icon_edge_tests;
+#[cfg(test)]
+#[path = "omarchydock_icon_tests.rs"]
+mod icon_tests;
 #[cfg(test)]
 #[path = "omarchydock_run_tests.rs"]
 mod run_tests;

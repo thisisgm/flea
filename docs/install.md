@@ -396,7 +396,16 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
    normalized pin list until readback confirms it; if that swap fails, writes only a partial list,
    or times out without landing the exact swap, Flea preserves any prior undo record,
    `flea --default off` restores and executes only that prior saved undo (if one existed), and an
-   untouched personal `com.thisisgm.flea` pin is left in place.
+   untouched personal `com.thisisgm.flea` pin is left in place. When Flea replaces a default file
+   manager pin (or reconciles an existing `default-dock.txt` record with Flea already pinned), it
+   also applies a reversible user-level icon override in
+   `~/.local/share/applications/com.thisisgm.flea.desktop` using the replaced file manager's icon
+   (`folio` or `org.gnome.Nautilus`) so the dock keeps Omarchy's default folder icon while
+   `X-Omarchy-Titlebar-Icon=com.thisisgm.flea-logo` stays untouched for Flea's floating titlebar.
+   For system packages it writes a marked override copy; for standalone `install.sh` installs it
+   updates `Icon=` in place with a marker comment and preserves that override across standalone
+   updates. A user-customized `.desktop` file is left untouched, and non-Omarchy systems or
+   personal Flea pins without a replaced default file manager keep `Icon=com.thisisgm.flea`.
 
 6. **Omarchy themeable icons.** For each built-in set present under `$OMARCHY_PATH/icons/`
    (`papercraft` and `arcade`), Flea installs `com.thisisgm.flea.svg.tpl` (dock and launcher) and
@@ -502,6 +511,9 @@ those pins back.
 If Flea swapped a dock pin, undo restores the recorded app in Flea's current slot and removes
 the record. If you already pinned that app elsewhere, undo removes Flea and keeps the app where
 you put it. If you already unpinned Flea, undo clears the record and keeps your current dock.
+Undo also removes Flea's marked `~/.local/share/applications/com.thisisgm.flea.desktop` icon
+override (or restores `Icon=com.thisisgm.flea` in place for standalone installs), even if Flea
+was already unpinned manually.
 
 If Flea installed Omarchy icon templates, undo removes only the templates whose contents still match
 the SHA-256 hashes recorded in `$XDG_STATE_HOME/flea/default-icons.txt`, prunes empty overlay
@@ -539,8 +551,10 @@ the next section:
   `omarchy-restart-app udiskie --automount --no-notify --no-tray`, or run `flea --default off` or
   `flea --udiskie off` while the binary is still there.
 
-- The dock pin and `$XDG_STATE_HOME/flea/default-dock.txt`, if Flea swapped a pin. Run
-  `flea --default off` before removing the package to restore the previous app.
+- The dock pin, `$XDG_STATE_HOME/flea/default-dock.txt`, and any Flea-written
+  `~/.local/share/applications/com.thisisgm.flea.desktop` icon override, if Flea swapped a pin.
+  Run `flea --default off` before removing the package to restore the previous app and icon (or
+  delete the marked override file by hand).
 
 - The Omarchy icon templates under `~/.config/omarchy/icons/` and
   `$XDG_STATE_HOME/flea/default-icons.txt`. The first launch on Omarchy 4.6 installs them even if you

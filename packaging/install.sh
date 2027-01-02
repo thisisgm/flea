@@ -213,30 +213,198 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
+import unicodedata
 
 mode, parent, data_dir, source, bin_dir, current = sys.argv[1:]
 parent, manifest = Path(parent), Path(data_dir) / "desktop-files.json"
-owned = {}
-if manifest.is_file() and not manifest.is_symlink():
+
+DESKTOP_REL = "applications/com.thisisgm.flea.desktop"
+DEFAULT_MARK = "# Written by `flea --default`; `flea --default off` removes it."
+ICON_MARK = "# Icon set by `flea --default`; `flea --default off` restores it."
+DEFAULT_ICON = "com.thisisgm.flea"
+ICON_NAME_MAX = 256
+DESKTOP_BASE_MAX = 65536
+DESKTOP_MARKED_MAX = DESKTOP_BASE_MAX + 512
+MANIFEST_MAX = 256 * 1024
+OWNED_FILE_MAX = 1024 * 1024
+SERVICE_MAX = 64 * 1024
+
+def file_identity(st):
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+def read_regular_snapshot(path, limit):
     try:
-        owned = json.loads(manifest.read_text(encoding="utf-8"))
-    except ValueError:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
+            return None
+        ident = file_identity(st)
+        chunks = []
+        total = 0
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            while total <= limit:
+                chunk = handle.read(min(65536, limit - total + 1))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+        if total > limit:
+            return None
+        data = b"".join(chunks)
+        if len(data) != st.st_size:
+            return None
+        return (data, ident)
+    except OSError:
+        return None
+    finally:
+        if fd != -1:
+            os.close(fd)
+
+def read_regular_bounded(path, limit):
+    snap = read_regular_snapshot(path, limit)
+    return snap[0] if snap is not None else None
+
+def matches_identity(path, ident):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and file_identity(st) == ident
+
+def matches_snapshot(path, ident, expected_raw, limit):
+    snap = read_regular_snapshot(path, limit)
+    if snap is None:
+        return False
+    current_raw, current_ident = snap
+    return (
+        current_ident == ident
+        and current_raw == expected_raw
+        and matches_identity(path, ident)
+    )
+
+def split_lines_lf(text):
+    if not text:
+        return []
+    parts = text.split("\n")
+    if text.endswith("\n"):
+        return [part + "\n" for part in parts[:-1]]
+    return [part + "\n" for part in parts[:-1]] + [parts[-1]]
+
+def split_line_ending(line):
+    if line.endswith("\r\n"):
+        return line[:-2], "\r\n"
+    if line.endswith("\n"):
+        return line[:-1], "\n"
+    return line, ""
+
+def section_header(raw):
+    trimmed = raw.strip(" \t")
+    return trimmed[1:-1] if trimmed.startswith("[") and trimmed.endswith("]") else None
+
+owned = {}
+raw_manifest = read_regular_bounded(manifest, MANIFEST_MAX)
+if raw_manifest is not None:
+    try:
+        owned = json.loads(raw_manifest.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
         pass
 owned = owned if isinstance(owned, dict) else {}
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
-# A file is the installer's only while it still holds exactly what the installer wrote.
-def ours(name):
-    if name not in owned:
+def valid_icon(value):
+    if not value or len(value.encode("utf-8")) > ICON_NAME_MAX:
         return False
-    target = parent / name
-    return not target.is_symlink() and target.is_file() and owned.get(name) == digest(target.read_bytes())
+    return not any(
+        unicodedata.category(c) == "Cc" or c in ("\u2028", "\u2029")
+        for c in value
+    )
 
-def atomic_write(target, data, mode_bits=None):
+def strip_icon_override(data):
+    if len(data) > DESKTOP_MARKED_MAX:
+        return None
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    lines = split_lines_lf(text)
+    out, section, found, idx = [], "", None, 0
+    while idx < len(lines):
+        raw, _ = split_line_ending(lines[idx])
+        header = section_header(raw)
+        if header is not None:
+            section = header
+        if raw == ICON_MARK:
+            if section != "Desktop Entry" or found is not None or idx + 1 >= len(lines):
+                return None
+            next_raw, next_end = split_line_ending(lines[idx + 1])
+            if not next_raw.startswith("Icon="):
+                return None
+            icon = next_raw[len("Icon="):]
+            if not valid_icon(icon):
+                return None
+            out.append(f"Icon={DEFAULT_ICON}{next_end}")
+            found = icon
+            idx += 2
+        else:
+            out.append(lines[idx])
+            idx += 1
+    if found is None:
+        return None
+    restored = "".join(out).encode("utf-8")
+    return (restored, found) if len(restored) <= DESKTOP_BASE_MAX else None
+
+def apply_icon_override(data, icon):
+    if not valid_icon(icon) or len(data) > DESKTOP_BASE_MAX:
+        return None
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    out, section, replaced = [], "", False
+    for line in split_lines_lf(text):
+        raw, end = split_line_ending(line)
+        header = section_header(raw)
+        if header is not None:
+            section = header
+        if not replaced and section == "Desktop Entry" and raw == f"Icon={DEFAULT_ICON}":
+            out.append(f"{ICON_MARK}{end or chr(10)}Icon={icon}{end}")
+            replaced = True
+        else:
+            out.append(line)
+    if not replaced:
+        return None
+    marked = "".join(out).encode("utf-8")
+    return marked if len(marked) <= DESKTOP_MARKED_MAX else None
+
+# A file is the installer's while it matches the recorded digest (or with Flea's inline dock icon override stripped).
+def inspect_owned(name):
+    target = parent / name
+    expected = owned.get(name)
+    limit = DESKTOP_MARKED_MAX if name == DESKTOP_REL else OWNED_FILE_MAX
+    snap = read_regular_snapshot(target, limit)
+    if snap is None:
+        return (False, None, None, None)
+    raw, ident = snap
+    if not isinstance(expected, str):
+        return (False, ident, raw, None)
+    if expected == digest(raw):
+        return (True, ident, raw, None)
+    if name == DESKTOP_REL:
+        stripped = strip_icon_override(raw)
+        if stripped is not None and expected == digest(stripped[0]):
+            return (True, ident, raw, stripped)
+    return (False, ident, raw, None)
+
+def atomic_write(target, data, mode_bits=None, expected_snapshot=None, require_absent=False):
     # Random O_EXCL temp file in the destination folder so a planted symlink is never followed.
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
     try:
@@ -244,13 +412,32 @@ def atomic_write(target, data, mode_bits=None):
             handle.write(data)
         if mode_bits is not None:
             os.chmod(tmp, mode_bits)
+        if expected_snapshot is not None:
+            ident, expected_raw, limit = expected_snapshot
+            if not matches_snapshot(target, ident, expected_raw, limit):
+                os.unlink(tmp)
+                return False
+        elif require_absent:
+            if os.path.lexists(target):
+                os.unlink(tmp)
+                return False
         os.replace(tmp, target)
+        return True
     except BaseException:
         try:
             os.unlink(tmp)
         except OSError:
             pass
         raise
+
+def unlink_if_unchanged(target, ident, expected_raw, limit):
+    if not matches_snapshot(target, ident, expected_raw, limit):
+        return False
+    try:
+        os.unlink(target)
+        return True
+    except FileNotFoundError:
+        return False
 
 def save():
     atomic_write(manifest, (json.dumps(owned, sort_keys=True) + "\n").encode("utf-8"))
@@ -284,11 +471,11 @@ for name, folder in places.items() if mode == "install" else ():
         continue
     lines = []
     skipped = False
-    for line in packaged.read_text(encoding="utf-8").splitlines(keepends=True):
+    for line in split_lines_lf(packaged.read_text(encoding="utf-8")):
         if line.startswith("Exec=flea ") and name.endswith(".desktop") and launcher:
             line = line.replace("Exec=flea ", f"Exec={launcher} ", 1)
         elif line.startswith("Exec=") and name.endswith(".service"):
-            value = line[len("Exec="):].rstrip("\r\n")
+            value = split_line_ending(line[len("Exec="):])[0]
             base = value.rsplit("/", 1)[-1]
             if (not value.startswith("/") or base in ("", ".", "..")
                     or any(c.isspace() or ord(c) < ASCII_PRINTABLE_MIN or ord(c) == ASCII_DEL for c in value)):
@@ -310,43 +497,145 @@ for name, folder in places.items() if mode == "install" else ():
     wanted[f"{folder}/{name}"] = "".join(lines).encode("utf-8")
 if "dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service" not in wanted:
     wanted.pop("xdg-desktop-portal/portals/flea.portal", None)
+parent_desktop_state = None
 for name in sorted(set(owned) - set(wanted)):
     target = parent / name
-    if ours(name):
-        target.unlink()
-    elif target.exists() or target.is_symlink():
+    limit = DESKTOP_MARKED_MAX if name == DESKTOP_REL else OWNED_FILE_MAX
+    is_ours, ident, raw, _ = inspect_owned(name)
+    if is_ours:
+        if unlink_if_unchanged(target, ident, raw, limit):
+            if name == DESKTOP_REL:
+                parent_desktop_state = "removed"
+        elif os.path.lexists(target):
+            print(f"flea installer: left {target} in place, changed concurrently", file=sys.stderr)
+            if name == DESKTOP_REL:
+                parent_desktop_state = "skip"
+        elif name == DESKTOP_REL:
+            parent_desktop_state = "removed"
+    elif os.path.lexists(target):
         print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
+        if name == DESKTOP_REL:
+            parent_desktop_state = (raw, ident) if ident is not None else "skip"
+    elif name == DESKTOP_REL:
+        parent_desktop_state = "removed"
     owned.pop(name)
     save()
 for name, data in wanted.items():
     target = parent / name
-    if (target.exists() or target.is_symlink()) and not ours(name):
+    limit = DESKTOP_MARKED_MAX if name == DESKTOP_REL else OWNED_FILE_MAX
+    if name == DESKTOP_REL and len(data) > DESKTOP_BASE_MAX:
+        print(
+            f"flea installer: skipped {target}, rewritten desktop entry exceeds {DESKTOP_BASE_MAX} bytes",
+            file=sys.stderr,
+        )
+        continue
+    is_ours, ident, raw, desktop_stripped = inspect_owned(name)
+    if os.path.lexists(target) and not is_ours:
         print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
         continue
+    on_disk = data
+    if name == DESKTOP_REL and is_ours and desktop_stripped is not None:
+        marked = apply_icon_override(data, desktop_stripped[1])
+        if marked is None or len(marked) > DESKTOP_MARKED_MAX:
+            print(
+                f"flea installer: left {target} in place, could not preserve dock icon override",
+                file=sys.stderr,
+            )
+            continue
+        on_disk = marked
     target.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(target, data, 0o644)
+    if not atomic_write(
+        target,
+        on_disk,
+        0o644,
+        expected_snapshot=(ident, raw, limit) if is_ours else None,
+        require_absent=not is_ours,
+    ):
+        print(f"flea installer: left {target} in place, changed concurrently", file=sys.stderr)
+        continue
     owned[name] = digest(data)
     save()
-# A flea --default FileManager1 override that points into this install would dangle after uninstall.
+# A flea --default FileManager1 or desktop icon override that points into this install would dangle after uninstall.
 if mode == "remove":
-    user_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share"))
-    mark = "# Written by `flea --default`; `flea --default off` removes it."
+    user_data = Path(os.path.realpath(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share")))
+    launcher_path = Path(bin_dir) / "flea"
+    launcher_ours = False
+    if launcher_path.is_symlink():
+        try:
+            raw_link = os.readlink(launcher_path)
+            resolved_link = os.path.normpath(
+                raw_link if os.path.isabs(raw_link) else os.path.join(launcher_path.parent, raw_link)
+            )
+            launcher_ours = (
+                resolved_link == f"{current}/bin/flea"
+                or resolved_link.startswith(f"{data_dir}/versions/")
+            )
+        except OSError:
+            launcher_ours = False
+
+    def desktop_exec_program(lines):
+        section = ""
+        for entry_line in lines:
+            raw, _ = split_line_ending(entry_line)
+            header = section_header(raw)
+            if header is not None:
+                section = header
+                continue
+            if section == "Desktop Entry" and raw.startswith("Exec="):
+                rest = raw[len("Exec="):].strip(" \t")
+                if rest.startswith('"'):
+                    end = rest.find('"', 1)
+                    return rest[1:end] if end != -1 else ""
+                return rest.split(None, 1)[0] if rest else ""
+        return ""
+
     for root in dict.fromkeys((parent, user_data)):
         service = root / "dbus-1/services" / "org.freedesktop.FileManager1.service"
-        if not service.is_file() or service.is_symlink():
-            continue
-        text = service.read_text(encoding="utf-8", errors="replace")
-        line = next((l for l in text.splitlines() if l.startswith("Exec=")), "")
-        target = line[len("Exec="):]
-        if len(target) >= 2 and target.startswith('"') and target.endswith('"'):
-            target = target[1:-1]
-        if mark in text.splitlines() and target.startswith(f"{current}/"):
-            service.unlink()
-            for folder in (service.parent, service.parent.parent):
-                try:
-                    folder.rmdir()
-                except OSError:
-                    break
+        service_snap = read_regular_snapshot(service, SERVICE_MAX)
+        if service_snap is not None:
+            raw_service, service_ident = service_snap
+            text = raw_service.decode("utf-8", errors="replace")
+            svc_lines = [split_line_ending(l)[0] for l in split_lines_lf(text)]
+            line = next((l for l in svc_lines if l.startswith("Exec=")), "")
+            target = line[len("Exec="):]
+            if len(target) >= 2 and target.startswith('"') and target.endswith('"'):
+                target = target[1:-1]
+            if DEFAULT_MARK in svc_lines and target.startswith(f"{current}/"):
+                if unlink_if_unchanged(service, service_ident, raw_service, SERVICE_MAX):
+                    for folder in (service.parent, service.parent.parent):
+                        try:
+                            folder.rmdir()
+                        except OSError:
+                            break
+        desktop = root / DESKTOP_REL
+        if root == parent and parent_desktop_state in ("removed", "skip"):
+            desktop_snap = None
+        elif root == parent and isinstance(parent_desktop_state, tuple):
+            desktop_snap = (
+                parent_desktop_state
+                if matches_snapshot(desktop, parent_desktop_state[1], parent_desktop_state[0], DESKTOP_MARKED_MAX)
+                else read_regular_snapshot(desktop, DESKTOP_MARKED_MAX)
+            )
+        else:
+            desktop_snap = read_regular_snapshot(desktop, DESKTOP_MARKED_MAX)
+        if desktop_snap is not None:
+            raw_desktop, desk_ident = desktop_snap
+            try:
+                text = raw_desktop.decode("utf-8")
+            except UnicodeDecodeError:
+                text = ""
+            desk_lines = split_lines_lf(text)
+            first = split_line_ending(desk_lines[0])[0] if desk_lines else ""
+            prog = desktop_exec_program(desk_lines)
+            points_here = prog.startswith(f"{current}/") or (
+                launcher_ours and prog == f"{bin_dir}/flea"
+            )
+            if first == DEFAULT_MARK and points_here:
+                if unlink_if_unchanged(desktop, desk_ident, raw_desktop, DESKTOP_MARKED_MAX):
+                    try:
+                        desktop.parent.rmdir()
+                    except OSError:
+                        pass
 if not owned:
     manifest.unlink(missing_ok=True)
 PY

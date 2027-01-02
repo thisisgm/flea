@@ -99,6 +99,7 @@ release() {
 # A fresh user first: no portal configuration at all, and an explicit multi-handler user list that must survive claim -> repeat -> off -> repeat off.
 [ ! -e "$(dirname "$portals")" ] || fail "the fresh user already has $(dirname "$portals")"
 claim "fresh user"
+[ ! -e "$home/.local/share/applications/$entry" ] || fail "non-Omarchy claim wrote a desktop icon override"
 as_user flea --default || fail "repeat flea --default exited $? (fresh user)"
 release "fresh user"
 as_user flea --default off || fail "repeat flea --default off exited $? (fresh user)"
@@ -165,7 +166,12 @@ dock_record=$home/.local/state/flea/default-dock.txt
 printf '%s\n' "$dock_pins" | write_user "$home/dock-pins"
 claim "Omarchy 4.6 Folio"
 ! grep -q 'folio.desktop' "$mimeapps" || fail "claim pinned system fallback folio.desktop into user $mimeapps"
+desktop_override=$home/.local/share/applications/$entry
+[ -f "$desktop_override" ] || fail "claim did not write the Omarchy 4.6 dock desktop icon override"
+grep -qxF 'Icon=folio' "$desktop_override" || fail "claim did not set Icon=folio in $desktop_override"
+grep -qxF 'X-Omarchy-Titlebar-Icon=com.thisisgm.flea-logo' "$desktop_override" || fail "claim did not preserve X-Omarchy-Titlebar-Icon in $desktop_override"
 as_user flea --default || fail "repeat flea --default exited $? (Omarchy 4.6 Folio)"
+grep -qxF 'Icon=folio' "$desktop_override" || fail "repeat claim lost Icon=folio in $desktop_override"
 [ "$(as_user omarchy-dock pinned)" = "${dock_pins/#folio/com.thisisgm.flea}" ] || fail "claim did not replace the Omarchy 4.6 dock pin in place"
 [ "$(tail -n 1 "$dock_record")" = folio ] || fail "claim did not record the replaced dock pin"
 [ -f "$home/.config/omarchy/icons/papercraft/com.thisisgm.flea.svg.tpl" ] || fail "claim did not install papercraft icon template"
@@ -179,6 +185,7 @@ cmp -s "$route_probe" "$portals" || fail "claim did not preserve the other Omarc
 release "Omarchy 4.6 Folio"
 [ "$(as_user omarchy-dock pinned)" = "$dock_pins" ] || fail "off did not restore the Omarchy 4.6 dock pins in order"
 [ ! -e "$dock_record" ] || fail "off left the Omarchy 4.6 dock pin record"
+[ ! -e "$desktop_override" ] || fail "off left the Omarchy 4.6 dock desktop icon override"
 [ ! -e "$home/.config/omarchy/icons" ] || fail "off left Flea's Omarchy 4.6 icon overlay templates"
 [ ! -e "$icon_record" ] || fail "off left the Omarchy 4.6 icon undo record"
 as_user flea --icons sync >/dev/null || fail "flea --icons sync failed after off"
