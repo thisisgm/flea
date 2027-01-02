@@ -51,8 +51,8 @@ pub struct Line<'a> {
     pub summary: Vec<String>,
     /// A wrapping hint's units as the pane places them, packed at the measured width.
     pub units: Vec<String>,
-    /// Available heading width when a narrow group title wraps onto multiple lines.
-    pub heading_room: Option<f32>,
+    /// Shared layout decision for a `Kind::Group` heading (paint and scroll geometry).
+    pub group_layout: Option<super::view_head::GroupHeadingLayout>,
     /// Precomputed hidden-device layout from the group-level distinctness and reflow pass.
     pub hidden: Option<hidden_device::HiddenDeviceLayout>,
 }
@@ -81,7 +81,7 @@ impl<'a> Line<'a> {
             label_elided: None,
             summary: Vec::new(),
             units: Vec::new(),
-            heading_room: None,
+            group_layout: None,
             hidden: None,
         }
     }
@@ -253,9 +253,7 @@ impl Rows<'_> {
             .h(px(height));
         let selected = line.lifted && !greyed;
         if row.kind == Kind::Group {
-            return self
-                .group(base, line, at == 0, selected, cx)
-                .into_any_element();
+            return self.group(base, line, at, selected, cx).into_any_element();
         }
         let base = self.row_selection(base, line, selected);
         let base = self.pointer(base, line, cx);
@@ -299,20 +297,33 @@ impl Rows<'_> {
         &self,
         base: gpui::Stateful<Div>,
         line: &Line<'_>,
-        first: bool,
+        at: usize,
         selected: bool,
         cx: &mut Context<SettingsView>,
     ) -> gpui::Stateful<Div> {
-        let row = line.row;
-        let ink = self.ink;
+        let (first, row, ink) = (at == 0, line.row, self.ink);
         let catalog = &self.view.panel.catalog;
         let run = line.run.map(|run| (run.start, run.length));
+        let group_line = px(self.s().line(g::GROUP_LINE));
         let mut end = div().flex().items_center().gap(self.px(GAP));
         if let Some(section) = &line.section {
-            end = end.child(SharedString::from(section.clone()));
+            let label = div()
+                .id(("settings-group-section", at))
+                .relative()
+                .min_w_0()
+                .max_w_full()
+                .line_height(group_line)
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(SharedString::from(section.clone()));
+            #[cfg(test)]
+            let label = self.view.probe.attach(label, format!("group-section:{at}"));
+            end = end.min_w_0().max_w_full().child(label);
         } else if let Some(state) = line.checkbox_state() {
             let spacing = self.view.heading_spacing();
             end = end
+                .line_height(group_line)
                 .child(washed(
                     &row.value.resolve(catalog),
                     None,
@@ -322,46 +333,47 @@ impl Rows<'_> {
                 ))
                 .child(check(state, ink, self.corner(), self.s()));
         } else if !row.action.is_empty() {
-            let colors = ink.controls;
-            let label_ink =
-                |fill| crate::palette::on_ground(colors.bright, crate::palette::color(fill), 7.05);
-            let [rest, hover, ..] = colors.secondary;
-            end = end.child(
-                crate::controls::button_plate(
-                    div().id("settings-group-action").bg(rest),
-                    self.corner(),
-                    label_ink(rest),
-                    (hover, label_ink(hover)),
-                )
-                .flex()
-                .items_center()
-                .gap(self.px(8.))
-                .h(px(self.s().segment_pill()))
-                .px(self.px(9.))
-                .child(super::marks::inherited_mark("plus", self.s().of(12.)))
-                .child(SharedString::from(row.value.resolve(catalog))),
+            let plate = self.view.group_action_plate(
+                row,
+                ink,
+                self.corner(),
+                selected,
+                line.index.is_some(),
             );
+            end = end.min_w_0().max_w_full().child(plate);
         }
         let top = self.px(if first { 16. } else { 19. });
         let bottom = px(self.s().line(g::GROUP_BOTTOM));
-        let title = match line.heading_room {
+        let layout = line.group_layout;
+        let title = match layout.and_then(|l| l.wrap_room) {
             Some(room) => self
                 .view
                 .heading_wrapped(&self.text(row), run, line.lifted, ink, room),
             None => self.view.heading(&self.text(row), run, line.lifted, ink),
         };
+        #[cfg(test)]
+        let title = self
+            .view
+            .probe
+            .attach(title.relative(), format!("group-title:{at}"));
+        let stacked = layout.is_some_and(super::view_head::GroupHeadingLayout::stacked);
         let band = div()
             .id("settings-group-band")
             .flex()
-            .items_center()
+            .when(stacked, |b| {
+                b.flex_col().items_start().gap(self.px(g::GROUP_ACTION_GAP))
+            })
+            .when(!stacked, |b| b.items_center())
             .px(self.px(PAD_X))
             .py(bottom)
-            .line_height(px(self.s().line(g::GROUP_LINE)))
             .text_size(self.view.typeface.caption)
             .text_color(ink.muted)
-            .child(title.font_weight(FontWeight::BOLD))
-            .child(div().flex_1())
-            .child(end.flex_none());
+            .child(title.line_height(group_line).font_weight(FontWeight::BOLD));
+        let band = if stacked {
+            band.child(div().w_full().min_w_0().flex().justify_end().child(end))
+        } else {
+            band.child(div().flex_1()).child(end.flex_none())
+        };
         let band = self.row_selection(band, line, selected);
         base.flex()
             .flex_col()

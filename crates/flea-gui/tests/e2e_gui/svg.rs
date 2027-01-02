@@ -17,6 +17,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "svg_font_worker.rs"]
+mod font_worker;
 #[path = "svg_io.rs"]
 mod io;
 #[path = "svg_raster.rs"]

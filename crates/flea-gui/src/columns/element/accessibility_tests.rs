@@ -155,3 +155,55 @@ fn columns_accessibility_refuses_a_saved_peek_click_after_rows_change() {
         assert_eq!(pane(shell).pane.place(), "/rows/d01/after");
     });
 }
+
+#[gpui::test]
+fn columns_accessibility_exposes_localized_emblem_descriptions(cx: &mut gpui::TestAppContext) {
+    use crate::window::dispatch::test_shell::{land, open_root_with};
+    use flea::protocol::RowFacts;
+    use flea::ui_logic_plugin_settings::emblems::Emblem;
+    use gpui::accesskit::Role as AkRole;
+
+    let (shell, mut cx) = open_root_with(cx, r#""view":"columns","keys":"default""#, None);
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![
+            RowFacts {
+                name: "plain.txt".into(),
+                ..RowFacts::default()
+            },
+            RowFacts {
+                name: "synced.txt".into(),
+                emblems: [Some(Emblem::Synced), None],
+                ..RowFacts::default()
+            },
+            RowFacts {
+                name: "pair.txt".into(),
+                emblems: [Some(Emblem::Syncing), Some(Emblem::Shared)],
+                ..RowFacts::default()
+            },
+        ],
+        1,
+    );
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx);
+        let update = window.last_a11y_update().expect("columns a11y update");
+        let desc = |label: &str| {
+            update
+                .tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == AkRole::ListItem && node.label() == Some(label))
+                .unwrap_or_else(|| panic!("missing columns ListItem {label:?}"))
+                .1
+                .description()
+                .map(str::to_owned)
+        };
+        assert_eq!(desc("plain.txt"), None);
+        assert_eq!(desc("synced.txt").as_deref(), Some("Synced"));
+        assert_eq!(desc("pair.txt").as_deref(), Some("Syncing, Shared"));
+    });
+}

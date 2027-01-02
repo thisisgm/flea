@@ -1,7 +1,7 @@
 //! Only actual editable hosts participate in platform text input.
 use super::input::{input_handler, type_key, Editor, Field, Host, KeyUse};
 use super::{
-    geometry::{self as g, Scale},
+    geometry::Scale,
     marks::{inherited_mark, mark},
     seams::{Ink, Request},
 };
@@ -124,9 +124,15 @@ impl SettingsView {
             match key {
                 "escape" => view.panel.cancel_tag_edit(),
                 "enter" | "return" | "kp_enter" => {
+                    if view.panel.reveal_if_hidden() {
+                        return;
+                    }
                     view.panel.commit_tag_edit();
                 }
                 "tab" | "backtab" | "up" | "down" => {
+                    if view.panel.reveal_if_hidden() {
+                        return;
+                    }
                     view.panel.leave_tag_edit();
                     view.panel.key(key, "", event.keystroke.modifiers.shift);
                 }
@@ -217,8 +223,8 @@ impl SettingsView {
             .h(px(s.search_height()))
             .flex()
             .items_center()
-            .gap(px(s.of(8.)))
-            .pl(px(s.of(g::GAP)))
+            .gap(px(s.of(5.)))
+            .pl(px(s.of(7.)))
             .pr(px(s.of(3.)))
             .py(px(1.))
             .text_size(typeface.body)

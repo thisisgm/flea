@@ -1,11 +1,71 @@
 //! The pane's scroll under the wheel, over a section's rows or a standing search's results.
 use super::{geometry, Kind, Panel, Row};
 
+/// Last measured search-results viewport and row heights so reflow can keep a visible hit on screen.
+#[derive(Default)]
+pub(super) struct ResultsLayout {
+    viewport: f32,
+    heights: Vec<f32>,
+    hit_visible: bool,
+}
+
+#[derive(Clone, Copy)]
+struct HitBands {
+    reveal_top: f32,
+    reveal_bottom: f32,
+    row_top: f32,
+    row_bottom: f32,
+}
+
+fn hit_bands(
+    heights: &[f32],
+    hit: Option<(usize, usize)>,
+    viewport: f32,
+    scale: geometry::Scale,
+) -> Option<HitBands> {
+    let (from, at) = hit.filter(|(from, at)| from <= at && *at < heights.len())?;
+    let heading_top: f32 = heights[..from].iter().sum();
+    let row_top: f32 = heights[..at].iter().sum();
+    let row_h = heights[at].max(0.);
+    let row_bottom = row_top + row_h;
+    let fade = if at + 1 < heights.len() {
+        scale.of(geometry::FADE)
+    } else {
+        0.
+    };
+    let (reveal_top, reveal_bottom) = if from < at && row_bottom - heading_top <= viewport {
+        (heading_top, (row_bottom + fade).min(heading_top + viewport))
+    } else {
+        let room = (viewport - row_h).max(0.);
+        (row_top, row_bottom + fade.min(room))
+    };
+    Some(HitBands {
+        reveal_top,
+        reveal_bottom,
+        row_top,
+        row_bottom,
+    })
+}
+
 impl Panel {
+    pub(in crate::g2::settings_pages) fn laid_out_with_groups(
+        &mut self,
+        pane: (f32, f32),
+        lines: Vec<usize>,
+        group_layouts: Vec<geometry::GroupLayoutKind>,
+    ) {
+        if pane != self.pane || lines != self.lines || group_layouts != self.group_layouts {
+            self.pane = pane;
+            self.lines = lines;
+            self.group_layouts = group_layouts;
+            self.reveal();
+        }
+    }
+
     /// Each row's height: shaped hint and colliding label lines once drawn, a monospace estimate before.
     pub fn heights(&self) -> Vec<f32> {
         let mut out = if self.lines.len() == self.rows.len() {
-            geometry::heights(&self.rows, &self.lines, self.scale)
+            geometry::heights_with_groups(&self.rows, &self.lines, &self.group_layouts, self.scale)
         } else {
             let lines: Vec<usize> = self
                 .rows
@@ -101,24 +161,49 @@ impl Panel {
         }
     }
 
+    pub(super) fn reset_results_layout(&mut self) {
+        self.results_scroll = 0.;
+        self.results_layout = ResultsLayout::default();
+    }
+
     /// The drawn results' heights and the lines the highlighted one shows on; returns the scroll they are drawn at.
     pub fn results_laid_out(&mut self, heights: &[f32], hit: Option<(usize, usize)>) -> f32 {
         self.results_height = heights.iter().sum();
         let viewport = self.pane.1;
-        if std::mem::take(&mut self.hit_moved)
-            && let Some((from, at)) = hit.filter(|(from, at)| from <= at && *at < heights.len())
-        {
-            let top: f32 = heights[..from].iter().sum();
-            let bottom = heights[..=at].iter().sum::<f32>() + geometry::FADE;
-            if top < self.results_scroll {
-                self.results_scroll = top;
-            } else if bottom > self.results_scroll + viewport {
-                self.results_scroll = bottom - viewport;
+        let max_scroll = (self.results_height - viewport).max(0.);
+        let first_layout =
+            self.results_layout.heights.is_empty() || self.results_layout.viewport <= 0.;
+        let geometry_changed = !first_layout
+            && ((viewport - self.results_layout.viewport).abs() > 0.5
+                || self.results_layout.heights.len() != heights.len()
+                || self
+                    .results_layout
+                    .heights
+                    .iter()
+                    .zip(heights)
+                    .any(|(a, b)| (a - b).abs() > 0.5));
+        let should_reveal = std::mem::take(&mut self.hit_moved)
+            || first_layout
+            || (geometry_changed && self.results_layout.hit_visible);
+        let bands = (viewport > 0.)
+            .then(|| hit_bands(heights, hit, viewport, self.scale))
+            .flatten();
+        if should_reveal && let Some(bands) = bands {
+            if bands.reveal_top < self.results_scroll {
+                self.results_scroll = bands.reveal_top;
+            } else if bands.reveal_bottom > self.results_scroll + viewport {
+                self.results_scroll = (bands.reveal_bottom - viewport).min(bands.reveal_top);
             }
         }
-        self.results_scroll = self
-            .results_scroll
-            .clamp(0., (self.results_height - viewport).max(0.));
+        self.results_scroll = self.results_scroll.clamp(0., max_scroll);
+        self.results_layout.viewport = viewport;
+        self.results_layout.heights.clear();
+        self.results_layout.heights.extend_from_slice(heights);
+        self.results_layout.hit_visible = bands.is_some_and(|bands| {
+            let visible_top = bands.row_top.max(self.results_scroll);
+            let visible_bottom = bands.row_bottom.min(self.results_scroll + viewport);
+            (visible_bottom - visible_top) >= (bands.row_bottom - bands.row_top).min(viewport) - 0.5
+        });
         self.results_scroll
     }
 }

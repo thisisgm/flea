@@ -108,7 +108,7 @@ pub struct Listing {
     pending: bool,
     cause: Option<Cause>,
     said: String,
-    held: Rc<Held>,
+    pub(super) held: Rc<Held>,
     cursor: usize,
     pub(super) filter: Option<FilterDef>,
     pub(super) chip: i64,

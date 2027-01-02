@@ -5,12 +5,12 @@ use crate::list::header::HeaderElement;
 use crate::list::{Density, ListState, Typeface};
 use flea::i18n::I18n;
 use gpui::{div, prelude::*, AnyView, Context, IntoElement, Render, Window};
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 pub struct ListingView {
     listing: Listing,
     pub(super) surface: super::surface::Surface,
-    pub(super) i18n: I18n,
+    pub(super) i18n: Arc<I18n>,
     pub(super) state: Rc<RefCell<ListState>>,
     pub(super) scroll_y: f32,
     pub(super) scroll_user: bool,
@@ -120,10 +120,10 @@ impl ListingView {
     pub fn new(i18n: I18n, typeface: Typeface) -> Self {
         let mut state = ListState::new(typeface);
         state.density = Density::Normal;
-        Self {
+        let mut view = Self {
             listing: Listing::default(),
             surface: Default::default(),
-            i18n,
+            i18n: Arc::new(i18n),
             state: Rc::new(RefCell::new(state)),
             scroll_y: 0.,
             scroll_user: false,
@@ -141,7 +141,9 @@ impl ListingView {
             name_tip: Default::default(),
             highlight_today: false,
             midnight: None,
-        }
+        };
+        view.sync_catalog();
+        view
     }
 
     /// The rows a standing name filter draws and its query, whose run each drawn name marks.

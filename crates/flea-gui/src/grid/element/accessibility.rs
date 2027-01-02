@@ -1,15 +1,38 @@
 //! The accessible grid uses the same tile range as the frame painter.
-use super::{paint::bounds_of, GridElement};
+use super::{paint::bounds_of, DropKind, GridElement, GridState};
 use crate::{
     accessibility::{
-        listing::{row_node, ListingRow},
+        listing::{row_node, set_emblem_description, ListingRow},
         set_active_descendant, PaneOwner, Viewport,
     },
     state::Shell,
     window::startup::View,
 };
+use flea::i18n::I18n;
 use gpui::{A11ySubtreeBuilder, Bounds, Context, Pixels, Window};
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
+
+impl GridState {
+    /// Takes a new catalog's drop labels and emblem words; a change drops shaped drop labels once.
+    pub fn set_catalog(&mut self, catalog: &Arc<I18n>) {
+        let identity = Arc::downgrade(catalog);
+        if self.catalog.strong_count() > 0 && self.catalog.ptr_eq(&identity) {
+            return;
+        }
+        self.catalog = identity;
+        self.words = crate::row::format::Words::from_catalog(catalog);
+        let labels =
+            ["grid.drop.move", "grid.drop.copy", "grid.drop.link"].map(|key| catalog.tr(key));
+        if labels != self.labels {
+            self.labels = labels;
+            self.shaped_labels = None;
+        }
+    }
+
+    pub fn label(&self, kind: DropKind) -> &str {
+        &self.labels[kind as usize]
+    }
+}
 
 impl GridElement {
     pub(crate) fn with_accessibility(mut self, owner: PaneOwner, label: String) -> Self {
@@ -42,7 +65,8 @@ impl GridElement {
             let target = ListingRow::new(self.held.listing, tile.listing, tile.view, row);
             let id = builder.synthetic_node_id((self.held.listing, &row.name));
             let current = tile.cursor && self.focus.focused();
-            let node = row_node(&row.name, tile.selected, current, !tile.editing);
+            let mut node = row_node(&row.name, tile.selected, current, !tile.editing);
+            set_emblem_description(&mut node, tile.emblems, &state.words);
             let child = viewport.push(
                 builder,
                 id,
@@ -196,5 +220,58 @@ fn grid_accessibility_click_reveals_a_visible_search_result(cx: &mut gpui::TestA
                 Some("/files/sub/hit.txt")
             );
         });
+    });
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn grid_accessibility_exposes_localized_emblem_descriptions(cx: &mut gpui::TestAppContext) {
+    use crate::window::dispatch::test_shell::{land, open_root_with};
+    use flea::protocol::RowFacts;
+    use flea::ui_logic_plugin_settings::emblems::Emblem;
+    use gpui::accesskit::Role as AkRole;
+
+    let (shell, mut cx) = open_root_with(cx, r#""view":"grid","keys":"default""#, None);
+    land(
+        &shell,
+        &mut cx,
+        "/files",
+        vec![
+            RowFacts {
+                name: "plain.txt".into(),
+                ..RowFacts::default()
+            },
+            RowFacts {
+                name: "synced.txt".into(),
+                emblems: [Some(Emblem::Synced), None],
+                ..RowFacts::default()
+            },
+            RowFacts {
+                name: "pair.txt".into(),
+                emblems: [Some(Emblem::Syncing), Some(Emblem::Shared)],
+                ..RowFacts::default()
+            },
+        ],
+        1,
+    );
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx);
+        let update = window.last_a11y_update().expect("grid a11y update");
+        let desc = |label: &str| {
+            update
+                .tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == AkRole::ListItem && node.label() == Some(label))
+                .unwrap_or_else(|| panic!("missing grid ListItem {label:?}"))
+                .1
+                .description()
+                .map(str::to_owned)
+        };
+        assert_eq!(desc("plain.txt"), None);
+        assert_eq!(desc("synced.txt").as_deref(), Some("Synced"));
+        assert_eq!(desc("pair.txt").as_deref(), Some("Syncing, Shared"));
     });
 }

@@ -2,8 +2,10 @@ use super::{lines::Line, Colour, MAX_BATCH_PIXELS, MIN_PX, ROWS};
 use harfrust::{ShapeOptions, Shaper, ShaperData, UnicodeBuffer};
 use std::io::Write;
 use swash::scale::{outline::Outline, ScaleContext, Scaler};
+#[cfg(test)]
+use swash::tag_from_bytes;
 use swash::zeno::{Mask, Origin, Scratch, Transform};
-use swash::{tag_from_bytes, FontRef, Metrics};
+use swash::{FontRef, Metrics};
 
 #[cfg(test)]
 #[path = "raster_tests.rs"]
@@ -45,7 +47,7 @@ pub(super) struct Painter<'a> {
 impl<'a> Painter<'a> {
     pub(super) fn new(bytes: &'a [u8]) -> Option<Self> {
         let font = FontRef::from_index(bytes, 0)?;
-        let metrics = checked_metrics(font)?;
+        let metrics = flea::font_outline::checked_metrics(font)?;
         let shaping_font = harfrust::FontRef::from_index(bytes, 0).ok()?;
         let shaping_data = ShaperData::new(&shaping_font);
         Some(Self {
@@ -217,21 +219,6 @@ fn smaller(px: u16) -> u16 {
 enum GlyphPixels {
     Mask(Vec<u8>, Colour),
     Rgba(Vec<u8>),
-}
-
-fn checked_metrics(font: FontRef<'_>) -> Option<Metrics> {
-    // Swash negates signed descenders when it loads these tables.
-    for (tag, offset) in [(b"hhea", 6), (b"vhea", 6), (b"OS/2", 70)] {
-        if font
-            .table(tag_from_bytes(tag))
-            .and_then(|table| table.get(offset..offset + 2))
-            == Some(&i16::MIN.to_be_bytes())
-        {
-            return None;
-        }
-    }
-    let metrics = font.metrics(&[]);
-    (metrics.glyph_count > 0 && (16..=16384).contains(&metrics.units_per_em)).then_some(metrics)
 }
 
 fn shape(shaper: &Shaper<'_>, text: &str, px: u16) -> Option<harfrust::GlyphBuffer> {

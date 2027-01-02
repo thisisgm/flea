@@ -185,18 +185,17 @@ impl SettingsView {
         let mut lines = self.lines();
         let searching = self.panel.searching();
         let width = self.panel.pane.0;
+        self.apply_or_layout_hidden_devices(&mut lines, precomputed, width, window);
         for line in &mut lines {
             line.lifted &= window.is_window_active() && !self.choice_menu.opened();
             if line.row.kind != rows::Kind::HiddenDevice {
                 self.layout_line(line, width, window);
             }
         }
-        self.apply_or_layout_hidden_devices(&mut lines, precomputed, width, window);
         let results: Option<Vec<rows::Row>> =
             searching.then(|| lines.iter().map(|line| line.row.clone()).collect());
-        let heights = if let Some(rows) = &results {
-            let measured = self.measure_lines(&lines, width, window);
-            g::heights(rows, &measured, self.panel.scale)
+        let heights = if searching {
+            self.measure_line_heights(&lines, width, window)
         } else {
             self.panel.heights()
         };
@@ -309,21 +308,24 @@ impl Render for SettingsView {
         self.panel.set_scale(s);
         let (window_w, window_h) = (f32::from(viewport.width), f32::from(viewport.height));
         let width = g::pane_size(g::card_size(window_w, window_h, 0., s).0, 0., s).0;
-        let (lines, precomputed) = self.measure_active_rows(width, window);
+        let (lines, group_layouts, precomputed) = self.measure_active_rows(width, window);
         // The card is as tall as View drawn at this width, so a wrapped hint never leaves View scrolling.
         let view = (self.panel.section != "view" || self.panel.searching())
             .then(|| self.panel.section_rows("view"));
-        let (rows, view_lines) = match &view {
-            Some(rows) => (
-                rows,
-                self.measure(rows.iter().map(|row| (row, None)), width, window),
-            ),
-            None => (&self.panel.rows, lines.clone()),
+        let (rows, view_lines, view_groups) = match &view {
+            Some(rows) => {
+                let (v_lines, v_groups, _) =
+                    self.measure_with_groups(rows.iter().map(|row| (row, None)), width, window);
+                (rows, v_lines, v_groups)
+            }
+            None => (&self.panel.rows, lines.clone(), group_layouts.clone()),
         };
-        self.panel.view_height = g::heights(rows, &view_lines, s).iter().sum();
+        self.panel.view_height = g::heights_with_groups(rows, &view_lines, &view_groups, s)
+            .iter()
+            .sum();
         let (card_w, card_h) = g::card_size(window_w, window_h, self.panel.view_height, s);
         let pane = g::pane_size(card_w, card_h, s);
-        self.panel.laid_out(pane, lines);
+        self.panel.laid_out_with_groups(pane, lines, group_layouts);
         let corner = self.panel.facts.corner;
         let left = ((window_w - card_w) / 2.).round();
         let top = ((window_h - card_h) / 2.).round();

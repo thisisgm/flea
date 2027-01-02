@@ -20,6 +20,7 @@ pub mod dxf;
 pub mod error;
 pub mod executable_file;
 pub mod favourites;
+pub mod font_outline;
 #[path = "backend/fsinfo.rs"]
 pub mod fsinfo;
 #[cfg(test)]

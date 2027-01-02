@@ -146,6 +146,7 @@ pub(super) fn washed_wrapped(
     wash: Hsla,
     spacing: f32,
     max_width: f32,
+    rtl: bool,
 ) -> Div {
     let (start, end) = run.map_or((0, 0), |(start, length)| (start, start + length));
     if spacing > 0. && label.chars().all(spaceable) {
@@ -160,13 +161,18 @@ pub(super) fn washed_wrapped(
         }));
     }
     let wrapped = div().w(px(max_width)).whitespace_normal();
-    if run.is_none() {
+    let wrapped = if run.is_none() {
         wrapped.child(SharedString::from(label.to_owned()))
     } else {
         wrapped.child(
             StyledText::new(label.to_owned())
                 .with_highlights([highlight(label, start, end, lifted, wash)]),
         )
+    };
+    if rtl {
+        div().child(crate::locale_geometry::unmirrored(wrapped.text_right()))
+    } else {
+        wrapped
     }
 }
 

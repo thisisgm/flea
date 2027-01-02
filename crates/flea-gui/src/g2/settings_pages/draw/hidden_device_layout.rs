@@ -11,8 +11,11 @@ mod resolve;
 #[path = "hidden_device_spill.rs"]
 mod spill;
 
-pub(in crate::g2::settings_pages) type PrecomputedHiddenLayouts =
-    (f32, HashMap<usize, HiddenDeviceLayout>);
+pub(in crate::g2::settings_pages) struct PrecomputedHiddenLayouts {
+    width: f32,
+    hidden: HashMap<usize, HiddenDeviceLayout>,
+    groups: HashMap<usize, super::super::super::view_head::GroupHeadingLayout>,
+}
 
 /// Placement of the fitted caption within a two-line Hidden Drives row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,21 +131,38 @@ impl SettingsView {
         &self,
         width: f32,
         window: &Window,
-    ) -> (Vec<usize>, Option<PrecomputedHiddenLayouts>) {
+    ) -> (
+        Vec<usize>,
+        Vec<g::GroupLayoutKind>,
+        Option<PrecomputedHiddenLayouts>,
+    ) {
         if self.panel.searching() {
-            return (self.panel.lines.clone(), None);
+            return (
+                self.panel.lines.clone(),
+                self.panel.group_layouts.clone(),
+                None,
+            );
         }
-        let mut lines = self.measure(self.panel.rows.iter().map(|row| (row, None)), width, window);
+        let (mut lines, group_kinds, groups) =
+            self.measure_with_groups(self.panel.rows.iter().map(|row| (row, None)), width, window);
         let hidden = self.hidden_device_layouts_for_rows(&self.panel.rows, width, window);
         for (&idx, layout) in &hidden {
             if let Some(slot) = lines.get_mut(idx) {
                 *slot = if layout.two_line { 2 } else { 1 };
             }
         }
-        (lines, Some((width, hidden)))
+        (
+            lines,
+            group_kinds,
+            Some(PrecomputedHiddenLayouts {
+                width,
+                hidden,
+                groups,
+            }),
+        )
     }
 
-    /// Reuses precomputed hidden-device layouts for Places or computes them once for Settings search.
+    /// Reuses precomputed page heading and hidden-device layouts, or computes hidden layouts once for search.
     pub(in crate::g2::settings_pages) fn apply_or_layout_hidden_devices(
         &self,
         lines: &mut [Line<'_>],
@@ -151,12 +171,15 @@ impl SettingsView {
         window: &Window,
     ) {
         if !self.panel.searching()
-            && let Some((laid_w, mut map)) = precomputed
-            && (laid_w - width).abs() <= 0.5
+            && let Some(mut pre) = precomputed
+            && (pre.width - width).abs() <= 0.5
         {
             for (idx, line) in lines.iter_mut().enumerate() {
-                if let Some(layout) = map.remove(&idx) {
+                if let Some(layout) = pre.hidden.remove(&idx) {
                     line.hidden = Some(layout);
+                }
+                if let Some(layout) = pre.groups.remove(&idx) {
+                    line.group_layout = Some(layout);
                 }
             }
             return;

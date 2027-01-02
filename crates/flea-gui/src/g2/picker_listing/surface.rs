@@ -253,7 +253,8 @@ impl ListingView {
         let mut state = self.state.borrow_mut();
         state.view.picker = Some(self.surface.marks_allowed);
         state.view.picker_directory = directory;
-        state.set_words(crate::row::format::Words::from_catalog(&self.i18n));
+        drop(state);
+        self.sync_catalog();
     }
 
     pub(super) fn surface_element(&mut self) -> gpui::AnyElement {

@@ -8,6 +8,7 @@ use gpui::{px, Font, FontWeight, TextRun, Window};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub(in crate::g2) mod label;
+mod measure;
 
 /// Counts wrapped lines for `text` at `font`/`size` inside `max_w`, returning at least 1.
 pub(in crate::g2) fn wrapped_line_count(
@@ -68,64 +69,13 @@ impl SettingsView {
         }
         line.room = Some(room);
         super::draw::user_keys::measure(line, &self.typeface, &self.panel.catalog, window, width);
-        if line.row.kind == Kind::Group {
-            let lines = self.heading_lines(line.row, line.section.as_deref(), width, window);
-            if lines > 1 {
-                line.heading_room =
-                    Some(self.heading_room(line.row, line.section.as_deref(), width, window));
-            }
+        if line.row.kind == Kind::Group && line.group_layout.is_none() {
+            line.group_layout =
+                Some(self.group_heading_layout(line.row, line.section.as_deref(), width, window));
         }
         if line.row.kind == Kind::Hint && !line.row.elide_right {
             line.units = self.hint_units(line.row, width, window);
         }
-    }
-
-    /// Shapes every hint and colliding label at the pane's width, with each row's bold search run, so heights match the drawn wraps in any language and size.
-    pub(super) fn measure<'r>(
-        &self,
-        rows: impl IntoIterator<Item = (&'r Row, Option<(usize, usize)>)>,
-        width: f32,
-        window: &Window,
-    ) -> Vec<usize> {
-        rows.into_iter()
-            .map(|(row, bold)| {
-                if row.kind == Kind::Group {
-                    return self.heading_lines(row, None, width, window);
-                }
-                if row.kind == Kind::KeyPreview {
-                    use super::draw::user_keys;
-                    let catalog = &self.panel.catalog;
-                    let user = row.id == flea::ui_logic_settings_pages::pages::USER_KEYS;
-                    let keys = user_keys::keys_width(row, user, &self.typeface, catalog, window);
-                    let columns =
-                        user_keys::columns(row, keys, &self.typeface, catalog, width, window);
-                    return row.items.len().div_ceil(columns);
-                }
-                if matches!(
-                    row.kind,
-                    Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
-                ) && !row.elide_right
-                {
-                    let segment = row.kind == Kind::Choice && self.fits(row, width, window);
-                    let room = self.room(row, segment, width, window);
-                    let label = self.label_lines_in(row, bold, room.label, window);
-                    if let Some(extra) = self.stacked_lines(row, room, window) {
-                        return label + extra;
-                    }
-                    return label.max(self.summary_lines(row, width, window));
-                }
-                if row.kind != Kind::Hint || row.elide_right {
-                    return 1;
-                }
-                // Each unit is shaped whole, as the pane places it, and packed into lines.
-                let units = self.hint_units(row, width, window);
-                let widths: Vec<f32> = units
-                    .iter()
-                    .map(|unit| self.unit_width(unit, window))
-                    .collect();
-                super::geometry::hint_line_count(&widths, self.hint_room(row, width))
-            })
-            .collect()
     }
 
     /// Extra wrapped lines for a stacked value or stacked secondary caption, when stacked.

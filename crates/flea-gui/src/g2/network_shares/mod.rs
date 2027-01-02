@@ -41,6 +41,8 @@ mod dialog_tests;
 #[cfg(test)]
 mod extra_tests;
 #[cfg(test)]
+mod eye_tooltip_tests;
+#[cfg(test)]
 mod guest_tests;
 #[cfg(test)]
 mod input_tests;
