@@ -232214,7 +232214,7 @@
     },
     {
       "excerpt": "\"dock: {} could not be read: larger than {DESKTOP_BASE_MAX} bytes\",",
-      "line": 238,
+      "line": 243,
       "literal": "dock: {} could not be read: larger than {DESKTOP_BASE_MAX} bytes",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232223,7 +232223,7 @@
     },
     {
       "excerpt": "\"dock: {} could not be read: not valid UTF-8\",",
-      "line": 244,
+      "line": 249,
       "literal": "dock: {} could not be read: not valid UTF-8",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232232,7 +232232,7 @@
     },
     {
       "excerpt": "format!(\"dock: could not {action} {}: {msg}\", shown_path(path))",
-      "line": 257,
+      "line": 262,
       "literal": "dock: could not {action} {}: {msg}",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232241,7 +232241,7 @@
     },
     {
       "excerpt": "\"dock: packaged {DESKTOP_ID} does not contain Icon={DEFAULT_ICON}\"",
-      "line": 269,
+      "line": 274,
       "literal": "dock: packaged {DESKTOP_ID} does not contain Icon={DEFAULT_ICON}",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232250,7 +232250,7 @@
     },
     {
       "excerpt": "\"dock: {} would exceed {DESKTOP_MARKED_MAX} bytes\",",
-      "line": 274,
+      "line": 279,
       "literal": "dock: {} would exceed {DESKTOP_MARKED_MAX} bytes",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232259,7 +232259,7 @@
     },
     {
       "excerpt": "\"{base}; left {} alone, Flea did not write it\",",
-      "line": 373,
+      "line": 378,
       "literal": "{base}; left {} alone, Flea did not write it",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232268,7 +232268,7 @@
     },
     {
       "excerpt": "(IconRelease::Removed, true) => \"dock: removed desktop icon override\".to_string(),",
-      "line": 382,
+      "line": 387,
       "literal": "dock: removed desktop icon override",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232277,7 +232277,7 @@
     },
     {
       "excerpt": "(IconRelease::Restored, true) => \"dock: restored desktop icon\".to_string(),",
-      "line": 383,
+      "line": 388,
       "literal": "dock: restored desktop icon",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232286,7 +232286,7 @@
     },
     {
       "excerpt": "(IconRelease::Removed, false) => format!(\"{base}; removed desktop icon override\"),",
-      "line": 384,
+      "line": 389,
       "literal": "{base}; removed desktop icon override",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232295,7 +232295,7 @@
     },
     {
       "excerpt": "(IconRelease::Restored, false) => format!(\"{base}; restored desktop icon\"),",
-      "line": 385,
+      "line": 390,
       "literal": "{base}; restored desktop icon",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -321617,7 +321617,7 @@
     "src/mount_table_watch.rs": "63dc08dc5550aac039002465ac91bcb5610e88531bb25d0bcce3133214c72068",
     "src/oflags.rs": "4cd11587f4151bc2b4b37c6839bfe52c6aab190d83c7736dd7fd2bf4fe735ca0",
     "src/omarchydock.rs": "edf5b62b2d556c4bf70bd2a78a2016499477dafb5dc7c9c5e31d1237c925336e",
-    "src/omarchydock_icon.rs": "2b97d64048ed7604c5ab14efda1a6c17ee79c0ac31a26881533eef965fa75c2e",
+    "src/omarchydock_icon.rs": "3b7289399eb8289f623264ff0f174c59e6a887e179f6fa502a6e2e41f5fc6955",
     "src/omarchydock_icon_fmt.rs": "c727832bee8cb82000e65077295c48ef83a6a24f87ac2be2f10b1b1f5bab677e",
     "src/omarchydock_probe.rs": "2ff590818c2be9b18d7638df8b862141f963410fc1bbeb1df13a819d051f3700",
     "src/omarchydock_record.rs": "8061810aeb99dc8c7a8c27e127a15952d9adbfaa00259c89651dadb756fc66eb",
@@ -322884,8 +322884,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "6eb2c73ca59bd78831280e3a1865f49c41e627af",
-  "source_sha": "6eb2c73ca59bd78831280e3a1865f49c41e627af",
+  "source_ref_sha": "8c9d1a199bd03e83aea38b30ab68b3d3b47ba073",
+  "source_sha": "8c9d1a199bd03e83aea38b30ab68b3d3b47ba073",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1444,

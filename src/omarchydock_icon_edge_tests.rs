@@ -4,7 +4,9 @@ use super::icon::{
 };
 use super::icon_tests::{IconFixture, PACKAGED_FLEA, STANDALONE_FLEA};
 use super::*;
+use crate::backend::fifotest::{mkfifo, within};
 use sha2::{Digest, Sha256};
+use std::os::unix::fs::symlink;
 use std::sync::{Arc, Barrier};
 use std::thread;
 
@@ -352,4 +354,44 @@ fn held_data_lock_refuses_claim_without_touching_desktop_then_retry_succeeds() {
     let rel = f.release().unwrap();
     assert!(rel.contains("restored desktop icon"), "{rel}");
     assert_eq!(fs::read_to_string(f.target()).unwrap(), STANDALONE_FLEA);
+}
+
+#[test]
+fn symlinked_replaced_desktop_follows_regular_and_handles_special_targets() {
+    let f = IconFixture::new("folio\n");
+    let store = f.write_rel(
+        "nix-store/folio/share/applications/folio.desktop",
+        "[Desktop Entry]\nType=Application\nIcon=folder-custom\n",
+    );
+    f.root.dir("sys-data/applications");
+    symlink(&store, f.root.join("sys-data/applications/folio.desktop")).unwrap();
+    assert_eq!(resolve_replaced_icon(&f.site, "folio"), "folder-custom");
+
+    // Dangling user symlink is treated as missing and falls through to system entry.
+    let user_folio = f.root.join("data-home/applications/folio.desktop");
+    f.root.dir("data-home/applications");
+    symlink(f.root.join("does-not-exist"), &user_folio).unwrap();
+    assert_eq!(resolve_replaced_icon(&f.site, "folio"), "folder-custom");
+
+    // Symlink to FIFO must not block and falls back to dock ID without falling through.
+    fs::remove_file(&user_folio).unwrap();
+    let fifo = f.root.join("folio.fifo");
+    mkfifo(&fifo);
+    symlink(&fifo, &user_folio).unwrap();
+    let site = f.site.clone();
+    let got = within("resolve fifo", move || {
+        resolve_replaced_icon(&site, "folio")
+    });
+    assert_eq!(got, "folio");
+
+    // Symlink to directory and symlink loop both fall back cleanly without falling through.
+    fs::remove_file(&user_folio).unwrap();
+    symlink(f.root.dir("folio-dir"), &user_folio).unwrap();
+    assert_eq!(resolve_replaced_icon(&f.site, "folio"), "folio");
+
+    fs::remove_file(&user_folio).unwrap();
+    let loop_b = f.root.join("data-home/applications/loop-b.desktop");
+    symlink(&loop_b, &user_folio).unwrap();
+    symlink(&user_folio, &loop_b).unwrap();
+    assert_eq!(resolve_replaced_icon(&f.site, "folio"), "folio");
 }

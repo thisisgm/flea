@@ -103,9 +103,7 @@ fn lock_data_dir_before(
     match fs::symlink_metadata(dir) {
         Ok(meta) if meta.is_dir() => {}
         Ok(_) => return Ok(None),
-        Err(e) if e.kind() == ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENOTDIR) => {
-            return Ok(None);
-        }
+        Err(e) if is_missing_err(&e) => return Ok(None),
         Err(e) => return Err(path_error(dir, "locked", &e)),
     }
     let file = match File::options()
@@ -114,12 +112,7 @@ fn lock_data_dir_before(
         .open(dir)
     {
         Ok(file) => file,
-        Err(e)
-            if e.kind() == ErrorKind::NotFound
-                || matches!(e.raw_os_error(), Some(libc::ELOOP | libc::ENOTDIR)) =>
-        {
-            return Ok(None);
-        }
+        Err(e) if is_missing_err(&e) || e.raw_os_error() == Some(libc::ELOOP) => return Ok(None),
         Err(e) => return Err(path_error(dir, "locked", &e)),
     };
     let meta = file.metadata().map_err(|e| path_error(dir, "locked", &e))?;
@@ -130,31 +123,42 @@ fn lock_data_dir_before(
     Ok(Some(file))
 }
 
-enum NoFollowRead {
+enum ReadRegular {
     Missing,
     NotRegular,
-    TooLarge,
+    TooLarge(fs::Metadata),
     InvalidUtf8,
     Regular(String, fs::Metadata),
 }
 
-fn read_nofollow_with_meta(path: &Path, limit: u64) -> Result<NoFollowRead, String> {
-    match fs::symlink_metadata(path) {
+fn is_missing_err(e: &std::io::Error) -> bool {
+    e.kind() == ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENOTDIR)
+}
+
+fn read_regular_with_meta(path: &Path, limit: u64, follow: bool) -> Result<ReadRegular, String> {
+    let stat = if follow {
+        fs::metadata(path)
+    } else {
+        fs::symlink_metadata(path)
+    };
+    match stat {
         Ok(meta) if meta.is_file() => {}
-        Ok(_) => return Ok(NoFollowRead::NotRegular),
-        Err(e) if e.kind() == ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENOTDIR) => {
-            return Ok(NoFollowRead::Missing);
-        }
+        Ok(_) => return Ok(ReadRegular::NotRegular),
+        Err(e) if is_missing_err(&e) => return Ok(ReadRegular::Missing),
+        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Ok(ReadRegular::NotRegular),
         Err(e) => return Err(path_error(path, "read", &e)),
     }
-    let (file, meta) = match open_if_regular_with_meta(path, O_NOFOLLOW) {
+    let flags = if follow { 0 } else { O_NOFOLLOW };
+    let (file, meta) = match open_if_regular_with_meta(path, flags) {
         Ok(pair) => pair,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(NoFollowRead::Missing),
-        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Ok(NoFollowRead::NotRegular),
+        Err(e) if is_missing_err(&e) => return Ok(ReadRegular::Missing),
+        Err(e) if e.kind() == ErrorKind::InvalidInput || e.raw_os_error() == Some(libc::ELOOP) => {
+            return Ok(ReadRegular::NotRegular);
+        }
         Err(e) => return Err(path_error(path, "read", &e)),
     };
     if meta.len() > limit {
-        return Ok(NoFollowRead::TooLarge);
+        return Ok(ReadRegular::TooLarge(meta));
     }
     let mut buf = Vec::with_capacity(meta.len() as usize);
     let read = file
@@ -162,21 +166,21 @@ fn read_nofollow_with_meta(path: &Path, limit: u64) -> Result<NoFollowRead, Stri
         .read_to_end(&mut buf)
         .map_err(|e| path_error(path, "read", &e))?;
     if read as u64 > limit {
-        return Ok(NoFollowRead::TooLarge);
+        return Ok(ReadRegular::TooLarge(meta));
     }
     match String::from_utf8(buf) {
-        Ok(text) => Ok(NoFollowRead::Regular(text, meta)),
-        Err(_) => Ok(NoFollowRead::InvalidUtf8),
+        Ok(text) => Ok(ReadRegular::Regular(text, meta)),
+        Err(_) => Ok(ReadRegular::InvalidUtf8),
     }
 }
 
 fn load_target_regular(path: &Path) -> Result<LoadedRegular, String> {
-    match read_nofollow_with_meta(path, DESKTOP_MARKED_MAX)? {
-        NoFollowRead::Missing => Ok(LoadedRegular::Missing),
-        NoFollowRead::NotRegular | NoFollowRead::TooLarge | NoFollowRead::InvalidUtf8 => {
+    match read_regular_with_meta(path, DESKTOP_MARKED_MAX, false)? {
+        ReadRegular::Missing => Ok(LoadedRegular::Missing),
+        ReadRegular::NotRegular | ReadRegular::TooLarge(_) | ReadRegular::InvalidUtf8 => {
             Ok(LoadedRegular::Foreign)
         }
-        NoFollowRead::Regular(text, meta) => {
+        ReadRegular::Regular(text, meta) => {
             let version = capture_version(path, &meta)?;
             Ok(LoadedRegular::Regular(text, version))
         }
@@ -184,8 +188,8 @@ fn load_target_regular(path: &Path) -> Result<LoadedRegular, String> {
 }
 
 fn manifest_desktop_digest(site: &IconSite) -> Option<String> {
-    let NoFollowRead::Regular(text, _) =
-        read_nofollow_with_meta(&site.manifest_path(), MANIFEST_MAX).ok()?
+    let ReadRegular::Regular(text, _) =
+        read_regular_with_meta(&site.manifest_path(), MANIFEST_MAX, false).ok()?
     else {
         return None;
     };
@@ -203,12 +207,12 @@ pub(super) fn resolve_replaced_icon(site: &IconSite, replaced: &str) -> String {
     let rel = format!("applications/{id}.desktop");
     for dir in std::iter::once(&site.data_home).chain(&site.system_data_dirs) {
         let candidate = dir.join(&rel);
-        match read_nofollow_with_meta(&candidate, DESKTOP_BASE_MAX) {
-            Ok(NoFollowRead::Missing) => continue,
-            Ok(NoFollowRead::Regular(text, _)) => {
+        match read_regular_with_meta(&candidate, DESKTOP_BASE_MAX, true) {
+            Ok(ReadRegular::Missing) => continue,
+            Ok(ReadRegular::Regular(text, _)) => {
                 return parse_icon(&text).unwrap_or(id).to_string();
             }
-            Ok(NoFollowRead::NotRegular | NoFollowRead::TooLarge | NoFollowRead::InvalidUtf8)
+            Ok(ReadRegular::NotRegular | ReadRegular::TooLarge(_) | ReadRegular::InvalidUtf8)
             | Err(_) => return id.to_string(),
         }
     }
@@ -224,28 +228,29 @@ fn read_packaged_flea_desktop(site: &IconSite, target: &Path) -> Result<Option<S
         if candidate == target {
             continue;
         }
-        if let Some(tid) = target_id
-            && fs::symlink_metadata(&candidate)
-                .ok()
-                .is_some_and(|m| (m.dev(), m.ino()) == tid)
-        {
-            continue;
-        }
-        match read_nofollow_with_meta(&candidate, DESKTOP_BASE_MAX)? {
-            NoFollowRead::Regular(text, _) => return Ok(Some(text)),
-            NoFollowRead::TooLarge => {
+        match read_regular_with_meta(&candidate, DESKTOP_MARKED_MAX, true)? {
+            ReadRegular::Regular(text, meta)
+                if target_id == Some((meta.dev(), meta.ino())) || has_leading_mark(&text) =>
+            {
+                continue;
+            }
+            ReadRegular::Regular(text, _) if text.len() as u64 <= DESKTOP_BASE_MAX => {
+                return Ok(Some(text));
+            }
+            ReadRegular::TooLarge(meta) if target_id == Some((meta.dev(), meta.ino())) => continue,
+            ReadRegular::Regular(_, _) | ReadRegular::TooLarge(_) => {
                 return Err(format!(
                     "dock: {} could not be read: larger than {DESKTOP_BASE_MAX} bytes",
                     shown_path(&candidate)
                 ));
             }
-            NoFollowRead::InvalidUtf8 => {
+            ReadRegular::InvalidUtf8 => {
                 return Err(format!(
                     "dock: {} could not be read: not valid UTF-8",
                     shown_path(&candidate)
                 ));
             }
-            NoFollowRead::Missing | NoFollowRead::NotRegular => {}
+            ReadRegular::Missing | ReadRegular::NotRegular => {}
         }
     }
     Ok(None)
