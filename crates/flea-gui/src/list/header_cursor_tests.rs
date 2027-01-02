@@ -123,6 +123,12 @@ fn column_title_center(
     })
 }
 
+fn header_hot(shell: &Entity<Shell>, cx: &VisualTestContext) -> Option<Column> {
+    shell.read_with(cx, |shell, _| {
+        shell.panes[0].as_ref().unwrap().list.borrow().header.hot
+    })
+}
+
 fn hover(cx: &mut VisualTestContext, at: Point<Pixels>) {
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.run_until_parked();
@@ -134,17 +140,12 @@ fn list_header_resize_handle_cursor_drag_and_autofit(cx: &mut TestAppContext) {
     let (shell, mut cx) = mounted(cx, false);
     let size_title = column_title_center(&shell, &cx, Column::Size);
     hover(&mut cx, size_title);
-    assert_ne!(
-        cursor_style(&cx).as_deref(),
-        Some("ResizeLeftRight"),
+    assert_eq!(
+        cursor_style(&cx),
+        None,
         "title text off the resize zone keeps the ordinary cursor"
     );
-    assert_eq!(
-        shell.read_with(&cx, |shell, _| {
-            shell.panes[0].as_ref().unwrap().list.borrow().header.hot
-        }),
-        None
-    );
+    assert_eq!(header_hot(&shell, &cx), None);
 
     let size_edge = column_edge(&shell, &cx, Column::Size);
     hover(&mut cx, size_edge);
@@ -164,7 +165,8 @@ fn list_header_resize_handle_cursor_drag_and_autofit(cx: &mut TestAppContext) {
     hover(&mut cx, size_edge + point(px(-4.), px(0.)));
     assert_eq!(cursor_style(&cx).as_deref(), Some("ResizeLeftRight"));
     hover(&mut cx, size_edge + point(px(-6.), px(0.)));
-    assert_ne!(cursor_style(&cx).as_deref(), Some("ResizeLeftRight"));
+    assert_eq!(cursor_style(&cx), None);
+    assert_eq!(header_hot(&shell, &cx), None);
 
     let date_edge = column_edge(&shell, &cx, Column::Date);
     hover(&mut cx, date_edge);
@@ -247,10 +249,15 @@ fn list_header_cursor_excluded_in_dual_search_recent_location_and_stopped(cx: &m
     let (dual_shell, mut dual_cx) = mounted(&mut dual_app, true);
     let dual_edge = column_edge(&dual_shell, &dual_cx, Column::Size);
     hover(&mut dual_cx, dual_edge);
-    assert_ne!(
-        cursor_style(&dual_cx).as_deref(),
-        Some("ResizeLeftRight"),
+    assert_eq!(
+        cursor_style(&dual_cx),
+        None,
         "Dual view must not register ResizeLeftRight on List header"
+    );
+    assert_eq!(
+        header_hot(&dual_shell, &dual_cx),
+        None,
+        "Dual view must keep header.hot cleared"
     );
 
     // Single-pane List: test Recent Location exclusion, Search exclusion, and stopped exclusion.
@@ -281,10 +288,15 @@ fn list_header_cursor_excluded_in_dual_search_recent_location_and_stopped(cx: &m
     }));
     let location_edge = column_edge(&shell, &cx, Column::Mode);
     hover(&mut cx, location_edge);
-    assert_ne!(
-        cursor_style(&cx).as_deref(),
-        Some("ResizeLeftRight"),
+    assert_eq!(
+        cursor_style(&cx),
+        None,
         "Recent fixed Location handle must not register ResizeLeftRight"
+    );
+    assert_eq!(
+        header_hot(&shell, &cx),
+        None,
+        "Recent fixed Location handle must keep header.hot cleared"
     );
     let recent_size_edge = column_edge(&shell, &cx, Column::Size);
     hover(&mut cx, recent_size_edge);
@@ -307,10 +319,15 @@ fn list_header_cursor_excluded_in_dual_search_recent_location_and_stopped(cx: &m
     draw(&mut cx);
     let search_edge = column_edge(&shell, &cx, Column::Size);
     hover(&mut cx, search_edge);
-    assert_ne!(
-        cursor_style(&cx).as_deref(),
-        Some("ResizeLeftRight"),
+    assert_eq!(
+        cursor_style(&cx),
+        None,
         "Search mode must not register ResizeLeftRight on List header"
+    );
+    assert_eq!(
+        header_hot(&shell, &cx),
+        None,
+        "Search mode must keep header.hot cleared"
     );
 
     // Leave search and stop backend: Size handle must not register ResizeLeftRight.
@@ -326,9 +343,14 @@ fn list_header_cursor_excluded_in_dual_search_recent_location_and_stopped(cx: &m
     draw(&mut cx);
     let stopped_edge = column_edge(&shell, &cx, Column::Size);
     hover(&mut cx, stopped_edge);
-    assert_ne!(
-        cursor_style(&cx).as_deref(),
-        Some("ResizeLeftRight"),
+    assert_eq!(
+        cursor_style(&cx),
+        None,
         "Stopped pane must not register ResizeLeftRight on List header"
+    );
+    assert_eq!(
+        header_hot(&shell, &cx),
+        None,
+        "Stopped pane must keep header.hot cleared"
     );
 }

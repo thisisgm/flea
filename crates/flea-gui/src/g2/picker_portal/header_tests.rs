@@ -39,6 +39,9 @@ fn title(f: &mut Fixture, column: Option<Column>) -> Point<Pixels> {
     })
 }
 
+#[path = "header_cursor_tests.rs"]
+mod cursor;
+
 #[path = "header_sort_tests.rs"]
 mod sort;
 
