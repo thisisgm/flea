@@ -1,5 +1,5 @@
-use super::{extend_search_listing, hold_thumbnail, refill_rows, statx, R2NoopHarness, TestDir};
 use super::super::finish_thumbnail;
+use super::{extend_search_listing, hold_thumbnail, refill_rows, statx, R2NoopHarness, TestDir};
 use crate::backend::searchdelta::{apply_meta_delta, noop_r2_tests::queue_can_hold};
 use crate::backend::searchwatch::Core;
 use std::{fs, os::unix::fs::MetadataExt, path::Path};
@@ -21,7 +21,8 @@ enum FollowUp {
 }
 
 fn assert_split_arrival(follow_up: FollowUp) {
-    if matches!(follow_up, FollowUp::Backlog) && !queue_can_hold(BACKLOG_EVENTS, "arrival backlog") {
+    if matches!(follow_up, FollowUp::Backlog) && !queue_can_hold(BACKLOG_EVENTS, "arrival backlog")
+    {
         return;
     }
     let dir = TestDir::new("split-arrival");
@@ -39,8 +40,13 @@ fn assert_split_arrival(follow_up: FollowUp) {
         })
     });
     let mut h = R2NoopHarness::open(&dir, "needle", 1, false);
-    h.st.search_session.as_mut().expect("open search").watch.as_mut()
-        .expect("recursive watch").stop_pump();
+    h.st.search_session
+        .as_mut()
+        .expect("open search")
+        .watch
+        .as_mut()
+        .expect("recursive watch")
+        .stop_pump();
     let job = hold_thumbnail(&mut h, &dir, &needle);
     assert!(extend_search_listing(&mut h.st, 2));
     assert!(refill_rows(&mut h, 1, 1).contains("needle_z.jpg"));
@@ -63,15 +69,25 @@ fn assert_split_arrival(follow_up: FollowUp) {
     assert!(delta.file_arrivals.seen());
     assert!(!delta.file_arrivals.may_link());
     let original_links = if quiet { 1 } else { 2 };
-    assert_eq!(fs::metadata(dir.join(alias)).expect("arriving alias").nlink(), original_links);
+    assert_eq!(
+        fs::metadata(dir.join(alias))
+            .expect("arriving alias")
+            .nlink(),
+        original_links
+    );
 
     if let Some(names) = &backlog {
         // Alternating names defeats coalescing. The 272-byte events fill two 64 KiB reads.
         let status = std::process::Command::new("sh")
-            .args(["-ec", r#"i=0; while [ "$i" -lt "$3" ]; do : >> "$1"; : >> "$2"; i=$((i + 1)); done"#, "sh"])
+            .args([
+                "-ec",
+                r#"i=0; while [ "$i" -lt "$3" ]; do : >> "$1"; : >> "$2"; i=$((i + 1)); done"#,
+                "sh",
+            ])
             .args(names.iter().map(|name| dir.join(name)))
             .arg(BACKLOG_CLOSE_PAIRS.to_string())
-            .status().expect("queue writable closes");
+            .status()
+            .expect("queue writable closes");
         assert!(status.success(), "{status}");
     }
     match follow_up {
@@ -87,11 +103,17 @@ fn assert_split_arrival(follow_up: FollowUp) {
             dir.isolated_write(alias, "unrelated");
         }
         FollowUp::Unrelated => {
-            fs::rename(replacement, dir.join("noise/unrelated_other")).expect("arrive at unrelated name");
+            fs::rename(replacement, dir.join("noise/unrelated_other"))
+                .expect("arrive at unrelated name");
         }
         FollowUp::Empty => {}
     }
-    assert_eq!(fs::metadata(dir.join(alias)).expect("sampled alias").nlink(), 1);
+    assert_eq!(
+        fs::metadata(dir.join(alias))
+            .expect("sampled alias")
+            .nlink(),
+        1
+    );
 
     let calls = statx::calls::watch(dir.path());
     if matches!(follow_up, FollowUp::Interrupted) {
@@ -106,7 +128,9 @@ fn assert_split_arrival(follow_up: FollowUp) {
         assert!(!prefix.kernel_overflow && !prefix.failed && !prefix.file_arrivals.seen());
         assert!(!prefix.row_touches.contains_key(Path::new(alias)));
         if let Some(names) = &backlog {
-            assert!(names.iter().all(|name| prefix.row_touches.contains_key(Path::new(name))));
+            assert!(names
+                .iter()
+                .all(|name| prefix.row_touches.contains_key(Path::new(name))));
         }
         core.flush();
         let tail = core.drain();
@@ -131,8 +155,15 @@ fn assert_split_arrival(follow_up: FollowUp) {
         let completions = String::from_utf8_lossy(&completion);
         let listings = wire.matches(r#""t":"listed""#).count();
         let stale = completions.matches(r#""t":"thumbed""#).count();
-        eprintln!("uncertain={uncertain} generation={} listings={listings} stale={stale}", h.st.generation);
-        assert_eq!((uncertain, h.st.generation, listings, stale), (true, 2, 1, 0), "{wire}{completions}");
+        eprintln!(
+            "uncertain={uncertain} generation={} listings={listings} stale={stale}",
+            h.st.generation
+        );
+        assert_eq!(
+            (uncertain, h.st.generation, listings, stale),
+            (true, 2, 1, 0),
+            "{wire}{completions}"
+        );
         assert!(completion.is_empty(), "{completions}");
         h.close();
     }
@@ -172,3 +203,6 @@ fn split_arrival_unrelated_arrival_stays_quiet() {
 fn split_arrival_empty_queue_stays_quiet() {
     assert_split_arrival(FollowUp::Empty);
 }
+
+#[path = "searchdelta_unrelated_save_tests.rs"]
+mod unrelated_save;
