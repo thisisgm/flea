@@ -15,12 +15,13 @@ pub(crate) fn build_dir() -> PathBuf {
 }
 
 pub(crate) fn build_artifact(dir: &Path, name: &str, build: impl FnOnce(&Path, &Path)) -> PathBuf {
-    build_if_needed(dir, name, |_| false, build)
+    build_if_needed(dir, name, "build-stage", |_| false, build)
 }
 
 fn build_if_needed(
     dir: &Path,
     name: &str,
+    stage_tag: &str,
     fresh: impl FnOnce(&Path) -> bool,
     build: impl FnOnce(&Path, &Path),
 ) -> PathBuf {
@@ -37,7 +38,7 @@ fn build_if_needed(
     }
 
     // Existing readers and executions can keep the previous inode while rustc writes a new one.
-    let stage = marked_root("build-stage");
+    let stage = marked_root(stage_tag);
     let pending = stage.join(name);
     build(&stage, &pending);
     fs::rename(pending, &artifact).expect("publish live backend artifact");
@@ -47,13 +48,16 @@ fn build_if_needed(
 const BACKEND_DEPS: [&str; 2] = ["flea-backend-lib.d", "flea-backend-bin.d"];
 
 pub(super) fn backend() -> PathBuf {
-    let dir = build_dir();
-    let workspace = workspace();
+    backend_in(&workspace(), &build_dir(), "build-stage")
+}
+
+fn backend_in(crate_root: &Path, dir: &Path, stage_tag: &str) -> PathBuf {
     let test = std::env::current_exe().unwrap();
     let test_built = test.metadata().unwrap().modified().unwrap();
     build_if_needed(
-        &dir,
+        dir,
         "flea-backend",
+        stage_tag,
         |binary| {
             let Ok(built) = binary.metadata().and_then(|meta| meta.modified()) else {
                 return false;
@@ -63,21 +67,18 @@ pub(super) fn backend() -> PathBuf {
                     let depfile = dir.join(name);
                     depfile.metadata().and_then(|meta| meta.modified()).ok() == Some(built)
                         && fs::read_to_string(depfile)
-                            .is_ok_and(|list| is_fresh(&workspace, binary, &list))
+                            .is_ok_and(|list| is_fresh(crate_root, binary, &list))
                 })
         },
         |stage, binary| {
             let started = SystemTime::now();
             let library = stage.join("libflea.rlib");
-            let [lib_deps, bin_deps] = BACKEND_DEPS.map(|name| stage.join(name));
-            let lib_emit = format!("--emit=link,dep-info={}", lib_deps.display());
-            let bin_emit = format!("--emit=link,dep-info={}", bin_deps.display());
             rustc(&[
                 "--edition=2024".as_ref(),
                 "--crate-type=rlib".as_ref(),
                 "--crate-name=flea".as_ref(),
-                workspace.join("src/lib.rs").as_os_str(),
-                lib_emit.as_ref(),
+                crate_root.join("src/lib.rs").as_os_str(),
+                "--emit=link,dep-info".as_ref(),
                 "-o".as_ref(),
                 library.as_os_str(),
             ]);
@@ -85,21 +86,60 @@ pub(super) fn backend() -> PathBuf {
             rustc(&[
                 "--edition=2024".as_ref(),
                 "--crate-name=flea".as_ref(),
-                workspace.join("src/main.rs").as_os_str(),
+                crate_root.join("src/main.rs").as_os_str(),
                 "--extern".as_ref(),
                 external.as_ref(),
-                bin_emit.as_ref(),
+                "--emit=link,dep-info".as_ref(),
                 "-o".as_ref(),
                 binary.as_os_str(),
             ]);
             // A common build start rejects edits during compilation and partial publication.
             File::open(binary).unwrap().set_modified(started).unwrap();
+            let lib_deps = library.with_extension("d");
+            let bin_deps = binary.with_extension("d");
             for (pending, name) in [lib_deps, bin_deps].into_iter().zip(BACKEND_DEPS) {
                 File::open(&pending).unwrap().set_modified(started).unwrap();
                 fs::rename(pending, dir.join(name)).expect("publish live backend dependency list");
             }
         },
     )
+}
+
+#[test]
+fn backend_build_accepts_a_comma_in_the_path_and_reuses_the_binary() {
+    use std::os::unix::fs::MetadataExt;
+
+    let root = marked_root("build,comma");
+    let src = root.join("src");
+    fs::create_dir(&src).unwrap();
+    fs::write(src.join("lib.rs"), "pub fn run() {}\n").unwrap();
+    fs::write(src.join("main.rs"), "fn main() { flea::run(); }\n").unwrap();
+    // The freshness check also requires these workspace inputs to exist before the build.
+    for input in [
+        "Cargo.toml",
+        "Cargo.lock",
+        "build.rs",
+        "src/startup-order.txt",
+    ] {
+        File::create(root.join(input)).unwrap();
+    }
+
+    let binary = backend_in(&root, &root, "build,comma");
+    assert_eq!(binary, root.join("flea-backend"));
+    let published = File::open(&binary).unwrap();
+    let metadata = published.metadata().unwrap();
+    let built = metadata.modified().unwrap();
+    for name in BACKEND_DEPS {
+        assert_eq!(
+            root.join(name).metadata().unwrap().modified().unwrap(),
+            built
+        );
+    }
+
+    assert_eq!(backend_in(&root, &root, "build,comma"), binary);
+    let reused = binary.metadata().unwrap();
+    assert_eq!(reused.ino(), metadata.ino());
+    assert_eq!(reused.modified().unwrap(), built);
 }
 
 #[test]
