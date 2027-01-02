@@ -1,7 +1,4 @@
-use super::icon::{
-    apply_route_a, apply_route_b, desktop_entry_icon, is_valid_icon, resolve_replaced_icon,
-    IconSite, DESKTOP_BASE_MAX, ICON_MARK,
-};
+use super::icon::{is_valid_icon, IconSite, ICON_MARK};
 use super::*;
 use crate::backend::testdir::TestDir;
 use sha2::{Digest, Sha256};
@@ -27,6 +24,9 @@ X-Omarchy-Titlebar-Icon=com.thisisgm.flea-logo
 StartupWMClass=com.thisisgm.flea
 ";
 
+pub(super) const LEGACY_ICON_MARK: &str =
+    "# Written by flea --default to keep Omarchy's dock icon.";
+
 const FAKE_DOCK: &str = r#"#!/bin/sh
 set -eu
 root=${0%/*}
@@ -43,6 +43,25 @@ case "$verb:$#" in
 esac
 "#;
 
+pub(super) fn sha256_hex(text: &str) -> String {
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
+pub(super) fn legacy_route_a(mark: &str, icon: &str) -> String {
+    format!(
+        "{mark}\n{}",
+        PACKAGED_FLEA.replacen("\nIcon=com.thisisgm.flea\n", &format!("\nIcon={icon}\n"), 1)
+    )
+}
+
+pub(super) fn legacy_route_b(base: &str, icon: &str) -> String {
+    base.replacen(
+        "\nIcon=com.thisisgm.flea\n",
+        &format!("\n{ICON_MARK}\nIcon={icon}\n"),
+        1,
+    )
+}
+
 pub(super) struct IconFixture {
     pub(super) root: TestDir,
     pub(super) program: PathBuf,
@@ -56,13 +75,18 @@ impl IconFixture {
         let program = root.script("omarchy-dock", FAKE_DOCK);
         let site = IconSite {
             data_home: root.join("data-home"),
-            system_data_dirs: vec![root.join("sys-data")],
+            system_data_dirs: vec![root.join("system-data")],
         };
-        Self {
+        let fx = Self {
             root,
             program,
             site,
-        }
+        };
+        fx.write_rel(
+            "system-data/applications/com.thisisgm.flea.desktop",
+            PACKAGED_FLEA,
+        );
+        fx
     }
 
     pub(super) fn state_dir(&self) -> PathBuf {
@@ -78,15 +102,21 @@ impl IconFixture {
         path
     }
 
-    pub(super) fn seed_packaged(&self, content: &str) {
-        self.write_rel("sys-data/applications/com.thisisgm.flea.desktop", content);
+    pub(super) fn seed_manifest(&self, base_for_manifest: &str) {
+        let json = format!(
+            "{{\"applications/com.thisisgm.flea.desktop\":\"{}\"}}\n",
+            sha256_hex(base_for_manifest)
+        );
+        self.write_rel("data-home/flea/desktop-files.json", &json);
     }
 
     pub(super) fn seed_standalone(&self, content: &str) {
-        self.write_rel("data-home/applications/com.thisisgm.flea.desktop", content);
-        let digest = format!("{:x}", Sha256::digest(content.as_bytes()));
-        let json = format!("{{\"applications/com.thisisgm.flea.desktop\":\"{digest}\"}}\n");
-        self.write_rel("data-home/flea/desktop-files.json", &json);
+        self.seed_standalone_with_base(content, content);
+    }
+
+    pub(super) fn seed_standalone_with_base(&self, on_disk: &str, base_for_manifest: &str) {
+        self.write_rel("data-home/applications/com.thisisgm.flea.desktop", on_disk);
+        self.seed_manifest(base_for_manifest);
     }
 
     pub(super) fn target(&self) -> PathBuf {
@@ -95,10 +125,6 @@ impl IconFixture {
 
     pub(super) fn read_target(&self) -> String {
         fs::read_to_string(self.target()).unwrap()
-    }
-
-    fn target_mtime(&self) -> std::time::SystemTime {
-        fs::metadata(self.target()).unwrap().modified().unwrap()
     }
 
     pub(super) fn claim(&self) -> Result<String, String> {
@@ -123,110 +149,182 @@ impl IconFixture {
 }
 
 #[test]
-fn icon_parser_and_resolution_follow_desktop_entry_and_fallback() {
-    let f = IconFixture::new("folio\n");
-    let n = "org.gnome.Nautilus";
-    assert_eq!(resolve_replaced_icon(&f.site, "folio"), "folio");
-    assert_eq!(resolve_replaced_icon(&f.site, &format!("{n}.desktop")), n);
-
-    f.write_rel(
-        "sys-data/applications/folio.desktop",
-        "[Other]\nIcon=wrong\n[Desktop Entry]\nName=Folio\nIcon=folder-omarchy\n[Desktop Action new]\nIcon=also-wrong\n",
-    );
-    assert_eq!(resolve_replaced_icon(&f.site, "folio"), "folder-omarchy");
-
-    f.write_rel(
-        "sys-data/applications/org.gnome.Nautilus.desktop",
-        "[Desktop Entry]\nIcon=bad\x07icon\n",
-    );
-    assert_eq!(resolve_replaced_icon(&f.site, n), n);
-    assert_eq!(
-        desktop_entry_icon("[Desktop Entry]\nIcon=  my-folder  \n"),
-        Some("my-folder")
-    );
-    assert!(!is_valid_icon("") && !is_valid_icon("a\nb") && !is_valid_icon("a\x00b"));
-    assert!(apply_route_a(PACKAGED_FLEA, "bad\nicon").is_none());
-    let wrapped = apply_route_b("[Desktop Entry]\nIcon=com.thisisgm.flea", "folio").unwrap();
-    assert_eq!(wrapped, format!("[Desktop Entry]\n{ICON_MARK}\nIcon=folio"));
-}
-
-#[test]
-fn route_a_system_package_claim_idempotent_upgrade_and_release() {
+fn fresh_claim_keeps_flea_icon_without_writing_desktop_override() {
     let f = IconFixture::new("folio\nchrome\n");
-    f.seed_packaged(PACKAGED_FLEA);
-    f.write_rel(
-        "sys-data/applications/folio.desktop",
-        "[Desktop Entry]\nType=Application\nIcon=folio\n",
-    );
-
-    let out = f.claim().unwrap();
     assert_eq!(
-        out,
-        "dock: com.thisisgm.flea pinned in place of folio (icon: folio)"
+        f.claim().unwrap(),
+        "dock: com.thisisgm.flea pinned in place of folio"
     );
-    let written = f.read_target();
-    assert!(written.starts_with(&format!("{MARK}\n")) && written.contains("\nIcon=folio\n"));
-    assert!(written.contains("\nX-Omarchy-Titlebar-Icon=com.thisisgm.flea-logo\n"));
-    assert!(!written.contains("\nIcon=com.thisisgm.flea\n"));
-
-    let before = f.target_mtime();
+    assert!(
+        !f.target().exists(),
+        "claim must not write Icon=folio override"
+    );
     assert_eq!(f.claim().unwrap(), ALREADY_PINNED);
-    assert_eq!(f.target_mtime(), before);
-
-    // Packaged entry updates propagate on repeat claim.
-    let updated = PACKAGED_FLEA.replace("Name=Flea", "Name=Flea Files");
-    f.seed_packaged(&updated);
-    assert_eq!(f.claim().unwrap(), "dock: already pinned (icon: folio)");
-    let refreshed = f.read_target();
-    assert!(refreshed.contains("Name=Flea Files\n") && refreshed.contains("\nIcon=folio\n"));
-
-    let rel = f.release().unwrap();
+    assert!(!f.target().exists());
     assert_eq!(
-        rel,
-        "dock: restored folio in place of com.thisisgm.flea; removed desktop icon override"
+        f.release().unwrap(),
+        "dock: restored folio in place of com.thisisgm.flea"
     );
-    assert!(!f.target().exists() && !f.site.data_home.join("applications").exists());
+    assert!(!f.target().exists());
+
+    // Standalone desktop entry stays byte-for-byte intact with Icon=com.thisisgm.flea.
+    let f2 = IconFixture::new("folio\nchrome\n");
+    f2.seed_standalone(STANDALONE_FLEA);
+    assert_eq!(
+        f2.claim().unwrap(),
+        "dock: com.thisisgm.flea pinned in place of folio"
+    );
+    assert_eq!(f2.read_target(), STANDALONE_FLEA);
+    assert_eq!(
+        f2.release().unwrap(),
+        "dock: restored folio in place of com.thisisgm.flea"
+    );
+    assert_eq!(f2.read_target(), STANDALONE_FLEA);
 }
 
 #[test]
-fn route_a_upgrading_user_with_existing_record_gets_folder_icon() {
+fn legacy_route_a_marked_overrides_are_migrated_on_claim_and_removed_on_release() {
+    for mark in [MARK, LEGACY_ICON_MARK] {
+        // Already-pinned upgrading user with PR #1156 Route A override.
+        let f = IconFixture::new("com.thisisgm.flea\nchrome\n");
+        f.write_rel("state/flea/default-dock.txt", &format!("{MARK}\nfolio\n"));
+        f.write_rel(
+            "data-home/applications/com.thisisgm.flea.desktop",
+            &legacy_route_a(mark, "folio"),
+        );
+
+        assert_eq!(
+            f.claim().unwrap(),
+            "dock: already pinned; removed desktop icon override"
+        );
+        assert!(!f.target().exists() && !f.site.data_home.join("applications").exists());
+        assert_eq!(f.claim().unwrap(), ALREADY_PINNED);
+
+        // Fresh swap with no prior record preserves pre-existing Route A untouched through repeat claim and off.
+        let f2 = IconFixture::new("folio\nchrome\n");
+        let raw_fresh = legacy_route_a(mark, "folio");
+        f2.write_rel(
+            "data-home/applications/com.thisisgm.flea.desktop",
+            &raw_fresh,
+        );
+        assert_eq!(
+            f2.claim().unwrap(),
+            "dock: com.thisisgm.flea pinned in place of folio"
+        );
+        assert_eq!(f2.read_target(), raw_fresh);
+        assert_eq!(f2.claim().unwrap(), ALREADY_PINNED);
+        assert_eq!(
+            f2.release().unwrap(),
+            "dock: restored folio in place of com.thisisgm.flea"
+        );
+        assert_eq!(f2.read_target(), raw_fresh);
+
+        // Release removes legacy Route A override when dock record proves replaced manager.
+        let f3 = IconFixture::new("com.thisisgm.flea\nchrome\n");
+        f3.write_rel("state/flea/default-dock.txt", &format!("{MARK}\nfolio\n"));
+        f3.write_rel(
+            "data-home/applications/com.thisisgm.flea.desktop",
+            &legacy_route_a(mark, "folio"),
+        );
+        assert_eq!(
+            f3.release().unwrap(),
+            "dock: restored folio in place of com.thisisgm.flea; removed desktop icon override"
+        );
+        assert!(!f3.target().exists());
+
+        // Without default-dock.txt, release leaves legacy Route A file untouched.
+        let f4 = IconFixture::new("folio\nchrome\n");
+        let raw_a = legacy_route_a(mark, "folio");
+        f4.write_rel("data-home/applications/com.thisisgm.flea.desktop", &raw_a);
+        assert_eq!(f4.release().unwrap(), NO_RECORD);
+        assert_eq!(f4.read_target(), raw_a);
+    }
+}
+
+#[test]
+fn legacy_route_b_standalone_override_is_migrated_back_to_flea_icon_on_claim_and_release() {
     let f = IconFixture::new("com.thisisgm.flea\nchrome\n");
-    f.seed_packaged(PACKAGED_FLEA);
     f.write_rel("state/flea/default-dock.txt", &format!("{MARK}\nfolio\n"));
+    f.seed_standalone_with_base(&legacy_route_b(STANDALONE_FLEA, "folio"), STANDALONE_FLEA);
 
-    assert_eq!(f.claim().unwrap(), "dock: already pinned (icon: folio)");
-    let written = f.read_target();
-    assert!(written.starts_with(&format!("{MARK}\n")) && written.contains("\nIcon=folio\n"));
-    assert_eq!(f.claim().unwrap(), ALREADY_PINNED);
-}
-
-#[test]
-fn route_b_standalone_install_overrides_idempotently_and_restores_exact_bytes() {
-    let f = IconFixture::new("folio\nchrome\n");
-    f.seed_standalone(STANDALONE_FLEA);
-
-    let out = f.claim().unwrap();
     assert_eq!(
-        out,
-        "dock: com.thisisgm.flea pinned in place of folio (icon: folio)"
-    );
-    let written = f.read_target();
-    assert!(!written.starts_with(MARK));
-    assert!(written.contains(&format!("{ICON_MARK}\nIcon=folio\n")));
-    assert!(written.contains("X-Omarchy-Titlebar-Icon=com.thisisgm.flea-logo\n"));
-
-    let before = f.target_mtime();
-    assert_eq!(f.claim().unwrap(), ALREADY_PINNED);
-    assert_eq!(f.target_mtime(), before);
-
-    // Release returns byte-for-byte to original standalone desktop entry.
-    let rel = f.release().unwrap();
-    assert_eq!(
-        rel,
-        "dock: restored folio in place of com.thisisgm.flea; restored desktop icon"
+        f.claim().unwrap(),
+        "dock: already pinned; restored desktop icon"
     );
     assert_eq!(f.read_target(), STANDALONE_FLEA);
-    assert_eq!(f.release().unwrap(), NO_RECORD);
+    assert_eq!(f.claim().unwrap(), ALREADY_PINNED);
+
+    // Release restores a legacy Route B override when dock record proves replaced manager.
+    let f2 = IconFixture::new("com.thisisgm.flea\nchrome\n");
+    f2.write_rel("state/flea/default-dock.txt", &format!("{MARK}\nfolio\n"));
+    f2.seed_standalone_with_base(&legacy_route_b(STANDALONE_FLEA, "folio"), STANDALONE_FLEA);
+    assert_eq!(
+        f2.release().unwrap(),
+        "dock: restored folio in place of com.thisisgm.flea; restored desktop icon"
+    );
+    assert_eq!(f2.read_target(), STANDALONE_FLEA);
+
+    // Without default-dock.txt, release leaves Route B file untouched.
+    let f3 = IconFixture::new("folio\nchrome\n");
+    let raw_b = legacy_route_b(STANDALONE_FLEA, "folio");
+    f3.seed_standalone_with_base(&raw_b, STANDALONE_FLEA);
+    assert_eq!(f3.release().unwrap(), NO_RECORD);
+    assert_eq!(f3.read_target(), raw_b);
+}
+
+#[test]
+fn edited_legacy_route_a_and_route_b_desktop_files_are_preserved_on_claim_and_release() {
+    for mark in [MARK, LEGACY_ICON_MARK] {
+        let base_a = legacy_route_a(mark, "folio");
+        for (label, content) in [
+            (
+                "route-a Name",
+                base_a.replace("Name=Flea\n", "Name=My Flea\n"),
+            ),
+            (
+                "route-a Exec",
+                base_a.replace("Exec=flea --gui %u\n", "Exec=/opt/flea --gui %u\n"),
+            ),
+            ("route-a Icon", legacy_route_a(mark, "my-custom-icon")),
+        ] {
+            let f = IconFixture::new("com.thisisgm.flea\nchrome\n");
+            f.write_rel("data-home/applications/com.thisisgm.flea.desktop", &content);
+            assert_eq!(f.claim().unwrap(), ALREADY_PINNED, "{label} claim");
+            assert_eq!(f.read_target(), content, "{label} after claim");
+            assert_eq!(f.release().unwrap(), NO_RECORD, "{label} release");
+            assert_eq!(f.read_target(), content, "{label} after release");
+        }
+    }
+    let base_b = legacy_route_b(STANDALONE_FLEA, "folio");
+    for (label, content, with_manifest) in [
+        (
+            "route-b Icon",
+            legacy_route_b(STANDALONE_FLEA, "my-custom-icon"),
+            true,
+        ),
+        (
+            "route-b Name",
+            base_b.replace("Name=Flea\n", "Name=My Flea\n"),
+            true,
+        ),
+        (
+            "route-b Exec",
+            base_b.replace("/home/user/.local/bin/flea", "/opt/my-flea"),
+            true,
+        ),
+        ("route-b no manifest", base_b, false),
+    ] {
+        let f = IconFixture::new("com.thisisgm.flea\nchrome\n");
+        if with_manifest {
+            f.seed_standalone_with_base(&content, STANDALONE_FLEA);
+        } else {
+            f.write_rel("data-home/applications/com.thisisgm.flea.desktop", &content);
+        }
+        assert_eq!(f.claim().unwrap(), ALREADY_PINNED, "{label} claim");
+        assert_eq!(f.read_target(), content, "{label} after claim");
+        assert_eq!(f.release().unwrap(), NO_RECORD, "{label} release");
+        assert_eq!(f.read_target(), content, "{label} after release");
+    }
 }
 
 #[test]
@@ -235,9 +333,10 @@ fn foreign_desktop_file_and_symlinks_are_never_overwritten_or_deleted() {
     let custom = "[Desktop Entry]\nName=Custom Flea\nIcon=my-custom-icon\n";
     f.write_rel("data-home/applications/com.thisisgm.flea.desktop", custom);
 
-    let out = f.claim().unwrap();
-    assert!(out.contains("pinned in place of folio"), "{out}");
-    assert!(out.contains("left ") && out.contains("alone"), "{out}");
+    assert_eq!(
+        f.claim().unwrap(),
+        "dock: com.thisisgm.flea pinned in place of folio"
+    );
     assert_eq!(f.read_target(), custom);
     assert_eq!(
         f.release().unwrap(),
@@ -245,142 +344,54 @@ fn foreign_desktop_file_and_symlinks_are_never_overwritten_or_deleted() {
     );
     assert_eq!(f.read_target(), custom);
 
-    // Symlink target must never be followed or mutated.
+    // Symlink target must never be followed or mutated, even if target carries legacy mark.
     let f2 = IconFixture::new("folio\nchrome\n");
-    let victim = f2.root.file("victim.desktop", PACKAGED_FLEA);
+    let victim = f2
+        .root
+        .file("victim.desktop", &legacy_route_a(MARK, "folio"));
     f2.root.dir("data-home/applications");
     symlink(&victim, f2.target()).unwrap();
-    let out2 = f2.claim().unwrap();
-    assert!(out2.contains("alone"), "{out2}");
-    assert_eq!(fs::read_to_string(&victim).unwrap(), PACKAGED_FLEA);
+    assert_eq!(
+        f2.claim().unwrap(),
+        "dock: com.thisisgm.flea pinned in place of folio"
+    );
     assert!(fs::symlink_metadata(f2.target()).unwrap().is_symlink());
+    assert!(fs::read_to_string(&victim).unwrap().contains("Icon=folio"));
     f2.release().unwrap();
     assert!(fs::symlink_metadata(f2.target()).unwrap().is_symlink());
 
-    // Symlinked desktop-files.json must never be followed; target treated as foreign.
-    let f3 = IconFixture::new("folio\nchrome\n");
-    f3.write_rel(
-        "data-home/applications/com.thisisgm.flea.desktop",
-        STANDALONE_FLEA,
-    );
-    let digest = format!("{:x}", Sha256::digest(STANDALONE_FLEA.as_bytes()));
-    let real_manifest = f3.write_rel(
-        "outside-manifest.json",
-        &format!("{{\"applications/com.thisisgm.flea.desktop\":\"{digest}\"}}\n"),
-    );
-    fs::create_dir_all(f3.root.join("data-home/flea")).unwrap();
-    let manifest_link = f3.root.join("data-home/flea/desktop-files.json");
-    symlink(&real_manifest, manifest_link).unwrap();
-    let out3 = f3.claim().unwrap();
-    assert!(out3.contains("alone"), "{out3}");
-    assert_eq!(f3.read_target(), STANDALONE_FLEA);
+    // Validator rejects empty/control/newline icons cleanly.
+    assert!(!is_valid_icon("") && !is_valid_icon("a\nb") && !is_valid_icon("a\x00b"));
 }
 
 #[test]
-fn non_omarchy_personal_pin_failed_swap_and_manual_unpin_behave_safely() {
-    // Non-Omarchy (missing omarchy-dock): never writes override.
+fn non_omarchy_personal_pin_and_failed_swap_behave_safely() {
     let mut f = IconFixture::new("folio\n");
     f.program = f.root.join("missing-dock");
-    f.seed_packaged(PACKAGED_FLEA);
     assert_eq!(f.claim().unwrap(), SKIPPED);
     assert!(!f.target().exists());
 
-    // Personal Flea pin without replaced default record: never writes override.
+    // Personal Flea pin without dock record preserves legacy Route A file untouched.
     let f2 = IconFixture::new("com.thisisgm.flea\nchrome\n");
-    f2.seed_packaged(PACKAGED_FLEA);
+    let raw_a = legacy_route_a(MARK, "folio");
+    f2.write_rel("data-home/applications/com.thisisgm.flea.desktop", &raw_a);
     assert_eq!(f2.claim().unwrap(), ALREADY_PINNED);
-    assert!(!f2.target().exists());
+    assert_eq!(f2.read_target(), raw_a);
 
-    // Failed dock swap: leaves no stale desktop icon override behind.
+    // Failed dock swap leaves no override behind.
     let f3 = IconFixture::new("folio\nchrome\n");
-    f3.seed_packaged(PACKAGED_FLEA);
     f3.root.file("fail-write", "");
     assert!(f3.claim().is_err());
     assert!(!f3.target().exists());
 
-    // Manual unpin of Flea: release still removes Route A override.
-    let f4 = IconFixture::new("folio\nchrome\n");
-    f4.seed_packaged(PACKAGED_FLEA);
-    f4.claim().unwrap();
-    assert!(f4.target().is_file());
-    f4.root.file("pins", "chrome\n");
+    // Manual unpin of Flea: legacy 2-line record removes unmodified Route A; 0.7.0+ record preserves it.
+    let f4 = IconFixture::new("chrome\n");
+    f4.write_rel("state/flea/default-dock.txt", &format!("{MARK}\nfolio\n"));
+    f4.write_rel(
+        "data-home/applications/com.thisisgm.flea.desktop",
+        &legacy_route_a(MARK, "folio"),
+    );
     let rel = f4.release().unwrap();
     assert!(rel.contains("no longer pinned") && rel.contains("removed desktop icon override"));
     assert!(!f4.target().exists());
-
-    // Manual dock restore + removed record: release still restores Route B override.
-    let f5 = IconFixture::new("folio\nchrome\n");
-    f5.seed_standalone(STANDALONE_FLEA);
-    f5.claim().unwrap();
-    fs::remove_file(f5.state_dir().join(RECORD)).unwrap();
-    assert_eq!(f5.release().unwrap(), "dock: restored desktop icon");
-    assert_eq!(f5.read_target(), STANDALONE_FLEA);
-}
-
-#[test]
-fn symlinked_packaged_desktop_is_followed_and_self_loop_is_skipped() {
-    let rel = "applications/com.thisisgm.flea.desktop";
-    // Symlinked packaged desktop (NixOS profile -> store entry) is followed for Route A.
-    let f = IconFixture::new("folio\nchrome\n");
-    let store = f.write_rel("nix-store/flea/com.thisisgm.flea.desktop", PACKAGED_FLEA);
-    f.root.dir("sys-data/applications");
-    symlink(&store, f.root.join("sys-data").join(rel)).unwrap();
-    let out = f.claim().unwrap();
-    assert!(out.contains("pinned in place of folio (icon: folio)"));
-    let written = f.read_target();
-    assert!(written.starts_with(&format!("{MARK}\n")) && written.contains("\nIcon=folio\n"));
-    assert!(!fs::symlink_metadata(f.target()).unwrap().is_symlink());
-
-    // Symlink and hardlink in system_data_dirs pointing back to target override are skipped.
-    let mut f2 = IconFixture::new("folio\nchrome\n");
-    f2.site.system_data_dirs = vec![f2.root.join("sys-real")];
-    let real_rel = format!("sys-real/{rel}");
-    f2.write_rel(&real_rel, PACKAGED_FLEA);
-    f2.claim().unwrap();
-    f2.root.dir("sys-symlink/applications");
-    symlink(f2.target(), f2.root.join("sys-symlink").join(rel)).unwrap();
-    f2.root.dir("sys-hardlink/applications");
-    let stale_hardlink = f2.root.join("sys-hardlink").join(rel);
-    fs::hard_link(f2.target(), &stale_hardlink).unwrap();
-    f2.site.system_data_dirs = vec![f2.root.join("sys-symlink"), f2.root.join("sys-hardlink")];
-    assert_eq!(f2.claim().unwrap(), ALREADY_PINNED);
-
-    // After skipping self-pointing links, a real packaged entry later in XDG_DATA_DIRS wins.
-    let updated = PACKAGED_FLEA.replace("Name=Flea", "Name=Flea Store");
-    f2.write_rel(&real_rel, &updated);
-    f2.site.system_data_dirs.push(f2.root.join("sys-real"));
-    assert_eq!(f2.claim().unwrap(), "dock: already pinned (icon: folio)");
-    assert!(f2.read_target().contains("Name=Flea Store\n"));
-
-    // After atomic rename diverges target inode, stale hardlink is still skipped on repeat/update.
-    let stale_before = fs::read_to_string(&stale_hardlink).unwrap();
-    assert_eq!(f2.claim().unwrap(), ALREADY_PINNED);
-    f2.write_rel(&real_rel, &format!("{updated}Comment=Updated-2\n"));
-    assert_eq!(f2.claim().unwrap(), "dock: already pinned (icon: folio)");
-    assert!(f2.read_target().contains("Comment=Updated-2\n"));
-    assert_eq!(fs::read_to_string(&stale_hardlink).unwrap(), stale_before);
-
-    // Padded stale hardlink (> 65536, <= 66048 bytes, leading-marked) ahead of sys-real is skipped.
-    let base_max = DESKTOP_BASE_MAX as usize;
-    let pad = base_max - PACKAGED_FLEA.len() - 2;
-    let padded_pkg = format!("{PACKAGED_FLEA}#{}\n", "x".repeat(pad));
-    assert_eq!(padded_pkg.len(), base_max);
-    f2.write_rel(&real_rel, &padded_pkg);
-    assert_eq!(f2.claim().unwrap(), "dock: already pinned (icon: folio)");
-    f2.root.dir("sys-padded-stale/applications");
-    let padded_stale = f2.root.join("sys-padded-stale").join(rel);
-    fs::hard_link(f2.target(), &padded_stale).unwrap();
-    let padded_before = fs::read_to_string(&padded_stale).unwrap();
-    assert!(padded_before.len() > base_max && padded_before.len() <= base_max + 512);
-    f2.write_rel(&real_rel, &format!("{updated}Comment=Padded-2\n"));
-    f2.site.system_data_dirs = vec![f2.root.join("sys-padded-stale"), f2.root.join("sys-real")];
-    assert_eq!(f2.claim().unwrap(), "dock: already pinned (icon: folio)");
-    assert_eq!(f2.claim().unwrap(), ALREADY_PINNED);
-    f2.write_rel(&real_rel, &format!("{updated}Comment=Padded-3\n"));
-    assert_eq!(f2.claim().unwrap(), "dock: already pinned (icon: folio)");
-    assert!(f2.read_target().contains("Comment=Padded-3\n"));
-    assert_eq!(fs::read_to_string(&padded_stale).unwrap(), padded_before);
-    // Unmarked packaged entry over 65536 bytes still errors instead of being read.
-    f2.write_rel(&real_rel, &format!("{padded_pkg}x"));
-    assert!(f2.claim().unwrap_err().contains("larger than 65536 bytes"));
 }

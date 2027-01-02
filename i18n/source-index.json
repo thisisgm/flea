@@ -232304,7 +232304,7 @@
     },
     {
       "excerpt": "const SKIPPED: &str = \"dock: skipped, omarchy-dock is not installed\";",
-      "line": 35,
+      "line": 32,
       "literal": "dock: skipped, omarchy-dock is not installed",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232313,7 +232313,7 @@
     },
     {
       "excerpt": "const ALREADY_PINNED: &str = \"dock: already pinned\";",
-      "line": 36,
+      "line": 33,
       "literal": "dock: already pinned",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232322,7 +232322,7 @@
     },
     {
       "excerpt": "const NO_DEFAULT: &str = \"dock: left alone, no default file manager pin found\";",
-      "line": 37,
+      "line": 34,
       "literal": "dock: left alone, no default file manager pin found",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232331,7 +232331,7 @@
     },
     {
       "excerpt": "const NO_RECORD: &str = \"dock: nothing to undo, no flea --default dock record\";",
-      "line": 38,
+      "line": 35,
       "literal": "dock: nothing to undo, no flea --default dock record",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232340,7 +232340,7 @@
     },
     {
       "excerpt": "let base = format!(\"dock: {FLEA_DOCK_ID} pinned in place of {replaced}\");",
-      "line": 215,
+      "line": 224,
       "literal": "dock: {FLEA_DOCK_ID} pinned in place of {replaced}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232349,7 +232349,7 @@
     },
     {
       "excerpt": "format!(\"dock: omarchy-dock did not pin {FLEA_DOCK_ID} in place of {replaced}\")",
-      "line": 219,
+      "line": 228,
       "literal": "dock: omarchy-dock did not pin {FLEA_DOCK_ID} in place of {replaced}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232358,7 +232358,7 @@
     },
     {
       "excerpt": "format!(\"{error}; could not restore undo record: {restore_err}\")",
-      "line": 232,
+      "line": 245,
       "literal": "{error}; could not restore undo record: {restore_err}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232367,7 +232367,7 @@
     },
     {
       "excerpt": "unreachable!(\"confirmed is Err\")",
-      "line": 240,
+      "line": 253,
       "literal": "confirmed is Err",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232376,7 +232376,7 @@
     },
     {
       "excerpt": "format!(\"dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned\"),",
-      "line": 326,
+      "line": 322,
       "literal": "dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232385,7 +232385,7 @@
     },
     {
       "excerpt": "\"dock: omarchy-dock did not restore {replaced} in place of {FLEA_DOCK_ID}\"",
-      "line": 340,
+      "line": 335,
       "literal": "dock: omarchy-dock did not restore {replaced} in place of {FLEA_DOCK_ID}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232394,7 +232394,7 @@
     },
     {
       "excerpt": "format!(\"dock: restored {replaced} in place of {FLEA_DOCK_ID}\"),",
-      "line": 346,
+      "line": 341,
       "literal": "dock: restored {replaced} in place of {FLEA_DOCK_ID}",
       "owner": "controller",
       "path": "src/omarchydock.rs",
@@ -232402,26 +232402,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: {} could not be read: larger than {DESKTOP_BASE_MAX} bytes\",",
-      "line": 243,
-      "literal": "dock: {} could not be read: larger than {DESKTOP_BASE_MAX} bytes",
-      "owner": "controller",
-      "path": "src/omarchydock_icon.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"dock: {} could not be read: not valid UTF-8\",",
-      "line": 249,
-      "literal": "dock: {} could not be read: not valid UTF-8",
-      "owner": "controller",
-      "path": "src/omarchydock_icon.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "format!(\"dock: could not {action} {}: {msg}\", shown_path(path))",
-      "line": 262,
+      "line": 241,
       "literal": "dock: could not {action} {}: {msg}",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232429,53 +232411,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: packaged {DESKTOP_ID} does not contain Icon={DEFAULT_ICON}\"",
-      "line": 274,
-      "literal": "dock: packaged {DESKTOP_ID} does not contain Icon={DEFAULT_ICON}",
-      "owner": "controller",
-      "path": "src/omarchydock_icon.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"dock: {} would exceed {DESKTOP_MARKED_MAX} bytes\",",
-      "line": 279,
-      "literal": "dock: {} would exceed {DESKTOP_MARKED_MAX} bytes",
-      "owner": "controller",
-      "path": "src/omarchydock_icon.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"{base}; left {} alone, Flea did not write it\",",
-      "line": 378,
-      "literal": "{base}; left {} alone, Flea did not write it",
-      "owner": "controller",
-      "path": "src/omarchydock_icon.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "(IconRelease::Removed, true) => \"dock: removed desktop icon override\".to_string(),",
-      "line": 387,
-      "literal": "dock: removed desktop icon override",
-      "owner": "controller",
-      "path": "src/omarchydock_icon.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "(IconRelease::Restored, true) => \"dock: restored desktop icon\".to_string(),",
-      "line": 388,
-      "literal": "dock: restored desktop icon",
-      "owner": "controller",
-      "path": "src/omarchydock_icon.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "(IconRelease::Removed, false) => format!(\"{base}; removed desktop icon override\"),",
-      "line": 389,
+      "excerpt": "IconRelease::Removed => format!(\"{base}; removed desktop icon override\"),",
+      "line": 297,
       "literal": "{base}; removed desktop icon override",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232483,8 +232420,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "(IconRelease::Restored, false) => format!(\"{base}; restored desktop icon\"),",
-      "line": 390,
+      "excerpt": "IconRelease::Restored => format!(\"{base}; restored desktop icon\"),",
+      "line": 298,
       "literal": "{base}; restored desktop icon",
       "owner": "controller",
       "path": "src/omarchydock_icon.rs",
@@ -232501,8 +232438,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "const LEGACY_ICON_MARK: &str = \"# Written by flea --default to keep Omarchy's dock icon.\";",
+      "line": 4,
+      "literal": "# Written by flea --default to keep Omarchy's dock icon.",
+      "owner": "controller",
+      "path": "src/omarchydock_icon_fmt.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "if section != \"Desktop Entry\" || trimmed.starts_with('#') {",
-      "line": 44,
+      "line": 48,
       "literal": "Desktop Entry",
       "owner": "controller",
       "path": "src/omarchydock_icon_fmt.rs",
@@ -232511,7 +232457,7 @@
     },
     {
       "excerpt": "&& key.trim_matches([' ', '\\t']) == \"Icon\"",
-      "line": 48,
+      "line": 52,
       "literal": "Icon",
       "owner": "controller",
       "path": "src/omarchydock_icon_fmt.rs",
@@ -232520,7 +232466,7 @@
     },
     {
       "excerpt": "&& section == \"Desktop Entry\"",
-      "line": 82,
+      "line": 75,
       "literal": "Desktop Entry",
       "owner": "controller",
       "path": "src/omarchydock_icon_fmt.rs",
@@ -232529,7 +232475,7 @@
     },
     {
       "excerpt": "if section != \"Desktop Entry\" || found.is_some() {",
-      "line": 119,
+      "line": 103,
       "literal": "Desktop Entry",
       "owner": "controller",
       "path": "src/omarchydock_icon_fmt.rs",
@@ -232573,17 +232519,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "pub(super) const MARK: &str = \"# Written by `flea --default`; `flea --default off` removes it.\";",
-      "line": 16,
-      "literal": "# Written by `flea --default`; `flea --default off` removes it.",
-      "owner": "controller",
-      "path": "src/omarchydock_record.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "let conflict = |reason: &str| format!(\"dock: could not replace {}: {reason}\", shown_path(path));",
-      "line": 88,
+      "line": 46,
       "literal": "dock: could not replace {}: {reason}",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232592,7 +232529,7 @@
     },
     {
       "excerpt": "conflict(\"file was removed concurrently; left untouched\")",
-      "line": 91,
+      "line": 49,
       "literal": "file was removed concurrently; left untouched",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232601,7 +232538,7 @@
     },
     {
       "excerpt": "\"path file type changed concurrently; left untouched\",",
-      "line": 98,
+      "line": 57,
       "literal": "path file type changed concurrently; left untouched",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232609,17 +232546,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "conflict(\"file was removed concurrently; left untouched\")",
-      "line": 103,
-      "literal": "file was removed concurrently; left untouched",
-      "owner": "controller",
-      "path": "src/omarchydock_record.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "return Err(conflict(\"path target changed concurrently; left untouched\"));",
-      "line": 109,
+      "line": 62,
       "literal": "path target changed concurrently; left untouched",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232627,17 +232555,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "conflict(\"file was removed concurrently; left untouched\")",
-      "line": 113,
-      "literal": "file was removed concurrently; left untouched",
-      "owner": "controller",
-      "path": "src/omarchydock_record.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "\"file was replaced or modified concurrently; left untouched\",",
-      "line": 123,
+      "line": 70,
       "literal": "file was replaced or modified concurrently; left untouched",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232645,17 +232564,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: {} was replaced while reading\",",
-      "line": 134,
-      "literal": "dock: {} was replaced while reading",
-      "owner": "controller",
-      "path": "src/omarchydock_record.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"dock: {} was replaced while reading\",",
-      "line": 141,
+      "excerpt": "let replaced = || format!(\"dock: {} was replaced while reading\", shown_path(path));",
+      "line": 77,
       "literal": "dock: {} was replaced while reading",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232664,7 +232574,7 @@
     },
     {
       "excerpt": "Ok(_) => return Err(format!(\"dock: {} is not a regular file\", shown_path(path))),",
-      "line": 152,
+      "line": 94,
       "literal": "dock: {} is not a regular file",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232673,7 +232583,7 @@
     },
     {
       "excerpt": "\"dock: {} could not be read: larger than {RECORD_MAX} bytes\",",
-      "line": 167,
+      "line": 109,
       "literal": "dock: {} could not be read: larger than {RECORD_MAX} bytes",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232681,26 +232591,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"dock: {} does not contain a valid replaced file manager ID\",",
-      "line": 173,
-      "literal": "dock: {} does not contain a valid replaced file manager ID",
-      "owner": "controller",
-      "path": "src/omarchydock_record.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"dock: {} was not written by flea --default\",",
-      "line": 180,
-      "literal": "dock: {} was not written by flea --default",
-      "owner": "controller",
-      "path": "src/omarchydock_record.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "\"dock: could not save undo record: {}: {detail}\",",
-      "line": 279,
+      "line": 183,
       "literal": "dock: could not save undo record: {}: {detail}",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232709,7 +232601,7 @@
     },
     {
       "excerpt": "\"could not allocate a unique temporary file\",",
-      "line": 309,
+      "line": 213,
       "literal": "could not allocate a unique temporary file",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232718,7 +232610,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| save_record_error(path, \"missing file name\"))?;",
-      "line": 316,
+      "line": 220,
       "literal": "missing file name",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232727,7 +232619,7 @@
     },
     {
       "excerpt": "\"dock: could not replace {}: file was created concurrently; left untouched\",",
-      "line": 338,
+      "line": 242,
       "literal": "dock: could not replace {}: file was created concurrently; left untouched",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232736,7 +232628,7 @@
     },
     {
       "excerpt": "format!(\"dock: could not replace {}: {msg}\", shown_path(path))",
-      "line": 366,
+      "line": 270,
       "literal": "dock: could not replace {}: {msg}",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232745,7 +232637,7 @@
     },
     {
       "excerpt": "format!(\"dock: {} could not be removed: {msg}\", shown_path(path))",
-      "line": 382,
+      "line": 286,
       "literal": "dock: {} could not be removed: {msg}",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
@@ -232754,10 +232646,37 @@
     },
     {
       "excerpt": "\"dock: {} could not be {action}: {}\",",
-      "line": 390,
+      "line": 294,
       "literal": "dock: {} could not be {action}: {}",
       "owner": "controller",
       "path": "src/omarchydock_record.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "pub const MARK: &str = \"# Written by `flea --default`; `flea --default off` removes it.\";",
+      "line": 6,
+      "literal": "# Written by `flea --default`; `flea --default off` removes it.",
+      "owner": "controller",
+      "path": "src/omarchydock_record_fmt.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"dock: {} does not contain a valid replaced file manager ID\",",
+      "line": 79,
+      "literal": "dock: {} does not contain a valid replaced file manager ID",
+      "owner": "controller",
+      "path": "src/omarchydock_record_fmt.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"dock: {} was not written by flea --default\",",
+      "line": 86,
+      "literal": "dock: {} was not written by flea --default",
+      "owner": "controller",
+      "path": "src/omarchydock_record_fmt.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -232853,7 +232772,7 @@
     },
     {
       "excerpt": "const MARK: &str = \"# Written by `flea --default`; `flea --default off` removes it.\";",
-      "line": 58,
+      "line": 71,
       "literal": "# Written by `flea --default`; `flea --default off` removes it.",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232862,7 +232781,7 @@
     },
     {
       "excerpt": "const SKIPPED: &str = \"icons: skipped, omarchy-theme-set-icons is not installed\";",
-      "line": 63,
+      "line": 76,
       "literal": "icons: skipped, omarchy-theme-set-icons is not installed",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232871,7 +232790,7 @@
     },
     {
       "excerpt": "const NO_SETS: &str = \"icons: skipped, no built-in Omarchy icon sets found\";",
-      "line": 64,
+      "line": 77,
       "literal": "icons: skipped, no built-in Omarchy icon sets found",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232880,7 +232799,7 @@
     },
     {
       "excerpt": "const ALREADY_INSTALLED: &str = \"icons: already installed\";",
-      "line": 65,
+      "line": 78,
       "literal": "icons: already installed",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232889,7 +232808,7 @@
     },
     {
       "excerpt": "const NO_RECORD: &str = \"icons: nothing to undo, no flea --default icon record\";",
-      "line": 66,
+      "line": 79,
       "literal": "icons: nothing to undo, no flea --default icon record",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232898,7 +232817,7 @@
     },
     {
       "excerpt": "const OTHER_SET: &str = \"icons: skipped, the current icon set is not Papercraft or Arcade\";",
-      "line": 68,
+      "line": 81,
       "literal": "icons: skipped, the current icon set is not Papercraft or Arcade",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232907,7 +232826,7 @@
     },
     {
       "excerpt": "const FOREIGN_STATE: &str = \"icons: skipped, XDG_STATE_HOME is outside this home\";",
-      "line": 69,
+      "line": 82,
       "literal": "icons: skipped, XDG_STATE_HOME is outside this home",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232916,7 +232835,7 @@
     },
     {
       "excerpt": "const OPTED_OUT: &str = \"icons: off, run flea --icons to turn them on\";",
-      "line": 70,
+      "line": 83,
       "literal": "icons: off, run flea --icons to turn them on",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232925,7 +232844,7 @@
     },
     {
       "excerpt": "const UP_TO_DATE: &str = \"icons: up to date\";",
-      "line": 71,
+      "line": 84,
       "literal": "icons: up to date",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232934,7 +232853,7 @@
     },
     {
       "excerpt": "const OMARCHY_SHIPS: &str = \"icons: left alone, Omarchy ships Flea's icons\";",
-      "line": 72,
+      "line": 85,
       "literal": "icons: left alone, Omarchy ships Flea's icons",
       "owner": "controller",
       "path": "src/omarchyicons.rs",
@@ -232943,88 +232862,277 @@
     },
     {
       "excerpt": "\"icons: invalid entry {rel} in {}\",",
-      "line": 269,
+      "line": 146,
       "literal": "icons: invalid entry {rel} in {}",
       "owner": "controller",
-      "path": "src/omarchyicons.rs",
+      "path": "src/omarchyicons_plan.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "let left = format!(\"{custom} user template{}\", plural(custom));",
-      "line": 328,
-      "literal": "{custom} user template{}",
+      "excerpt": "\"icons: kept backup in {} because {}\",",
+      "line": 90,
+      "literal": "icons: kept backup in {} because {}",
       "owner": "controller",
-      "path": "src/omarchyicons.rs",
+      "path": "src/omarchyicons_shadow.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"removed {retired} template{} another Flea icon replaces\",",
-      "line": 330,
-      "literal": "removed {retired} template{} another Flea icon replaces",
+      "excerpt": "\"icons: {} is occupied; kept backup in {}\",",
+      "line": 233,
+      "literal": "icons: {} is occupied; kept backup in {}",
       "owner": "controller",
-      "path": "src/omarchyicons.rs",
+      "path": "src/omarchyicons_shadow.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(0, _) => format!(\"icons: left alone, {left} already present\"),",
-      "line": 336,
-      "literal": "icons: left alone, {left} already present",
+      "excerpt": "\"{} is occupied; kept backup in {}\",",
+      "line": 302,
+      "literal": "{} is occupied; kept backup in {}",
       "owner": "controller",
-      "path": "src/omarchyicons.rs",
+      "path": "src/omarchyicons_shadow.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "sets.join(\", \")",
-      "line": 355,
-      "literal": ", ",
+      "excerpt": "\"icons: pending recovery; {}; retry once clear\",",
+      "line": 318,
+      "literal": "icons: pending recovery; {}; retry once clear",
       "owner": "controller",
-      "path": "src/omarchyicons.rs",
+      "path": "src/omarchyicons_shadow.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "let suffix = if helper_ran { \"\" } else { \" (omarchy-theme-set-icons is not installed)\" };",
-      "line": 368,
-      "literal": " (omarchy-theme-set-icons is not installed)",
+      "excerpt": "\"icons: refused to run {HELPER} because dangling symlink {} would be overwritten by {}\",",
+      "line": 56,
+      "literal": "icons: refused to run {HELPER} because dangling symlink {} would be overwritten by {}",
       "owner": "controller",
-      "path": "src/omarchyicons.rs",
+      "path": "src/omarchyicons_shadow_guard.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(0, 0) => format!(\"icons: cleared record, templates were already absent{suffix}\"),",
-      "line": 370,
-      "literal": "icons: cleared record, templates were already absent{suffix}",
+      "excerpt": "\"icons: refused to run {HELPER} because dangling symlink {} cannot be ruled safe against unreadable {}\",",
+      "line": 64,
+      "literal": "icons: refused to run {HELPER} because dangling symlink {} cannot be ruled safe against unreadable {}",
       "owner": "controller",
-      "path": "src/omarchyicons.rs",
+      "path": "src/omarchyicons_shadow_guard.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(0, c) => format!(\"icons: left {c} user-modified template{} alone{suffix}\", plural(c)),",
-      "line": 371,
-      "literal": "icons: left {c} user-modified template{} alone{suffix}",
+      "excerpt": "\"icons: refused to run {HELPER} because dangling symlink {} cannot be ruled safe against icon set {raw:?}\",",
+      "line": 80,
+      "literal": "icons: refused to run {HELPER} because dangling symlink {} cannot be ruled safe against icon set {raw:?}",
       "owner": "controller",
-      "path": "src/omarchyicons.rs",
+      "path": "src/omarchyicons_shadow_guard.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "(r, c) => format!(\"icons: removed {r} template{}, left {c} user-modified template{} alone{suffix}\", plural(r), plural(c)),",
-      "line": 373,
-      "literal": "icons: removed {r} template{}, left {c} user-modified template{} alone{suffix}",
+      "excerpt": "\"icons: refused to run {HELPER} because dangling symlink {} cannot be ruled safe with unreadable {}\",",
+      "line": 96,
+      "literal": "icons: refused to run {HELPER} because dangling symlink {} cannot be ruled safe with unreadable {}",
       "owner": "controller",
-      "path": "src/omarchyicons.rs",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: refused to run {HELPER} because dangling symlink {} cannot be ruled safe with unreadable theme icon set\",",
+      "line": 109,
+      "literal": "icons: refused to run {HELPER} because dangling symlink {} cannot be ruled safe with unreadable theme icon set",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{} (backup in {})\",",
+      "line": 153,
+      "literal": "{} (backup in {})",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "notes.push(format!(\"{} still links to Omarchy\", shown_path(&target)));",
+      "line": 158,
+      "literal": "{} still links to Omarchy",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let tail = format!(\"pending icon restore ({detail}; {HELPER} is not installed)\");",
+      "line": 166,
+      "literal": "pending icon restore ({detail}; {HELPER} is not installed)",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "(0, 0) => format!(\"icons: {tail}, kept record\"),",
+      "line": 168,
+      "literal": "icons: {tail}, kept record",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: left {c} user-modified template{} alone; {tail}\",",
+      "line": 170,
+      "literal": "icons: left {c} user-modified template{} alone; {tail}",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: removed {r} template{}, left {c} user-modified template{} alone; {tail}\",",
+      "line": 175,
+      "literal": "icons: removed {r} template{}, left {c} user-modified template{} alone; {tail}",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: pending recovery, kept record; {}; retry once clear\",",
+      "line": 198,
+      "literal": "icons: pending recovery, kept record; {}; retry once clear",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Ok(\"icons: restored standalone icons\".to_string());",
+      "line": 213,
+      "literal": "icons: restored standalone icons",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: pending icon restore ({}; {HELPER} is not installed)\",",
+      "line": 234,
+      "literal": "icons: pending icon restore ({}; {HELPER} is not installed)",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: restored standalone icons\".to_string()",
+      "line": 243,
+      "literal": "icons: restored standalone icons",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{} (manifest {} is unreadable; kept backup in {})\",",
+      "line": 275,
+      "literal": "{} (manifest {} is unreadable; kept backup in {})",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{} (unreadable backup {})\",",
+      "line": 291,
+      "literal": "{} (unreadable backup {})",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{name} (manifest digest {expected} matches neither backup nor embedded icon)\"",
+      "line": 302,
+      "literal": "{name} (manifest digest {expected} matches neither backup nor embedded icon)",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{} is occupied; kept backup in {}\",",
+      "line": 313,
+      "literal": "{} is occupied; kept backup in {}",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: pending recovery; {}; retry once clear\",",
+      "line": 327,
+      "literal": "icons: pending recovery; {}; retry once clear",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{} still links to Omarchy; kept backup in {}\",",
+      "line": 361,
+      "literal": "{} still links to Omarchy; kept backup in {}",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{} is occupied; kept backup in {}\",",
+      "line": 367,
+      "literal": "{} is occupied; kept backup in {}",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_guard.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "const UNRENDERED_MARK: &str = \"# Written by Flea to record Omarchy icon names left static.\";",
+      "line": 17,
+      "literal": "# Written by Flea to record Omarchy icon names left static.",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "Err(_) => \"missing\".to_string(),",
+      "line": 317,
+      "literal": "missing",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "Ok(TemplateHash::Missing) => \"missing\".to_string(),",
+      "line": 324,
+      "literal": "missing",
+      "owner": "controller",
+      "path": "src/omarchyicons_shadow_state.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
       "excerpt": "\"# Written by `flea --icons off` or `flea --default off`; `flea --icons` removes it.\\n\";",
-      "line": 12,
+      "line": 15,
       "literal": "# Written by `flea --icons off` or `flea --default off`; `flea --icons` removes it.\n",
       "owner": "controller",
       "path": "src/omarchyicons_state.rs",
@@ -233033,8 +233141,89 @@
     },
     {
       "excerpt": "pub(super) const PENDING_MARK: &str = \"# Written by Flea while it installs its Omarchy icons.\";",
-      "line": 16,
+      "line": 19,
       "literal": "# Written by Flea while it installs its Omarchy icons.",
+      "owner": "controller",
+      "path": "src/omarchyicons_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let left = format!(\"{custom} user template{}\", plural(custom));",
+      "line": 103,
+      "literal": "{custom} user template{}",
+      "owner": "controller",
+      "path": "src/omarchyicons_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"removed {retired} template{} another Flea icon replaces\",",
+      "line": 105,
+      "literal": "removed {retired} template{} another Flea icon replaces",
+      "owner": "controller",
+      "path": "src/omarchyicons_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "(0, _) => format!(\"icons: left alone, {left} already present\"),",
+      "line": 111,
+      "literal": "icons: left alone, {left} already present",
+      "owner": "controller",
+      "path": "src/omarchyicons_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: restored standalone icons\".to_string()",
+      "line": 117,
+      "literal": "icons: restored standalone icons",
+      "owner": "controller",
+      "path": "src/omarchyicons_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "sets.join(\", \")",
+      "line": 134,
+      "literal": ", ",
+      "owner": "controller",
+      "path": "src/omarchyicons_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\" (omarchy-theme-set-icons is not installed)\"",
+      "line": 150,
+      "literal": " (omarchy-theme-set-icons is not installed)",
+      "owner": "controller",
+      "path": "src/omarchyicons_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "(0, 0) => format!(\"icons: cleared record, templates were already absent{suffix}\"),",
+      "line": 153,
+      "literal": "icons: cleared record, templates were already absent{suffix}",
+      "owner": "controller",
+      "path": "src/omarchyicons_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: left {c} user-modified template{} alone{suffix}\",",
+      "line": 155,
+      "literal": "icons: left {c} user-modified template{} alone{suffix}",
+      "owner": "controller",
+      "path": "src/omarchyicons_state.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"icons: removed {r} template{}, left {c} user-modified template{} alone{suffix}\",",
+      "line": 160,
+      "literal": "icons: removed {r} template{}, left {c} user-modified template{} alone{suffix}",
       "owner": "controller",
       "path": "src/omarchyicons_state.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -233132,7 +233321,7 @@
     },
     {
       "excerpt": "return Err(format!(\"icons: {HELPER} timed out\"));",
-      "line": 249,
+      "line": 245,
       "literal": "icons: {HELPER} timed out",
       "owner": "controller",
       "path": "src/omarchyicons_store.rs",
@@ -233141,7 +233330,7 @@
     },
     {
       "excerpt": "Err(e) => return Err(format!(\"icons: {HELPER} could not run: {}\", io_message(&e))),",
-      "line": 261,
+      "line": 257,
       "literal": "icons: {HELPER} could not run: {}",
       "owner": "controller",
       "path": "src/omarchyicons_store.rs",
@@ -233150,7 +233339,7 @@
     },
     {
       "excerpt": "return Err(format!(\"icons: {HELPER} timed out\"));",
-      "line": 270,
+      "line": 266,
       "literal": "icons: {HELPER} timed out",
       "owner": "controller",
       "path": "src/omarchyicons_store.rs",
@@ -233159,7 +233348,7 @@
     },
     {
       "excerpt": "return Err(format!(\"icons: {HELPER} output exceeded limit\"));",
-      "line": 273,
+      "line": 269,
       "literal": "icons: {HELPER} output exceeded limit",
       "owner": "controller",
       "path": "src/omarchyicons_store.rs",
@@ -233168,7 +233357,7 @@
     },
     {
       "excerpt": "\"icons: {HELPER} could not finish: {}\",",
-      "line": 277,
+      "line": 273,
       "literal": "icons: {HELPER} could not finish: {}",
       "owner": "controller",
       "path": "src/omarchyicons_store.rs",
@@ -233177,7 +233366,7 @@
     },
     {
       "excerpt": "Err(format!(\"icons: {HELPER} could not finish ({})\", out.status))",
-      "line": 287,
+      "line": 283,
       "literal": "icons: {HELPER} could not finish ({})",
       "owner": "controller",
       "path": "src/omarchyicons_store.rs",
@@ -233186,7 +233375,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| format!(\"icons: invalid state directory {}\", shown_path(dir)))?;",
-      "line": 318,
+      "line": 314,
       "literal": "icons: invalid state directory {}",
       "owner": "controller",
       "path": "src/omarchyicons_store.rs",
@@ -233195,7 +233384,7 @@
     },
     {
       "excerpt": "\"icons: {} could not be {action}: {}\",",
-      "line": 353,
+      "line": 349,
       "literal": "icons: {} could not be {action}: {}",
       "owner": "controller",
       "path": "src/omarchyicons_store.rs",
@@ -321812,16 +322001,20 @@
     "src/mount_table_resolve.rs": "d88d3f704d0d0b4ad4f6a62ed5bcd2f6273b61eee0a1ca09bb3384a5d9dd2529",
     "src/mount_table_watch.rs": "63dc08dc5550aac039002465ac91bcb5610e88531bb25d0bcce3133214c72068",
     "src/oflags.rs": "4cd11587f4151bc2b4b37c6839bfe52c6aab190d83c7736dd7fd2bf4fe735ca0",
-    "src/omarchydock.rs": "edf5b62b2d556c4bf70bd2a78a2016499477dafb5dc7c9c5e31d1237c925336e",
-    "src/omarchydock_icon.rs": "3b7289399eb8289f623264ff0f174c59e6a887e179f6fa502a6e2e41f5fc6955",
-    "src/omarchydock_icon_fmt.rs": "c727832bee8cb82000e65077295c48ef83a6a24f87ac2be2f10b1b1f5bab677e",
+    "src/omarchydock.rs": "b2ce0812a555b3c49af9e1956845e6f8ebda15382fba18410fd6e876b48d6fa0",
+    "src/omarchydock_icon.rs": "13ed67fef46ed976ff74b7e2479b6a12487cc6569e259ba0c51ddc57ae1d31b2",
+    "src/omarchydock_icon_fmt.rs": "8e5aea9971b01a854834b84ea5c60ef72736ba16bf0780e115c4abcb01d92c05",
     "src/omarchydock_probe.rs": "2ff590818c2be9b18d7638df8b862141f963410fc1bbeb1df13a819d051f3700",
-    "src/omarchydock_record.rs": "8061810aeb99dc8c7a8c27e127a15952d9adbfaa00259c89651dadb756fc66eb",
+    "src/omarchydock_record.rs": "054ad1cf3135b9f9c394dcf11ad98245e1bb855f729b1247956322dd4cbaa58e",
+    "src/omarchydock_record_fmt.rs": "c03b75609c0cc520875683aba0e07221e893689e39b307d83c4a7d81a1a390d6",
     "src/omarchydock_run.rs": "0b8fd09b45f7fbac994756079a82943cb2e1938afaaec996a5c6fa3e9849cdb7",
-    "src/omarchyicons.rs": "3f9745fd1ad153acb2f533a9dc21136d86b328e62cc98ad8cd8d3dd6ffc653e0",
-    "src/omarchyicons_plan.rs": "5bf9f68a9c3dfd3be041dd6d43c2de8c69a8648307c6e4fe15734a79e4d2f9f8",
-    "src/omarchyicons_state.rs": "794af24c7b84c8d896df2ca61abf984119267330e0f4b630d809cf293987d0ba",
-    "src/omarchyicons_store.rs": "40ecab610ebc49732ac0095e5ec9278662303c736861a1971f40f0cc0bc20e5b",
+    "src/omarchyicons.rs": "cd6134129d6c8b09e0e1023e2ecc2aa2dd76e62a1a0ada619731fad4e1e81805",
+    "src/omarchyicons_plan.rs": "5c75aea50941e4e16699d1b4e1129eab043d3c5070f999095329a0ef4ea92fa8",
+    "src/omarchyicons_shadow.rs": "d67a75b7ce2e1867051f94008d8f54893a13f70ea46131564b11faa9bee1f1b8",
+    "src/omarchyicons_shadow_guard.rs": "c3171a3cbffc52a29c62996a5bf9ecfcd5cf0355d698442cc235019deef462c1",
+    "src/omarchyicons_shadow_state.rs": "cd68815703d3e88eb7a31ef170e64613d614c67702e9c8fbdf20e08b0f7914f3",
+    "src/omarchyicons_state.rs": "db1521e8960309d2132d1ebeba331c183b38bdb10e57b25653412462c7ccac57",
+    "src/omarchyicons_store.rs": "ffd1cd3b9d78a22cabf5e1bc879f1c8f1c16c3b7094608f6acdea1620bdb6804",
     "src/omarchyicons_templates.rs": "e9401775a8def9cdbd164b3c1d6eac8ad3b9a450df8cc27d71f58c7679e61ee2",
     "src/open.rs": "f7be4992cab920089d24d31dc5b44b8121056d932adc23e88e4b6550070a839a",
     "src/open_selection.rs": "5e16bca06680738db334f45a390434a69e02e860f84f309af113d092c9188f42",
@@ -323080,13 +323273,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "a7c08a0cf8843e99b3042fc395b8f91e4ec04967",
-  "source_sha": "a7c08a0cf8843e99b3042fc395b8f91e4ec04967",
+  "source_ref_sha": "dccf32fbe46725af3414130346e89ae8df1dc59d",
+  "source_sha": "dccf32fbe46725af3414130346e89ae8df1dc59d",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1444,
-      "missing_literal_candidates": 7239,
-      "source_files": 1633
+      "missing_literal_candidates": 7260,
+      "source_files": 1637
     },
     "generated/tooling": {
       "keys_with_occurrences": 233,

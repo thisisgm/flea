@@ -142,7 +142,7 @@ pub(super) fn store_intent(
     store_entries(pending, PENDING_MARK, entries, exists)
 }
 
-fn store_entries(
+pub(super) fn store_entries(
     record: &StatePath,
     mark: &str,
     entries: &BTreeMap<String, String>,
@@ -233,11 +233,7 @@ pub(super) fn program_exists(program: &Path) -> bool {
 
 #[cfg(test)]
 pub(super) fn run_helper(program: &Path, omarchy_root: &Path) -> Result<Option<()>, String> {
-    run_helper_before(
-        program,
-        omarchy_root,
-        Instant::now() + ICONS_DEFAULT_BUDGET,
-    )
+    run_helper_before(program, omarchy_root, Instant::now() + ICONS_DEFAULT_BUDGET)
 }
 
 pub(super) fn run_helper_before(

@@ -1,6 +1,7 @@
 use super::super::record::MARK;
 
 pub const ICON_MARK: &str = "# Icon set by `flea --default`; `flea --default off` restores it.";
+const LEGACY_ICON_MARK: &str = "# Written by flea --default to keep Omarchy's dock icon.";
 pub const DEFAULT_ICON: &str = "com.thisisgm.flea";
 const ICON_NAME_MAX: usize = 256;
 
@@ -30,7 +31,10 @@ fn section_header(raw: &str) -> Option<&str> {
 }
 
 pub fn has_leading_mark(text: &str) -> bool {
-    text.split_terminator('\n').next() == Some(MARK)
+    matches!(
+        text.split_terminator('\n').next(),
+        Some(MARK) | Some(LEGACY_ICON_MARK)
+    )
 }
 
 pub fn desktop_entry_icon(text: &str) -> Option<&str> {
@@ -54,55 +58,35 @@ pub fn desktop_entry_icon(text: &str) -> Option<&str> {
     None
 }
 
-fn replace_default_icon(
-    text: &str,
-    icon: &str,
-    leading_mark: Option<&str>,
-    inline_mark: bool,
-) -> Option<String> {
-    if !is_valid_icon(icon) {
-        return None;
-    }
-    let extra = leading_mark.map_or(0, |mark| mark.len() + 1)
-        + if inline_mark { ICON_MARK.len() + 2 } else { 0 }
-        + icon.len();
-    let mut out = String::with_capacity(text.len() + extra);
-    if let Some(mark) = leading_mark {
-        out.push_str(mark);
-        out.push('\n');
-    }
+pub fn strip_route_a(text: &str) -> Option<(String, String)> {
+    let body = text
+        .strip_prefix(MARK)
+        .or_else(|| text.strip_prefix(LEGACY_ICON_MARK))?
+        .strip_prefix('\n')?;
+    let mut out = String::with_capacity(body.len() + DEFAULT_ICON.len());
     let mut section = "";
-    let mut replaced = false;
-    for line in text.split_inclusive('\n') {
+    let mut found: Option<String> = None;
+    for line in body.split_inclusive('\n') {
         let (raw, end) = split_line(line);
         if let Some(name) = section_header(raw) {
             section = name;
         }
-        if !replaced
+        if found.is_none()
             && section == "Desktop Entry"
-            && raw.strip_prefix("Icon=") == Some(DEFAULT_ICON)
+            && let Some(icon) = raw.strip_prefix("Icon=")
         {
-            if inline_mark {
-                out.push_str(ICON_MARK);
-                out.push_str(if end.is_empty() { "\n" } else { end });
+            if !is_valid_icon(icon) {
+                return None;
             }
             out.push_str("Icon=");
-            out.push_str(icon);
+            out.push_str(DEFAULT_ICON);
             out.push_str(end);
-            replaced = true;
+            found = Some(icon.to_string());
         } else {
             out.push_str(line);
         }
     }
-    replaced.then_some(out)
-}
-
-pub fn apply_route_a(packaged: &str, icon: &str) -> Option<String> {
-    replace_default_icon(packaged, icon, Some(MARK), false)
-}
-
-pub fn apply_route_b(base: &str, icon: &str) -> Option<String> {
-    replace_default_icon(base, icon, None, true)
+    found.map(|icon| (out, icon))
 }
 
 pub fn strip_route_b(text: &str) -> Option<(String, String)> {

@@ -5,16 +5,13 @@ use flea::omarchydock::{
     default_slot, dock_id, has_pin, is_default_file_manager, pin_count, pins_match_normalized,
     FLEA_DOCK_ID,
 };
-use icon::{
-    apply_icon_override, format_claim_status, format_release_status, release_icon_override,
-    IconRelease, IconSite,
+use icon::{format_release_status, release_icon_override, IconRelease, IconSite};
+use record::{
+    path_error, pins_digest, read_record, reconcile_record, remove_record, settle_record,
+    store_record, DockRecord, Reconciled, RECORD,
 };
 #[cfg(test)]
-use record::MARK;
-use record::{
-    path_error, pins_digest, read_record, reconcile_record, remove_record, store_record,
-    DockRecord, Reconciled, RECORD,
-};
+use record::{MARK, NO_LEGACY_ICON};
 use run::{checked_pins, read_pins, write_pins, DOCK_STDERR_FORWARD_MAX};
 #[cfg(test)]
 use run::{finish_run_before, run_before, run_spawned_before, spawn_run};
@@ -96,42 +93,33 @@ fn no_default_status(pins: &[String]) -> String {
     .to_string()
 }
 
-fn settle_record(path: &Path, pins: &[String]) -> Result<Option<String>, String> {
-    let Some(existing) = read_record(path)? else {
-        return Ok(None);
-    };
-    match &existing.record {
-        DockRecord::Confirmed(id) => Ok(Some(id.clone())),
-        DockRecord::PendingCoPin { .. } => match reconcile_record(&existing.record, pins) {
-            Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => {
-                let id = id.to_owned();
-                store_record(path, &DockRecord::Confirmed(id.clone()), Some(&existing))?;
-                Ok(Some(id))
-            }
-            Reconciled::Fallback(None) => {
-                remove_record(path, &existing.version)?;
-                Ok(None)
-            }
-        },
-    }
-}
-
 fn lock_id(file: &File) -> Option<(u64, u64)> {
     file.metadata().ok().map(|m| (m.dev(), m.ino()))
 }
 
-fn finish_claim_icon(
-    base: String,
-    replaced: &str,
+fn release_site_legacy(
     icon_site: impl FnOnce() -> Result<Option<IconSite>, String>,
+    replaced: Option<&str>,
+    deadline: Instant,
+    state_lock_id: Option<(u64, u64)>,
+) -> Result<IconRelease, String> {
+    match (replaced, icon_site()?) {
+        (Some(id), Some(site)) => release_icon_override(&site, Some(id), deadline, state_lock_id),
+        _ => Ok(IconRelease::None),
+    }
+}
+
+fn migrate_legacy_icon(
+    base: String,
+    icon_site: impl FnOnce() -> Result<Option<IconSite>, String>,
+    replaced: Option<&str>,
     deadline: Instant,
     state_lock_id: Option<(u64, u64)>,
 ) -> Result<String, String> {
-    let Some(site) = icon_site()? else {
-        return Ok(base);
-    };
-    let outcome = apply_icon_override(&site, replaced, deadline, state_lock_id)?;
-    Ok(format_claim_status(base, outcome))
+    Ok(format_release_status(
+        base,
+        release_site_legacy(icon_site, replaced, deadline, state_lock_id)?,
+    ))
 }
 
 fn claim_with_site_before(
@@ -150,11 +138,26 @@ fn claim_with_site_before(
         let needs_lock = matches!(existing, Some(DockRecord::PendingCoPin { .. }))
             || (existing.is_some() && has_pin(&pins, FLEA_DOCK_ID));
         if !needs_lock {
-            return Ok(no_default_status(&pins));
+            let replaced = existing.as_ref().and_then(DockRecord::legacy_id);
+            return migrate_legacy_icon(
+                no_default_status(&pins),
+                icon_site,
+                replaced,
+                deadline,
+                None,
+            );
         }
         let lock = match lock_dir_before(&dir, deadline) {
             Ok(lock) => lock,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(no_default_status(&pins)),
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                return migrate_legacy_icon(
+                    no_default_status(&pins),
+                    icon_site,
+                    None,
+                    deadline,
+                    None,
+                );
+            }
             Err(e) => return Err(path_error(&dir, "locked", &e)),
         };
         (dir, lock)
@@ -172,39 +175,45 @@ fn claim_with_site_before(
     let Some(slot) = default_slot(&pins) else {
         let settled = settle_record(&path, &pins)?;
         let status = no_default_status(&pins);
-        if has_pin(&pins, FLEA_DOCK_ID)
-            && let Some(replaced) = settled
-        {
-            return finish_claim_icon(status, &replaced, icon_site, deadline, lock_id(&_lock));
-        }
-        return Ok(status);
+        return migrate_legacy_icon(
+            status,
+            icon_site,
+            settled.as_deref(),
+            deadline,
+            lock_id(&_lock),
+        );
     };
     let existing = read_record(&path)?;
-    let previous_id =
+    let previous =
         existing
             .as_ref()
             .and_then(|loaded| match reconcile_record(&loaded.record, &pins) {
-                Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => Some(id.to_owned()),
+                Reconciled::Confirmed(id, legacy) => Some((id.to_owned(), legacy)),
+                Reconciled::Fallback(Some(id)) => Some((id.to_owned(), false)),
                 Reconciled::Fallback(None) => None,
             });
+    let prior_legacy = previous
+        .as_ref()
+        .and_then(|(id, leg)| leg.then_some(id.as_str()));
+    let icon_outcome = release_site_legacy(icon_site, prior_legacy, deadline, lock_id(&_lock))?;
     let had_flea = has_pin(&pins, FLEA_DOCK_ID);
     let replaced = pins[slot].clone();
     let next_pins = replace_default_pins(pins, slot);
     let staged = if had_flea {
         DockRecord::PendingCoPin {
             replaced: replaced.clone(),
-            previous: previous_id.clone(),
+            previous: previous.as_ref().map(|(id, _)| id.clone()),
             expected_hash: pins_digest(&next_pins),
         }
     } else {
-        DockRecord::Confirmed(replaced.clone())
+        DockRecord::confirmed(replaced.clone(), false)
     };
     let staged_loaded = store_record(&path, &staged, existing.as_ref())?;
     let write = write_pins(program, &next_pins, deadline, &mut stderr_rem);
     let confirmed = checked_pins(program, "claim", deadline, &mut stderr_rem);
     if let Ok(ref live) = confirmed {
         if pins_match_normalized(live, &next_pins) {
-            let final_rec = DockRecord::Confirmed(replaced.clone());
+            let final_rec = DockRecord::confirmed(replaced.clone(), false);
             if staged != final_rec {
                 let promote = store_record(&path, &final_rec, Some(&staged_loaded));
                 write?;
@@ -213,7 +222,7 @@ fn claim_with_site_before(
                 write?;
             }
             let base = format!("dock: {FLEA_DOCK_ID} pinned in place of {replaced}");
-            return finish_claim_icon(base, &replaced, icon_site, deadline, lock_id(&_lock));
+            return Ok(format_release_status(base, icon_outcome));
         }
         let error = write.err().unwrap_or_else(|| {
             format!("dock: omarchy-dock did not pin {FLEA_DOCK_ID} in place of {replaced}")
@@ -221,9 +230,13 @@ fn claim_with_site_before(
         let keep_undo =
             !had_flea && pin_count(live, FLEA_DOCK_ID) == 1 && !has_pin(live, &replaced);
         if !keep_undo {
-            let restore = match previous_id {
-                Some(id) => store_record(&path, &DockRecord::Confirmed(id), Some(&staged_loaded))
-                    .map(|_| ()),
+            let restore = match previous {
+                Some((id, legacy)) => store_record(
+                    &path,
+                    &DockRecord::confirmed(id, legacy),
+                    Some(&staged_loaded),
+                )
+                .map(|_| ()),
                 None => remove_record(&path, &staged_loaded.version),
             };
             return Err(match restore {
@@ -252,24 +265,14 @@ fn release_with_before(program: &Path, dir: &Path, deadline: Instant) -> Result<
 
 fn release_icon_outcome(
     site: Option<&IconSite>,
+    replaced: Option<&str>,
     deadline: Instant,
     state_lock_id: Option<(u64, u64)>,
 ) -> Result<IconRelease, String> {
     match site {
-        Some(site) => release_icon_override(site, deadline, state_lock_id),
+        Some(site) => release_icon_override(site, replaced, deadline, state_lock_id),
         None => Ok(IconRelease::None),
     }
-}
-
-fn finish_release_icon(
-    base: String,
-    site: Option<&IconSite>,
-    no_record: bool,
-    deadline: Instant,
-    state_lock_id: Option<(u64, u64)>,
-) -> Result<String, String> {
-    let outcome = release_icon_outcome(site, deadline, state_lock_id)?;
-    Ok(format_release_status(base, outcome, no_record))
 }
 
 fn release_with_site_before(
@@ -281,51 +284,43 @@ fn release_with_site_before(
     let mut stderr_rem = DOCK_STDERR_FORWARD_MAX;
     let _lock = match lock_dir_before(dir, deadline) {
         Ok(lock) => lock,
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            return finish_release_icon(NO_RECORD.to_string(), icon_site, true, deadline, None);
-        }
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(NO_RECORD.to_string()),
         Err(e) => return Err(path_error(dir, "locked", &e)),
     };
     let state_lock_id = lock_id(&_lock);
     let path = dir.join(RECORD);
     let Some(loaded) = read_record(&path)? else {
-        return finish_release_icon(
-            NO_RECORD.to_string(),
-            icon_site,
-            true,
-            deadline,
-            state_lock_id,
-        );
+        return Ok(NO_RECORD.to_string());
     };
     let Some(mut pins) = read_pins(program, deadline, &mut stderr_rem)? else {
-        return finish_release_icon(
-            SKIPPED.to_string(),
+        let outcome = release_icon_outcome(
             icon_site,
-            false,
+            loaded.record.legacy_id(),
             deadline,
             state_lock_id,
-        );
+        )?;
+        return Ok(format_release_status(SKIPPED.to_string(), outcome));
     };
-    let (replaced, active) = match reconcile_record(&loaded.record, &pins) {
-        Reconciled::Confirmed(id) | Reconciled::Fallback(Some(id)) => {
-            let id = id.to_owned();
-            let confirmed = DockRecord::Confirmed(id.clone());
-            let active = store_record(&path, &confirmed, Some(&loaded))?;
-            (id, active)
-        }
+    let (replaced, legacy_icon) = match reconcile_record(&loaded.record, &pins) {
+        Reconciled::Confirmed(id, legacy) => (id.to_owned(), legacy),
+        Reconciled::Fallback(Some(id)) => (id.to_owned(), false),
         Reconciled::Fallback(None) => {
-            let outcome = release_icon_outcome(icon_site, deadline, state_lock_id)?;
             remove_record(&path, &loaded.version)?;
-            return Ok(format_release_status(NO_RECORD.to_string(), outcome, true));
+            return Ok(NO_RECORD.to_string());
         }
     };
+    let active = store_record(
+        &path,
+        &DockRecord::confirmed(replaced.clone(), legacy_icon),
+        Some(&loaded),
+    )?;
+    let legacy_replaced = legacy_icon.then_some(replaced.as_str());
     let Some(slot) = pins.iter().position(|pin| dock_id(pin) == FLEA_DOCK_ID) else {
-        let outcome = release_icon_outcome(icon_site, deadline, state_lock_id)?;
+        let outcome = release_icon_outcome(icon_site, legacy_replaced, deadline, state_lock_id)?;
         remove_record(&path, &active.version)?;
         return Ok(format_release_status(
             format!("dock: nothing to undo, {FLEA_DOCK_ID} is no longer pinned"),
             outcome,
-            false,
         ));
     };
     if has_pin(&pins, &replaced) {
@@ -340,12 +335,11 @@ fn release_with_site_before(
             "dock: omarchy-dock did not restore {replaced} in place of {FLEA_DOCK_ID}"
         ));
     }
-    let outcome = release_icon_outcome(icon_site, deadline, state_lock_id)?;
+    let outcome = release_icon_outcome(icon_site, legacy_replaced, deadline, state_lock_id)?;
     remove_record(&path, &active.version)?;
     Ok(format_release_status(
         format!("dock: restored {replaced} in place of {FLEA_DOCK_ID}"),
         outcome,
-        false,
     ))
 }
 
@@ -382,6 +376,9 @@ mod deferred_tests;
 #[cfg(test)]
 #[path = "omarchydock_icon_edge_tests.rs"]
 mod icon_edge_tests;
+#[cfg(test)]
+#[path = "omarchydock_icon_lock_tests.rs"]
+mod icon_lock_tests;
 #[cfg(test)]
 #[path = "omarchydock_icon_tests.rs"]
 mod icon_tests;

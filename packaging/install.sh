@@ -222,7 +222,12 @@ mode, parent, data_dir, source, bin_dir, current = sys.argv[1:]
 parent, manifest = Path(parent), Path(data_dir) / "desktop-files.json"
 
 DESKTOP_REL = "applications/com.thisisgm.flea.desktop"
+HICOLOR_ICONS = (
+    "icons/hicolor/scalable/apps/com.thisisgm.flea.svg",
+    "icons/hicolor/scalable/apps/com.thisisgm.flea-logo.svg",
+)
 DEFAULT_MARK = "# Written by `flea --default`; `flea --default off` removes it."
+LEGACY_ICON_MARK = "# Written by flea --default to keep Omarchy's dock icon."
 ICON_MARK = "# Icon set by `flea --default`; `flea --default off` restores it."
 DEFAULT_ICON = "com.thisisgm.flea"
 ICON_NAME_MAX = 256
@@ -315,7 +320,161 @@ def has_default_mark(raw):
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return False
-    return text.partition("\n")[0] == DEFAULT_MARK
+    return text.partition("\n")[0] in (DEFAULT_MARK, LEGACY_ICON_MARK)
+
+def is_omarchy_icon_symlink(target, name):
+    return omarchy_icon_symlink_identity(target, name) is not None
+
+def omarchy_icon_symlink_identity(target, name):
+    if name not in HICOLOR_ICONS:
+        return None
+    try:
+        st = os.lstat(target)
+    except OSError:
+        return None
+    if not stat.S_ISLNK(st.st_mode):
+        return None
+    try:
+        raw_link = os.readlink(target)
+    except OSError:
+        return None
+    resolved = os.path.normpath(
+        raw_link if os.path.isabs(raw_link) else os.path.join(target.parent, raw_link)
+    )
+    omarchy_icon = os.path.normpath(
+        os.path.join(Path.home(), ".local/state/omarchy/current/icons", target.name)
+    )
+    if resolved != omarchy_icon:
+        return None
+    return (file_identity(st), raw_link)
+
+def unlink_omarchy_icon_symlink(target, name, expected_ident):
+    if name not in HICOLOR_ICONS:
+        return False
+    try:
+        dir_fd = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return False
+    try:
+        st = os.lstat(target.name, dir_fd=dir_fd)
+        if not stat.S_ISLNK(st.st_mode):
+            return False
+        raw_link = os.readlink(target.name, dir_fd=dir_fd)
+        resolved = os.path.normpath(
+            raw_link if os.path.isabs(raw_link) else os.path.join(target.parent, raw_link)
+        )
+        omarchy_icon = os.path.normpath(
+            os.path.join(Path.home(), ".local/state/omarchy/current/icons", target.name)
+        )
+        if resolved != omarchy_icon or (file_identity(st), raw_link) != expected_ident:
+            return False
+        os.unlink(target.name, dir_fd=dir_fd)
+        return True
+    except OSError:
+        return False
+    finally:
+        os.close(dir_fd)
+
+KNOWN_REPLACED_IDS = ("folio", "org.gnome.Nautilus")
+DOCK_RECORD_MAX = 1024
+
+def dock_id(pin):
+    return pin[:-len(".desktop")] if pin.endswith(".desktop") else pin
+
+def recorded_replaced_manager():
+    xdg_state = os.environ.get("XDG_STATE_HOME") or ""
+    state_home = Path(xdg_state) if os.path.isabs(xdg_state) else (Path.home() / ".local/state")
+    raw = read_regular_bounded(state_home / "flea/default-dock.txt", DOCK_RECORD_MAX)
+    if raw is None:
+        return None
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    # Only pre-0.7.0 2-line records authorize legacy desktop icon migration or removal;
+    # 0.7.0+ records append `legacy-icon=none` on line 3 and pending co-pins have 3+ lines.
+    lines = text[:-1].split("\n") if text.endswith("\n") else text.split("\n")
+    if len(lines) != 2 or lines[0] != DEFAULT_MARK:
+        return None
+    app_id = dock_id(lines[1])
+    return app_id if app_id in KNOWN_REPLACED_IDS else None
+
+def read_regular_follow(path, limit):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
+            return None
+        chunks, total = [], 0
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            while total <= limit:
+                chunk = handle.read(min(65536, limit - total + 1))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+        return b"".join(chunks) if total <= limit else None
+    except OSError:
+        return None
+    finally:
+        if fd != -1:
+            os.close(fd)
+
+def desktop_entry_icon(text):
+    section = ""
+    for line in text.splitlines():
+        trimmed = line.strip(" \t")
+        header = section_header(trimmed)
+        if header is not None:
+            section = header
+            continue
+        if section != "Desktop Entry" or trimmed.startswith("#"):
+            continue
+        if "=" in trimmed:
+            key, val = trimmed.split("=", 1)
+            if key.strip(" \t") == "Icon":
+                icon = val.strip(" \t")
+                return icon if valid_icon(icon) else None
+    return None
+
+def resolve_replaced_icon(app_id):
+    if not app_id:
+        return None
+    xdg_data_home = os.environ.get("XDG_DATA_HOME") or ""
+    data_home = Path(xdg_data_home) if os.path.isabs(xdg_data_home) else (Path.home() / ".local/share")
+    xdg_data_dirs = [d for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
+    roots = [data_home, *(Path(d) for d in xdg_data_dirs)]
+    for root in roots:
+        candidate = root / "applications" / f"{app_id}.desktop"
+        try:
+            os.stat(candidate)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            return app_id
+        raw = read_regular_follow(candidate, DESKTOP_BASE_MAX)
+        if raw is None:
+            return app_id
+        try:
+            icon = desktop_entry_icon(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            return app_id
+        return icon if icon else app_id
+    return app_id
+
+def valid_icon(value):
+    if not value or len(value.encode("utf-8")) > ICON_NAME_MAX:
+        return False
+    return not any(
+        unicodedata.category(c) == "Cc" or c in ("\u2028", "\u2029")
+        for c in value
+    )
+
+expected_legacy_icon = resolve_replaced_icon(recorded_replaced_manager())
 
 owned = {}
 raw_manifest = read_regular_bounded(manifest, MANIFEST_MAX)
@@ -329,16 +488,37 @@ owned = owned if isinstance(owned, dict) else {}
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
-def valid_icon(value):
-    if not value or len(value.encode("utf-8")) > ICON_NAME_MAX:
-        return False
-    return not any(
-        unicodedata.category(c) == "Cc" or c in ("\u2028", "\u2029")
-        for c in value
-    )
+def strip_route_a_override(data):
+    if expected_legacy_icon is None or data is None or len(data) > DESKTOP_MARKED_MAX:
+        return None
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    lines = split_lines_lf(text)
+    if not lines or lines[0] not in (DEFAULT_MARK + "\n", LEGACY_ICON_MARK + "\n"):
+        return None
+    out, section, found = [], "", None
+    for line in lines[1:]:
+        raw, end = split_line_ending(line)
+        header = section_header(raw)
+        if header is not None:
+            section = header
+        if found is None and section == "Desktop Entry" and raw.startswith("Icon="):
+            icon = raw[len("Icon="):]
+            if not valid_icon(icon) or icon != expected_legacy_icon:
+                return None
+            out.append(f"Icon={DEFAULT_ICON}{end}")
+            found = icon
+        else:
+            out.append(line)
+    if found is None:
+        return None
+    restored = "".join(out).encode("utf-8")
+    return (restored, found) if len(restored) <= DESKTOP_BASE_MAX else None
 
 def strip_icon_override(data):
-    if len(data) > DESKTOP_MARKED_MAX:
+    if expected_legacy_icon is None or len(data) > DESKTOP_MARKED_MAX:
         return None
     try:
         text = data.decode("utf-8")
@@ -358,7 +538,7 @@ def strip_icon_override(data):
             if not next_raw.startswith("Icon="):
                 return None
             icon = next_raw[len("Icon="):]
-            if not valid_icon(icon):
+            if not valid_icon(icon) or icon != expected_legacy_icon:
                 return None
             out.append(f"Icon={DEFAULT_ICON}{next_end}")
             found = icon
@@ -371,30 +551,7 @@ def strip_icon_override(data):
     restored = "".join(out).encode("utf-8")
     return (restored, found) if len(restored) <= DESKTOP_BASE_MAX else None
 
-def apply_icon_override(data, icon):
-    if not valid_icon(icon) or len(data) > DESKTOP_BASE_MAX:
-        return None
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
-    out, section, replaced = [], "", False
-    for line in split_lines_lf(text):
-        raw, end = split_line_ending(line)
-        header = section_header(raw)
-        if header is not None:
-            section = header
-        if not replaced and section == "Desktop Entry" and raw == f"Icon={DEFAULT_ICON}":
-            out.append(f"{ICON_MARK}{end or chr(10)}Icon={icon}{end}")
-            replaced = True
-        else:
-            out.append(line)
-    if not replaced:
-        return None
-    marked = "".join(out).encode("utf-8")
-    return marked if len(marked) <= DESKTOP_MARKED_MAX else None
-
-# A file is the installer's while it matches the recorded digest (or with Flea's inline dock icon override stripped).
+# A file is the installer's while it matches the recorded digest (or with Flea's legacy inline dock icon override stripped).
 def inspect_owned(name):
     target = parent / name
     expected = owned.get(name)
@@ -506,11 +663,53 @@ for name, folder in places.items() if mode == "install" else ():
     wanted[f"{folder}/{name}"] = "".join(lines).encode("utf-8")
 if "dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service" not in wanted:
     wanted.pop("xdg-desktop-portal/portals/flea.portal", None)
+def build_desktop_bases(packaged_path, launcher_q, current_bin_q):
+    bases = set()
+    raw = read_regular_follow(packaged_path, DESKTOP_BASE_MAX)
+    if raw is None:
+        return bases
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return bases
+    bases.add(raw)
+    lines = split_lines_lf(text)
+    for repl in (launcher_q, current_bin_q):
+        if not repl:
+            continue
+        rewritten = "".join(
+            line.replace("Exec=flea ", f"Exec={repl} ", 1) if line.startswith("Exec=flea ") else line
+            for line in lines
+        ).encode("utf-8")
+        if len(rewritten) <= DESKTOP_BASE_MAX:
+            bases.add(rewritten)
+    return bases
+
+def system_packaged_desktops():
+    bases = set()
+    xdg_data_dirs = [d for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
+    for d in xdg_data_dirs:
+        raw = read_regular_follow(Path(d) / DESKTOP_REL, DESKTOP_BASE_MAX)
+        if raw is not None and not has_default_mark(raw):
+            bases.add(raw)
+    return bases
+
+prev_desktop_digest = owned.get(DESKTOP_REL) if isinstance(owned.get(DESKTOP_REL), str) else None
+parent_installed_desktop = (
+    read_regular_bounded(parent / DESKTOP_REL, DESKTOP_BASE_MAX) if mode == "remove" else None
+)
+install_desktop_bases = (
+    build_desktop_bases(Path(source) / "com.thisisgm.flea.desktop", launcher, quoted(f"{current}/bin/flea"))
+    | system_packaged_desktops()
+    if mode == "install"
+    else set()
+)
 parent_desktop_state = None
 for name in sorted(set(owned) - set(wanted)):
     target = parent / name
     limit = DESKTOP_MARKED_MAX if name == DESKTOP_REL else OWNED_FILE_MAX
     is_ours, ident, raw, _ = inspect_owned(name)
+    link_ident = None if is_ours else omarchy_icon_symlink_identity(target, name)
     if is_ours:
         if unlink_if_unchanged(target, ident, raw, limit):
             if name == DESKTOP_REL:
@@ -521,6 +720,9 @@ for name in sorted(set(owned) - set(wanted)):
                 parent_desktop_state = "skip"
         elif name == DESKTOP_REL:
             parent_desktop_state = "removed"
+    elif link_ident is not None:
+        if not unlink_omarchy_icon_symlink(target, name, link_ident) and os.path.lexists(target):
+            print(f"flea installer: left {target} in place, changed concurrently", file=sys.stderr)
     elif os.path.lexists(target):
         print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
         if name == DESKTOP_REL:
@@ -538,26 +740,25 @@ for name, data in wanted.items():
             file=sys.stderr,
         )
         continue
-    is_ours, ident, raw, desktop_stripped = inspect_owned(name)
+    is_ours, ident, raw, _ = inspect_owned(name)
     if os.path.lexists(target) and not is_ours:
-        if name == DESKTOP_REL and has_default_mark(raw):
-            print(
-                f"flea installer: left {target} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
-                file=sys.stderr,
-            )
+        if isinstance(owned.get(name), str) and omarchy_icon_symlink_identity(target, name) is not None:
+            owned[name] = digest(data)
+            save()
+            continue
+        if name == DESKTOP_REL:
+            stripped_a = strip_route_a_override(raw)
+            if stripped_a is not None and stripped_a[0] in install_desktop_bases:
+                print(
+                    f"flea installer: left {target} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
+                    file=sys.stderr,
+                )
+            else:
+                print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
         else:
             print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
         continue
     on_disk = data
-    if name == DESKTOP_REL and is_ours and desktop_stripped is not None:
-        marked = apply_icon_override(data, desktop_stripped[1])
-        if marked is None or len(marked) > DESKTOP_MARKED_MAX:
-            print(
-                f"flea installer: left {target} in place, could not preserve dock icon override",
-                file=sys.stderr,
-            )
-            continue
-        on_disk = marked
     target.parent.mkdir(parents=True, exist_ok=True)
     if not atomic_write(
         target,
@@ -635,22 +836,30 @@ if mode == "remove":
             desktop_snap = read_regular_snapshot(desktop, DESKTOP_MARKED_MAX)
         if desktop_snap is not None:
             raw_desktop, desk_ident = desktop_snap
-            try:
-                text = raw_desktop.decode("utf-8")
-            except UnicodeDecodeError:
-                text = ""
-            desk_lines = split_lines_lf(text)
-            first = split_line_ending(desk_lines[0])[0] if desk_lines else ""
-            prog = desktop_exec_program(desk_lines)
-            points_here = prog.startswith(f"{current}/") or (
-                launcher_ours and prog == f"{bin_dir}/flea"
-            )
-            if first == DEFAULT_MARK and points_here:
-                if unlink_if_unchanged(desktop, desk_ident, raw_desktop, DESKTOP_MARKED_MAX):
-                    try:
-                        desktop.parent.rmdir()
-                    except OSError:
-                        pass
+            stripped_a = strip_route_a_override(raw_desktop)
+            if stripped_a is not None:
+                remove_bases = build_desktop_bases(
+                    Path(current) / "share/flea/packaging/com.thisisgm.flea.desktop",
+                    launcher,
+                    quoted(f"{current}/bin/flea"),
+                )
+                if parent_installed_desktop is not None:
+                    remove_bases.add(parent_installed_desktop)
+                desk_lines = split_lines_lf(raw_desktop.decode("utf-8"))
+                prog = desktop_exec_program(desk_lines)
+                points_here = prog.startswith(f"{current}/") or (
+                    launcher_ours and prog == f"{bin_dir}/flea"
+                )
+                verified_base = (
+                    stripped_a[0] in remove_bases
+                    or (prev_desktop_digest is not None and digest(stripped_a[0]) == prev_desktop_digest)
+                )
+                if points_here and verified_base:
+                    if unlink_if_unchanged(desktop, desk_ident, raw_desktop, DESKTOP_MARKED_MAX):
+                        try:
+                            desktop.parent.rmdir()
+                        except OSError:
+                            pass
 if not owned:
     manifest.unlink(missing_ok=True)
 PY

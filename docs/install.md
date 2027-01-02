@@ -396,28 +396,29 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
    normalized pin list until readback confirms it; if that swap fails, writes only a partial list,
    or times out without landing the exact swap, Flea preserves any prior undo record,
    `flea --default off` restores and executes only that prior saved undo (if one existed), and an
-   untouched personal `com.thisisgm.flea` pin is left in place. When Flea replaces a default file
-   manager pin (or reconciles an existing `default-dock.txt` record with Flea already pinned), it
-   also applies a reversible user-level icon override in
-   `~/.local/share/applications/com.thisisgm.flea.desktop` using the replaced file manager's icon
-   (`folio` or `org.gnome.Nautilus`) so the dock keeps Omarchy's default folder icon while
-   `X-Omarchy-Titlebar-Icon=com.thisisgm.flea-logo` stays untouched for Flea's floating titlebar.
-   For system packages it writes a marked override copy; for standalone `install.sh` installs it
-   updates `Icon=` in place with a marker comment and preserves that override across standalone
-   updates. Unmarked user `.desktop` files are left untouched; on standalone installs, edits outside
-   Flea's icon marker survive (Flea leaves the file alone on `flea --default`, while
-   `flea --default off` still restores only the marked `Icon=` line). A system-package override
-   carries the same `# Written by ...` provenance line as `FileManager1` (so Flea refreshes and
-   removes it on repeat runs and `flea --default off`); if you switch from a system package to
-   `install.sh` while that marked override exists, run `flea --default off` and rerun the installer
-   so `install.sh` can manage the standalone desktop entry. Non-Omarchy systems or personal Flea
-   pins without a replaced default file manager keep `Icon=com.thisisgm.flea`.
+   untouched personal `com.thisisgm.flea` pin is left in place. The dock pin keeps
+   `Icon=com.thisisgm.flea` (with `X-Omarchy-Titlebar-Icon=com.thisisgm.flea-logo` for the floating
+   titlebar) so Omarchy renders Flea's bare nine-band spiral icon template from step 6 in the active
+   theme's colors across `papercraft` and `arcade`, and falls back to Flea's static icon on
+   `original`. If an earlier pre-0.7.0 Flea release wrote a marked
+   `~/.local/share/applications/com.thisisgm.flea.desktop` folder-icon override alongside a legacy
+   2-line `default-dock.txt` record, running `flea --default` or `flea --default off` cleanly
+   removes or restores only that unmodified recorded override back to `Icon=com.thisisgm.flea`;
+   new 0.7.0+ dock records carry `legacy-icon=none` and never modify or delete any pre-existing,
+   unmarked, or user-edited `.desktop` file.
 
 6. **Omarchy themeable icons.** For each built-in set present under `$OMARCHY_PATH/icons/`
-   (`papercraft` and `arcade`), Flea installs `com.thisisgm.flea.svg.tpl` (dock and launcher) and
-   `com.thisisgm.flea-logo.svg.tpl` (floating titlebar, named by `X-Omarchy-Titlebar-Icon`) under
-   `~/.config/omarchy/icons/<set>/` and runs `omarchy-theme-set-icons`. A template you customized, or
-   a plain `com.thisisgm.flea.svg` of your own, is left untouched and is never covered. A set for which
+   (`papercraft` and `arcade`), Flea installs `com.thisisgm.flea.svg.tpl` (bare nine-band spiral for
+   the dock and launcher) and `com.thisisgm.flea-logo.svg.tpl` (floating titlebar, named by
+   `X-Omarchy-Titlebar-Icon`) under `~/.config/omarchy/icons/<set>/` and runs
+   `omarchy-theme-set-icons`. On standalone `install.sh` installs, when `papercraft` or `arcade` is
+   active and `~/.local/share/icons/hicolor/scalable/apps/com.thisisgm.flea*.svg` still hold Flea's
+   unmodified packaged static SVGs (verified against `desktop-files.json`), Flea stashes and clears
+   those shadowing regular files before invoking `omarchy-theme-set-icons` so Omarchy can link its
+   rendered theme icons into place; `install.sh` upgrades preserve those active Omarchy symlinks,
+   and `flea --default off`, `flea --icons off`, or switching to `original` restores the standalone
+   static icons cleanly. A template you customized, a custom user icon in `hicolor`, or a plain
+   `com.thisisgm.flea.svg` of your own is left untouched and is never covered. A set for which
    Omarchy ships its own Flea icon is left to Omarchy. The undo record is
    `$XDG_STATE_HOME/flea/default-icons.txt`. See "Theme-matched icons" below for this step alone.
    This step skips if `omarchy-theme-set-icons` or the built-in icon sets are unavailable.
@@ -473,11 +474,16 @@ refusal said before you press it.
 
 On Omarchy 4.6 the dock, launcher and titlebar icons follow the theme without any command. The first
 time a Flea window has drawn, Flea runs `flea --icons sync` in the background. That writes the icon
-templates from step 6 into your own `~/.config/omarchy/icons/` and changes nothing else: Flea does not
-become the default for anything. Later launches compare the files with the record and stop there. After
-an upgrade the same run refreshes a template you have not edited. It does nothing when
-`omarchy-theme-set-icons` is absent, when the icon set in use is `original` or one of your own, or
-when `XDG_STATE_HOME` points outside your home, and it does not bring back a template you deleted.
+templates from step 6 into your own `~/.config/omarchy/icons/` and, on standalone `install.sh`
+installs, temporarily stashes and clears Flea's unmodified packaged static SVGs under
+`~/.local/share/icons/hicolor/scalable/apps/` while `papercraft` or `arcade` is active so Omarchy
+can link its rendered theme icons (restoring static fallback for any icon the active theme does not
+render, without repeating redraws on later launches). Flea does not become the default for anything.
+Later launches compare the files with the record and stop there. After an upgrade the same run
+refreshes a template you have not edited. When you switch the icon set to `original` or another
+non-built-in set, `flea --icons sync` writes no templates and restores any stashed standalone static
+icons once Omarchy's symlinks are removed. It does nothing when `omarchy-theme-set-icons` is absent
+or when `XDG_STATE_HOME` points outside your home, and it does not bring back a template you deleted.
 
 ```bash
 flea --icons
@@ -517,14 +523,15 @@ those pins back.
 If Flea swapped a dock pin, undo restores the recorded app in Flea's current slot and removes
 the record. If you already pinned that app elsewhere, undo removes Flea and keeps the app where
 you put it. If you already unpinned Flea, undo clears the record and keeps your current dock.
-Undo also removes Flea's marked `~/.local/share/applications/com.thisisgm.flea.desktop` icon
-override (or restores `Icon=com.thisisgm.flea` in place for standalone installs), even if Flea
+Undo also removes any legacy Flea-marked `~/.local/share/applications/com.thisisgm.flea.desktop`
+icon override (or restores `Icon=com.thisisgm.flea` in place for standalone installs), even if Flea
 was already unpinned manually.
 
 If Flea installed Omarchy icon templates, undo removes only the templates whose contents still match
 the SHA-256 hashes recorded in `$XDG_STATE_HOME/flea/default-icons.txt`, prunes empty overlay
-folders, removes the record, and runs `omarchy-theme-set-icons` so Omarchy falls back to the
-packaged static icons. User-edited templates are left untouched. The icons then stay off until you run
+folders, removes the record, runs `omarchy-theme-set-icons` so Omarchy drops its rendered symlinks,
+and restores any stashed standalone static icons back into `~/.local/share/icons/hicolor/scalable/apps/`.
+User-edited templates and custom user icons are left untouched. The icons then stay off until you run
 `flea --icons` or `flea --default`.
 
 ### What `pacman -Rns flea` leaves behind
@@ -557,10 +564,8 @@ the next section:
   `omarchy-restart-app udiskie --automount --no-notify --no-tray`, or run `flea --default off` or
   `flea --udiskie off` while the binary is still there.
 
-- The dock pin, `$XDG_STATE_HOME/flea/default-dock.txt`, and any Flea-written
-  `~/.local/share/applications/com.thisisgm.flea.desktop` icon override, if Flea swapped a pin.
-  Run `flea --default off` before removing the package to restore the previous app and icon (or
-  delete the marked override file by hand).
+- The dock pin and `$XDG_STATE_HOME/flea/default-dock.txt`, if Flea swapped a pin. Run
+  `flea --default off` before removing the package to restore the previous app.
 
 - The Omarchy icon templates under `~/.config/omarchy/icons/` and
   `$XDG_STATE_HOME/flea/default-icons.txt`. The first launch on Omarchy 4.6 installs them even if you

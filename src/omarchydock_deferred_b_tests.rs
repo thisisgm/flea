@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn release_persists_confirmed_record_before_failed_undo_write() {
     let previous = format!("{MARK}\norg.gnome.Nautilus\n");
-    let confirmed_folio = format!("{MARK}\nfolio\n");
+    let confirmed_folio = format!("{MARK}\nfolio\n{NO_LEGACY_ICON}\n");
     let budget = Duration::from_millis(600);
 
     for (with_prior, mode) in [
@@ -174,7 +174,7 @@ fn release_refuses_concurrent_symlink_replacement_during_promotion() {
 #[test]
 fn release_preserves_concurrent_replacement_before_post_undo_cleanup() {
     let replacement = "# newer concurrent undo record\norg.gnome.Nautilus\n";
-    let confirmed_folio = format!("{MARK}\nfolio\n");
+    let confirmed_folio = format!("{MARK}\nfolio\n{NO_LEGACY_ICON}\n");
 
     // Promoted PendingCoPin replaced during undo write must preserve the new file on cleanup.
     let dock = seed_pending_copin_folio();

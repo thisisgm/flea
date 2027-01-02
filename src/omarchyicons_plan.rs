@@ -59,8 +59,9 @@ pub(super) fn build_claim_plans(
         };
         let shipped = site.omarchy_root.join("icons").join(&rel);
         let upstream = shipped.is_file() || shipped.with_extension("").is_file();
-        // Omarchy draws a user's template over a plain SVG beside it, so Flea's must not be there.
-        let user_svg = dest.with_extension("").symlink_metadata().is_ok();
+        // Omarchy draws a user's template over a plain SVG beside it, and os.Stat overwrites a dangling hicolor link.
+        let user_svg = dest.with_extension("").symlink_metadata().is_ok()
+            || super::shadow_guard::has_dangling_foreign_hicolor_link(site, file);
         let owner = recorded.get(&rel);
         plans.push(match found {
             TemplateHash::Regular(actual) if (upstream || user_svg) && owner == Some(&actual) => {
@@ -130,6 +131,28 @@ pub(super) enum ReleasePlan {
     Remove(PathBuf, String),
     Missing,
     KeepCustom,
+}
+
+pub(super) fn plan_release<'a>(
+    recorded: &'a Record,
+    user_root: &Path,
+    record_shown: &Path,
+) -> Result<(Vec<ReleasePlan>, Vec<&'a str>), String> {
+    let mut actions = Vec::new();
+    let mut sets_touched: Vec<&'a str> = Vec::new();
+    for (rel, want_hash) in recorded {
+        let Some((set, _)) = split_rel(rel) else {
+            return Err(format!(
+                "icons: invalid entry {rel} in {}",
+                crate::claims::shown_path(record_shown)
+            ));
+        };
+        if !sets_touched.contains(&set) {
+            sets_touched.push(set);
+        }
+        actions.push(plan_release_item(user_root, set, rel, want_hash)?);
+    }
+    Ok((actions, sets_touched))
 }
 
 pub(super) fn plan_release_item(
