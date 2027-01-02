@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "Écrire",
   "dialogs.file.properties.close": "Fermer",
   "dialogs.file.properties.combined": "Total",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Contient",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 élément",
-    "many": "> %1 éléments",
-    "other": "> %1 éléments"
+    "one": "≥ %1 élément",
+    "many": "≥ %1 éléments",
+    "other": "≥ %1 éléments"
   },
   "dialogs.file.properties.counting": " · comptage…",
   "dialogs.file.properties.err_cancelled": "Requête de menu annulée.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "Chemin",
   "dialogs.file.properties.permissions": "Permissions",
   "dialogs.file.properties.size": "%1 (%2 octets)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 octets)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 octets)",
   "dialogs.file.properties.size_label": "Taille",
   "dialogs.file.properties.tags": "Étiquettes",
   "dialogs.file.properties.title": "Propriétés",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Masquer",
   "settings.group.hidden_devices": "Disques masqués",
   "settings.places.show_device": "Afficher",
-  "device.hide.limit": "Vous pouvez masquer jusqu'à 64 disques. Restaurez-en d'abord un dans Paramètres > Emplacements."
+  "device.hide.limit": "Vous pouvez masquer jusqu'à 64 disques. Restaurez-en d'abord un dans Paramètres > Emplacements.",
+  "dialogs.file.properties.kinds_folder": {
+    "many": "%1 dossiers",
+    "one": "%1 dossier",
+    "other": "%1 dossiers"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "many": "%1 liens symboliques",
+    "one": "%1 lien symbolique",
+    "other": "%1 liens symboliques"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "many": "%1 fichiers texte",
+    "one": "%1 fichier texte",
+    "other": "%1 fichiers texte"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "many": "%1 images",
+    "one": "%1 image",
+    "other": "%1 images"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "many": "%1 vidéos",
+    "one": "%1 vidéo",
+    "other": "%1 vidéos"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "many": "%1 fichiers audio",
+    "one": "%1 fichier audio",
+    "other": "%1 fichiers audio"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "many": "%1 fichiers",
+    "one": "%1 fichier",
+    "other": "%1 fichiers"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "many": "%1 fichiers spéciaux",
+    "one": "%1 fichier spécial",
+    "other": "%1 fichiers spéciaux"
+  },
+  "dialogs.file.properties.target_missing": " · cible introuvable",
+  "dialogs.file.properties.err_not_responding": "%1 ne répond pas."
 }

@@ -388,11 +388,11 @@
   "dialogs.file.permissions.write": "লিখুন",
   "dialogs.file.properties.close": "বন্ধ করুন",
   "dialogs.file.properties.combined": "সম্মিলিত",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "যা আছে",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1টি আইটেম",
-    "other": "> %1টি আইটেম"
+    "one": "≥ %1টি আইটেম",
+    "other": "≥ %1টি আইটেম"
   },
   "dialogs.file.properties.counting": " · গণনা হচ্ছে…",
   "dialogs.file.properties.err_cancelled": "মেনুর অনুরোধ বাতিল হয়েছে।",
@@ -423,7 +423,7 @@
   "dialogs.file.properties.path": "পাথ",
   "dialogs.file.properties.permissions": "অনুমতি",
   "dialogs.file.properties.size": "%1 (%2 বাইট)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 বাইট)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 বাইট)",
   "dialogs.file.properties.size_label": "আকার",
   "dialogs.file.properties.tags": "ট্যাগ",
   "dialogs.file.properties.title": "বৈশিষ্ট্য",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "লুকান",
   "settings.group.hidden_devices": "লুকানো ড্রাইভ",
   "settings.places.show_device": "দেখান",
-  "device.hide.limit": "আপনি সর্বাধিক 64টি ড্রাইভ লুকাতে পারেন। প্রথমে সেটিংস > অবস্থান থেকে একটি পুনরুদ্ধার করুন।"
+  "device.hide.limit": "আপনি সর্বাধিক 64টি ড্রাইভ লুকাতে পারেন। প্রথমে সেটিংস > অবস্থান থেকে একটি পুনরুদ্ধার করুন।",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1টি ফোল্ডার",
+    "other": "%1টি ফোল্ডার"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1টি সিম্বলিক লিংক",
+    "other": "%1টি সিম্বলিক লিংক"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1টি টেক্সট ফাইল",
+    "other": "%1টি টেক্সট ফাইল"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1টি ছবি",
+    "other": "%1টি ছবি"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1টি ভিডিও",
+    "other": "%1টি ভিডিও"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1টি অডিও ফাইল",
+    "other": "%1টি অডিও ফাইল"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1টি ফাইল",
+    "other": "%1টি ফাইল"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1টি বিশেষ ফাইল",
+    "other": "%1টি বিশেষ ফাইল"
+  },
+  "dialogs.file.properties.target_missing": " · নেই",
+  "dialogs.file.properties.err_not_responding": "%1: ওই শেয়ার সাড়া দিচ্ছে না।"
 }

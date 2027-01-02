@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "כתיבה",
   "dialogs.file.properties.close": "סגירה",
   "dialogs.file.properties.combined": "משולב",
-  "dialogs.file.properties.combined_floor": "⁦> %1⁩",
+  "dialogs.file.properties.combined_floor": "⁦≥ %1⁩",
   "dialogs.file.properties.contains": "מכיל",
   "dialogs.file.properties.contains_floor": {
-    "one": "⁦> %1⁩ פריט",
-    "other": "⁦> %1⁩ פריטים",
-    "two": "⁦> %1⁩ פריטים"
+    "one": "⁦≥ %1⁩ פריט",
+    "other": "⁦≥ %1⁩ פריטים",
+    "two": "⁦≥ %1⁩ פריטים"
   },
   "dialogs.file.properties.counting": " · סופר…",
   "dialogs.file.properties.err_cancelled": "בקשת התפריט בוטלה.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "נתיב",
   "dialogs.file.properties.permissions": "הרשאות",
   "dialogs.file.properties.size": "⁨%1⁩ (⁨%2⁩ בתים)",
-  "dialogs.file.properties.size_floor": "⁦> %1⁩ (⁨%2⁩ בתים)",
+  "dialogs.file.properties.size_floor": "⁦≥ %1⁩ (⁨%2⁩ בתים)",
   "dialogs.file.properties.size_label": "גודל",
   "dialogs.file.properties.tags": "תגיות",
   "dialogs.file.properties.title": "מאפיינים",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "הסתרה",
   "settings.group.hidden_devices": "כוננים מוסתרים",
   "settings.places.show_device": "הצגה",
-  "device.hide.limit": "ניתן להסתיר עד 64 כוננים. יש לשחזר תחילה אחד תחת הגדרות > מיקומים."
+  "device.hide.limit": "ניתן להסתיר עד 64 כוננים. יש לשחזר תחילה אחד תחת הגדרות > מיקומים.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "⁨%1⁩ תיקייה",
+    "other": "⁨%1⁩ תיקיות",
+    "two": "⁨%1⁩ תיקיות"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "⁨%1⁩ קישור סמלי",
+    "other": "⁨%1⁩ קישורים סמליים",
+    "two": "⁨%1⁩ קישורים סמליים"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "⁨%1⁩ קובץ טקסט",
+    "other": "⁨%1⁩ קובצי טקסט",
+    "two": "⁨%1⁩ קובצי טקסט"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "⁨%1⁩ תמונה",
+    "other": "⁨%1⁩ תמונות",
+    "two": "⁨%1⁩ תמונות"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "⁨%1⁩ סרטון",
+    "other": "⁨%1⁩ סרטונים",
+    "two": "⁨%1⁩ סרטונים"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "⁨%1⁩ קובץ שמע",
+    "other": "⁨%1⁩ קובצי שמע",
+    "two": "⁨%1⁩ קובצי שמע"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "⁨%1⁩ קובץ",
+    "other": "⁨%1⁩ קבצים",
+    "two": "⁨%1⁩ קבצים"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "⁨%1⁩ קובץ מיוחד",
+    "other": "⁨%1⁩ קבצים מיוחדים",
+    "two": "⁨%1⁩ קבצים מיוחדים"
+  },
+  "dialogs.file.properties.target_missing": " · חסר",
+  "dialogs.file.properties.err_not_responding": "⁨%1⁩: השיתוף אינו מגיב."
 }

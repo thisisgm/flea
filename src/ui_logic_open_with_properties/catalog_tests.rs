@@ -10,6 +10,8 @@ fn used_keys() -> Vec<String> {
         include_str!("runfile.rs"),
         include_str!("opener.rs"),
         include_str!("properties.rs"),
+        include_str!("properties_format.rs"),
+        include_str!("properties_several.rs"),
         include_str!("viewerorder.rs"),
     ];
     let mut keys: Vec<String> = Vec::new();

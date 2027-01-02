@@ -385,11 +385,11 @@
   "dialogs.file.permissions.write": "Kirjoitus",
   "dialogs.file.properties.close": "Sulje",
   "dialogs.file.properties.combined": "Yhteensä",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Sisältää",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 kohde",
-    "other": "> %1 kohdetta"
+    "one": "≥ %1 kohde",
+    "other": "≥ %1 kohdetta"
   },
   "dialogs.file.properties.counting": " · lasketaan…",
   "dialogs.file.properties.err_cancelled": "Valikkopyyntö peruutettu.",
@@ -420,7 +420,7 @@
   "dialogs.file.properties.path": "Polku",
   "dialogs.file.properties.permissions": "Käyttöoikeudet",
   "dialogs.file.properties.size": "%1 (%2 tavua)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 tavua)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 tavua)",
   "dialogs.file.properties.size_label": "Koko",
   "dialogs.file.properties.tags": "Tunnisteet",
   "dialogs.file.properties.title": "Ominaisuudet",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Piilota",
   "settings.group.hidden_devices": "Piilotetut asemat",
   "settings.places.show_device": "Näytä",
-  "device.hide.limit": "Voit piilottaa enintään 64 asemaa. Palauta ensin yksi kohdassa Asetukset > Sijainnit."
+  "device.hide.limit": "Voit piilottaa enintään 64 asemaa. Palauta ensin yksi kohdassa Asetukset > Sijainnit.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 kansio",
+    "other": "%1 kansiota"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 symbolinen linkki",
+    "other": "%1 symbolista linkkiä"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 tekstitiedosto",
+    "other": "%1 tekstitiedostoa"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 kuva",
+    "other": "%1 kuvaa"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 video",
+    "other": "%1 videota"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 äänitiedosto",
+    "other": "%1 äänitiedostoa"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 tiedosto",
+    "other": "%1 tiedostoa"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 erikoistiedosto",
+    "other": "%1 erikoistiedostoa"
+  },
+  "dialogs.file.properties.target_missing": " · puuttuu",
+  "dialogs.file.properties.err_not_responding": "%1: Jako ei vastaa."
 }

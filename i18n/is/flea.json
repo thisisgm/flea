@@ -385,11 +385,11 @@
   "dialogs.file.permissions.write": "Skrifa",
   "dialogs.file.properties.close": "Loka",
   "dialogs.file.properties.combined": "Samtals",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Inniheldur",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 atriði",
-    "other": "> %1 atriði"
+    "one": "≥ %1 atriði",
+    "other": "≥ %1 atriði"
   },
   "dialogs.file.properties.counting": " · tel…",
   "dialogs.file.properties.err_cancelled": "Hætt við valmyndarbeiðni.",
@@ -420,7 +420,7 @@
   "dialogs.file.properties.path": "Slóð",
   "dialogs.file.properties.permissions": "Heimildir",
   "dialogs.file.properties.size": "%1 (%2 bæti)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bæti)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bæti)",
   "dialogs.file.properties.size_label": "Stærð",
   "dialogs.file.properties.tags": "Merki",
   "dialogs.file.properties.title": "Eiginleikar",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Fela",
   "settings.group.hidden_devices": "Falin drif",
   "settings.places.show_device": "Sýna",
-  "device.hide.limit": "Þú getur falið allt að 64 drif. Endurheimtu fyrst eitt í Stillingar > Staðir."
+  "device.hide.limit": "Þú getur falið allt að 64 drif. Endurheimtu fyrst eitt í Stillingar > Staðir.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 mappa",
+    "other": "%1 möppur"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 tákntengill",
+    "other": "%1 tákntenglar"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 textaskrá",
+    "other": "%1 textaskrár"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 mynd",
+    "other": "%1 myndir"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 myndskeið",
+    "other": "%1 myndskeið"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 hljóðskrá",
+    "other": "%1 hljóðskrár"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 skrá",
+    "other": "%1 skrár"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 sérstök skrá",
+    "other": "%1 sérstakar skrár"
+  },
+  "dialogs.file.properties.target_missing": " · vantar",
+  "dialogs.file.properties.err_not_responding": "%1: Þessi samnýting svarar ekki."
 }

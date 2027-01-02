@@ -32,6 +32,7 @@ fn properties_worker_panicking_mid_walk_reports_an_error_instead_of_a_floor() {
         &tx,
         &cancel,
         &body,
+        &[sandbox.path().to_path_buf()],
         Duration::from_secs(5),
     ));
     assert!(

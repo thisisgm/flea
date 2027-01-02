@@ -536,12 +536,12 @@
   "dialogs.file.permissions.write": "Schrijven",
   "dialogs.file.properties.combined": "Totaal",
   "preview.fact.combined": "Totaal",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "preview.floor": "> %1",
   "dialogs.file.properties.contains": "Bevat",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 item",
-    "other": "> %1 items"
+    "one": "≥ %1 item",
+    "other": "≥ %1 items"
   },
   "dialogs.file.properties.counting": " · tellen…",
   "preview.property.counting": " · tellen…",
@@ -599,7 +599,7 @@
   "settings.choice.path": "Pad",
   "dialogs.file.properties.size": "%1 (%2 bytes)",
   "preview.property.size": "%1 (%2 bytes)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bytes)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bytes)",
   "dialogs.file.properties.size_label": "Grootte",
   "menu.sort.size": "Grootte",
   "model3d.fact.size": "Grootte",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Verbergen",
   "settings.group.hidden_devices": "Verborgen schijven",
   "settings.places.show_device": "Tonen",
-  "device.hide.limit": "Je kunt maximaal 64 schijven verbergen. Herstel er eerst een in Instellingen > Locaties."
+  "device.hide.limit": "Je kunt maximaal 64 schijven verbergen. Herstel er eerst een in Instellingen > Locaties.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 map",
+    "other": "%1 mappen"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 symbolische koppeling",
+    "other": "%1 symbolische koppelingen"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 tekstbestand",
+    "other": "%1 tekstbestanden"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 afbeelding",
+    "other": "%1 afbeeldingen"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 video",
+    "other": "%1 video's"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 audiobestand",
+    "other": "%1 audiobestanden"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 bestand",
+    "other": "%1 bestanden"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 speciaal bestand",
+    "other": "%1 speciale bestanden"
+  },
+  "dialogs.file.properties.target_missing": " · ontbreekt",
+  "dialogs.file.properties.err_not_responding": "%1: Die gedeelde map reageert niet."
 }

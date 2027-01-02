@@ -102,6 +102,12 @@ pub(crate) mod tests {
         shell.update_in(&mut cx, |shell, window, cx| {
             window.activate_window();
             assert!(shell.properties_listing(window, cx));
+            let ack = jsondoc::parse(&format!(
+                r#"{{"op":"snapshot","id":{},"ok":true}}"#,
+                shell.menu.sequence
+            ))
+            .unwrap();
+            shell.properties_reply(0, &ack, window, cx);
             let reply = jsondoc::parse(&format!(
                 r#"{{"op":"properties","id":{},"ok":true,"path":"/files/notes.txt","bytes":99}}"#,
                 shell.menu.sequence

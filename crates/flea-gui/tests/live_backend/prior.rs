@@ -1,6 +1,6 @@
 //! A marked fake provider keeps the deliberate later child observable without changing the backend.
 use super::helpers;
-use super::process::{build_dir, fixture, marked_root, rustc, DEADLINE};
+use super::process::{build_artifact, build_dir, fixture, marked_root, rustc, DEADLINE};
 use super::{first_listing, startup, HEIGHT, SMALL};
 use flea_gui::list::pane::Pane;
 use std::fs;
@@ -38,17 +38,17 @@ fn main() {
 fn binary() -> &'static Path {
     static BINARY: OnceLock<PathBuf> = OnceLock::new();
     BINARY.get_or_init(|| {
-        let source = build_dir().join("prior-provider.rs");
-        let binary = build_dir().join("prior-provider");
-        fs::write(&source, PROVIDER).unwrap();
-        rustc(&[
-            "--edition=2021".as_ref(),
-            "--crate-name=prior_provider".as_ref(),
-            source.as_os_str(),
-            "-o".as_ref(),
-            binary.as_os_str(),
-        ]);
-        binary
+        build_artifact(&build_dir(), "prior-provider", |stage, binary| {
+            let source = stage.join("prior-provider.rs");
+            fs::write(&source, PROVIDER).unwrap();
+            rustc(&[
+                "--edition=2021".as_ref(),
+                "--crate-name=prior_provider".as_ref(),
+                source.as_os_str(),
+                "-o".as_ref(),
+                binary.as_os_str(),
+            ]);
+        })
     })
 }
 

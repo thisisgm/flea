@@ -1,7 +1,8 @@
 // One remote bound covers metadata, every folder walk and the final selected-identity checks.
 use super::{response, Selected, Summary};
-use crate::backend::dirsize::{walk_core, Progress, Tally};
+use crate::backend::dirsize::{walk_core_expected, Progress, Tally};
 use crate::backend::iomount;
+use crate::backend::menu_actions::remote::acquire_worker;
 use crate::backend::menucontents::Counted;
 use crate::backend::opsreq::OpMsg;
 use crate::backend::trashmanifest::Cancellation;
@@ -68,6 +69,18 @@ impl State {
     }
 }
 
+fn send_partial_floor(line: &str, replies: &Sender<OpMsg>, cancel: &Cancellation) -> bool {
+    let floor = Summary {
+        partial: true,
+        ..Summary::default()
+    };
+    replies
+        .send(OpMsg::Meta {
+            line: response(line, Ok(floor.fields(true, cancel.check().is_err()))),
+        })
+        .is_ok()
+}
+
 pub(super) fn serve(
     line: &str,
     items: &[Selected],
@@ -77,17 +90,17 @@ pub(super) fn serve(
     mounts: &[PathBuf],
 ) -> bool {
     if walkmounts::stuck_among(mounts).is_some() {
-        let floor = Summary {
-            partial: true,
-            ..Summary::default()
-        };
-        return replies
-            .send(OpMsg::Meta {
-                line: response(line, Ok(floor.fields(true, cancel.check().is_err()))),
-            })
-            .is_ok();
+        return send_partial_floor(line, replies, cancel);
     }
-    serve_bounded(line, items, replies, cancel, body, iomount::BULK_DEADLINE)
+    serve_bounded(
+        line,
+        items,
+        replies,
+        cancel,
+        body,
+        mounts,
+        iomount::BULK_DEADLINE,
+    )
 }
 
 fn serve_bounded(
@@ -96,8 +109,13 @@ fn serve_bounded(
     replies: &Sender<OpMsg>,
     cancel: &Cancellation,
     body: &str,
+    mounts: &[PathBuf],
     deadline: Duration,
 ) -> bool {
+    let permit = match acquire_worker(mounts) {
+        Ok(permit) => permit,
+        Err(_) => return send_partial_floor(line, replies, cancel),
+    };
     let bound = Instant::now() + deadline;
     let shared = Arc::new(State {
         status: Mutex::new(Status {
@@ -115,6 +133,8 @@ fn serve_bounded(
     let worker_stop = stop.clone();
     let (tx, rx) = channel();
     std::thread::spawn(move || {
+        // Hold the per-mount permit until this worker exits (including unwind on panic).
+        let _permit = permit;
         let _finished = Finished(Arc::clone(&work));
         super::serve_local(&request, &selected, &tx, &worker_stop, Some(&work));
     });
@@ -189,14 +209,14 @@ pub(super) fn count(
     report: &mut dyn FnMut(Result<Counted, String>) -> bool,
 ) -> bool {
     work.before(&item.path);
-    let meta = match item.current() {
+    let _meta = match item.current() {
         Ok(meta) if meta.is_dir() => meta,
         Ok(_) => return report(Err("Only a folder has contents to count.".into())),
         Err(error) => return report(Err(error)),
     };
     if !report(Ok(Counted {
         tally: Tally {
-            bytes: meta.len(),
+            bytes: 0,
             items: 0,
             partial: false,
             linked: false,
@@ -228,8 +248,9 @@ pub(super) fn count(
     };
     let entering = |path: &Path| work.before(path);
     let dev_of = |path: &Path| mounts.contains(path).then_some(u64::MAX);
-    let tally = walk_core(
+    let tally = walk_core_expected(
         &item.path,
+        item.expected_dev_ino(),
         &stopped,
         Some(&dev_of),
         Some(Progress {

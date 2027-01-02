@@ -86,7 +86,7 @@ pub(super) fn available(e: &mut Entry, spec: &Spec, p: &Context, kind: Kind) -> 
         return false;
     }
     if action == "properties" {
-        e.disabled = count != 1;
+        e.disabled = count < 1;
     }
     if action == "rename" {
         e.disabled = count < 1;

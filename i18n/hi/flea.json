@@ -385,11 +385,11 @@
   "dialogs.file.permissions.write": "लिखें",
   "dialogs.file.properties.close": "बंद करें",
   "dialogs.file.properties.combined": "संयुक्त",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "इसमें शामिल",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 आइटम",
-    "other": "> %1 आइटम"
+    "one": "≥ %1 आइटम",
+    "other": "≥ %1 आइटम"
   },
   "dialogs.file.properties.counting": " · गिनती हो रही है…",
   "dialogs.file.properties.err_cancelled": "मेनू का अनुरोध रद्द किया गया।",
@@ -420,7 +420,7 @@
   "dialogs.file.properties.path": "पथ",
   "dialogs.file.properties.permissions": "अनुमतियाँ",
   "dialogs.file.properties.size": "%1 (%2 बाइट)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 बाइट)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 बाइट)",
   "dialogs.file.properties.size_label": "आकार",
   "dialogs.file.properties.tags": "टैग",
   "dialogs.file.properties.title": "गुण",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "छिपाएँ",
   "settings.group.hidden_devices": "छिपे ड्राइव",
   "settings.places.show_device": "दिखाएँ",
-  "device.hide.limit": "आप अधिकतम 64 ड्राइव छिपा सकते हैं। पहले सेटिंग > स्थान में किसी एक को पुनर्स्थापित करें।"
+  "device.hide.limit": "आप अधिकतम 64 ड्राइव छिपा सकते हैं। पहले सेटिंग > स्थान में किसी एक को पुनर्स्थापित करें।",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 फ़ोल्डर",
+    "other": "%1 फ़ोल्डर"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 प्रतीकात्मक लिंक",
+    "other": "%1 प्रतीकात्मक लिंक"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 टेक्स्ट फ़ाइल",
+    "other": "%1 टेक्स्ट फ़ाइलें"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 छवि",
+    "other": "%1 छवियाँ"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 वीडियो",
+    "other": "%1 वीडियो"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 ऑडियो फ़ाइल",
+    "other": "%1 ऑडियो फ़ाइलें"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 फ़ाइल",
+    "other": "%1 फ़ाइलें"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 विशेष फ़ाइल",
+    "other": "%1 विशेष फ़ाइलें"
+  },
+  "dialogs.file.properties.target_missing": " · गायब",
+  "dialogs.file.properties.err_not_responding": "%1: वह साझा स्थान जवाब नहीं दे रहा है।"
 }

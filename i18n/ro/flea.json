@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "Scriere",
   "dialogs.file.properties.close": "Închide",
   "dialogs.file.properties.combined": "Total",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Conține",
   "dialogs.file.properties.contains_floor": {
-    "few": "> %1 elemente",
-    "one": "> %1 element",
-    "other": "> %1 de elemente"
+    "few": "≥ %1 elemente",
+    "one": "≥ %1 element",
+    "other": "≥ %1 de elemente"
   },
   "dialogs.file.properties.counting": " · se numără…",
   "dialogs.file.properties.err_cancelled": "Cerere de meniu anulată.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "Cale",
   "dialogs.file.properties.permissions": "Permisiuni",
   "dialogs.file.properties.size": "%1 (%2 octeți)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 octeți)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 octeți)",
   "dialogs.file.properties.size_label": "Dimensiune",
   "dialogs.file.properties.tags": "Etichete",
   "dialogs.file.properties.title": "Proprietăți",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Ascunde",
   "settings.group.hidden_devices": "Unități ascunse",
   "settings.places.show_device": "Afișează",
-  "device.hide.limit": "Poți ascunde cel mult 64 de unități. Restaurează mai întâi una în Setări > Locații."
+  "device.hide.limit": "Poți ascunde cel mult 64 de unități. Restaurează mai întâi una în Setări > Locații.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 dosare",
+    "one": "%1 dosar",
+    "other": "%1 de dosare"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 legături simbolice",
+    "one": "%1 legătură simbolică",
+    "other": "%1 de legături simbolice"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 fișiere text",
+    "one": "%1 fișier text",
+    "other": "%1 de fișiere text"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 imagini",
+    "one": "%1 imagine",
+    "other": "%1 de imagini"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 videoclipuri",
+    "one": "%1 videoclip",
+    "other": "%1 de videoclipuri"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 fișiere audio",
+    "one": "%1 fișier audio",
+    "other": "%1 de fișiere audio"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 fișiere",
+    "one": "%1 fișier",
+    "other": "%1 de fișiere"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 fișiere speciale",
+    "one": "%1 fișier special",
+    "other": "%1 de fișiere speciale"
+  },
+  "dialogs.file.properties.target_missing": " · lipsește",
+  "dialogs.file.properties.err_not_responding": "%1: Acea resursă partajată nu răspunde."
 }

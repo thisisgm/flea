@@ -92,7 +92,19 @@ pub fn extra_pairs(reply: Option<&Facts>, immediate: Option<&Photo>, i18n: &I18n
     } else {
         (photo::camera(&make, &model), photo::exposure(shutter, fnumber, iso, i18n))
     };
+    let dimensions = if p.w > 0 && p.h > 0 {
+        i18n.tr_args(
+            "preview.pixels",
+            &[
+                &i18n.locale().localize_number(&p.w.to_string()),
+                &i18n.locale().localize_number(&p.h.to_string()),
+            ],
+        )
+    } else {
+        String::new()
+    };
     [
+        ("model3d.fact.dimensions", dimensions),
         ("preview.fact.codecs", photo::codecs(&r.vcodec, &r.acodec)),
         ("preview.fact.bit_rate", photo::bit_rate(r.bps, i18n)),
         ("preview.fact.camera", camera),

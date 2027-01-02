@@ -388,11 +388,11 @@
   "dialogs.file.permissions.write": "Yaz",
   "dialogs.file.properties.close": "Kapat",
   "dialogs.file.properties.combined": "Toplam",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "İçerik",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 öge",
-    "other": "> %1 öge"
+    "one": "≥ %1 öge",
+    "other": "≥ %1 öge"
   },
   "dialogs.file.properties.counting": " · sayılıyor…",
   "dialogs.file.properties.err_cancelled": "Menü isteği iptal edildi.",
@@ -423,7 +423,7 @@
   "dialogs.file.properties.path": "Yol",
   "dialogs.file.properties.permissions": "İzinler",
   "dialogs.file.properties.size": "%1 (%2 bayt)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bayt)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bayt)",
   "dialogs.file.properties.size_label": "Boyut",
   "dialogs.file.properties.tags": "Etiketler",
   "dialogs.file.properties.title": "Özellikler",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Gizle",
   "settings.group.hidden_devices": "Gizli sürücüler",
   "settings.places.show_device": "Göster",
-  "device.hide.limit": "En fazla 64 sürücü gizleyebilirsiniz. Önce Ayarlar > Konumlar bölümünden birini geri yükleyin."
+  "device.hide.limit": "En fazla 64 sürücü gizleyebilirsiniz. Önce Ayarlar > Konumlar bölümünden birini geri yükleyin.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 klasör",
+    "other": "%1 klasör"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 sembolik bağlantı",
+    "other": "%1 sembolik bağlantı"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 metin dosyası",
+    "other": "%1 metin dosyası"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 görsel",
+    "other": "%1 görsel"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 video",
+    "other": "%1 video"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 ses dosyası",
+    "other": "%1 ses dosyası"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 dosya",
+    "other": "%1 dosya"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 özel dosya",
+    "other": "%1 özel dosya"
+  },
+  "dialogs.file.properties.target_missing": " · eksik",
+  "dialogs.file.properties.err_not_responding": "%1: Bu paylaşım yanıt vermiyor."
 }

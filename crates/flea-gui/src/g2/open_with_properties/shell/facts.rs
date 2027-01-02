@@ -1,7 +1,7 @@
 //! The Properties card's facts: one row per fact, the names in one label column, a long value wrapping in its own.
 use super::*;
 use flea::ui_logic_rail_places::tags;
-use gpui::{div, prelude::*, px, Div};
+use gpui::{div, prelude::*, px, Div, HighlightStyle, StyledText};
 
 pub(super) fn is_card(card: &Card) -> bool {
     card.body
@@ -28,18 +28,31 @@ impl Draw<'_> {
         let mut rows = div().flex().flex_col().w_full();
         for (at, fact) in facts.iter().enumerate() {
             let value = match fact {
-                // A long value, a path, wraps inside the value column on the fact's own 24 px lines, never past the card.
-                Fact::Text { value, tail, .. } if tail.is_empty() => self
-                    .text(BOARD_BODY)
-                    .whitespace_normal()
-                    .min_h(self.px(FACT_LINE))
-                    .line_height(self.px(FACT_LINE))
-                    .text_color(t.fg)
-                    .child(value.clone()),
-                Fact::Text { value, tail, .. } => line(BOARD_BODY)
-                    .text_color(t.fg)
-                    .child(value.clone())
-                    .child(div().text_color(t.muted).child(tail.clone())),
+                // A long value, including a muted tail, wraps inside the value column on the fact's own 24 px lines, never past the card.
+                Fact::Text { value, tail, .. } => {
+                    let row = self
+                        .text(BOARD_BODY)
+                        .min_w_0()
+                        .flex_1()
+                        .whitespace_normal()
+                        .min_h(self.px(FACT_LINE))
+                        .line_height(self.px(FACT_LINE))
+                        .text_color(t.fg);
+                    if tail.is_empty() {
+                        row.child(value.clone())
+                    } else {
+                        let start = value.len();
+                        let combined = format!("{value}{tail}");
+                        let end = combined.len();
+                        row.child(StyledText::new(combined).with_highlights([(
+                            start..end,
+                            HighlightStyle {
+                                color: Some(t.muted),
+                                ..HighlightStyle::default()
+                            },
+                        )]))
+                    }
+                }
                 Fact::Tags { tags: tagged, .. } => {
                     let mut value = line(BOARD_BODY).text_color(t.fg);
                     for (at, tag) in tagged.iter().enumerate() {

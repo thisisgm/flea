@@ -1847,12 +1847,12 @@
   "dialogs.file.properties.working": "Wird ausgeführt…",
   "dialogs.file.properties.counting": " · wird gezählt…",
   "dialogs.file.properties.size": "%1 (%2 Bytes)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 Bytes)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 Bytes)",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 Element",
-    "other": "> %1 Elemente"
+    "one": "≥ %1 Element",
+    "other": "≥ %1 Elemente"
   },
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.path": "Pfad",
   "dialogs.file.properties.kind": "Art",
   "dialogs.file.properties.size_label": "Größe",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Ausblenden",
   "settings.group.hidden_devices": "Ausgeblendete Laufwerke",
   "settings.places.show_device": "Anzeigen",
-  "device.hide.limit": "Du kannst bis zu 64 Laufwerke ausblenden. Stelle zuerst eines unter Einstellungen > Orte wieder her."
+  "device.hide.limit": "Du kannst bis zu 64 Laufwerke ausblenden. Stelle zuerst eines unter Einstellungen > Orte wieder her.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 Ordner",
+    "other": "%1 Ordner"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 symbolische Verknüpfung",
+    "other": "%1 symbolische Verknüpfungen"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 Textdatei",
+    "other": "%1 Textdateien"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 Bild",
+    "other": "%1 Bilder"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 Video",
+    "other": "%1 Videos"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 Audiodatei",
+    "other": "%1 Audiodateien"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 Datei",
+    "other": "%1 Dateien"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 Spezialdatei",
+    "other": "%1 Spezialdateien"
+  },
+  "dialogs.file.properties.target_missing": " · Ziel fehlt",
+  "dialogs.file.properties.err_not_responding": "%1 antwortet nicht."
 }

@@ -15,31 +15,20 @@ fn properties_from_the_menu_row_snapshots_its_listing_then_shows_the_facts(
     select(&shell, &mut cx, &[2]);
     let mut sent = wire(&shell, &mut cx);
     open_menu(&shell, &mut cx, &[REG]);
-    choose(&shell, &mut cx, "properties");
-    // The menu's own snapshot carries the same rows, so only what the validated choice sends is the card's.
-    sent();
-    validated(&shell, &mut cx, "properties", &["/files/notes.txt"]);
-    let lines = sent();
-    let snapshot = lines
+    let menu_lines = sent();
+    let snapshot = menu_lines
         .iter()
         .find(|line| line.contains(r#""op":"snapshot""#))
-        .unwrap_or_else(|| panic!("the card snapshots notes.txt: {lines:?}"));
+        .unwrap_or_else(|| panic!("the menu snapshots notes.txt: {menu_lines:?}"));
     let id = flea::json::field_usize(snapshot, "id").unwrap();
     assert!(
         snapshot.contains(r#""listing":1,"rows":[2],"cursor":2"#),
-        "the card's snapshot names its listing: {snapshot}"
+        "the menu's snapshot names its listing: {snapshot}"
     );
-    assert!(
-        !lines
-            .iter()
-            .any(|line| line.contains(r#""op":"properties""#)),
-        "Properties waits for the snapshot's answer: {lines:?}"
-    );
-    super::menus_tests::reply(
-        &shell,
-        &mut cx,
-        &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[{REG}]}}"#),
-    );
+    choose(&shell, &mut cx, "properties");
+    sent();
+    validated(&shell, &mut cx, "properties", &["/files/notes.txt"]);
+    // The acknowledged menu snapshot is reused directly: no close, no second snapshot, properties goes out immediately.
     assert_eq!(
         sent(),
         [format!(
@@ -50,7 +39,7 @@ fn properties_from_the_menu_row_snapshots_its_listing_then_shows_the_facts(
         &shell,
         &mut cx,
         &format!(
-            r#"{{"t":"menuaction","id":{id},"op":"properties","ok":true,"path":"/files/notes.txt","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000}}"#
+            r#"{{"t":"menuaction","id":{id},"op":"properties","ok":true,"path":"/files/notes.txt","kind":"File","bytes":99,"modified":1749981600,"mode":"0644","owner":"gm","uid":1000,"gid":1000}}"#
         ),
     );
     assert!(
@@ -93,17 +82,13 @@ fn properties_on(
     let id = sent()
         .iter()
         .rev()
-        .find(|line| line.contains(r#""op":"snapshot""#))
+        .find(|line| line.contains(r#""op":"properties""#))
         .and_then(|line| flea::json::field_usize(line, "id"))
-        .expect("the card snapshots notes.txt");
-    for line in [
-        format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[{REG}]}}"#),
-        format!(
-            r#"{{"t":"menuaction","id":{id},"op":"properties","ok":true,"path":"{path}","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"gm","uid":1000,"gid":1000{extra}}}"#
-        ),
-    ] {
-        super::menus_tests::reply(&shell, &mut cx, &line);
-    }
+        .expect("the card reuses the menu snapshot to ask properties");
+    let line = format!(
+        r#"{{"t":"menuaction","id":{id},"op":"properties","ok":true,"path":"{path}","kind":"File","bytes":99,"modified":1749981600,"mode":"0644","owner":"gm","uid":1000,"gid":1000{extra}}}"#
+    );
+    super::menus_tests::reply(&shell, &mut cx, &line);
     cx.update(|window, _| window.refresh());
     cx.run_until_parked_with_frame();
     (shell, cx)

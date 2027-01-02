@@ -11,6 +11,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[path = "process_build.rs"]
+mod build;
+pub(crate) use build::{build_artifact, build_dir};
+
 #[path = "../../src/g2/context_menus/makeexec_foldhash.rs"]
 mod foldhash;
 
@@ -113,13 +117,6 @@ pub(crate) fn fixture(root: &Path, entries: usize) -> PathBuf {
     dir
 }
 
-// One reused build directory, so repeated runs overwrite the same probe source, probe library, core rlib and backend instead of piling up.
-pub(crate) fn build_dir() -> PathBuf {
-    let dir = scratch().join("build");
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 pub(crate) fn rustc(args: &[&std::ffi::OsStr]) {
     let executable = std::env::current_exe().unwrap();
     let output = Command::new("rustc")
@@ -155,35 +152,7 @@ pub(crate) fn pin_fresh(root: &Path) -> Option<crate::cargo_artifacts::PinnedBin
 // Fallback build when Cargo's flea binary is missing or stale: compiled once into the reused scratch build dir.
 pub(crate) fn binary() -> &'static Path {
     static BINARY: OnceLock<PathBuf> = OnceLock::new();
-    BINARY.get_or_init(|| {
-        let (lib, main) = (
-            workspace().join("src/lib.rs"),
-            workspace().join("src/main.rs"),
-        );
-        let (library, binary) = (
-            build_dir().join("libflea.rlib"),
-            build_dir().join("flea-backend"),
-        );
-        rustc(&[
-            "--edition=2024".as_ref(),
-            "--crate-type=rlib".as_ref(),
-            "--crate-name=flea".as_ref(),
-            lib.as_os_str(),
-            "-o".as_ref(),
-            library.as_os_str(),
-        ]);
-        let external = format!("flea={}", library.display());
-        rustc(&[
-            "--edition=2024".as_ref(),
-            "--crate-name=flea".as_ref(),
-            main.as_os_str(),
-            "--extern".as_ref(),
-            external.as_ref(),
-            "-o".as_ref(),
-            binary.as_os_str(),
-        ]);
-        binary
-    })
+    BINARY.get_or_init(build::backend)
 }
 
 pub(crate) fn sandboxed(command: &mut Command, root: &Path) {

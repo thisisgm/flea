@@ -47,12 +47,26 @@ impl Shell {
         let Some(host) = self.panes[side].as_ref() else {
             return false;
         };
+        if host.stopped {
+            let text = self
+                .locale
+                .catalog
+                .tr("dialogs.file.properties.err_menu_stopped");
+            self.fileops_say(side, &text, false, cx);
+            return true;
+        }
+        if host.pane.busy() || host.row_targets_pending() {
+            let text = self.locale.catalog.tr("pane.busy");
+            self.fileops_say(side, &text, false, cx);
+            return true;
+        }
         let Ok(mut rows) = host.visible_targets() else {
             let text = self.locale.catalog.tr("filter.row_hidden");
             self.fileops_say(side, &text, false, cx);
             return true;
         };
-        rows.retain(|&row| host.pane.held.row(row).is_some());
+        // Send every filtered listing index against the captured listing; never drop non-resident marks.
+        rows.retain(|&row| row < host.pane.held.total);
         if rows.is_empty() {
             return true;
         }
@@ -60,7 +74,7 @@ impl Shell {
         let captured = Captured {
             side,
             listing: host.pane.held.listing,
-            cursor: if host.row_shown(host.pane.cursor) {
+            cursor: if host.row_shown(host.pane.cursor) && host.pane.cursor < host.pane.held.total {
                 host.pane.cursor
             } else {
                 rows[0]
@@ -99,12 +113,17 @@ impl Shell {
                 }
             },
         );
-        let (mut card, mut effects) = Properties::open(
-            captured.id,
-            captured.listing,
-            &captured.rows,
-            captured.cursor,
-        );
+        let (mut card, mut effects) = (captured.ready && captured.target.is_none())
+            .then(|| Properties::from_captured(captured))
+            .flatten()
+            .unwrap_or_else(|| {
+                Properties::open(
+                    captured.id,
+                    captured.listing,
+                    &captured.rows,
+                    captured.cursor,
+                )
+            });
         card.set_tag_names(self.tag_names());
         if captured.target.is_some() {
             effects = vec![Effect::Send(captured.snapshot_request())];
@@ -147,6 +166,13 @@ impl Shell {
         };
         self.properties_effects(effects, window, cx);
         cx.notify();
+    }
+
+    pub(crate) fn properties_stopped(&mut self, side: usize, cx: &mut Context<Self>) {
+        if let Some(open) = self.properties.as_mut().filter(|open| open.side == side) {
+            open.card.stopped(&self.locale.catalog);
+            cx.notify();
+        }
     }
 
     /// The card's keys while it holds the keyboard; every other key is swallowed with it.
@@ -192,24 +218,33 @@ impl Shell {
         for effect in effects {
             match effect {
                 Effect::Send(line) => {
-                    if let Some(host) = &mut self.panes[side] {
-                        let result = host
+                    let result = match self.panes[side].as_mut() {
+                        Some(host) => host
                             .backend
                             .as_ref()
                             .ok_or_else(|| Failure {
                                 key: "window.backend_stopped",
                                 detail: String::new(),
                             })
-                            .and_then(|backend| backend.line(line));
-                        if let Err(error) = result {
+                            .and_then(|backend| backend.line(line)),
+                        None => Err(Failure {
+                            key: "window.backend_stopped",
+                            detail: String::new(),
+                        }),
+                    };
+                    if let Err(error) = result {
+                        if let Some(host) = &mut self.panes[side] {
                             host.record_error(error, &self.locale);
+                        }
+                        if let Some(open) = self.properties.as_mut() {
+                            open.card.stopped(&self.locale.catalog);
                         }
                     }
                 }
                 Effect::Close => self.properties = None,
                 Effect::Message(text) => self.menu_notice(side, text, cx),
                 Effect::Refresh => {
-                    let _ = self.step(side, Step::Reload, window, cx);
+                    let _ = self.step(side, Step::Reread, window, cx);
                 }
                 _ => {}
             }

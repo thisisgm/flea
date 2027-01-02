@@ -211,6 +211,9 @@ impl Selected {
     }
     pub(super) fn is_dir(&self) -> bool { self.kind == 0o040000 }
     pub(crate) fn is_symlink(&self) -> bool { self.kind == 0o120000 }
+    pub(crate) fn expected_dev_ino(&self) -> Option<(u64, u64)> {
+        (!self.listed).then_some((self.dev, self.ino))
+    }
     /// Whether opened metadata is this very item, whatever name reached it.
     pub(crate) fn is(&self, meta: &Metadata) -> bool {
         if self.listed {

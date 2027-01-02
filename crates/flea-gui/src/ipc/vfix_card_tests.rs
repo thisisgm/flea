@@ -60,7 +60,9 @@ fn vf_readers_compress_reports_matched_fields_without_their_contents(cx: &mut Te
 #[gpui::test]
 fn vf_readers_properties_folder_tail_tracks_the_real_contents_walk(cx: &mut TestAppContext) {
     let handle = open(cx);
+    let (backend, _lines) = crate::backend::Backend::test_lines();
     update(cx, handle, |shell, window, cx| {
+        shell.panes[0].as_mut().unwrap().backend = Some(backend);
         let capture = crate::g2::context_menus::join::Captured {
             side: 0,
             listing: 1,

@@ -1,5 +1,5 @@
 //! The LD_PRELOAD probe for m9_g1rows_02: its source, its rustc build and its log reader.
-use super::process::{build_dir, rustc};
+use super::process::{build_artifact, build_dir, rustc};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -210,18 +210,18 @@ unsafe fn real(name: &[u8]) -> *mut c_void {
 pub(crate) fn probe() -> &'static Path {
     static PROBE_LIB: OnceLock<PathBuf> = OnceLock::new();
     PROBE_LIB.get_or_init(|| {
-        let source = build_dir().join("probe.rs");
-        fs::write(&source, PROBE).unwrap();
-        let library = build_dir().join("libprobe.so");
-        rustc(&[
-            "--edition=2021".as_ref(),
-            "--crate-type=cdylib".as_ref(),
-            "-Cpanic=abort".as_ref(),
-            source.as_os_str(),
-            "-o".as_ref(),
-            library.as_os_str(),
-        ]);
-        library
+        build_artifact(&build_dir(), "libprobe.so", |stage, library| {
+            let source = stage.join("probe.rs");
+            fs::write(&source, PROBE).unwrap();
+            rustc(&[
+                "--edition=2021".as_ref(),
+                "--crate-type=cdylib".as_ref(),
+                "-Cpanic=abort".as_ref(),
+                source.as_os_str(),
+                "-o".as_ref(),
+                library.as_os_str(),
+            ]);
+        })
     })
 }
 

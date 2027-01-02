@@ -1847,12 +1847,12 @@
   "dialogs.file.properties.working": "Töötlemine…",
   "dialogs.file.properties.counting": " · loendamine…",
   "dialogs.file.properties.size": "%1 (%2 baiti)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 baiti)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 baiti)",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 üksus",
-    "other": "> %1 üksust"
+    "one": "≥ %1 üksus",
+    "other": "≥ %1 üksust"
   },
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.path": "Failitee",
   "dialogs.file.properties.kind": "Tüüp",
   "dialogs.file.properties.size_label": "Suurus",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Peida",
   "settings.group.hidden_devices": "Peidetud kettad",
   "settings.places.show_device": "Näita",
-  "device.hide.limit": "Saad peita kuni 64 ketast. Taasta esmalt üks jaotises Sätted > Asukohad."
+  "device.hide.limit": "Saad peita kuni 64 ketast. Taasta esmalt üks jaotises Sätted > Asukohad.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 kaust",
+    "other": "%1 kausta"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 sümbollink",
+    "other": "%1 sümbollinki"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 tekstifail",
+    "other": "%1 tekstifaili"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 pilt",
+    "other": "%1 pilti"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 video",
+    "other": "%1 videot"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 helifail",
+    "other": "%1 helifaili"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 fail",
+    "other": "%1 faili"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 erifail",
+    "other": "%1 erifaili"
+  },
+  "dialogs.file.properties.target_missing": " · puudub",
+  "dialogs.file.properties.err_not_responding": "%1: See jagatud kaust ei vasta."
 }

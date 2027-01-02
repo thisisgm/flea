@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "Escribir",
   "dialogs.file.properties.close": "Cerrar",
   "dialogs.file.properties.combined": "Total combinado",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Contiene",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 elemento",
-    "many": "> %1 elementos",
-    "other": "> %1 elementos"
+    "one": "≥ %1 elemento",
+    "many": "≥ %1 elementos",
+    "other": "≥ %1 elementos"
   },
   "dialogs.file.properties.counting": " · contando…",
   "dialogs.file.properties.err_cancelled": "Solicitud de menú cancelada.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "Ruta",
   "dialogs.file.properties.permissions": "Permisos",
   "dialogs.file.properties.size": "%1 (%2 bytes)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bytes)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bytes)",
   "dialogs.file.properties.size_label": "Tamaño",
   "dialogs.file.properties.tags": "Etiquetas",
   "dialogs.file.properties.title": "Propiedades",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Ocultar",
   "settings.group.hidden_devices": "Unidades ocultas",
   "settings.places.show_device": "Mostrar",
-  "device.hide.limit": "Puedes ocultar hasta 64 unidades. Restaura una primero en Configuración > Lugares."
+  "device.hide.limit": "Puedes ocultar hasta 64 unidades. Restaura una primero en Configuración > Lugares.",
+  "dialogs.file.properties.kinds_folder": {
+    "many": "%1 carpetas",
+    "one": "%1 carpeta",
+    "other": "%1 carpetas"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "many": "%1 enlaces simbólicos",
+    "one": "%1 enlace simbólico",
+    "other": "%1 enlaces simbólicos"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "many": "%1 textos",
+    "one": "%1 texto",
+    "other": "%1 textos"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "many": "%1 imágenes",
+    "one": "%1 imagen",
+    "other": "%1 imágenes"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "many": "%1 videos",
+    "one": "%1 video",
+    "other": "%1 videos"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "many": "%1 archivos de audio",
+    "one": "%1 archivo de audio",
+    "other": "%1 archivos de audio"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "many": "%1 archivos",
+    "one": "%1 archivo",
+    "other": "%1 archivos"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "many": "%1 archivos especiales",
+    "one": "%1 archivo especial",
+    "other": "%1 archivos especiales"
+  },
+  "dialogs.file.properties.target_missing": " · destino ausente",
+  "dialogs.file.properties.err_not_responding": "%1 no responde."
 }

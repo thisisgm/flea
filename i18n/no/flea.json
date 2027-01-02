@@ -385,11 +385,11 @@
   "dialogs.file.permissions.write": "Skriv",
   "dialogs.file.properties.close": "Lukk",
   "dialogs.file.properties.combined": "Samlet",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Inneholder",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 element",
-    "other": "> %1 elementer"
+    "one": "≥ %1 element",
+    "other": "≥ %1 elementer"
   },
   "dialogs.file.properties.counting": " · teller…",
   "dialogs.file.properties.err_cancelled": "Menyforespørselen ble avbrutt.",
@@ -420,7 +420,7 @@
   "dialogs.file.properties.path": "Sti",
   "dialogs.file.properties.permissions": "Rettigheter",
   "dialogs.file.properties.size": "%1 (%2 byte)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 byte)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 byte)",
   "dialogs.file.properties.size_label": "Størrelse",
   "dialogs.file.properties.tags": "Etiketter",
   "dialogs.file.properties.title": "Egenskaper",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Skjul",
   "settings.group.hidden_devices": "Skjulte disker",
   "settings.places.show_device": "Vis",
-  "device.hide.limit": "Du kan skjule opptil 64 disker. Gjenopprett én i Innstillinger > Plasseringer først."
+  "device.hide.limit": "Du kan skjule opptil 64 disker. Gjenopprett én i Innstillinger > Plasseringer først.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 mappe",
+    "other": "%1 mapper"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 symbolsk lenke",
+    "other": "%1 symbolske lenker"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 tekstfil",
+    "other": "%1 tekstfiler"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 bilde",
+    "other": "%1 bilder"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 video",
+    "other": "%1 videoer"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 lydfil",
+    "other": "%1 lydfiler"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 fil",
+    "other": "%1 filer"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 spesialfil",
+    "other": "%1 spesialfiler"
+  },
+  "dialogs.file.properties.target_missing": " · mangler",
+  "dialogs.file.properties.err_not_responding": "%1: Delingen svarer ikke."
 }

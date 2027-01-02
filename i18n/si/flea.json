@@ -388,11 +388,11 @@
   "dialogs.file.permissions.write": "ලියන්න",
   "dialogs.file.properties.close": "වසන්න",
   "dialogs.file.properties.combined": "එකතුව",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "අඩංගු දෑ",
   "dialogs.file.properties.contains_floor": {
-    "one": "> අයිතම %1 ක්",
-    "other": "> අයිතම %1 ක්"
+    "one": "≥ අයිතම %1 ක්",
+    "other": "≥ අයිතම %1 ක්"
   },
   "dialogs.file.properties.counting": " · ගණන් කරමින්…",
   "dialogs.file.properties.err_cancelled": "මෙනු ඉල්ලීම අවලංගු විය.",
@@ -423,7 +423,7 @@
   "dialogs.file.properties.path": "මාර්ගය",
   "dialogs.file.properties.permissions": "අවසර",
   "dialogs.file.properties.size": "%1 (බයිට් %2)",
-  "dialogs.file.properties.size_floor": "> %1 (බයිට් %2)",
+  "dialogs.file.properties.size_floor": "≥ %1 (බයිට් %2)",
   "dialogs.file.properties.size_label": "ප්‍රමාණය",
   "dialogs.file.properties.tags": "ටැග්",
   "dialogs.file.properties.title": "ගුණාංග",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "සඟවන්න",
   "settings.group.hidden_devices": "සැඟවුණු ධාවක",
   "settings.places.show_device": "පෙන්වන්න",
-  "device.hide.limit": "ඔබට ධාවක 64ක් දක්වා සැඟවිය හැක. පළමුව සැකසුම් > ස්ථාන වෙතින් එකක් ප්‍රතිස්ථාපනය කරන්න."
+  "device.hide.limit": "ඔබට ධාවක 64ක් දක්වා සැඟවිය හැක. පළමුව සැකසුම් > ස්ථාන වෙතින් එකක් ප්‍රතිස්ථාපනය කරන්න.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "ෆෝල්ඩර %1 ක්",
+    "other": "ෆෝල්ඩර %1 ක්"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "සංකේත සබැඳි %1 ක්",
+    "other": "සංකේත සබැඳි %1 ක්"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "පෙළ ගොනු %1 ක්",
+    "other": "පෙළ ගොනු %1 ක්"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "රූප %1 ක්",
+    "other": "රූප %1 ක්"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "වීඩියෝ %1 ක්",
+    "other": "වීඩියෝ %1 ක්"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "ශ්‍රව්‍ය ගොනු %1 ක්",
+    "other": "ශ්‍රව්‍ය ගොනු %1 ක්"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "ගොනු %1 ක්",
+    "other": "ගොනු %1 ක්"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "විශේෂ ගොනු %1 ක්",
+    "other": "විශේෂ ගොනු %1 ක්"
+  },
+  "dialogs.file.properties.target_missing": " · අතුරුදහන්",
+  "dialogs.file.properties.err_not_responding": "%1: එම හවුල ප්‍රතිචාර නොදක්වයි."
 }

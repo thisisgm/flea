@@ -1,6 +1,7 @@
 // The photo facts of the meta reply and of Properties: a RAW through the walk, a JPEG through its Exif APP1, and nothing for anything else.
 use super::*;
 use crate::backend::fifotest::BOUND;
+use crate::backend::imagesize::gif_fixture;
 use crate::backend::rawbmff::tests::{cr3, tiff as cmt_tiff};
 use crate::backend::rawexif as ex;
 use crate::backend::rawtiff::tests::{jpeg, write, Ev, Tb};
@@ -57,15 +58,69 @@ fn jpeg_with_exif(tiff: &[u8], pad: usize) -> Vec<u8> {
         v.resize(v.len() + chunk, 0);
         left -= chunk;
     }
-    v.extend_from_slice(&[0xFF, 0xE1]);
-    v.extend_from_slice(&((tiff.len() + 8) as u16).to_be_bytes());
-    v.extend_from_slice(b"Exif\0\0");
-    v.extend_from_slice(tiff);
+    push_exif(&mut v, tiff);
     v.extend_from_slice(&jpeg(64, 48)[2..]);
     v
 }
 
+fn push_exif(v: &mut Vec<u8>, tiff: &[u8]) {
+    v.extend_from_slice(&[0xFF, 0xE1]);
+    v.extend_from_slice(&((tiff.len() + 8) as u16).to_be_bytes());
+    v.extend_from_slice(b"Exif\0\0");
+    v.extend_from_slice(tiff);
+}
+
+// A complete 2x2 grayscale JPEG with a baseline frame and one scan.
+const TWO_BY_TWO_JPEG: &[u8] = &[
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
+    0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x06, 0x04, 0x05, 0x06, 0x05, 0x04, 0x06,
+    0x06, 0x05, 0x06, 0x07, 0x07, 0x06, 0x08, 0x0a, 0x10, 0x0a, 0x0a, 0x09, 0x09, 0x0a, 0x14, 0x0e,
+    0x0f, 0x0c, 0x10, 0x17, 0x14, 0x18, 0x18, 0x17, 0x14, 0x16, 0x16, 0x1a, 0x1d, 0x25, 0x1f, 0x1a,
+    0x1b, 0x23, 0x1c, 0x16, 0x16, 0x20, 0x2c, 0x20, 0x23, 0x26, 0x27, 0x29, 0x2a, 0x29, 0x19, 0x1f,
+    0x2d, 0x30, 0x2d, 0x28, 0x30, 0x25, 0x28, 0x29, 0x28, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x02,
+    0x00, 0x02, 0x01, 0x01, 0x11, 0x00, 0xff, 0xc4, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xc4, 0x00, 0x14,
+    0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x0f, 0xff, 0xd9,
+];
+
 const WIRE: &str = r#"{"make":"Canon","model":"Canon EOS R6","lens":"RF35mm F1.8 MACRO IS STM","exp":[1,250],"fnum":[28,10],"iso":400,"focal":[35,1],"taken":"2026:09:12 18:31:00","w":6000,"h":4000}"#;
+
+#[test]
+fn photo_verified_prefers_jpeg_frame_dimensions_to_exif() {
+    let d = TestDir::new("photo-verified-jpeg-frame");
+    let tiff = camera_tiff();
+    let mut bytes = TWO_BY_TWO_JPEG[..2].to_vec();
+    push_exif(&mut bytes, &tiff);
+    let exif_end = bytes.len();
+    bytes.extend_from_slice(&TWO_BY_TWO_JPEG[2..]);
+    let path = write(&d, "resized.jpg", &bytes);
+    let meta = std::fs::metadata(&path).unwrap();
+    let facts = photo_verified(&path, (meta.dev(), meta.ino()), true);
+    assert_eq!((facts.width, facts.height), (Some(2), Some(2)));
+    assert_eq!(facts.make.as_deref(), Some("Canon"));
+
+    std::fs::write(&path, &bytes[..exif_end]).unwrap();
+    let facts = photo_verified(&path, (meta.dev(), meta.ino()), true);
+    assert_eq!((facts.width, facts.height), (Some(6000), Some(4000)));
+}
+
+#[test]
+fn photo_verified_reads_only_the_probe_of_a_long_animated_gif() {
+    let d = TestDir::new("photo-verified-gif-probe");
+    let gif = gif_fixture::gif_of(4000);
+    let path = write(&d, "long.gif", &gif);
+    let meta = std::fs::metadata(&path).unwrap();
+    let (facts, read) =
+        gif_fixture::bytes_read(|| photo_verified(&path, (meta.dev(), meta.ino()), false));
+    assert_eq!((facts.width, facts.height), (Some(4), Some(4)));
+    assert!(
+        read > 0 && read <= imagesize::PROBE as u64,
+        "photo_verified read {read} bytes of a {} byte GIF, limit {}",
+        gif.len(),
+        imagesize::PROBE
+    );
+}
 
 #[test]
 fn a_raw_reports_each_photo_fact_on_the_meta_line() {

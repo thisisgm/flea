@@ -420,13 +420,13 @@
   "dialogs.file.permissions.write": "Запись",
   "dialogs.file.properties.close": "Закрыть",
   "dialogs.file.properties.combined": "Всего",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Содержит",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 элемент",
-    "few": "> %1 элемента",
-    "many": "> %1 элементов",
-    "other": "> %1 элемента"
+    "one": "≥ %1 элемент",
+    "few": "≥ %1 элемента",
+    "many": "≥ %1 элементов",
+    "other": "≥ %1 элемента"
   },
   "dialogs.file.properties.counting": " · подсчёт…",
   "dialogs.file.properties.err_cancelled": "Запрос меню отменён.",
@@ -457,7 +457,7 @@
   "dialogs.file.properties.path": "Путь",
   "dialogs.file.properties.permissions": "Права доступа",
   "dialogs.file.properties.size": "%1 (байт: %2)",
-  "dialogs.file.properties.size_floor": "> %1 (байт: %2)",
+  "dialogs.file.properties.size_floor": "≥ %1 (байт: %2)",
   "dialogs.file.properties.size_label": "Размер",
   "dialogs.file.properties.tags": "Теги",
   "dialogs.file.properties.title": "Свойства",
@@ -3182,5 +3182,55 @@
   "device.menu.hide": "Скрыть",
   "settings.group.hidden_devices": "Скрытые накопители",
   "settings.places.show_device": "Показать",
-  "device.hide.limit": "Можно скрыть не более 64 накопителей. Сначала восстановите один в разделе Настройки > Места."
+  "device.hide.limit": "Можно скрыть не более 64 накопителей. Сначала восстановите один в разделе Настройки > Места.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 папки",
+    "many": "%1 папок",
+    "one": "%1 папка",
+    "other": "%1 папки"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 символические ссылки",
+    "many": "%1 символических ссылок",
+    "one": "%1 символическая ссылка",
+    "other": "%1 символической ссылки"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 текстовых файла",
+    "many": "%1 текстовых файлов",
+    "one": "%1 текстовый файл",
+    "other": "%1 текстового файла"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 изображения",
+    "many": "%1 изображений",
+    "one": "%1 изображение",
+    "other": "%1 изображения"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 видеофайла",
+    "many": "%1 видеофайлов",
+    "one": "%1 видеофайл",
+    "other": "%1 видеофайла"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 аудиофайла",
+    "many": "%1 аудиофайлов",
+    "one": "%1 аудиофайл",
+    "other": "%1 аудиофайла"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 файла",
+    "many": "%1 файлов",
+    "one": "%1 файл",
+    "other": "%1 файла"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 специальных файла",
+    "many": "%1 специальных файлов",
+    "one": "%1 специальный файл",
+    "other": "%1 специального файла"
+  },
+  "dialogs.file.properties.target_missing": " · отсутствует",
+  "dialogs.file.properties.err_not_responding": "%1: Сетевой ресурс не отвечает."
 }

@@ -50,19 +50,20 @@ extern "C" fn released(_: c_int) {
 unsafe extern "C" fn create() -> *mut VideoThumbnailer {
     // SAFETY: Runs inside the confined test child process where INPUT_FD is open and POSIX signal/pause/_exit take valid arguments.
     unsafe {
-    let mut input = File::from_raw_fd(INPUT_FD);
-    let mut first = [0];
-    input.read_exact(&mut first).unwrap();
-    signal(SIGUSR1, released as extern "C" fn(c_int) as usize);
-    let mut output = File::from_raw_fd(OUTPUT_FD);
-    writeln!(output, "taken {}", getpid()).unwrap();
-    if first[0] == b's' {
-        loop {
-            pause();
+        let mut input = File::from_raw_fd(INPUT_FD);
+        let mut first = [0];
+        input.read_exact(&mut first).unwrap();
+        signal(SIGUSR1, released as extern "C" fn(c_int) as usize);
+        let mut output = File::from_raw_fd(OUTPUT_FD);
+        writeln!(output, "taken {}", getpid()).unwrap();
+        if first[0] == b's' {
+            loop {
+                pause();
+            }
         }
+        _exit(CHILD_OK)
     }
-    _exit(CHILD_OK)
-}}
+}
 
 unsafe extern "C" fn set_size(_: *mut VideoThumbnailer, _: c_int, _: c_int) -> c_int {
     0
@@ -99,8 +100,18 @@ fn receive(reply: &OwnedFd) -> Option<u8> {
         events: POLLIN,
         revents: 0,
     };
-    if unsafe { poll(&mut p, 1, WAIT.as_millis() as c_int) } <= 0 {
-        return None;
+    let deadline = Instant::now() + WAIT;
+    loop {
+        let left = deadline.checked_duration_since(Instant::now())?;
+        let timeout = left.as_millis().saturating_add(1) as c_int;
+        // SAFETY: p is one writable PollFd entry and reply is held open by the caller.
+        let ready = unsafe { poll(&mut p, 1, timeout) };
+        if ready > 0 {
+            break;
+        }
+        if ready == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return None;
+        }
     }
     fdpass::recv(reply.as_raw_fd())
         .ok()?

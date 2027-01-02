@@ -420,13 +420,13 @@
   "dialogs.file.permissions.write": "Pisanje",
   "dialogs.file.properties.close": "Zapri",
   "dialogs.file.properties.combined": "Skupaj",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Vsebuje",
   "dialogs.file.properties.contains_floor": {
-    "few": "> %1 elementi",
-    "one": "> %1 element",
-    "other": "> %1 elementov",
-    "two": "> %1 elementa"
+    "few": "≥ %1 elementi",
+    "one": "≥ %1 element",
+    "other": "≥ %1 elementov",
+    "two": "≥ %1 elementa"
   },
   "dialogs.file.properties.counting": " · štetje…",
   "dialogs.file.properties.err_cancelled": "Zahteva za meni preklicana.",
@@ -457,7 +457,7 @@
   "dialogs.file.properties.path": "Pot",
   "dialogs.file.properties.permissions": "Dovoljenja",
   "dialogs.file.properties.size": "%1 (%2 bajtov)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bajtov)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bajtov)",
   "dialogs.file.properties.size_label": "Velikost",
   "dialogs.file.properties.tags": "Oznake",
   "dialogs.file.properties.title": "Lastnosti",
@@ -3182,5 +3182,55 @@
   "device.menu.hide": "Skrij",
   "settings.group.hidden_devices": "Skriti pogoni",
   "settings.places.show_device": "Pokaži",
-  "device.hide.limit": "Skrijete lahko največ 64 pogonov. Najprej obnovite enega v Nastavitve > Mesta."
+  "device.hide.limit": "Skrijete lahko največ 64 pogonov. Najprej obnovite enega v Nastavitve > Mesta.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 mape",
+    "one": "%1 mapa",
+    "other": "%1 map",
+    "two": "%1 mapi"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 simbolne povezave",
+    "one": "%1 simbolna povezava",
+    "other": "%1 simbolnih povezav",
+    "two": "%1 simbolni povezavi"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 besedilne datoteke",
+    "one": "%1 besedilna datoteka",
+    "other": "%1 besedilnih datotek",
+    "two": "%1 besedilni datoteki"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 slike",
+    "one": "%1 slika",
+    "other": "%1 slik",
+    "two": "%1 sliki"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 videoposnetki",
+    "one": "%1 videoposnetek",
+    "other": "%1 videoposnetkov",
+    "two": "%1 videoposnetka"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 zvočne datoteke",
+    "one": "%1 zvočna datoteka",
+    "other": "%1 zvočnih datotek",
+    "two": "%1 zvočni datoteki"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 datoteke",
+    "one": "%1 datoteka",
+    "other": "%1 datotek",
+    "two": "%1 datoteki"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 posebne datoteke",
+    "one": "%1 posebna datoteka",
+    "other": "%1 posebnih datotek",
+    "two": "%1 posebni datoteki"
+  },
+  "dialogs.file.properties.target_missing": " · manjka",
+  "dialogs.file.properties.err_not_responding": "%1: Ta skupna raba se ne odziva."
 }

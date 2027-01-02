@@ -98,8 +98,8 @@ impl Locale {
         self.localize_number(&format!("{:.*}", decimals.min(MAX_DECIMALS), value))
     }
 
-    pub fn format_count(&self, count: i64) -> String {
-        let text = count.unsigned_abs().to_string();
+    pub fn format_u64(&self, count: u64) -> String {
+        let text = count.to_string();
         let mut end = text.len();
         let mut groups = Vec::new();
         let mut index = 0;
@@ -111,8 +111,16 @@ impl Locale {
             if index + 1 < self.grouping.len() { index += 1; }
         }
         groups.reverse();
-        let sign = if count < 0 { "-" } else { "" };
-        self.digits(&format!("{sign}{}", groups.join(&self.separator)))
+        self.digits(&groups.join(&self.separator))
+    }
+
+    pub fn format_count(&self, count: i64) -> String {
+        let grouped = self.format_u64(count.unsigned_abs());
+        if count < 0 {
+            format!("-{grouped}")
+        } else {
+            grouped
+        }
     }
 
     pub fn format_size(&self, bytes: u64) -> String {
@@ -124,6 +132,33 @@ impl Locale {
             unit += 1;
         }
         let number = if unit == 0 { self.localize_number(&bytes.to_string()) } else { self.format_number(value, 1) };
+        format!("{number} {}", UNITS[unit])
+    }
+
+    // Downward-rounding SI formatter for inclusive lower bounds so a displayed floor never exceeds observed bytes.
+    pub fn format_size_floor(&self, bytes: u64) -> String {
+        const UNITS: [&str; 7] = ["B", "kB", "MB", "GB", "TB", "PB", "EB"];
+        const SCALES: [u64; 7] = [
+            1,
+            1_000,
+            1_000_000,
+            1_000_000_000,
+            1_000_000_000_000,
+            1_000_000_000_000_000,
+            1_000_000_000_000_000_000,
+        ];
+        let mut unit = 0;
+        while unit + 1 < UNITS.len() && bytes >= SCALES[unit + 1] {
+            unit += 1;
+        }
+        let number = if unit == 0 {
+            self.localize_number(&bytes.to_string())
+        } else {
+            let scale = SCALES[unit];
+            let whole = bytes / scale;
+            let tenth = (bytes % scale) / (scale / 10);
+            self.localize_number(&format!("{whole}.{tenth}"))
+        };
         format!("{number} {}", UNITS[unit])
     }
 
@@ -145,5 +180,15 @@ impl Locale {
                 char::from_u32(self.zero_digit as u32 + c as u32 - '0' as u32).unwrap_or(c)
             } else { c }
         }).collect()
+    }
+}
+
+impl super::I18n {
+    pub fn trn_u64(&self, key: &str, count: u64) -> String {
+        let number = self.locale.format_u64(count);
+        // Preserve CLDR modulo plural rules above i64::MAX without wrapping negative.
+        let plural = i64::try_from(count).unwrap_or_else(|_| 1_000_000 + (count % 1_000_000) as i64);
+        let line = self.resolve(key, Some(plural)).unwrap_or(key);
+        self.paragraph(line, super::substitute(line, &[number.as_str()]))
     }
 }

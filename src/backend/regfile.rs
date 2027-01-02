@@ -79,10 +79,10 @@ pub(crate) fn count_opens<T>(f: impl FnOnce() -> T) -> (T, usize) {
 }
 
 pub fn open_regular(path: &Path) -> Option<RegularFile> {
-    #[cfg(test)]
-    REGULAR_OPENS.with(|c| c.set(c.get() + 1));
     // Refused before any open, so the only fifo whose blocked writer this wakes is one swapped in after this stat.
     if !std::fs::metadata(path).map(|m| m.is_file()).unwrap_or(false) {
+        #[cfg(test)]
+        REGULAR_OPENS.with(|c| c.set(c.get() + 1));
         return None;
     }
     open_if_regular(path, 0).ok()
@@ -99,6 +99,8 @@ pub fn open_if_regular_with_meta(
     path: &Path,
     extra_flags: i32,
 ) -> io::Result<(RegularFile, Metadata)> {
+    #[cfg(test)]
+    REGULAR_OPENS.with(|c| c.set(c.get() + 1));
     let f = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(O_NONBLOCK | extra_flags)
@@ -217,7 +219,10 @@ mod tests {
 
 #[cfg(test)]
 #[test]
-fn count_opens_records_open_regular_calls() {
+fn count_opens_records_open_regular_and_with_meta_calls() {
     let (_, n) = count_opens(|| open_regular(Path::new("/nonexistent-flea-regfile-check")));
     assert_eq!(n, 1);
+    let (_, m) =
+        count_opens(|| open_if_regular_with_meta(Path::new("/nonexistent-flea-regfile-check"), 0));
+    assert_eq!(m, 1);
 }
