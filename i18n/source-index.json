@@ -166171,8 +166171,8 @@
       "surface": "gui"
     },
     {
-      "excerpt": "let sans = fc.pick_from_config(config, \"sans-serif\", \"IBM Plex Sans\", \"IBMPlexSans-Regular\");",
-      "line": 176,
+      "excerpt": "\"IBM Plex Sans\",",
+      "line": 236,
       "literal": "IBM Plex Sans",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166180,8 +166180,8 @@
       "surface": "gui"
     },
     {
-      "excerpt": "let mono = fc.pick_from_config(config, \"monospace\", \"Lilex\", \"Lilex-Regular\");",
-      "line": 177,
+      "excerpt": "let mono = fc.pick_from_config(config, \"monospace\", true, \"Lilex\", \"Lilex-Regular\");",
+      "line": 239,
       "literal": "Lilex",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166190,7 +166190,7 @@
     },
     {
       "excerpt": "sans: bundled_fallback(\"IBM Plex Sans\", \"IBMPlexSans-Regular\"),",
-      "line": 187,
+      "line": 251,
       "literal": "IBM Plex Sans",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166199,7 +166199,7 @@
     },
     {
       "excerpt": "mono: bundled_fallback(\"Lilex\", \"Lilex-Regular\"),",
-      "line": 188,
+      "line": 252,
       "literal": "Lilex",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166208,7 +166208,7 @@
     },
     {
       "excerpt": "assert!(!config.is_null(), \"FcConfigCreate returned null\");",
-      "line": 194,
+      "line": 260,
       "literal": "FcConfigCreate returned null",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166217,7 +166217,7 @@
     },
     {
       "excerpt": "let cpath = CString::new(path.to_str().expect(\"UTF-8 test font path\")).unwrap();",
-      "line": 196,
+      "line": 262,
       "literal": "UTF-8 test font path",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166226,7 +166226,7 @@
     },
     {
       "excerpt": "\"FcConfigAppFontAddFile failed for {}\",",
-      "line": 201,
+      "line": 268,
       "literal": "FcConfigAppFontAddFile failed for {}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166234,8 +166234,8 @@
       "surface": "gui"
     },
     {
-      "excerpt": "fc.pick_from_config(config, \"sans-serif\", \"IBM Plex Sans\", \"IBMPlexSans-Regular\");",
-      "line": 207,
+      "excerpt": "\"IBM Plex Sans\",",
+      "line": 278,
       "literal": "IBM Plex Sans",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166243,8 +166243,8 @@
       "surface": "gui"
     },
     {
-      "excerpt": "let mono_from_fc = fc.pick_from_config(config, \"monospace\", \"Lilex\", \"Lilex-Regular\");",
-      "line": 208,
+      "excerpt": "let mono_from_fc = fc.pick_from_config(config, \"monospace\", true, \"Lilex\", \"Lilex-Regular\");",
+      "line": 281,
       "literal": "Lilex",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166253,7 +166253,7 @@
     },
     {
       "excerpt": ".unwrap_or_else(|| bundled_fallback(\"IBM Plex Sans\", \"IBMPlexSans-Regular\")),",
-      "line": 214,
+      "line": 288,
       "literal": "IBM Plex Sans",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166262,7 +166262,7 @@
     },
     {
       "excerpt": "mono: mono_from_fc.unwrap_or_else(|| bundled_fallback(\"Lilex\", \"Lilex-Regular\")),",
-      "line": 215,
+      "line": 289,
       "literal": "Lilex",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs",
@@ -166271,7 +166271,7 @@
     },
     {
       "excerpt": "let entries: [(u16, &str); 4] = [(1, family), (2, \"Regular\"), (4, family), (6, postscript)];",
-      "line": 193,
+      "line": 206,
       "literal": "Regular",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_sfnt.rs",
@@ -166280,7 +166280,7 @@
     },
     {
       "excerpt": ".expect(\"post table\");",
-      "line": 108,
+      "line": 132,
       "literal": "post table",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_sfnt_fixtures.rs",
@@ -166289,7 +166289,7 @@
     },
     {
       "excerpt": "let entries: [(u16, &str); 4] = [(1, family), (2, \"Regular\"), (4, family), (6, family)];",
-      "line": 279,
+      "line": 278,
       "literal": "Regular",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_sfnt_fixtures.rs",
@@ -319874,11 +319874,11 @@
     "crates/flea-gui/src/g2/quick_look_overlay/jail/pdf.rs": "3cba55c274988c46f5ea425b330fa6bdce22e69d22e2cd1a6e0eb24ce77706f4",
     "crates/flea-gui/src/g2/quick_look_overlay/jail/rest.rs": "f7ed94d2481f5da859c426f789d13b0a0a4f356babecf2372ed1ce4d66c99d93",
     "crates/flea-gui/src/g2/quick_look_overlay/jail/stream.rs": "5de70385815125ee59c4a144963bc6c28f3f405e6051f65ee33d9bc01fa9611d",
-    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts.rs": "a0ab3631665e6b0402f177e05f1a0f814f6940a7ad6f8f5b0eb795cf6ca3a295",
-    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs": "bb688a835e27b2b5b14c7bb800bb649bc12e2a8029de1e70503f34813b814f0b",
-    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_sfnt.rs": "619296fe1cecf13460e50112ca441f01a92cf4dee7a50d4a6e39283d0a77f31e",
-    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_sfnt_fixtures.rs": "6de9df85cfa64d619415ba77d5654bca99f8291d427b9707113c168e9ec32c0e",
-    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_sfnt_latin.rs": "7060a8db48ce7ff4dabd9d8fec8b416409b91cc69f742195f80200c17dc8fbdc",
+    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts.rs": "21086ce57b2649409ac0c0de3f5d3416a562d5f7d9368f4662c065d9f36a2ff2",
+    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_fonts_fc.rs": "108545e639854d8b73f7f704d7360327eddf05f815a198d3729b5e350bb5fdcf",
+    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_sfnt.rs": "5e440fb3590a0f6a3e49eced001b0813ad628e4aab958a8d61612b306afb1b6a",
+    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_sfnt_fixtures.rs": "ef84036a5833054399853c23ff0eb04709fc76de3a86a56b63815608804bec56",
+    "crates/flea-gui/src/g2/quick_look_overlay/jail/svg_sfnt_latin.rs": "721801a97525e9e60f541817aacb5959897af97c57f6dc7263022332fb563df0",
     "crates/flea-gui/src/g2/quick_look_overlay/jail/turbo.rs": "da2aeb96a1ba7c27e4be143c7dac9e0b47693e61d83b666e29995930a0894155",
     "crates/flea-gui/src/g2/quick_look_overlay/jail/wire.rs": "c2a584ff0a25528507db2e6e7cc23417b5803364a77c421c11e36063e39fd4c1",
     "crates/flea-gui/src/g2/quick_look_overlay/jail/worker.rs": "786561f37e79e569938cee3e8e0f0019100ac812b72b625891ab22d47c04d95f",
@@ -319977,7 +319977,7 @@
     "crates/flea-gui/src/g2/settings_pages/draw/ruler.rs": "b2d8e3065d6b05c17fa077f90fbf265324d402c1f92cb4a2a781c01439c1ea3c",
     "crates/flea-gui/src/g2/settings_pages/draw/tag_name.rs": "8eace86674c62150cdfdaff3a380b87d135e7832d11b3daff7827618f901f66e",
     "crates/flea-gui/src/g2/settings_pages/draw/user_keys.rs": "4aa30a6d7a486c0e308c63743374e974b2f21359c5488b99b622cd352180ddd5",
-    "crates/flea-gui/src/g2/settings_pages/geometry.rs": "14d13c93fe6d97870d07a35324f82f381edfacb4aae4aa0c0edc2c1007bd0d5a",
+    "crates/flea-gui/src/g2/settings_pages/geometry.rs": "b977c915008d2efb9b5ad71bf46b2060023476c6a86207ba70507b399b5df6ac",
     "crates/flea-gui/src/g2/settings_pages/geometry/room.rs": "5d6e632226546cc6602cb9bf2e1341c2b2fef9d55efdb01d50a157960fab330a",
     "crates/flea-gui/src/g2/settings_pages/glyphs.rs": "8cf579500c4dd5431d7e2307b38e823b129acdddf18ae29ede2f9a9be8e84291",
     "crates/flea-gui/src/g2/settings_pages/head_marks.rs": "43c85c92cc87cea6e561bb1e87169b4f6414b177a6e5e276820fc53be20b1ab7",
@@ -321720,7 +321720,7 @@
     "src/figurecache.rs": "8ff902989f898bf7a6b6f252d2c85ddd5dc1d1377f4f644ba80c083ea178ac76",
     "src/figurehelper.rs": "cc351e0a9d68efa2bc871328d5e67e60d6b314d2e54b5ad7e4bcd571030588a9",
     "src/figurestore.rs": "2d351f09d80fd9547fd57fd0cabdfaaa4721bbe090fb74c42d0f4f3401b0a145",
-    "src/font_outline.rs": "5eb12f4b2fcde3909f3baf3eda711ba256a800b78c35c9a8a63739fcc4593f54",
+    "src/font_outline.rs": "8ec9e5f9e5f1536be014a92a19e09e5fd0372672f08409655c94dd13ad4f779b",
     "src/forkjail.rs": "1212d71f7c58555af37f062c749fc84deb2fd7af541896eb245d21c1c71458b2",
     "src/forkjail_filter.rs": "802a05acace33c8018ffb04b22512c3a9f9114d29bcc2732183ea1004e0c83be",
     "src/forkjail_jobs.rs": "b79c2665314fba963c458046c8dd97a50adce7eaff3a972f08569b7e57697cef",
@@ -323080,8 +323080,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "a89e0c75d4dab9e1b1516ff3ccc5f42fb078b6d0",
-  "source_sha": "a89e0c75d4dab9e1b1516ff3ccc5f42fb078b6d0",
+  "source_ref_sha": "4502d8bd8f6e843f7d147e2ef22700f32369c9d1",
+  "source_sha": "4502d8bd8f6e843f7d147e2ef22700f32369c9d1",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1444,

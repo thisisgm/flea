@@ -24,19 +24,32 @@ pub(super) fn alias_family(
     family: &str,
     postscript: &str,
 ) -> Option<Vec<u8>> {
+    alias_family_checked(bytes, fc_index, false, family, postscript)
+}
+
+/// Validates Latin coverage (and fixed-pitch advances when `require_mono` is set) and rewrites `name` in memory.
+pub(super) fn alias_family_checked(
+    bytes: &[u8],
+    fc_index: u32,
+    require_mono: bool,
+    family: &str,
+    postscript: &str,
+) -> Option<Vec<u8>> {
     alias_family_with_budget(
         bytes,
         fc_index,
+        require_mono,
         family,
         postscript,
         MAX_REWRITTEN_FONT_BYTES,
     )
 }
 
-/// Same as `alias_family`, enforcing a caller-specified rewritten output byte ceiling before any output allocation.
+/// Same as `alias_family_checked`, enforcing a caller-specified rewritten output byte ceiling before any output allocation.
 pub(super) fn alias_family_with_budget(
     bytes: &[u8],
     fc_index: u32,
+    require_mono: bool,
     family: &str,
     postscript: &str,
     max_output_bytes: usize,
@@ -90,7 +103,7 @@ pub(super) fn alias_family_with_budget(
     }
 
     let face_index = ttc_face_index(fc_index) as usize;
-    if !latin::verify_latin_face(bytes, face_index, &records) {
+    if !latin::verify_latin_face(bytes, face_index, &records, require_mono) {
         return None;
     }
 

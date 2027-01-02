@@ -1,9 +1,11 @@
 //! Regression tests for offscreen Places reveal-before-mutate across checks, custom tag resets, and choices.
 use super::places_group_interaction_tests::{add_font, open_settings, redraw};
+use super::tests::english;
 use super::view::SettingsView;
 use crate::list::bench;
 use crate::window::window_controls::tests::drive::catalog;
 use flea::jsondoc::{self, Json};
+use flea::ui_logic_settings_pages::rows::Kind;
 use gpui::{px, Entity, VisualTestContext};
 
 fn row_outside_clip(view: &Entity<SettingsView>, cx: &VisualTestContext, id: &str) -> bool {
@@ -334,6 +336,56 @@ fn offscreen_open_tag_edit_reveals_before_commit_and_keeps_escape() {
         }));
         assert_eq!(render_doc(&view, &cx), before);
         assert_eq!(stored_red_tag(&view, &cx), Some("Urgent".to_owned()));
+        cx.update(|window, _| window.remove_window());
+    }
+}
+
+#[test]
+fn short_pane_check_before_group_reveals_in_one_press_and_toggles_on_second() {
+    let mut app = bench::real_cx();
+    add_font(&mut app);
+    for key in ["space", "enter"] {
+        let (view, mut cx, _) = open_settings(&mut app, Json::Null, english(), (320., 160.), 20);
+        redraw(&mut cx);
+        arrow_to_row(&view, &mut cx, "places.showTrash");
+        redraw(&mut cx);
+        view.read_with(&cx, |v, _| {
+            let idx = v.panel.cursor;
+            let h = v.panel.heights()[idx];
+            let s = v.panel.scale;
+            let next_ink = s.of(7.) + 1. + s.of(19.) + (s.of(12.) * 0.5).round();
+            assert_eq!(v.panel.rows[idx + 1].kind, Kind::Group);
+            assert!(h <= v.panel.pane.1 && h + next_ink > v.panel.pane.1);
+        });
+        let before = render_doc(&view, &cx);
+        view.update(&mut cx, |v, cx| {
+            v.panel.wheel(-2000.);
+            cx.notify();
+        });
+        redraw(&mut cx);
+        assert!(row_below_clip(&view, &cx, "places.showTrash"));
+        cx.simulate_keystrokes(key);
+        redraw(&mut cx);
+        assert_eq!(
+            render_doc(&view, &cx),
+            before,
+            "{key}: press 1 must not toggle"
+        );
+        assert!(row_inside_clip(&view, &cx, "places.showTrash"));
+        cx.simulate_keystrokes(key);
+        redraw(&mut cx);
+        let stored = view.read_with(&cx, |v, _| {
+            v.panel
+                .document()
+                .get("places")?
+                .get("showTrash")?
+                .as_bool()
+        });
+        assert_eq!(
+            stored,
+            Some(false),
+            "{key}: press 2 must toggle immediately"
+        );
         cx.update(|window, _| window.remove_window());
     }
 }

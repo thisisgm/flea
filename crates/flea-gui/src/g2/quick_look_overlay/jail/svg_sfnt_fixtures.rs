@@ -7,28 +7,51 @@ pub(super) enum OutlineFixture {
     Truncated12ByteGlyf,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum AdvanceFixture {
+    Fixed,
+    CompressedFixed,
+    Proportional,
+}
+
 pub(in super::super) struct SyntheticFace {
     pub(super) cmap: Vec<u8>,
     pub(super) os2: Option<Vec<u8>>,
     pub(super) head_len: usize,
     pub(super) num_glyphs: u16,
     pub(super) outlines: OutlineFixture,
+    pub(super) advances: AdvanceFixture,
 }
 
 impl SyntheticFace {
     pub(in super::super) fn valid_latin() -> Self {
         Self {
-            cmap: build_cmap_format4_latin(false),
+            cmap: wrap_cmaps(&[(3, 1, &format4_latin_sub(false))]),
             os2: Some(build_os2(0, 2, 0x0000_0001)),
             head_len: 54,
             num_glyphs: 64,
             outlines: OutlineFixture::ValidTrueType,
+            advances: AdvanceFixture::Fixed,
+        }
+    }
+
+    pub(in super::super) fn proportional_latin() -> Self {
+        Self {
+            advances: AdvanceFixture::Proportional,
+            ..Self::valid_latin()
+        }
+    }
+
+    pub(super) fn compressed_fixed_latin() -> Self {
+        Self {
+            advances: AdvanceFixture::CompressedFixed,
+            ..Self::valid_latin()
         }
     }
 
     pub(super) fn valid_latin_with_pua() -> Self {
         Self {
-            cmap: build_cmap_format4_latin(true),
+            cmap: wrap_cmaps(&[(3, 1, &format4_latin_sub(true))]),
             num_glyphs: 80,
             ..Self::valid_latin()
         }
@@ -43,28 +66,29 @@ impl SyntheticFace {
 
     pub(in super::super) fn space_collides_with_a() -> Self {
         // Maps space (0x20) to glyph 12 (same as 'A'), leaving 62 unique IDs across 63 characters.
-        let segs = [
-            (0x0020, 0x0020, 12u16),
-            (0x0030, 0x0039, 2u16),
-            (0x0041, 0x005A, 12u16),
-            (0x0061, 0x007A, 38u16),
-        ];
+        let sub = format4_segments_sub(&[
+            (0x20, 0x20, 12),
+            (0x30, 0x39, 2),
+            (0x41, 0x5A, 12),
+            (0x61, 0x7A, 38),
+        ]);
         Self {
-            cmap: build_cmap_format4_segments(&segs),
+            cmap: wrap_cmaps(&[(3, 1, &sub)]),
             ..Self::valid_latin()
         }
     }
 
     pub(in super::super) fn partial_without_m() -> Self {
+        let sub = format4_segments_sub(&[(0x20, 0x20, 1), (0x78, 0x78, 2)]);
         Self {
-            cmap: build_cmap_format4_segments(&[(0x20, 0x20, 1), (0x78, 0x78, 2)]),
+            cmap: wrap_cmaps(&[(3, 1, &sub)]),
             ..Self::valid_latin()
         }
     }
 
     pub(in super::super) fn many_to_one_format13() -> Self {
         Self {
-            cmap: build_cmap_format13(0x20, 0x7E, 1),
+            cmap: wrap_cmaps(&[(3, 10, &format13_sub(0x20, 0x7E, 1))]),
             ..Self::valid_latin()
         }
     }
@@ -74,7 +98,7 @@ impl SyntheticFace {
         let total = (16 + 16 + count * 2) as u16;
         let mut sub = Vec::with_capacity(usize::from(total));
         for w in [
-            4u16, total, 0, 4, 2, 0, 0, 0x007E, 0xFFFF, 0, 0x0020, 0xFFFF, 0, 1, 4, 0,
+            4u16, total, 0, 4, 2, 0, 0, 0x7E, 0xFFFF, 0, 0x20, 0xFFFF, 0, 1, 4, 0,
         ] {
             sub.extend_from_slice(&w.to_be_bytes());
         }
@@ -82,7 +106,7 @@ impl SyntheticFace {
             sub.extend_from_slice(&1u16.to_be_bytes());
         }
         Self {
-            cmap: wrap_cmap(3, 1, &sub),
+            cmap: wrap_cmaps(&[(3, 1, &sub)]),
             ..Self::valid_latin()
         }
     }
@@ -137,7 +161,7 @@ impl SyntheticFace {
         pack_sfnt(*b"OTTO", &tables)
     }
 
-    fn ttf_tables(&self) -> Vec<([u8; 4], Vec<u8>)> {
+    pub(super) fn ttf_tables(&self) -> Vec<([u8; 4], Vec<u8>)> {
         let (head, maxp, loca, glyf) = self.core_tables();
         let (hhea, hmtx, post) = self.metric_tables();
         let mut tables = vec![
@@ -157,16 +181,30 @@ impl SyntheticFace {
         tables
     }
 
-    fn metric_tables(&self) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    pub(super) fn metric_tables(&self) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
         let mut hhea = vec![0u8; 36];
         hhea[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
         hhea[4..6].copy_from_slice(&800i16.to_be_bytes());
         hhea[6..8].copy_from_slice(&(-200i16).to_be_bytes());
-        hhea[34..36].copy_from_slice(&self.num_glyphs.to_be_bytes());
-        let mut hmtx = Vec::with_capacity(usize::from(self.num_glyphs) * 4);
-        for _ in 0..self.num_glyphs {
-            hmtx.extend_from_slice(&[0x02, 0x58, 0, 0]);
+        let num_hmetrics = match self.advances {
+            AdvanceFixture::CompressedFixed => 1,
+            AdvanceFixture::Fixed | AdvanceFixture::Proportional => self.num_glyphs,
+        };
+        hhea[34..36].copy_from_slice(&num_hmetrics.to_be_bytes());
+        let trailing_lsb = usize::from(self.num_glyphs - num_hmetrics) * 2;
+        let mut hmtx = Vec::with_capacity(usize::from(num_hmetrics) * 4 + trailing_lsb);
+        for gid in 0..num_hmetrics {
+            let adv: u16 = match self.advances {
+                AdvanceFixture::Fixed | AdvanceFixture::CompressedFixed => 600,
+                // GID 46 = 'i' (38 + 8), GID 24 = 'M' (12 + 12) in `format4_latin_sub`.
+                AdvanceFixture::Proportional if gid == 46 => 300,
+                AdvanceFixture::Proportional if gid == 24 => 900,
+                AdvanceFixture::Proportional => 600,
+            };
+            hmtx.extend_from_slice(&adv.to_be_bytes());
+            hmtx.extend_from_slice(&[0, 0]);
         }
+        hmtx.resize(hmtx.len() + trailing_lsb, 0);
         let mut post = vec![0u8; 32];
         post[0..4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
         (hhea, hmtx, post)
@@ -224,74 +262,33 @@ fn valid_triangle_glyph() -> [u8; 24] {
     g
 }
 
-/// Builds a two-face TTC sharing `glyf`/`loca`/`head`/`hhea`/`hmtx`/`maxp`/`post` across faces with separate `cmap` tables.
-pub(super) fn build_two_face_ttc(face0: &SyntheticFace, face1: &SyntheticFace) -> Vec<u8> {
-    let (head, maxp, loca, glyf) = face0.core_tables();
-    let (hhea, hmtx, post) = face0.metric_tables();
-    let num_tables: u16 = 9;
-    let face0_off = 20usize;
-    let face1_off = face0_off + 12 + usize::from(num_tables) * 16;
-    let mut out = Vec::new();
-    out.extend_from_slice(b"ttcf");
-    for w in [0x0001_0000u32, 2, face0_off as u32, face1_off as u32] {
+pub(super) fn push_u16s(out: &mut Vec<u8>, words: &[u16]) {
+    for &w in words {
         out.extend_from_slice(&w.to_be_bytes());
     }
-    out.resize(face1_off + 12 + usize::from(num_tables) * 16, 0);
-
-    let mut append = |bytes: &[u8]| -> (u32, u32) {
-        let off = out.len() as u32;
-        out.extend_from_slice(bytes);
-        while !out.len().is_multiple_of(4) {
-            out.push(0);
-        }
-        (off, bytes.len() as u32)
-    };
-    let shared = [
-        (*b"glyf", append(&glyf)),
-        (*b"head", append(&head)),
-        (*b"hhea", append(&hhea)),
-        (*b"hmtx", append(&hmtx)),
-        (*b"loca", append(&loca)),
-        (*b"maxp", append(&maxp)),
-        (*b"name", append(&build_test_name_table("NeutralTTC"))),
-        (*b"post", append(&post)),
-    ];
-    let s_cmap0 = append(&face0.cmap);
-    let s_cmap1 = append(&face1.cmap);
-
-    for (face_off, s_cmap) in [(face0_off, s_cmap0), (face1_off, s_cmap1)] {
-        out[face_off..face_off + 4].copy_from_slice(&[0, 1, 0, 0]);
-        out[face_off + 4..face_off + 6].copy_from_slice(&num_tables.to_be_bytes());
-        let mut recs = Vec::with_capacity(9);
-        recs.push((*b"cmap", s_cmap));
-        recs.extend_from_slice(&shared);
-        for (i, (tag, (off, len))) in recs.iter().enumerate() {
-            let at = face_off + 12 + i * 16;
-            out[at..at + 4].copy_from_slice(tag);
-            out[at + 8..at + 12].copy_from_slice(&off.to_be_bytes());
-            out[at + 12..at + 16].copy_from_slice(&len.to_be_bytes());
-        }
-    }
-    out
 }
 
-fn build_test_name_table(family: &str) -> Vec<u8> {
+pub(super) fn push_u32s(out: &mut Vec<u8>, words: &[u32]) {
+    for &w in words {
+        out.extend_from_slice(&w.to_be_bytes());
+    }
+}
+
+pub(super) fn build_test_name_table(family: &str) -> Vec<u8> {
     let entries: [(u16, &str); 4] = [(1, family), (2, "Regular"), (4, family), (6, family)];
     let header_len = 6 + entries.len() * 12;
     let mut out = Vec::with_capacity(header_len + 128);
     let mut strings = Vec::new();
-    for w in [0u16, entries.len() as u16, header_len as u16] {
-        out.extend_from_slice(&w.to_be_bytes());
-    }
+    push_u16s(&mut out, &[0, entries.len() as u16, header_len as u16]);
     for (nid, text) in entries {
         let start = strings.len() as u16;
         for u in text.encode_utf16() {
             strings.extend_from_slice(&u.to_be_bytes());
         }
-        let len = (strings.len() as u16) - start;
-        for w in [3u16, 1, 0x0409, nid, len, start] {
-            out.extend_from_slice(&w.to_be_bytes());
-        }
+        push_u16s(
+            &mut out,
+            &[3, 1, 0x0409, nid, (strings.len() as u16) - start, start],
+        );
     }
     out.extend_from_slice(&strings);
     out
@@ -306,81 +303,86 @@ fn build_os2(family_class: u16, panose0: u8, cp1: u32) -> Vec<u8> {
     os2
 }
 
-fn build_cmap_format4_latin(with_pua: bool) -> Vec<u8> {
+pub(super) fn format4_latin_sub(with_pua: bool) -> Vec<u8> {
     let mut segs = vec![
-        (0x0020, 0x0020, 1u16),
-        (0x0030, 0x0039, 2u16),
-        (0x0041, 0x005A, 12u16),
-        (0x0061, 0x007A, 38u16),
+        (0x20, 0x20, 1u16),
+        (0x30, 0x39, 2),
+        (0x41, 0x5A, 12),
+        (0x61, 0x7A, 38),
     ];
     if with_pua {
-        segs.push((0xE000, 0xE00F, 64u16));
+        segs.push((0xE000, 0xE00F, 64));
     }
-    build_cmap_format4_segments(&segs)
+    format4_segments_sub(&segs)
 }
 
-fn build_cmap_format4_segments(segs: &[(u16, u16, u16)]) -> Vec<u8> {
+pub(super) fn format4_segments_sub(segs: &[(u16, u16, u16)]) -> Vec<u8> {
     let seg_count = (segs.len() + 1) as u16;
     let seg_x2 = seg_count * 2;
     let total = 16 + seg_x2 as usize * 4;
     let mut sub = Vec::with_capacity(total);
-    for w in [4u16, total as u16, 0, seg_x2, 2, 0, 0] {
-        sub.extend_from_slice(&w.to_be_bytes());
-    }
+    push_u16s(&mut sub, &[4, total as u16, 0, seg_x2, 2, 0, 0]);
     for &(_, end, _) in segs {
-        sub.extend_from_slice(&end.to_be_bytes());
+        push_u16s(&mut sub, &[end]);
     }
-    sub.extend_from_slice(&0xFFFFu16.to_be_bytes());
-    sub.extend_from_slice(&0u16.to_be_bytes());
+    push_u16s(&mut sub, &[0xFFFF, 0]);
     for &(start, _, _) in segs {
-        sub.extend_from_slice(&start.to_be_bytes());
+        push_u16s(&mut sub, &[start]);
     }
-    sub.extend_from_slice(&0xFFFFu16.to_be_bytes());
+    push_u16s(&mut sub, &[0xFFFF]);
     for &(start, _, first_gid) in segs {
-        sub.extend_from_slice(&first_gid.wrapping_sub(start).to_be_bytes());
+        push_u16s(&mut sub, &[first_gid.wrapping_sub(start)]);
     }
-    sub.extend_from_slice(&1u16.to_be_bytes());
-    for _ in 0..seg_count {
-        sub.extend_from_slice(&0u16.to_be_bytes());
-    }
-    wrap_cmap(3, 1, &sub)
+    push_u16s(&mut sub, &[1]);
+    sub.resize(sub.len() + usize::from(seg_count) * 2, 0);
+    sub
 }
 
-fn build_cmap_format13(start: u32, end: u32, gid: u32) -> Vec<u8> {
-    let mut sub = Vec::new();
-    sub.extend_from_slice(&13u16.to_be_bytes());
-    sub.extend_from_slice(&0u16.to_be_bytes());
-    for w in [28u32, 0, 1, start, end, gid] {
-        sub.extend_from_slice(&w.to_be_bytes());
+pub(super) fn format12_sub(groups: &[(u32, u32, u32)]) -> Vec<u8> {
+    let len = (16 + groups.len() * 12) as u32;
+    let mut sub = Vec::with_capacity(len as usize);
+    push_u16s(&mut sub, &[12, 0]);
+    push_u32s(&mut sub, &[len, 0, groups.len() as u32]);
+    for &(start, end, gid) in groups {
+        push_u32s(&mut sub, &[start, end, gid]);
     }
-    wrap_cmap(3, 10, &sub)
+    sub
 }
 
-fn wrap_cmap(platform: u16, encoding: u16, sub: &[u8]) -> Vec<u8> {
-    let mut cmap = Vec::with_capacity(12 + sub.len());
-    for w in [0u16, 1, platform, encoding] {
-        cmap.extend_from_slice(&w.to_be_bytes());
+pub(super) fn format13_sub(start: u32, end: u32, gid: u32) -> Vec<u8> {
+    let mut sub = Vec::with_capacity(28);
+    push_u16s(&mut sub, &[13, 0]);
+    push_u32s(&mut sub, &[28, 0, 1, start, end, gid]);
+    sub
+}
+
+pub(super) fn wrap_cmaps(entries: &[(u16, u16, &[u8])]) -> Vec<u8> {
+    let header_len = 4 + entries.len() * 8;
+    let mut cmap =
+        Vec::with_capacity(header_len + entries.iter().map(|e| e.2.len()).sum::<usize>());
+    push_u16s(&mut cmap, &[0, entries.len() as u16]);
+    let mut offset = header_len;
+    for &(platform, encoding, sub) in entries {
+        push_u16s(&mut cmap, &[platform, encoding]);
+        push_u32s(&mut cmap, &[offset as u32]);
+        offset += sub.len();
     }
-    cmap.extend_from_slice(&12u32.to_be_bytes());
-    cmap.extend_from_slice(sub);
+    for &(_, _, sub) in entries {
+        cmap.extend_from_slice(sub);
+    }
     cmap
 }
 
-fn pack_sfnt(sfnt_version: [u8; 4], tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
+pub(super) fn pack_sfnt(sfnt_version: [u8; 4], tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
     let mut sorted = tables.to_vec();
     sorted.sort_by_key(|(tag, _)| *tag);
-    let count = sorted.len() as u16;
-    let mut out = Vec::new();
-    out.extend_from_slice(&sfnt_version);
-    out.extend_from_slice(&count.to_be_bytes());
-    out.extend_from_slice(&[0; 6]);
+    let mut out = sfnt_version.to_vec();
+    push_u16s(&mut out, &[sorted.len() as u16, 0, 0, 0]);
     out.resize(12 + sorted.len() * 16, 0);
     for (i, (tag, data)) in sorted.iter().enumerate() {
         let offset = out.len() as u32;
         out.extend_from_slice(data);
-        while !out.len().is_multiple_of(4) {
-            out.push(0);
-        }
+        out.resize((out.len() + 3) & !3, 0);
         let rec = &mut out[12 + i * 16..12 + (i + 1) * 16];
         rec[0..4].copy_from_slice(tag);
         rec[8..12].copy_from_slice(&offset.to_be_bytes());

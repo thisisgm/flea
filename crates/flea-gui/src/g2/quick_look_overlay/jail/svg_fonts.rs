@@ -157,6 +157,7 @@ pub(super) fn is_symbol_name(name: &str) -> bool {
 pub(super) fn read_aliased_font(
     path: &Path,
     fc_index: u32,
+    require_mono: bool,
     family: &str,
     postscript: &str,
 ) -> Option<Vec<u8>> {
@@ -169,7 +170,7 @@ pub(super) fn read_aliased_font(
     if read == 0 || (read as u64) > MAX_FONT_BYTES {
         return None;
     }
-    svg_sfnt::alias_family(&bytes, fc_index, family, postscript)
+    svg_sfnt::alias_family_checked(&bytes, fc_index, require_mono, family, postscript)
 }
 
 fn collect_system_font_files(roots: &[&Path]) -> Vec<PathBuf> {
@@ -181,7 +182,7 @@ fn collect_system_font_files(roots: &[&Path]) -> Vec<PathBuf> {
     files
 }
 
-fn pick_from_scan(
+pub(super) fn pick_from_scan(
     files: &[PathBuf],
     mono: bool,
     family: &str,
@@ -211,7 +212,7 @@ fn pick_from_scan(
             path.file_name()
                 .and_then(|name| name.to_str())
                 .is_some_and(|name| name.eq_ignore_ascii_case(wanted))
-        }) && let Some(bytes) = read_aliased_font(path, 0, family, postscript)
+        }) && let Some(bytes) = read_aliased_font(path, 0, mono, family, postscript)
         {
             return Some(bytes);
         }
@@ -223,7 +224,7 @@ fn pick_from_scan(
         if is_symbol_name(name) {
             continue;
         }
-        if let Some(bytes) = read_aliased_font(path, 0, family, postscript) {
+        if let Some(bytes) = read_aliased_font(path, 0, mono, family, postscript) {
             return Some(bytes);
         }
     }

@@ -1,7 +1,7 @@
 //! Regression tests for Quick Look SVG Latin font fallback, controlled font sets, buffer release, and safe scratch cleanup.
 use super::svg_fonts::{
-    bundled_fallback, read_aliased_font, resolve_with_private_fc, svg_renderer_with_fallbacks,
-    ResolvedFallbacks, SystemFallbackFonts,
+    bundled_fallback, pick_from_scan, read_aliased_font, resolve_with_private_fc,
+    svg_renderer_with_fallbacks, ResolvedFallbacks, SystemFallbackFonts,
 };
 use super::svg_sfnt_tests::SyntheticFace;
 use super::{decode, Mode};
@@ -151,6 +151,29 @@ fn render_untrusted_with_renderer(renderer: &SvgRenderer, svg: &str) -> Arc<Rend
         .expect("untrusted SVG renders")
 }
 
+fn assert_untrusted_latin(
+    renderer: &SvgRenderer,
+    label: &str,
+    expected_ref: &[bool],
+    sym_generic: &[bool],
+    sym_omitted: &[bool],
+) {
+    let aliased = bright_mask(&render_untrusted_with_renderer(renderer, SVG_ALIASED_SANS));
+    let ref_diff = diff_ratio(&aliased, expected_ref);
+    assert!(
+        ref_diff < 0.01,
+        "{label}: diverged from reference ({ref_diff:.3})"
+    );
+    for (svg, sym_mask) in [
+        (SVG_GENERIC_SANS, sym_generic),
+        (SVG_OMITTED_FAMILY, sym_omitted),
+    ] {
+        let mask = bright_mask(&render_untrusted_with_renderer(renderer, svg));
+        assert!(mask.iter().filter(|&&b| b).count() > 400);
+        assert!(diff_ratio(&mask, sym_mask) > 0.25);
+    }
+}
+
 #[test]
 fn quick_look_svg_renders_latin_text_without_symbol_fallback() {
     let mut scratch = ScratchDir::new("default");
@@ -179,47 +202,41 @@ fn quick_look_svg_renders_latin_text_without_symbol_fallback() {
 fn controlled_font_sets_select_verified_latin_or_bundled_fallback() {
     let mut scratch = ScratchDir::new("sets");
     let real_mono_bytes = include_bytes!("../../../../tests/fonts/JetBrainsMono-Regular.ttf");
-    let real_mono = scratch
-        .write_new("JetBrainsMono-Regular.ttf", real_mono_bytes)
-        .unwrap();
-    let partial = scratch
-        .write_new(
-            "NeutralPartial.ttf",
-            &SyntheticFace::partial_without_m().build_ttf(),
-        )
-        .unwrap();
-    let many_to_one = scratch
-        .write_new(
-            "NeutralFormat13.ttf",
-            &SyntheticFace::many_to_one_format13().build_ttf(),
-        )
-        .unwrap();
-    let trunc_glyf = scratch
-        .write_new(
-            "NeutralStubGlyf.ttf",
-            &SyntheticFace::truncated_12byte_glyf().build_ttf(),
-        )
-        .unwrap();
-    let header_cff = scratch
-        .write_new(
-            "NeutralHeaderCff.otf",
-            &SyntheticFace::valid_latin().build_header_only_cff(false),
-        )
-        .unwrap();
-    assert!(read_aliased_font(&header_cff, 0, "IBM Plex Sans", "IBMPlexSans-Regular").is_none());
-    let space_dup = scratch
-        .write_new(
-            "NeutralSpaceDup.ttf",
-            &SyntheticFace::space_collides_with_a().build_ttf(),
-        )
-        .unwrap();
+    let mut put = |name, bytes: &[u8]| scratch.write_new(name, bytes).unwrap();
+    let real_mono = put("JetBrainsMono-Regular.ttf", real_mono_bytes);
+    let partial = put(
+        "NeutralPartial.ttf",
+        &SyntheticFace::partial_without_m().build_ttf(),
+    );
+    let many_to_one = put(
+        "NeutralFormat13.ttf",
+        &SyntheticFace::many_to_one_format13().build_ttf(),
+    );
+    let trunc_glyf = put(
+        "NeutralStubGlyf.ttf",
+        &SyntheticFace::truncated_12byte_glyf().build_ttf(),
+    );
+    let header_cff = put(
+        "NeutralHeaderCff.otf",
+        &SyntheticFace::valid_latin().build_header_only_cff(false),
+    );
+    assert!(read_aliased_font(
+        &header_cff,
+        0,
+        false,
+        "IBM Plex Sans",
+        "IBMPlexSans-Regular"
+    )
+    .is_none());
+    let space_dup = put(
+        "NeutralSpaceDup.ttf",
+        &SyntheticFace::space_collides_with_a().build_ttf(),
+    );
     let sym_path = find_installed_symbol_font().unwrap_or_else(|| {
-        scratch
-            .write_new(
-                "NeutralSymbolic.ttf",
-                &SyntheticFace::symbolic_os2().build_ttf(),
-            )
-            .unwrap()
+        put(
+            "NeutralSymbolic.ttf",
+            &SyntheticFace::symbolic_os2().build_ttf(),
+        )
     });
     let sym_bytes = fs::read(&sym_path).unwrap();
     let bundled_sans = bundled_fallback("IBM Plex Sans", "IBMPlexSans-Regular");
@@ -252,20 +269,7 @@ fn controlled_font_sets_select_verified_latin_or_bundled_fallback() {
         assert_eq!(fallbacks.sans, bundled_sans, "{label}: bundled sans");
         assert_eq!(fallbacks.mono, bundled_mono, "{label}: bundled mono");
         let renderer = svg_renderer_with_fallbacks(fallbacks);
-        let aliased = bright_mask(&render_untrusted_with_renderer(&renderer, SVG_ALIASED_SANS));
-        let ref_diff = diff_ratio(&aliased, &ref_bundled);
-        assert!(
-            ref_diff < 0.01,
-            "{label}: untrusted aliased SVG mask diverged from bundled reference ({ref_diff:.3})"
-        );
-        for (svg, sym_mask) in [
-            (SVG_GENERIC_SANS, &sym_generic),
-            (SVG_OMITTED_FAMILY, &sym_omitted),
-        ] {
-            let mask = bright_mask(&render_untrusted_with_renderer(&renderer, svg));
-            assert!(mask.iter().filter(|&&b| b).count() > 400);
-            assert!(diff_ratio(&mask, sym_mask) > 0.25);
-        }
+        assert_untrusted_latin(&renderer, label, &ref_bundled, &sym_generic, &sym_omitted);
     }
 
     for (label, set) in [
@@ -278,20 +282,7 @@ fn controlled_font_sets_select_verified_latin_or_bundled_fallback() {
         let (fallbacks, used_fc_sans) = resolve_with_private_fc(&set);
         assert!(used_fc_sans, "{label}: real Latin font must be selected");
         let renderer = svg_renderer_with_fallbacks(fallbacks);
-        let aliased = bright_mask(&render_untrusted_with_renderer(&renderer, SVG_ALIASED_SANS));
-        let ref_diff = diff_ratio(&aliased, &ref_real_mono);
-        assert!(
-            ref_diff < 0.01,
-            "{label}: untrusted aliased SVG mask diverged from real Latin reference ({ref_diff:.3})"
-        );
-        for (svg, sym_mask) in [
-            (SVG_GENERIC_SANS, &sym_generic),
-            (SVG_OMITTED_FAMILY, &sym_omitted),
-        ] {
-            let mask = bright_mask(&render_untrusted_with_renderer(&renderer, svg));
-            assert!(mask.iter().filter(|&&b| b).count() > 400);
-            assert!(diff_ratio(&mask, sym_mask) > 0.25);
-        }
+        assert_untrusted_latin(&renderer, label, &ref_real_mono, &sym_generic, &sym_omitted);
     }
 }
 
@@ -339,16 +330,42 @@ fn asset_source_releases_font_buffers_after_handing_them_to_gpui() {
 #[test]
 fn read_aliased_font_refuses_symlinks_and_empty_files() {
     let mut scratch = ScratchDir::new("regfile");
+    let alias = |p: &Path| read_aliased_font(p, 0, false, "IBM Plex Sans", "IBMPlexSans-Regular");
     let target = scratch
         .write_new("latin.ttf", bundled_font::REGULAR)
         .unwrap();
-    assert!(read_aliased_font(&target, 0, "IBM Plex Sans", "IBMPlexSans-Regular").is_some());
+    assert!(alias(&target).is_some());
     let empty = scratch.write_new("empty.ttf", b"").unwrap();
-    assert!(read_aliased_font(&empty, 0, "IBM Plex Sans", "IBMPlexSans-Regular").is_none());
+    assert!(alias(&empty).is_none());
     let link = scratch.path().join("link.ttf");
     std::os::unix::fs::symlink(&target, &link).unwrap();
     scratch.files.push(link.clone());
-    assert!(read_aliased_font(&link, 0, "IBM Plex Sans", "IBMPlexSans-Regular").is_none());
+    assert!(alias(&link).is_none());
+}
+
+#[test]
+fn mono_fallback_rejects_proportional_latin_in_fc_and_scan_paths() {
+    let mut scratch = ScratchDir::new("mono-prop");
+    let proportional = scratch
+        .write_new(
+            "NeutralProp.ttf",
+            &SyntheticFace::proportional_latin().build_ttf(),
+        )
+        .unwrap();
+    let fixed = scratch
+        .write_new(
+            "NeutralFixed.ttf",
+            &SyntheticFace::valid_latin().build_ttf(),
+        )
+        .unwrap();
+    let bundled_mono = bundled_fallback("Lilex", "Lilex-Regular");
+    let (fc_prop, used_fc_sans) = resolve_with_private_fc(&[proportional.as_path()]);
+    assert!(used_fc_sans, "proportional Latin accepted for sans-serif");
+    assert_eq!(fc_prop.mono, bundled_mono, "mono must fall back to bundled");
+    let prop_only = [proportional];
+    assert!(pick_from_scan(&prop_only, false, "IBM Plex Sans", "IBMPlexSans-Regular").is_some());
+    assert!(pick_from_scan(&prop_only, true, "Lilex", "Lilex-Regular").is_none());
+    assert!(pick_from_scan(&[fixed], true, "Lilex", "Lilex-Regular").is_some());
 }
 
 #[test]

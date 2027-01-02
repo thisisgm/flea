@@ -255,7 +255,7 @@ pub fn reveal(
             .max(top + height + ink_top(next, cursor + 1 == 0, s) + (fade * CUT_SHARE).round());
     }
     if bottom > scroll + viewport {
-        return (bottom - viewport).clamp(0., most);
+        return (bottom - viewport).min(top).clamp(0., most);
     }
     scroll.clamp(0., most)
 }
