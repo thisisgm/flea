@@ -1,10 +1,15 @@
 """Desktop entry, icons, metainfo, portal and D-Bus files from the Linux installer."""
+import fcntl
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
+import sys
 import tarfile
+import time
 import unittest
 
 from install_sh_fixture import ARCH, InstallerTestCase
@@ -141,6 +146,617 @@ class DesktopFilesTest(InstallerTestCase):
         self.assertFalse(os.path.lexists(share / "dbus-1/services" / omitted))
         self.assertFalse(os.path.lexists(share / "xdg-desktop-portal/portals/flea.portal"))
         self.assertTrue((share / "applications/com.thisisgm.flea.desktop").is_file())
+
+    def test_dock_icon_override_survives_upgrade_and_cleans_up_on_uninstall(self):
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        self.release(STABLE)
+        share = Path(self.env["XDG_DATA_HOME"])
+        self.install("--stable")
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        original = desktop.read_text()
+        self.assertIn("\nIcon=com.thisisgm.flea\n", original)
+
+        # Simulate flea --default applying the inline dock folder icon override.
+        overridden = original.replace(
+            "\nIcon=com.thisisgm.flea\n",
+            f"\n{icon_mark}\nIcon=folio\n",
+            1,
+        )
+        desktop.write_text(overridden)
+
+        # Upgrade to a newer version whose packaged desktop entry changed.
+        upgraded_src = (PACKAGING / "com.thisisgm.flea.desktop").read_text().replace(
+            "Comment=Fast, keyboard-first file manager",
+            "Comment=Fast, keyboard-first file manager (0.4.5)",
+            1,
+        ).encode("utf-8")
+        self.server.release("0.4.5", latest=True, extras=packaged("0.4.5"), desktop=upgraded_src)
+        result = self.install("--stable")
+        self.assertNotIn("left ", result.stderr)
+
+        after_upgrade = desktop.read_text()
+        self.assertIn("Comment=Fast, keyboard-first file manager (0.4.5)\n", after_upgrade)
+        self.assertIn(f"\n{icon_mark}\nIcon=folio\n", after_upgrade)
+        self.assertIn("\nX-Omarchy-Titlebar-Icon=com.thisisgm.flea-logo\n", after_upgrade)
+        restored = after_upgrade.replace(
+            f"\n{icon_mark}\nIcon=folio\n",
+            "\nIcon=com.thisisgm.flea\n",
+            1,
+        )
+        manifest = json.loads((self.data / "desktop-files.json").read_text())
+        self.assertEqual(
+            manifest["applications/com.thisisgm.flea.desktop"],
+            hashlib.sha256(restored.encode("utf-8")).hexdigest(),
+        )
+
+        # Uninstall cleans up the installer-owned .desktop even with the inline override active.
+        self.install("--uninstall")
+        self.assertFalse(os.path.lexists(desktop))
+        self.assertFalse(os.path.lexists(self.data / "desktop-files.json"))
+
+    def test_user_edited_desktop_with_icon_marker_is_left_alone(self):
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        self.release(STABLE)
+        share = Path(self.env["XDG_DATA_HOME"])
+        self.install("--stable")
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        edited = desktop.read_text().replace(
+            "Name=Flea\n", "Name=My Flea\n", 1
+        ).replace(
+            "\nIcon=com.thisisgm.flea\n",
+            f"\n{icon_mark}\nIcon=folio\n",
+            1,
+        )
+        desktop.write_text(edited)
+
+        self.release("0.4.5")
+        up = self.install("--stable")
+        self.assertIn(f"left {desktop} in place", up.stderr)
+        self.assertEqual(desktop.read_text(), edited)
+
+        un = self.install("--uninstall")
+        self.assertIn(f"left {desktop} in place", un.stderr)
+        self.assertEqual(desktop.read_text(), edited)
+
+    def test_existing_route_a_override_prompts_default_off_on_standalone_install(self):
+        mark = "# Written by `flea --default`; `flea --default off` removes it."
+        self.release(STABLE)
+        share = Path(self.env["XDG_DATA_HOME"])
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        desktop.parent.mkdir(parents=True, exist_ok=True)
+        route_a = f"{mark}\n[Desktop Entry]\nName=Flea\nExec=flea --gui %u\nIcon=folio\n"
+        desktop.write_text(route_a, encoding="utf-8")
+
+        res = self.install("--stable")
+        self.assertIn(
+            f"left {desktop} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
+            res.stderr,
+        )
+        self.assertNotIn("Flea did not write it", res.stderr)
+        self.assertEqual(desktop.read_text(encoding="utf-8"), route_a)
+
+        # A CRLF-converted marker is not removed by `flea --default off`, so do not offer that recovery loop.
+        crlf = route_a.replace("\n", "\r\n").encode("utf-8")
+        desktop.write_bytes(crlf)
+        crlf_res = self.install("--stable")
+        self.assertIn(f"left {desktop} in place, Flea did not write it", crlf_res.stderr)
+        self.assertNotIn("run `flea --default off`", crlf_res.stderr)
+        self.assertEqual(desktop.read_bytes(), crlf)
+        manifest = json.loads((self.data / "desktop-files.json").read_text(encoding="utf-8"))
+        self.assertNotIn("applications/com.thisisgm.flea.desktop", manifest)
+
+        # A symlink to a marked override is still rejected as foreign (never followed).
+        backed = self.temp / "marked-target.desktop"
+        backed.write_text(route_a, encoding="utf-8")
+        desktop.unlink()
+        desktop.symlink_to(backed)
+        sym_res = self.install("--stable")
+        self.assertIn(f"left {desktop} in place, Flea did not write it", sym_res.stderr)
+        self.assertNotIn("run `flea --default off`", sym_res.stderr)
+        self.assertTrue(desktop.is_symlink())
+        desktop.unlink()
+
+        # Uninstall leaves a plain foreign desktop intact with the standard diagnostic.
+        foreign = "[Desktop Entry]\nName=Mine\nExec=flea --gui %u\nIcon=custom\n"
+        desktop.write_text(foreign, encoding="utf-8")
+        for_res = self.install("--stable")
+        self.assertIn(f"left {desktop} in place, Flea did not write it", for_res.stderr)
+        self.assertEqual(desktop.read_text(encoding="utf-8"), foreign)
+
+    def test_unicode_line_separators_controls_and_utf8_byte_cap_match_rust(self):
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        for label, bad_icon in [
+            ("nel", "alpha\u0085beta"),
+            ("line-sep", "alpha\u2028beta"),
+            ("para-sep", "alpha\u2029beta"),
+            ("utf8-258-bytes", "\u00e9" * 129),
+        ]:
+            self.release(STABLE)
+            share = Path(self.env["XDG_DATA_HOME"])
+            self.install("--stable")
+            desktop = share / "applications/com.thisisgm.flea.desktop"
+            bad = desktop.read_text(encoding="utf-8").replace(
+                "\nIcon=com.thisisgm.flea\n",
+                f"\n{icon_mark}\nIcon={bad_icon}\n",
+                1,
+            )
+            desktop.write_text(bad, encoding="utf-8")
+            self.release("0.4.5")
+            up = self.install("--stable")
+            self.assertIn(f"left {desktop} in place", up.stderr, label)
+            self.assertEqual(desktop.read_text(encoding="utf-8"), bad, label)
+            un = self.install("--uninstall")
+            self.assertIn(f"left {desktop} in place", un.stderr, label)
+            self.assertEqual(desktop.read_text(encoding="utf-8"), bad, label)
+            desktop.unlink()
+
+        # Exactly 256 UTF-8 bytes (128 two-byte chars) is valid and survives upgrade + uninstall.
+        ok_icon = "\u00e9" * 128
+        self.assertEqual(len(ok_icon.encode("utf-8")), 256)
+        self.release(STABLE)
+        share = Path(self.env["XDG_DATA_HOME"])
+        self.install("--stable")
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        good = desktop.read_text(encoding="utf-8").replace(
+            "\nIcon=com.thisisgm.flea\n",
+            f"\n{icon_mark}\nIcon={ok_icon}\n",
+            1,
+        )
+        desktop.write_text(good, encoding="utf-8")
+        self.release("0.4.5")
+        up = self.install("--stable")
+        self.assertNotIn("left ", up.stderr)
+        self.assertIn(f"\n{icon_mark}\nIcon={ok_icon}\n", desktop.read_text(encoding="utf-8"))
+        self.install("--uninstall")
+        self.assertFalse(os.path.lexists(desktop))
+
+    def test_65536_byte_padded_desktop_survives_upgrade_and_uninstall(self):
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        share = Path(self.env["XDG_DATA_HOME"])
+        base_tpl = (PACKAGING / "com.thisisgm.flea.desktop").read_text(encoding="utf-8")
+        exec_delta = len(f"Exec={self.bin}/flea ") - len("Exec=flea ")
+
+        def make_padded(comment_suffix):
+            body = base_tpl.replace(
+                "Comment=Fast, keyboard-first file manager",
+                f"Comment=Fast, keyboard-first file manager ({comment_suffix})",
+                1,
+            )
+            pad = 65536 - (len(body.encode("utf-8")) + exec_delta)
+            self.assertGreater(pad, 2)
+            return (body + "#" + ("x" * (pad - 2)) + "\n").encode("utf-8")
+
+        self.server.release(STABLE, latest=True, extras=packaged(STABLE), desktop=make_padded("0.4.4"))
+        self.install("--stable")
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        base_on_disk = desktop.read_bytes()
+        self.assertEqual(len(base_on_disk), 65536)
+
+        marked = base_on_disk.decode("utf-8").replace(
+            "\nIcon=com.thisisgm.flea\n",
+            f"\n{icon_mark}\nIcon=folio\n",
+            1,
+        ).encode("utf-8")
+        self.assertGreater(len(marked), 65536)
+        desktop.write_bytes(marked)
+
+        self.server.release("0.4.5", latest=True, extras=packaged("0.4.5"), desktop=make_padded("0.4.5"))
+        up = self.install("--stable")
+        self.assertNotIn("left ", up.stderr)
+        after = desktop.read_text(encoding="utf-8")
+        self.assertIn("Comment=Fast, keyboard-first file manager (0.4.5)\n", after)
+        self.assertIn(f"\n{icon_mark}\nIcon=folio\n", after)
+        restored = after.replace(f"\n{icon_mark}\nIcon=folio\n", "\nIcon=com.thisisgm.flea\n", 1).encode("utf-8")
+        self.assertEqual(len(restored), 65536)
+        manifest = json.loads((self.data / "desktop-files.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["applications/com.thisisgm.flea.desktop"], hashlib.sha256(restored).hexdigest())
+        self.install("--uninstall")
+        self.assertFalse(os.path.lexists(desktop))
+
+    def test_oversized_rewritten_desktop_and_failed_override_preserve_previous(self):
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        share = Path(self.env["XDG_DATA_HOME"])
+        base_tpl = (PACKAGING / "com.thisisgm.flea.desktop").read_text(encoding="utf-8")
+        exec_delta = len(f"Exec={self.bin}/flea ") - len("Exec=flea ")
+
+        def make_sized(comment_suffix, final_size):
+            body = base_tpl.replace(
+                "Comment=Fast, keyboard-first file manager",
+                f"Comment=Fast, keyboard-first file manager ({comment_suffix})",
+                1,
+            )
+            pad = final_size - (len(body.encode("utf-8")) + exec_delta)
+            self.assertGreater(pad, 2)
+            return (body + "#" + ("x" * (pad - 2)) + "\n").encode("utf-8")
+
+        self.release(STABLE)
+        self.install("--stable")
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        marked = desktop.read_text(encoding="utf-8").replace(
+            "\nIcon=com.thisisgm.flea\n",
+            f"\n{icon_mark}\nIcon=folio\n",
+            1,
+        ).encode("utf-8")
+        desktop.write_bytes(marked)
+        prev_digest = json.loads((self.data / "desktop-files.json").read_text(encoding="utf-8"))[
+            "applications/com.thisisgm.flea.desktop"
+        ]
+
+        for ver, size in [("0.4.5", 65537), ("0.4.6", 66049)]:
+            self.server.release(ver, latest=True, extras=packaged(ver), desktop=make_sized(ver, size))
+            up = self.install("--stable")
+            self.assertIn("exceeds 65536 bytes", up.stderr, f"{ver}/{size}")
+            self.assertEqual(desktop.read_bytes(), marked, f"{ver}/{size}")
+            manifest = json.loads((self.data / "desktop-files.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["applications/com.thisisgm.flea.desktop"], prev_digest, f"{ver}/{size}")
+
+        # Normal-sized package missing Icon=com.thisisgm.flea also preserves previous desktop and digest.
+        no_icon_src = base_tpl.replace("Icon=com.thisisgm.flea\n", "Icon=other-icon\n", 1).encode("utf-8")
+        self.server.release("0.4.7", latest=True, extras=packaged("0.4.7"), desktop=no_icon_src)
+        up = self.install("--stable")
+        self.assertIn("could not preserve dock icon override", up.stderr)
+        self.assertEqual(desktop.read_bytes(), marked)
+        manifest = json.loads((self.data / "desktop-files.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["applications/com.thisisgm.flea.desktop"], prev_digest)
+
+        # Uninstall still recognizes the preserved desktop + digest cleanly.
+        un = self.install("--uninstall")
+        self.assertNotIn("left ", un.stderr)
+        self.assertFalse(os.path.lexists(desktop))
+        self.assertFalse(os.path.lexists(self.data / "desktop-files.json"))
+
+    def test_concurrent_user_desktop_edit_during_upgrade_is_preserved(self):
+        self.release(STABLE)
+        share = Path(self.env["XDG_DATA_HOME"])
+        self.install("--stable")
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        orig_owned = desktop.read_bytes()
+
+        script = (PACKAGING / "install.sh").read_text(encoding="utf-8")
+        start = script.index("desktop_files() {\n")
+        body_start = script.index("<<'PY'\n", start) + len("<<'PY'\n")
+        body_end = script.index("\nPY\n", body_start)
+        desktop_files_py = script[body_start:body_end]
+
+        pkg_new = self.temp / "pkg-0.4.5"
+        pkg_new.mkdir()
+        for name in SHIPPED:
+            if name == "com.thisisgm.flea.desktop":
+                src_text = (PACKAGING / name).read_text(encoding="utf-8").replace(
+                    "Name=Flea\n", "Name=Flea New\n", 1
+                )
+                (pkg_new / name).write_text(src_text, encoding="utf-8")
+            else:
+                (pkg_new / name).write_bytes((PACKAGING / name).read_bytes())
+
+        def run_with_edit_hook(trigger_kind, edited_name):
+            edited_text = orig_owned.decode("utf-8").replace("Name=Flea\n", f"Name={edited_name}\n", 1)
+            harness = (
+                "import os, sys\n"
+                f"trigger_kind = {trigger_kind!r}\n"
+                f"pkg_desktop = {str(pkg_new / 'com.thisisgm.flea.desktop')!r}\n"
+                f"target_desktop = {str(desktop)!r}\n"
+                f"edited_bytes = {edited_text.encode('utf-8')!r}\n"
+                "fired = [False]\n"
+                "def hook(event, args):\n"
+                "    if fired[0]:\n"
+                "        return\n"
+                "    if trigger_kind == 'packaged_open' and event == 'open' and args and str(args[0]) == pkg_desktop:\n"
+                "        fired[0] = True\n"
+                "        tmp = target_desktop + '.user-edit'\n"
+                "        fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o644)\n"
+                "        os.write(fd, edited_bytes)\n"
+                "        os.close(fd)\n"
+                "        os.replace(tmp, target_desktop)\n"
+                "    elif trigger_kind == 'before_replace' and event == 'os.chmod' and args:\n"
+                "        p = str(args[0])\n"
+                "        if os.path.basename(p).startswith('.com.thisisgm.flea.desktop.'):\n"
+                "            fired[0] = True\n"
+                "            tmp = target_desktop + '.user-edit'\n"
+                "            fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o644)\n"
+                "            os.write(fd, edited_bytes)\n"
+                "            os.close(fd)\n"
+                "            os.replace(tmp, target_desktop)\n"
+                "sys.addaudithook(hook)\n"
+                "sys.argv = ['desktop_files', 'install', "
+                f"{str(share)!r}, {str(self.data)!r}, {str(pkg_new)!r}, {str(self.bin)!r}, {str(self.current)!r}]\n"
+                f"exec({desktop_files_py!r}, {{'__name__': '__main__'}})\n"
+                "assert fired[0], 'audit hook did not fire'\n"
+            )
+            return subprocess.run(
+                [sys.executable, "-I", "-c", harness],
+                env=self.env,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+
+        # Case 1: user saves personal edit right when packaged desktop opens.
+        res1 = run_with_edit_hook("packaged_open", "My personal Flea")
+        self.assertEqual(res1.returncode, 0, res1.stderr)
+        self.assertIn(f"left {desktop} in place", res1.stderr)
+        self.assertIn("Name=My personal Flea\n", desktop.read_text(encoding="utf-8"))
+        self.assertNotIn("Name=Flea New\n", desktop.read_text(encoding="utf-8"))
+
+        # Case 2: user saves personal edit after snapshot and right before os.replace.
+        desktop.write_bytes(orig_owned)
+        res2 = run_with_edit_hook("before_replace", "My personal Flea Late")
+        self.assertEqual(res2.returncode, 0, res2.stderr)
+        self.assertIn(f"left {desktop} in place", res2.stderr)
+        self.assertIn("Name=My personal Flea Late\n", desktop.read_text(encoding="utf-8"))
+        self.assertNotIn("Name=Flea New\n", desktop.read_text(encoding="utf-8"))
+        self.assertEqual(list(desktop.parent.glob(".com.thisisgm.flea.desktop.*.tmp")), [])
+
+    def test_same_size_same_metadata_in_place_edit_preserved_on_upgrade_and_uninstall(self):
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        share = Path(self.env["XDG_DATA_HOME"])
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        script_text = (PACKAGING / "install.sh").read_text(encoding="utf-8")
+        marker = 'desktop_files() {\n    python3 -I - "$1" "$data_parent" "$data_dir" "${2:-}" "$bin_dir" "$current" <<\'PY\'\n'
+        start = script_text.index(marker) + len(marker)
+        end = script_text.index("\nPY\n}", start)
+        desktop_files_py = script_text[start:end]
+        self.release(STABLE)
+
+        for op_mode in ("install", "remove"):
+            desktop.unlink(missing_ok=True)
+            self.install("--stable")
+            orig_base = desktop.read_text(encoding="utf-8")
+            self.assertIn("Name=Flea\n", orig_base)
+            marked = orig_base.replace("\nIcon=com.thisisgm.flea\n", f"\n{icon_mark}\nIcon=folio\n", 1)
+            edited = marked.replace("Name=Flea\n", "Name=Mine\n", 1)
+            self.assertEqual(len(marked.encode("utf-8")), len(edited.encode("utf-8")))
+            desktop.write_text(marked, encoding="utf-8")
+
+            pkg_new = self.temp / f"pkg-same-meta-{op_mode}"
+            pkg_new.mkdir(exist_ok=True)
+            for name in SHIPPED:
+                if name == "com.thisisgm.flea.desktop":
+                    src_text = (PACKAGING / name).read_text(encoding="utf-8").replace(
+                        "Name=Flea\n", "Name=Flea New\n", 1
+                    )
+                    (pkg_new / name).write_text(src_text, encoding="utf-8")
+                else:
+                    (pkg_new / name).write_bytes((PACKAGING / name).read_bytes())
+
+            # Intercept sha256 right after inspect_owned hashes the marked bytes and overwrite
+            # the same real inode in place with identical byte length while holding only
+            # st_mtime_ns and st_ctime_ns constant for that inode so all five identity fields
+            # match (deterministically exercising a same-tick ext4/tmpfs write).
+            harness = (
+                "import hashlib, os, sys\n"
+                "from pathlib import Path\n"
+                f"target_desktop = {str(desktop)!r}\n"
+                f"marked_bytes = {marked.encode('utf-8')!r}\n"
+                f"edited_bytes = {edited.encode('utf-8')!r}\n"
+                "real_lstat = os.lstat\n"
+                "real_fstat = os.fstat\n"
+                "st_init = real_lstat(target_desktop)\n"
+                "target_dev_ino = (st_init.st_dev, st_init.st_ino)\n"
+                "pinned_mtime_ns = st_init.st_mtime_ns\n"
+                "pinned_ctime_ns = st_init.st_ctime_ns\n"
+                "class SameTickStat:\n"
+                "    def __init__(self, st):\n"
+                "        self._st = st\n"
+                "        self.st_mtime_ns = pinned_mtime_ns\n"
+                "        self.st_ctime_ns = pinned_ctime_ns\n"
+                "    def __getattr__(self, name):\n"
+                "        return getattr(self._st, name)\n"
+                "def pin_stat(st):\n"
+                "    if (st.st_dev, st.st_ino) == target_dev_ino:\n"
+                "        return SameTickStat(st)\n"
+                "    return st\n"
+                "os.lstat = lambda p, *a, **kw: pin_stat(real_lstat(p, *a, **kw))\n"
+                "os.fstat = lambda fd: pin_stat(real_fstat(fd))\n"
+                "def ident(st):\n"
+                "    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)\n"
+                "real_sha256 = hashlib.sha256\n"
+                "fired = [False]\n"
+                "def wrapped_sha256(data=b''):\n"
+                "    h = real_sha256(data)\n"
+                "    if not fired[0] and data == marked_bytes:\n"
+                "        fired[0] = True\n"
+                "        before_id = ident(os.lstat(target_desktop))\n"
+                "        fd = os.open(target_desktop, os.O_WRONLY)\n"
+                "        try:\n"
+                "            written = os.write(fd, edited_bytes)\n"
+                "            assert written == len(edited_bytes), written\n"
+                "        finally:\n"
+                "            os.close(fd)\n"
+                "        after_id = ident(os.lstat(target_desktop))\n"
+                "        assert after_id == before_id, (before_id, after_id)\n"
+                "        on_disk = Path(target_desktop).read_bytes()\n"
+                "        assert on_disk == edited_bytes and on_disk != marked_bytes\n"
+                "    return h\n"
+                "hashlib.sha256 = wrapped_sha256\n"
+                f"sys.argv = ['desktop_files', {op_mode!r}, "
+                f"{str(share)!r}, {str(self.data)!r}, {str(pkg_new) if op_mode == 'install' else ''!r}, "
+                f"{str(self.bin)!r}, {str(self.current)!r}]\n"
+                f"exec({desktop_files_py!r}, {{'__name__': '__main__'}})\n"
+                "assert fired[0], 'sha256 hook did not fire'\n"
+            )
+            res = subprocess.run(
+                [sys.executable, "-I", "-c", harness],
+                env=self.env,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(res.returncode, 0, f"{op_mode}: {res.stderr}")
+            self.assertIn(f"left {desktop} in place, changed concurrently", res.stderr, op_mode)
+            self.assertTrue(desktop.is_file(), f"{op_mode} deleted concurrently edited desktop")
+            self.assertEqual(desktop.read_bytes(), edited.encode("utf-8"), op_mode)
+            self.assertEqual(list(desktop.parent.glob(".com.thisisgm.flea.desktop.*.tmp")), [])
+
+    def test_foreign_fifo_never_blocks_install_or_uninstall(self):
+        self.release(STABLE)
+        share = Path(self.env["XDG_DATA_HOME"])
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        desktop.parent.mkdir(parents=True, exist_ok=True)
+        os.mkfifo(desktop)
+        service = share / "dbus-1/services/org.freedesktop.FileManager1.service"
+        service.parent.mkdir(parents=True, exist_ok=True)
+        os.mkfifo(service)
+
+        # Install completes rapidly without blocking and leaves both FIFOs untouched.
+        inst = self.install("--stable", timeout=5)
+        self.assertIn(f"left {desktop} in place", inst.stderr)
+        self.assertTrue(stat.S_ISFIFO(os.lstat(desktop).st_mode))
+        self.assertTrue(stat.S_ISFIFO(os.lstat(service).st_mode))
+
+        # Uninstall with manifest present completes rapidly and leaves FIFOs untouched.
+        un1 = self.install("--uninstall", timeout=5)
+        self.assertEqual(un1.returncode, 0, un1.stderr)
+        self.assertTrue(stat.S_ISFIFO(os.lstat(desktop).st_mode))
+        self.assertTrue(stat.S_ISFIFO(os.lstat(service).st_mode))
+
+        # Uninstall with data/flea present and NO manifest also completes rapidly and leaves FIFOs untouched.
+        self.data.mkdir(parents=True, exist_ok=True)
+        self.assertFalse(os.path.lexists(self.data / "desktop-files.json"))
+        un2 = self.install("--uninstall", timeout=5)
+        self.assertEqual(un2.returncode, 0, un2.stderr)
+        self.assertTrue(stat.S_ISFIFO(os.lstat(desktop).st_mode))
+        self.assertTrue(stat.S_ISFIFO(os.lstat(service).st_mode))
+
+    def test_flock_on_data_dir_serializes_upgrade_with_undo_and_claim(self):
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        share = Path(self.env["XDG_DATA_HOME"])
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        installer = PACKAGING / "install.sh"
+
+        def wait_until_child_blocks_in_flock(pid):
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                for entry in os.listdir("/proc"):
+                    if not entry.isdigit():
+                        continue
+                    try:
+                        stat_fields = Path(f"/proc/{entry}/stat").read_text().rsplit(")", 1)[1].split()
+                        ppid = int(stat_fields[1])
+                        comm = Path(f"/proc/{entry}/comm").read_text().strip()
+                    except OSError:
+                        continue
+                    if ppid == pid and comm == "flock":
+                        return
+                time.sleep(0.01)
+            self.fail(f"installer pid {pid} did not reach flock before timeout")
+
+        # 1. Upgrade vs undo barrier: undo restores base while holding flock, upgrade never puts override back.
+        self.release(STABLE)
+        self.install("--stable")
+        original = desktop.read_text(encoding="utf-8")
+        overridden = original.replace("\nIcon=com.thisisgm.flea\n", f"\n{icon_mark}\nIcon=folio\n", 1)
+        desktop.write_text(overridden, encoding="utf-8")
+        upgraded_src = (PACKAGING / "com.thisisgm.flea.desktop").read_text(encoding="utf-8").replace(
+            "Comment=Fast, keyboard-first file manager",
+            "Comment=Fast, keyboard-first file manager (0.4.5)",
+            1,
+        ).encode("utf-8")
+        self.server.release("0.4.5", latest=True, extras=packaged("0.4.5"), desktop=upgraded_src)
+        lock_fd = os.open(self.data, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            proc = subprocess.Popen(
+                ["bash", str(installer), "--stable"],
+                env=self.env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            wait_until_child_blocks_in_flock(proc.pid)
+            self.assertEqual(desktop.read_text(encoding="utf-8"), overridden)
+            desktop.write_text(original, encoding="utf-8")
+        finally:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            os.close(lock_fd)
+        _, stderr = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0, stderr)
+        after_undo = desktop.read_text(encoding="utf-8")
+        self.assertIn("Comment=Fast, keyboard-first file manager (0.4.5)\n", after_undo)
+        self.assertNotIn(icon_mark, after_undo)
+        self.assertIn("\nIcon=com.thisisgm.flea\n", after_undo)
+
+        # 2. Upgrade vs claim barrier: claim applies override while holding flock, upgrade preserves it.
+        upgraded_src_2 = (PACKAGING / "com.thisisgm.flea.desktop").read_text(encoding="utf-8").replace(
+            "Comment=Fast, keyboard-first file manager",
+            "Comment=Fast, keyboard-first file manager (0.4.6)",
+            1,
+        ).encode("utf-8")
+        self.server.release("0.4.6", latest=True, extras=packaged("0.4.6"), desktop=upgraded_src_2)
+        lock_fd = os.open(self.data, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            proc = subprocess.Popen(
+                ["bash", str(installer), "--stable"],
+                env=self.env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            wait_until_child_blocks_in_flock(proc.pid)
+            claimed = after_undo.replace("\nIcon=com.thisisgm.flea\n", f"\n{icon_mark}\nIcon=folio\n", 1)
+            desktop.write_text(claimed, encoding="utf-8")
+        finally:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            os.close(lock_fd)
+        _, stderr = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0, stderr)
+        after_claim = desktop.read_text(encoding="utf-8")
+        self.assertIn("Comment=Fast, keyboard-first file manager (0.4.6)\n", after_claim)
+        self.assertIn(f"\n{icon_mark}\nIcon=folio\n", after_claim)
+
+    def test_uninstall_only_removes_this_installs_marked_desktop_override(self):
+        mark = "# Written by `flea --default`; `flea --default off` removes it."
+        self.release()
+        prefix = self.temp / "flea prefix"
+        share = prefix / "share"
+        current = share / "flea/current"
+        cases = [
+            (
+                "foreign",
+                f"[Desktop Entry]\nExec=\"{current}/bin/flea\" --gui %u\nIcon=folio\n",
+                False,
+            ),
+            (
+                "other-install",
+                f"{mark}\n[Desktop Entry]\nExec=/other/flea/current/bin/flea --gui %u\nIcon=folio\n",
+                False,
+            ),
+            (
+                "own-current",
+                f"{mark}\n[Desktop Entry]\nExec=\"{current}/bin/flea\" --gui %u\nIcon=folio\n",
+                True,
+            ),
+            (
+                "own-launcher",
+                f"{mark}\n[Desktop Entry]\nExec=\"{prefix}/bin/flea\" --gui %u\nIcon=folio\n",
+                True,
+            ),
+            (
+                "oversized-foreign",
+                b"[Desktop Entry]\nName=Huge\n#" + (b"x" * 70000) + b"\n",
+                False,
+            ),
+            (
+                "non-utf8-foreign",
+                b"[Desktop Entry]\nName=\xff\xfeFlea\nIcon=custom\n",
+                False,
+            ),
+        ]
+        user_share = Path(self.env["XDG_DATA_HOME"])
+        for label, payload, removed in cases:
+            self.install("--prefix", str(prefix))
+            override = user_share / "applications/com.thisisgm.flea.desktop"
+            override.parent.mkdir(parents=True, exist_ok=True)
+            raw = payload.encode("utf-8") if isinstance(payload, str) else payload
+            override.write_bytes(raw)
+            self.install("--uninstall", "--prefix", str(prefix))
+            if removed:
+                self.assertFalse(os.path.lexists(override), label)
+                self.assertFalse(override.parent.exists(), label)
+            else:
+                self.assertEqual(override.read_bytes(), raw, label)
+                override.unlink()
 
     def test_uninstall_only_removes_this_installs_filemanager1_override(self):
         mark = "# Written by `flea --default`; `flea --default off` removes it."

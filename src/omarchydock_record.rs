@@ -126,7 +126,7 @@ fn verify_record_version(path: &Path, expected: &FileVersion) -> Result<(), Stri
     Ok(())
 }
 
-fn capture_version(path: &Path, meta: &fs::Metadata) -> Result<FileVersion, String> {
+pub(super) fn capture_version(path: &Path, meta: &fs::Metadata) -> Result<FileVersion, String> {
     let real_path = fs::canonicalize(path).map_err(|e| path_error(path, "read", &e))?;
     let lmeta = fs::symlink_metadata(path).map_err(|e| path_error(path, "read", &e))?;
     if !lmeta.is_file() || lmeta.dev() != meta.dev() || lmeta.ino() != meta.ino() {
