@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "Rašyti",
   "dialogs.file.properties.close": "Uždaryti",
   "dialogs.file.properties.combined": "Iš viso",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Turinys",
   "dialogs.file.properties.contains_floor": {
-    "few": "> %1 elementai",
-    "one": "> %1 elementas",
-    "other": "> %1 elementų"
+    "few": "≥ %1 elementai",
+    "one": "≥ %1 elementas",
+    "other": "≥ %1 elementų"
   },
   "dialogs.file.properties.counting": " · skaičiuojama…",
   "dialogs.file.properties.err_cancelled": "Meniu užklausa atšaukta.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "Kelias",
   "dialogs.file.properties.permissions": "Leidimai",
   "dialogs.file.properties.size": "%1 (%2 B)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 B)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 B)",
   "dialogs.file.properties.size_label": "Dydis",
   "dialogs.file.properties.tags": "Žymos",
   "dialogs.file.properties.title": "Savybės",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Slėpti",
   "settings.group.hidden_devices": "Paslėpti diskai",
   "settings.places.show_device": "Rodyti",
-  "device.hide.limit": "Galite paslėpti iki 64 diskų. Pirmiausia atkurkite vieną skiltyje Nuostatos > Vietos."
+  "device.hide.limit": "Galite paslėpti iki 64 diskų. Pirmiausia atkurkite vieną skiltyje Nuostatos > Vietos.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 aplankai",
+    "one": "%1 aplankas",
+    "other": "%1 aplankų"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 simbolinės nuorodos",
+    "one": "%1 simbolinė nuoroda",
+    "other": "%1 simbolinių nuorodų"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 tekstiniai failai",
+    "one": "%1 tekstinis failas",
+    "other": "%1 tekstinių failų"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 paveikslėliai",
+    "one": "%1 paveikslėlis",
+    "other": "%1 paveikslėlių"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 vaizdo įrašai",
+    "one": "%1 vaizdo įrašas",
+    "other": "%1 vaizdo įrašų"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 garso failai",
+    "one": "%1 garso failas",
+    "other": "%1 garso failų"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 failai",
+    "one": "%1 failas",
+    "other": "%1 failų"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 specialieji failai",
+    "one": "%1 specialusis failas",
+    "other": "%1 specialiųjų failų"
+  },
+  "dialogs.file.properties.target_missing": " · trūksta",
+  "dialogs.file.properties.err_not_responding": "%1: Šis bendrinamas išteklius neatsako."
 }

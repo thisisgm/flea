@@ -21,10 +21,18 @@ fn facts(card: &Card) -> Vec<(&str, &str, &str)> {
         .collect()
 }
 
+fn ack(properties: &mut Properties, i18n: &I18n, id: u64) {
+    properties.reply(
+        i18n,
+        &parse(&format!(r#"{{"op":"snapshot","id":{id},"ok":true}}"#)).unwrap(),
+    );
+}
+
 #[test]
 fn bfx_172_1_properties_first_size_never_shows_the_directory_entry() {
     let i18n = english();
     let (mut properties, _) = Properties::open(9, 1, &[0], 0);
+    ack(&mut properties, &i18n, 9);
     let effects = properties.reply(
         &i18n,
         &parse(r#"{"op":"properties","id":9,"ok":true,"directory":true,"bytes":4096}"#).unwrap(),
@@ -50,6 +58,7 @@ fn bfx_172_2_properties_partial_zero_settles_unknown_but_exact_zero_is_empty() {
     let i18n = english();
     for partial in [true, false] {
         let (mut properties, _) = Properties::open(9, 1, &[0], 0);
+        ack(&mut properties, &i18n, 9);
         properties.reply(
             &i18n,
             &parse(r#"{"op":"properties","id":9,"ok":true,"directory":true,"bytes":4096}"#)
@@ -73,6 +82,7 @@ fn m9_g2rows_05_three_item_properties_uses_aggregate() {
     let i18n = english();
     let (mut properties, _) = Properties::open(9, 1, &[0, 2, 4], 0);
     assert!(!properties.ready());
+    ack(&mut properties, &i18n, 9);
     properties.set_extras(vec![("Camera".into(), "cursor photo".into())], "JPEG image");
     assert!(properties.reply(&i18n, &parse(SUMMARY).unwrap()).is_empty());
     assert!(properties.ready());
@@ -81,7 +91,7 @@ fn m9_g2rows_05_three_item_properties_uses_aggregate() {
         facts(&card),
         [
             ("Kinds", "2 images, 1 video", ""),
-            ("Combined", "52.3 MB", ""),
+            ("Combined", "52.3 MB (52,300,000 bytes)", ""),
             ("Newest", "2026-09-23 10:14", ""),
             ("Oldest", "2026-08-21 12:02", ""),
         ]
@@ -165,6 +175,7 @@ fn m9_g2rows_05_close_cancels_walk_and_ignores_late_reply() {
     let i18n = english();
     for rows in [vec![0], vec![0, 2, 4]] {
         let (mut properties, _) = Properties::open(9, 1, &rows, 0);
+        ack(&mut properties, &i18n, 9);
         let first = if rows.len() == 1 {
             r#"{"op":"properties","id":9,"ok":true,"directory":true,"bytes":4096}"#
         } else {
@@ -232,8 +243,14 @@ fn m9_g2rows_05_mixed_folder_progress_and_partial_final_keep_dates() {
     let i18n = english();
     let (mut properties, _) = Properties::from_captured(&captured()).unwrap();
     for (bytes, done, partial, combined, tail) in [
-        (4096, false, false, "> 4.1 kB", " \u{b7} counting\u{2026}"),
-        (52300000, true, true, "> 52.3 MB", ""),
+        (
+            4096,
+            false,
+            false,
+            "\u{2265} 4.0 kB",
+            " \u{b7} counting\u{2026}",
+        ),
+        (52300000, true, true, "\u{2265} 52.3 MB", ""),
     ] {
         let reply = parse(&format!(
             r#"{{"op":"properties","id":9,"ok":true,"kinds":"1 folder, 1 image, 1 video","bytes":{bytes},"newest":"2026-09-23 10:14","oldest":"2026-08-21 12:02","done":{done},"partial":{partial}}}"#

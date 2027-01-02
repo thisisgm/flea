@@ -74,7 +74,9 @@ fn vf_readers_permissions_mounted_card_is_observable(cx: &mut TestAppContext) {
 #[gpui::test]
 fn vf_readers_properties_reports_its_mounted_card(cx: &mut TestAppContext) {
     let handle = open(cx);
+    let (backend, _lines) = crate::backend::Backend::test_lines();
     update(cx, handle, |shell, window, cx| {
+        shell.panes[0].as_mut().unwrap().backend = Some(backend);
         let capture = crate::g2::context_menus::join::Captured {
             side: 0,
             listing: 1,

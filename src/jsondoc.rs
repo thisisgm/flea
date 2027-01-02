@@ -60,6 +60,22 @@ impl Json {
         }
     }
 
+    #[allow(dead_code)]
+    pub fn as_u64(&self) -> Option<u64> {
+        match self {
+            Json::Num(n) => n.parse::<u64>().ok(),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn as_i64(&self) -> Option<i64> {
+        match self {
+            Json::Num(n) => n.parse::<i64>().ok(),
+            _ => None,
+        }
+    }
+
     pub fn as_array(&self) -> Option<&[Json]> {
         match self {
             Json::Arr(items) => Some(items.as_slice()),

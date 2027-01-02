@@ -1866,12 +1866,12 @@
   "dialogs.file.properties.working": "Working…",
   "dialogs.file.properties.counting": " · counting…",
   "dialogs.file.properties.size": "%1 (%2 bytes)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bytes)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bytes)",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 item",
-    "other": "> %1 items"
+    "one": "≥ %1 item",
+    "other": "≥ %1 items"
   },
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.path": "Path",
   "dialogs.file.properties.kind": "Kind",
   "dialogs.file.properties.size_label": "Size",
@@ -2951,5 +2951,39 @@
   "device.menu.hide": "Hide",
   "settings.group.hidden_devices": "Hidden Drives",
   "settings.places.show_device": "Show",
-  "device.hide.limit": "You can hide up to 64 drives. Restore one in Settings > Places first."
+  "device.hide.limit": "You can hide up to 64 drives. Restore one in Settings > Places first.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 folder",
+    "other": "%1 folders"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 symbolic link",
+    "other": "%1 symbolic links"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 text",
+    "other": "%1 texts"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 image",
+    "other": "%1 images"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 video",
+    "other": "%1 videos"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 audio file",
+    "other": "%1 audio files"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 file",
+    "other": "%1 files"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 special file",
+    "other": "%1 special files"
+  },
+  "dialogs.file.properties.target_missing": " · target missing",
+  "dialogs.file.properties.err_not_responding": "%1 is not responding."
 }

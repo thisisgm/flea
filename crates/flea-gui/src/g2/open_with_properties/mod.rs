@@ -21,6 +21,8 @@ pub mod permissions;
 mod permissions_tests;
 pub mod properties;
 #[cfg(test)]
+mod properties_w1_tests;
+#[cfg(test)]
 mod review_tests;
 pub mod runcard;
 pub mod shell;

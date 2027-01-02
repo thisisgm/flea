@@ -35,6 +35,10 @@ pub struct Properties {
     closed: bool,
     /// Set once the Properties request is out, so a repeated snapshot answer cannot ask twice.
     asked: bool,
+    /// True while one optional media facts request is in flight for a regular file.
+    media_pending: bool,
+    /// Concise refusal reason retained when a folder or aggregate walk ends early due to failure.
+    walk_reason: Option<String>,
     shown: Shown,
     /// Pairs a host sets ahead of the media pairs (the window sets none) and the MIME database's kind word the host holds.
     extras: Vec<(String, String)>,
@@ -51,6 +55,8 @@ impl Properties {
             count,
             closed: false,
             asked: false,
+            media_pending: false,
+            walk_reason: None,
             shown: Shown::Asking,
             extras: Vec::new(),
             mime_kind: String::new(),
@@ -102,9 +108,34 @@ impl Properties {
         self.mime_kind = mime_kind.to_string();
     }
 
+    /// Backend stopped or send failed: end initial work with refusal, settle an active walk partial, or retain valid facts on optional media failure.
+    pub fn stopped(&mut self, i18n: &I18n) {
+        if self.closed {
+            return;
+        }
+        self.media_pending = false;
+        match &mut self.shown {
+            Shown::Asking => {
+                self.shown = Shown::Refused(i18n.tr("dialogs.file.properties.err_menu_stopped"));
+            }
+            Shown::One(_, Some(walk)) if !walk.done => {
+                walk.partial = true;
+                walk.done = true;
+                self.walk_reason = Some(i18n.tr("dialogs.file.properties.err_stopped"));
+            }
+            Shown::Several(several) if !several.done && !several.cancelled => {
+                several.partial = true;
+                several.done = true;
+                self.walk_reason = Some(i18n.tr("dialogs.file.properties.err_stopped"));
+            }
+            Shown::One(_, _) | Shown::Several(_) | Shown::Refused(_) => {}
+        }
+    }
+
     /// Closing cancels the old id, so a late reply for it cannot reopen anything.
     pub fn close(&mut self) -> Vec<Effect> {
         self.closed = true;
+        self.media_pending = false;
         vec![Effect::Send(close_request(self.id)), Effect::Close]
     }
 
@@ -115,51 +146,71 @@ impl Properties {
         }
     }
 
-    /// Sample input: {"t":"menuaction","op":"snapshot","id":9,"ok":true} or {"op":"snapshot","id":9,"ok":false,"error":"The folder changed; reopen the menu."}, then {"op":"properties","id":9,"ok":true,"directory":true,"bytes":4096} and {"op":"contents","id":9,"ok":true,"bytes":13,"items":1,"done":true,"partial":false}; a reply for another id is ignored.
+    /// Phase-gated reply handler: duplicate starts cannot restart contents, terminal states are absorbing, and only the one expected media reply is accepted.
     pub fn reply(&mut self, i18n: &I18n, reply: &Json) -> Vec<Effect> {
-        if self.closed || reply.get("id").and_then(Json::as_f64) != Some(self.id as f64) {
+        if self.closed || reply.get("id").and_then(Json::as_u64) != Some(self.id) {
             return Vec::new();
         }
         let ok = reply.get("ok").and_then(Json::as_bool) == Some(true);
-        let error = reply.get("error").and_then(Json::as_str).unwrap_or("");
+        let cancelled = reply.get("cancelled").and_then(Json::as_bool) == Some(true);
         match (reply.get("op").and_then(Json::as_str), &mut self.shown) {
             (Some("snapshot"), Shown::Asking) if !self.asked && !ok => {
-                self.shown = Shown::Refused(logic::refusal(i18n, error))
+                self.shown = Shown::Refused(logic::refusal_from_reply(i18n, reply));
             }
             (Some("snapshot"), Shown::Asking) if !self.asked => {
                 self.asked = true;
                 return vec![Effect::Send(logic::properties_request(self.id))];
             }
-            (Some("properties"), _) if !ok => {
-                self.shown = Shown::Refused(logic::refusal(i18n, error))
+            (Some("properties"), Shown::Asking) if self.asked && !ok => {
+                self.shown = Shown::Refused(logic::refusal_from_reply(i18n, reply));
             }
             // A cancelled several-item walk ends quietly, never as an error toast.
-            (Some("properties"), _)
-                if self.count > 1
-                    && reply.get("cancelled").and_then(Json::as_bool) == Some(true) =>
-            {
+            (Some("properties"), Shown::Asking) if self.asked && self.count > 1 && cancelled => {
                 self.closed = true;
                 return vec![Effect::Close];
             }
-            (Some("properties"), _) if self.count > 1 => {
-                self.shown = Shown::Several(Several::from_reply(reply))
+            (Some("properties"), Shown::Asking) if self.asked && self.count > 1 => {
+                self.shown = Shown::Several(Several::from_reply(reply));
             }
-            (Some("properties"), _) => {
+            (Some("properties"), Shown::Asking) if self.asked => {
                 let facts = Facts::from_reply(reply);
                 let walk = facts.directory.then(|| logic::begin(&facts));
-                let media = facts.asks_media();
+                let media = walk.is_none() && facts.asks_media();
+                self.media_pending = media;
                 self.shown = Shown::One(facts, walk);
                 if walk.is_some() {
                     return vec![Effect::Send(logic::contents_request(self.id))];
                 }
-                // A file's codecs and deferred EXIF follow on the same id, as v0.3.12 asked them.
                 if media {
                     return vec![Effect::Send(logic::facts_request(self.id))];
                 }
             }
-            (Some("contents"), Shown::One(_, Some(walk))) => *walk = logic::next(*walk, reply),
-            // A refused or cancelled facts reply adds no pair; the properties reply's own photo stays.
-            (Some("facts"), Shown::One(_, None)) if ok => self.media = Some(logic::media(reply)),
+            (Some("properties"), Shown::Several(current))
+                if !current.done && !current.cancelled =>
+            {
+                if !ok {
+                    current.partial = true;
+                    current.done = true;
+                    self.walk_reason = Some(logic::refusal_from_reply(i18n, reply));
+                } else if cancelled {
+                    self.closed = true;
+                    return vec![Effect::Close];
+                } else {
+                    *current = logic::next_several(current, reply);
+                }
+            }
+            (Some("contents"), Shown::One(_, Some(walk))) if !walk.done => {
+                if !ok {
+                    self.walk_reason = Some(logic::refusal_from_reply(i18n, reply));
+                }
+                *walk = logic::next(*walk, reply);
+            }
+            (Some("facts"), Shown::One(_, None)) if self.media_pending => {
+                self.media_pending = false;
+                if ok && !cancelled {
+                    self.media = Some(logic::media(reply));
+                }
+            }
             _ => {}
         }
         Vec::new()
@@ -214,11 +265,14 @@ impl Properties {
                             })
                             .collect(),
                     },
-                    Name::Own(label @ (Label::Path | Label::LinkTarget)) => Fact::Text {
-                        name: i18n.tr(label.key()),
-                        value: crate::row::filename::display_path(&pair.line.value).into_owned(),
-                        tail: pair.line.tail,
-                    },
+                    Name::Own(label @ (Label::Path | Label::Location | Label::LinkTarget)) => {
+                        let shown = flea::bytename::display(&pair.line.value);
+                        Fact::Text {
+                            name: i18n.tr(label.key()),
+                            value: crate::row::filename::display_path(&shown).into_owned(),
+                            tail: pair.line.tail,
+                        }
+                    }
                     Name::Own(label) => Fact::Text {
                         name: i18n.tr(label.key()),
                         value: pair.line.value,
@@ -232,6 +286,14 @@ impl Properties {
                 })
                 .collect();
             body.push(Block::Facts(facts));
+        }
+        if let Some(reason) = &self.walk_reason {
+            body.push(Block::Note {
+                text: reason.clone(),
+                inset: 0.,
+                ink: Ink::Error,
+                lift: 0.,
+            });
         }
         Card {
             language: i18n.language().to_owned(),

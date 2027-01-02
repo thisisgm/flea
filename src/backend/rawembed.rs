@@ -236,6 +236,12 @@ pub fn inspect(path: &Path) -> Option<(Option<Preview>, RawFacts)> {
     Some((preview, facts))
 }
 
+pub(crate) fn inspect_verified(path: &Path, expected: (u64, u64)) -> Option<(Option<Preview>, RawFacts)> {
+    let mut ctx = Ctx::open_verified(path, expected)?;
+    let (cands, facts) = walk_container(&mut ctx)?;
+    Some((choose_for(&mut ctx, &cands, None).map(|c| c.preview), facts))
+}
+
 #[cfg(test)]
 #[path = "rawembed_tests.rs"]
 mod tests;

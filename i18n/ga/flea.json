@@ -2060,15 +2060,15 @@
   "dialogs.file.properties.working": "Ag obair…",
   "dialogs.file.properties.counting": " · á gcomhaireamh…",
   "dialogs.file.properties.size": "%1 (%2 beart)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 beart)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 beart)",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 mhír",
-    "two": "> %1 mhír",
-    "few": "> %1 mhír",
-    "many": "> %1 mír",
-    "other": "> %1 mír"
+    "one": "≥ %1 mhír",
+    "two": "≥ %1 mhír",
+    "few": "≥ %1 mhír",
+    "many": "≥ %1 mír",
+    "other": "≥ %1 mír"
   },
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.path": "Conair",
   "dialogs.file.properties.kind": "Cineál",
   "dialogs.file.properties.size_label": "Méid",
@@ -3298,5 +3298,63 @@
   "device.menu.hide": "Folaigh",
   "settings.group.hidden_devices": "Tiomántáin fholaithe",
   "settings.places.show_device": "Taispeáin",
-  "device.hide.limit": "Is féidir suas le 64 tiomántán a cheilt. Cuir ceann ar ais i Socruithe > Áiteanna ar dtús."
+  "device.hide.limit": "Is féidir suas le 64 tiomántán a cheilt. Cuir ceann ar ais i Socruithe > Áiteanna ar dtús.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 fhillteán",
+    "many": "%1 bhfillteán",
+    "one": "%1 fhillteán",
+    "other": "%1 fillteán",
+    "two": "%1 fhillteán"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 nasc siombalach",
+    "many": "%1 nasc siombalach",
+    "one": "%1 nasc siombalach",
+    "other": "%1 nasc siombalach",
+    "two": "%1 nasc siombalach"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 chomhad téacs",
+    "many": "%1 gcomhad téacs",
+    "one": "%1 chomhad téacs",
+    "other": "%1 comhad téacs",
+    "two": "%1 chomhad téacs"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 íomhá",
+    "many": "%1 n-íomhá",
+    "one": "%1 íomhá",
+    "other": "%1 íomhá",
+    "two": "%1 íomhá"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 fhíseán",
+    "many": "%1 bhfíseán",
+    "one": "%1 fhíseán",
+    "other": "%1 físeán",
+    "two": "%1 fhíseán"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 chomhad fuaime",
+    "many": "%1 gcomhad fuaime",
+    "one": "%1 chomhad fuaime",
+    "other": "%1 comhad fuaime",
+    "two": "%1 chomhad fuaime"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 chomhad",
+    "many": "%1 gcomhad",
+    "one": "%1 chomhad",
+    "other": "%1 comhad",
+    "two": "%1 chomhad"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 chomhad speisialta",
+    "many": "%1 gcomhad speisialta",
+    "one": "%1 chomhad speisialta",
+    "other": "%1 comhad speisialta",
+    "two": "%1 chomhad speisialta"
+  },
+  "dialogs.file.properties.target_missing": " · ar iarraidh",
+  "dialogs.file.properties.err_not_responding": "%1: Níl an chomhroinnt sin ag freagairt."
 }

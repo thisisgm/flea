@@ -1754,11 +1754,11 @@
   "dialogs.file.properties.working": "正在处理…",
   "dialogs.file.properties.counting": " · 正在统计…",
   "dialogs.file.properties.size": "%1（%2 字节）",
-  "dialogs.file.properties.size_floor": "> %1（%2 字节）",
+  "dialogs.file.properties.size_floor": "≥ %1（%2 字节）",
   "dialogs.file.properties.contains_floor": {
-    "other": "> %1 个项目"
+    "other": "≥ %1 个项目"
   },
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.path": "路径",
   "dialogs.file.properties.kind": "种类",
   "dialogs.file.properties.size_label": "大小",
@@ -2834,5 +2834,31 @@
   "device.menu.hide": "隐藏",
   "settings.group.hidden_devices": "已隐藏的驱动器",
   "settings.places.show_device": "显示",
-  "device.hide.limit": "最多可隐藏 64 个驱动器。请先在设置 > 位置中恢复一个。"
+  "device.hide.limit": "最多可隐藏 64 个驱动器。请先在设置 > 位置中恢复一个。",
+  "dialogs.file.properties.kinds_folder": {
+    "other": "%1 个文件夹"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "other": "%1 个符号链接"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "other": "%1 个文本文件"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "other": "%1 张图片"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "other": "%1 个视频"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "other": "%1 个音频文件"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "other": "%1 个文件"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "other": "%1 个特殊文件"
+  },
+  "dialogs.file.properties.target_missing": " · 目标不存在",
+  "dialogs.file.properties.err_not_responding": "%1 无响应。"
 }

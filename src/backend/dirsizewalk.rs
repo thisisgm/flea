@@ -113,8 +113,19 @@ impl Walk<'_, '_> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn walk_core<'a>(
     path: &Path,
+    stop: &'a dyn Fn() -> bool,
+    dev_of: DevLookup<'a>,
+    progress: Option<Progress<'a>>,
+) -> Tally {
+    walk_core_expected(path, None, stop, dev_of, progress)
+}
+
+pub(crate) fn walk_core_expected<'a>(
+    path: &Path,
+    expected_dev_ino: Option<(u64, u64)>,
     stop: &'a dyn Fn() -> bool,
     dev_of: DevLookup<'a>,
     progress: Option<Progress<'a>>,
@@ -128,6 +139,7 @@ pub(crate) fn walk_core<'a>(
             arm: None,
             pin: None,
             sync: true,
+            expected_dev_ino,
         },
         stat::probe(path, true),
     )
@@ -153,6 +165,7 @@ pub(super) struct Options<'a> {
     pub arm: Arm<'a>,
     pub pin: PinFolder<'a>,
     pub sync: bool,
+    pub expected_dev_ino: Option<(u64, u64)>,
 }
 
 pub(super) fn walk_from(path: &Path, options: Options<'_>, start: Option<Entry>) -> Tally {
@@ -163,7 +176,20 @@ pub(super) fn walk_from(path: &Path, options: Options<'_>, start: Option<Entry>)
         arm,
         pin,
         sync,
+        expected_dev_ino,
     } = options;
+    if let Some((exp_dev, exp_ino)) = expected_dev_ino
+        && !start
+            .as_ref()
+            .is_some_and(|m| m.dev == exp_dev && m.ino == exp_ino && m.is_dir())
+    {
+        return Tally {
+            bytes: 0,
+            items: 0,
+            partial: true,
+            linked: false,
+        };
+    }
     let start_dev = start.as_ref().map(|m| m.dev);
     let start_mount = start.as_ref().and_then(|m| m.mount);
     let expected = start.as_ref().map(Entry::identity);

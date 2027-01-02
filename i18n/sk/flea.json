@@ -404,12 +404,12 @@
   "dialogs.file.permissions.write": "Zápis",
   "dialogs.file.properties.close": "Zavrieť",
   "dialogs.file.properties.combined": "Spolu",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Obsahuje",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 položka",
-    "few": "> %1 položky",
-    "other": "> %1 položiek"
+    "one": "≥ %1 položka",
+    "few": "≥ %1 položky",
+    "other": "≥ %1 položiek"
   },
   "dialogs.file.properties.counting": " · počíta sa…",
   "dialogs.file.properties.err_cancelled": "Požiadavka ponuky zrušená.",
@@ -440,7 +440,7 @@
   "dialogs.file.properties.path": "Cesta",
   "dialogs.file.properties.permissions": "Oprávnenia",
   "dialogs.file.properties.size": "%1 (%2 bajtov)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bajtov)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bajtov)",
   "dialogs.file.properties.size_label": "Veľkosť",
   "dialogs.file.properties.tags": "Značky",
   "dialogs.file.properties.title": "Vlastnosti",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Skryť",
   "settings.group.hidden_devices": "Skryté jednotky",
   "settings.places.show_device": "Zobraziť",
-  "device.hide.limit": "Môžete skryť najviac 64 jednotiek. Najprv jednu obnovte v Nastavenia > Umiestnenia."
+  "device.hide.limit": "Môžete skryť najviac 64 jednotiek. Najprv jednu obnovte v Nastavenia > Umiestnenia.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 priečinky",
+    "one": "%1 priečinok",
+    "other": "%1 priečinkov"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 symbolické odkazy",
+    "one": "%1 symbolický odkaz",
+    "other": "%1 symbolických odkazov"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 textové súbory",
+    "one": "%1 textový súbor",
+    "other": "%1 textových súborov"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 obrázky",
+    "one": "%1 obrázok",
+    "other": "%1 obrázkov"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 videá",
+    "one": "%1 video",
+    "other": "%1 videí"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 zvukové súbory",
+    "one": "%1 zvukový súbor",
+    "other": "%1 zvukových súborov"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 súbory",
+    "one": "%1 súbor",
+    "other": "%1 súborov"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 špeciálne súbory",
+    "one": "%1 špeciálny súbor",
+    "other": "%1 špeciálnych súborov"
+  },
+  "dialogs.file.properties.target_missing": " · chýba",
+  "dialogs.file.properties.err_not_responding": "%1: Tento zdieľaný priečinok neodpovedá."
 }

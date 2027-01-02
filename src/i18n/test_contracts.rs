@@ -76,6 +76,10 @@ fn no_test_loads_the_shipped_catalog_dir() {
             "src/i18n/plural_forms.rs",
             "Issue 533 verifies PluralForms matches I18n::trn across all 50 shipped catalogs",
         ),
+        (
+            "src/ui_logic_open_with_properties/properties_floors_i18n_tests.rs",
+            "Properties multi-select kind distinction, plurals, and inclusive floors verified across all 50 shipped catalogs",
+        ),
     ];
     // Split so this file never matches itself; cargo runs tests from the package root, so cwd and relative forms name i18n/ too.
     let manifest = concat!("CARGO_MANIFEST_", "DIR\")");

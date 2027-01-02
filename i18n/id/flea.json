@@ -1946,11 +1946,11 @@
   "preview.property.counting": " · menghitung…",
   "dialogs.file.properties.size": "%1 (%2 byte)",
   "preview.property.size": "%1 (%2 byte)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 byte)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 byte)",
   "dialogs.file.properties.contains_floor": {
-    "other": "> %1 item"
+    "other": "≥ %1 item"
   },
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "preview.floor": "> %1",
   "dialogs.file.properties.contains": "Berisi",
   "dialogs.file.properties.link_target": "Target tautan",
@@ -2834,5 +2834,31 @@
   "device.menu.hide": "Sembunyikan",
   "settings.group.hidden_devices": "Drive tersembunyi",
   "settings.places.show_device": "Tampilkan",
-  "device.hide.limit": "Anda dapat menyembunyikan hingga 64 drive. Pulihkan satu terlebih dahulu di Pengaturan > Lokasi."
+  "device.hide.limit": "Anda dapat menyembunyikan hingga 64 drive. Pulihkan satu terlebih dahulu di Pengaturan > Lokasi.",
+  "dialogs.file.properties.kinds_folder": {
+    "other": "%1 folder"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "other": "%1 tautan simbolis"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "other": "%1 berkas teks"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "other": "%1 gambar"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "other": "%1 video"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "other": "%1 berkas audio"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "other": "%1 berkas"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "other": "%1 berkas khusus"
+  },
+  "dialogs.file.properties.target_missing": " · tidak ditemukan",
+  "dialogs.file.properties.err_not_responding": "%1: Folder bersama tersebut tidak merespons."
 }

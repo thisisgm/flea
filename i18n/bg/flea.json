@@ -388,11 +388,11 @@
   "dialogs.file.permissions.write": "Запис",
   "dialogs.file.properties.close": "Затвори",
   "dialogs.file.properties.combined": "Общо",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Съдържа",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 елемент",
-    "other": "> %1 елемента"
+    "one": "≥ %1 елемент",
+    "other": "≥ %1 елемента"
   },
   "dialogs.file.properties.counting": " · преброяване…",
   "dialogs.file.properties.err_cancelled": "Заявката за меню е отменена.",
@@ -423,7 +423,7 @@
   "dialogs.file.properties.path": "Път",
   "dialogs.file.properties.permissions": "Разрешения",
   "dialogs.file.properties.size": "%1 (%2 байта)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 байта)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 байта)",
   "dialogs.file.properties.size_label": "Размер",
   "dialogs.file.properties.tags": "Етикети",
   "dialogs.file.properties.title": "Свойства",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Скрий",
   "settings.group.hidden_devices": "Скрити устройства",
   "settings.places.show_device": "Покажи",
-  "device.hide.limit": "Можете да скриете до 64 устройства. Първо възстановете едно в Настройки > Места."
+  "device.hide.limit": "Можете да скриете до 64 устройства. Първо възстановете едно в Настройки > Места.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 папка",
+    "other": "%1 папки"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 символна връзка",
+    "other": "%1 символни връзки"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 текстов файл",
+    "other": "%1 текстови файла"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 изображение",
+    "other": "%1 изображения"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 видео",
+    "other": "%1 видеа"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 аудиофайл",
+    "other": "%1 аудиофайла"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 файл",
+    "other": "%1 файла"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 специален файл",
+    "other": "%1 специални файла"
+  },
+  "dialogs.file.properties.target_missing": " · липсва",
+  "dialogs.file.properties.err_not_responding": "%1: Този споделен ресурс не отговаря."
 }

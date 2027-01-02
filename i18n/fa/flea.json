@@ -385,11 +385,11 @@
   "dialogs.file.permissions.write": "نوشتن",
   "dialogs.file.properties.close": "بستن",
   "dialogs.file.properties.combined": "مجموع",
-  "dialogs.file.properties.combined_floor": "> ⁨%1⁩",
+  "dialogs.file.properties.combined_floor": "≥ ⁨%1⁩",
   "dialogs.file.properties.contains": "شامل",
   "dialogs.file.properties.contains_floor": {
-    "one": "> ⁨%1⁩ مورد",
-    "other": "> ⁨%1⁩ مورد"
+    "one": "≥ ⁨%1⁩ مورد",
+    "other": "≥ ⁨%1⁩ مورد"
   },
   "dialogs.file.properties.counting": " · در حال شمارش…",
   "dialogs.file.properties.err_cancelled": "درخواست منو لغو شد.",
@@ -420,7 +420,7 @@
   "dialogs.file.properties.path": "مسیر",
   "dialogs.file.properties.permissions": "دسترسی‌ها",
   "dialogs.file.properties.size": "⁨%1⁩ (⁨%2⁩ بایت)",
-  "dialogs.file.properties.size_floor": "> ⁨%1⁩ (⁨%2⁩ بایت)",
+  "dialogs.file.properties.size_floor": "≥ ⁨%1⁩ (⁨%2⁩ بایت)",
   "dialogs.file.properties.size_label": "اندازه",
   "dialogs.file.properties.tags": "برچسب‌ها",
   "dialogs.file.properties.title": "ویژگی‌ها",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "پنهان کردن",
   "settings.group.hidden_devices": "درایوهای پنهان",
   "settings.places.show_device": "نمایش",
-  "device.hide.limit": "می‌توانید تا ۶۴ درایو را پنهان کنید. ابتدا یکی را در تنظیمات > مکان‌ها بازیابی کنید."
+  "device.hide.limit": "می‌توانید تا ۶۴ درایو را پنهان کنید. ابتدا یکی را در تنظیمات > مکان‌ها بازیابی کنید.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "⁨%1⁩ پوشه",
+    "other": "⁨%1⁩ پوشه"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "⁨%1⁩ پیوند نمادین",
+    "other": "⁨%1⁩ پیوند نمادین"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "⁨%1⁩ فایل متنی",
+    "other": "⁨%1⁩ فایل متنی"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "⁨%1⁩ تصویر",
+    "other": "⁨%1⁩ تصویر"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "⁨%1⁩ ویدیو",
+    "other": "⁨%1⁩ ویدیو"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "⁨%1⁩ فایل صوتی",
+    "other": "⁨%1⁩ فایل صوتی"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "⁨%1⁩ فایل",
+    "other": "⁨%1⁩ فایل"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "⁨%1⁩ فایل ویژه",
+    "other": "⁨%1⁩ فایل ویژه"
+  },
+  "dialogs.file.properties.target_missing": " · موجود نیست",
+  "dialogs.file.properties.err_not_responding": "⁨%1⁩: آن اشتراک پاسخ نمی‌دهد."
 }

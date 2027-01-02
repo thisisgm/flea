@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "Escriptura",
   "dialogs.file.properties.close": "Tanca",
   "dialogs.file.properties.combined": "Total",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Conté",
   "dialogs.file.properties.contains_floor": {
-    "many": "> %1 elements",
-    "one": "> %1 element",
-    "other": "> %1 elements"
+    "many": "≥ %1 elements",
+    "one": "≥ %1 element",
+    "other": "≥ %1 elements"
   },
   "dialogs.file.properties.counting": " · comptant…",
   "dialogs.file.properties.err_cancelled": "Sol·licitud de menú cancel·lada.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "Camí",
   "dialogs.file.properties.permissions": "Permisos",
   "dialogs.file.properties.size": "%1 (%2 bytes)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bytes)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bytes)",
   "dialogs.file.properties.size_label": "Mida",
   "dialogs.file.properties.tags": "Etiquetes",
   "dialogs.file.properties.title": "Propietats",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Amaga",
   "settings.group.hidden_devices": "Unitats ocultes",
   "settings.places.show_device": "Mostra",
-  "device.hide.limit": "Podeu amagar fins a 64 unitats. Restauren-ne una a Configuració > Ubicacions primer."
+  "device.hide.limit": "Podeu amagar fins a 64 unitats. Restauren-ne una a Configuració > Ubicacions primer.",
+  "dialogs.file.properties.kinds_folder": {
+    "many": "%1 carpetes",
+    "one": "%1 carpeta",
+    "other": "%1 carpetes"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "many": "%1 enllaços simbòlics",
+    "one": "%1 enllaç simbòlic",
+    "other": "%1 enllaços simbòlics"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "many": "%1 fitxers de text",
+    "one": "%1 fitxer de text",
+    "other": "%1 fitxers de text"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "many": "%1 imatges",
+    "one": "%1 imatge",
+    "other": "%1 imatges"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "many": "%1 vídeos",
+    "one": "%1 vídeo",
+    "other": "%1 vídeos"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "many": "%1 fitxers d'àudio",
+    "one": "%1 fitxer d'àudio",
+    "other": "%1 fitxers d'àudio"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "many": "%1 fitxers",
+    "one": "%1 fitxer",
+    "other": "%1 fitxers"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "many": "%1 fitxers especials",
+    "one": "%1 fitxer especial",
+    "other": "%1 fitxers especials"
+  },
+  "dialogs.file.properties.target_missing": " · no es troba",
+  "dialogs.file.properties.err_not_responding": "%1: Aquest recurs compartit no respon."
 }

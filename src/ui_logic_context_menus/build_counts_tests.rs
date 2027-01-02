@@ -86,17 +86,11 @@ fn optional_rows_and_counts() {
         entry(&listing_entries(&state()), "trash").is_some(),
         true,
     );
-    let many = listing_entries(&st(|p| {
-        p.hidden.clear();
-        p.selection_count = 2
-    }));
-    check(
-        "single-item actions stay present but disabled on multi-selection",
-        ["openWith", "properties"]
-            .iter()
-            .all(|a| entry(&many, a).unwrap().disabled),
-        true,
-    );
+    let many = listing_entries(&st(|p| { p.hidden.clear(); p.selection_count = 2 }));
+    let empty = listing_entries(&st(|p| { p.hidden.clear(); p.selection_count = 0 }));
+    check("Open With stays disabled on multi-selection without shared apps", entry(&many, "openWith").unwrap().disabled, true);
+    check("Properties stays enabled on valid multi-selection", entry(&many, "properties").unwrap().disabled, false);
+    check("Properties stays disabled on empty selection", entry(&empty, "properties").unwrap().disabled, true);
     check(
         "Duplicate, which acts on one item, is hidden instead of dimmed",
         entry(&many, "duplicate").is_none(),

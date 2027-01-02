@@ -385,11 +385,11 @@
   "dialogs.file.permissions.write": "Sumulat",
   "dialogs.file.properties.close": "Isara",
   "dialogs.file.properties.combined": "Pinagsama",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Naglalaman ng",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 item",
-    "other": "> %1 item"
+    "one": "≥ %1 item",
+    "other": "≥ %1 item"
   },
   "dialogs.file.properties.counting": " · binibilang…",
   "dialogs.file.properties.err_cancelled": "Nakansela ang hiling sa menu.",
@@ -420,7 +420,7 @@
   "dialogs.file.properties.path": "Path",
   "dialogs.file.properties.permissions": "Mga pahintulot",
   "dialogs.file.properties.size": "%1 (%2 byte)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 byte)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 byte)",
   "dialogs.file.properties.size_label": "Laki",
   "dialogs.file.properties.tags": "Mga tag",
   "dialogs.file.properties.title": "Mga katangian",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Itago",
   "settings.group.hidden_devices": "Mga nakatagong drive",
   "settings.places.show_device": "Ipakita",
-  "device.hide.limit": "Hanggang 64 na drive ang maaaring itago. Ibalik muna ang isa sa Mga setting > Mga lokasyon."
+  "device.hide.limit": "Hanggang 64 na drive ang maaaring itago. Ibalik muna ang isa sa Mga setting > Mga lokasyon.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "%1 folder",
+    "other": "%1 folder"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "%1 symbolic link",
+    "other": "%1 symbolic link"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "%1 tekstong file",
+    "other": "%1 tekstong file"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "%1 larawan",
+    "other": "%1 larawan"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "%1 video",
+    "other": "%1 video"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "%1 audio file",
+    "other": "%1 audio file"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "%1 file",
+    "other": "%1 file"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "%1 espesyal na file",
+    "other": "%1 espesyal na file"
+  },
+  "dialogs.file.properties.target_missing": " · nawawala",
+  "dialogs.file.properties.err_not_responding": "%1: Hindi sumasagot ang share na iyon."
 }

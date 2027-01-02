@@ -13,7 +13,7 @@ impl Properties {
                 ("symlink", Json::Bool(facts.symlink)),
                 ("target", text(facts.target.clone())),
                 ("bytes", number(facts.bytes)),
-                ("modified", number(facts.modified)),
+                ("modified", number(facts.modified.unwrap_or(0))),
                 ("mode", text(facts.mode.clone())),
                 ("owner", text(facts.owner.clone())),
                 ("uid", number(facts.uid)),

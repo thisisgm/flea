@@ -401,12 +401,12 @@
   "dialogs.file.permissions.write": "Zápis",
   "dialogs.file.properties.close": "Zavřít",
   "dialogs.file.properties.combined": "Celkem",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Obsahuje",
   "dialogs.file.properties.contains_floor": {
-    "one": "> %1 položka",
-    "few": "> %1 položky",
-    "other": "> %1 položek"
+    "one": "≥ %1 položka",
+    "few": "≥ %1 položky",
+    "other": "≥ %1 položek"
   },
   "dialogs.file.properties.counting": " · počítání…",
   "dialogs.file.properties.err_cancelled": "Požadavek nabídky byl zrušen.",
@@ -437,7 +437,7 @@
   "dialogs.file.properties.path": "Cesta",
   "dialogs.file.properties.permissions": "Oprávnění",
   "dialogs.file.properties.size": "%1 (%2 bajtů)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 bajtů)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 bajtů)",
   "dialogs.file.properties.size_label": "Velikost",
   "dialogs.file.properties.tags": "Štítky",
   "dialogs.file.properties.title": "Vlastnosti",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Skrýt",
   "settings.group.hidden_devices": "Skryté disky",
   "settings.places.show_device": "Zobrazit",
-  "device.hide.limit": "Můžete skrýt nejvýše 64 disků. Nejprve jeden obnovte v Nastavení > Místa."
+  "device.hide.limit": "Můžete skrýt nejvýše 64 disků. Nejprve jeden obnovte v Nastavení > Místa.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 složky",
+    "one": "%1 složka",
+    "other": "%1 složek"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 symbolické odkazy",
+    "one": "%1 symbolický odkaz",
+    "other": "%1 symbolických odkazů"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 textové soubory",
+    "one": "%1 textový soubor",
+    "other": "%1 textových souborů"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 obrázky",
+    "one": "%1 obrázek",
+    "other": "%1 obrázků"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 videa",
+    "one": "%1 video",
+    "other": "%1 videí"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 zvukové soubory",
+    "one": "%1 zvukový soubor",
+    "other": "%1 zvukových souborů"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 soubory",
+    "one": "%1 soubor",
+    "other": "%1 souborů"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 zvláštní soubory",
+    "one": "%1 zvláštní soubor",
+    "other": "%1 zvláštních souborů"
+  },
+  "dialogs.file.properties.target_missing": " · chybí",
+  "dialogs.file.properties.err_not_responding": "%1: Toto sdílení neodpovídá."
 }

@@ -54,6 +54,7 @@ fn fxprops_s2_7_a_photos_properties_name_camera_lens_exposure_and_taken_before_m
         "a file asks its codecs and deferred EXIF on the card's own id"
     );
     let expected = [
+        ("Dimensions", "6000 \u{d7} 4000"),
         ("Camera", "Canon EOS R6"),
         ("Lens", "RF35mm F1.8 MACRO IS STM"),
         ("Exposure", "1/250 s \u{b7} f/2.8 \u{b7} ISO 400"),
@@ -62,8 +63,8 @@ fn fxprops_s2_7_a_photos_properties_name_camera_lens_exposure_and_taken_before_m
     let first = card.card(&i18n);
     assert_eq!(
         names(&first),
-        "Path,Kind,Size,Camera,Lens,Exposure,Taken,Modified,Permissions,Owner,Group",
-        "the photo lines sit between Size and Modified, as v0.3.12 drew them"
+        "Path,Kind,Size,Dimensions,Camera,Lens,Exposure,Taken,Modified,Permissions,Owner,Group",
+        "the photo lines sit between Size and Modified, with Dimensions first"
     );
     for (name, value) in expected {
         assert!(

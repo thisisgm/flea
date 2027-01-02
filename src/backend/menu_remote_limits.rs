@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
-pub(super) const MAX_WORKERS_PER_MOUNT: usize = 2;
+pub(in crate::backend) const MAX_WORKERS_PER_MOUNT: usize = 2;
 #[cfg(test)]
 pub(super) const MAX_PROBES_PER_MOUNT: usize = 1;
 const MAX_WAITERS: usize = 16;
@@ -24,7 +24,7 @@ struct PermitTable {
 static PERMITS: LazyLock<Mutex<PermitTable>> = LazyLock::new(|| Mutex::new(PermitTable::default()));
 
 // Held inside the spawned remote menu worker closure until the thread exits.
-pub(super) struct WorkerPermit {
+pub(in crate::backend) struct WorkerPermit {
     mounts: Vec<PathBuf>,
 }
 
@@ -42,7 +42,7 @@ impl Drop for WorkerPermit {
     }
 }
 
-pub(super) fn acquire_worker(mounts: &[PathBuf]) -> Result<WorkerPermit, PathBuf> {
+pub(in crate::backend) fn acquire_worker(mounts: &[PathBuf]) -> Result<WorkerPermit, PathBuf> {
     let mut unique = Vec::with_capacity(mounts.len());
     for mount in mounts {
         if !unique.contains(mount) {
@@ -137,7 +137,7 @@ pub(super) fn ask_mount(mount: &Path, wake: &CancelWake) -> ProbeHandle {
 }
 
 #[cfg(test)]
-pub(super) fn active_counts(mount: &Path) -> (usize, usize) {
+pub(in crate::backend) fn active_counts(mount: &Path) -> (usize, usize) {
     let table = PERMITS.lock().unwrap_or_else(|e| e.into_inner());
     let workers = table.workers.get(mount).copied().unwrap_or(0);
     let probes = usize::from(table.probes.contains_key(mount));

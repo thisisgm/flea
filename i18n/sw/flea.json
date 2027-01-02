@@ -388,11 +388,11 @@
   "dialogs.file.permissions.write": "Andika",
   "dialogs.file.properties.close": "Funga",
   "dialogs.file.properties.combined": "Kwa pamoja",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Ina",
   "dialogs.file.properties.contains_floor": {
-    "one": "> kipengee %1",
-    "other": "> vipengee %1"
+    "one": "≥ kipengee %1",
+    "other": "≥ vipengee %1"
   },
   "dialogs.file.properties.counting": " · inahesabu…",
   "dialogs.file.properties.err_cancelled": "Ombi la menyu limeghairiwa.",
@@ -423,7 +423,7 @@
   "dialogs.file.properties.path": "Njia",
   "dialogs.file.properties.permissions": "Ruhusa",
   "dialogs.file.properties.size": "%1 (baiti %2)",
-  "dialogs.file.properties.size_floor": "> %1 (baiti %2)",
+  "dialogs.file.properties.size_floor": "≥ %1 (baiti %2)",
   "dialogs.file.properties.size_label": "Ukubwa",
   "dialogs.file.properties.tags": "Lebo",
   "dialogs.file.properties.title": "Sifa",
@@ -2950,5 +2950,39 @@
   "device.menu.hide": "Ficha",
   "settings.group.hidden_devices": "Viendeshi vilivyofichwa",
   "settings.places.show_device": "Onyesha",
-  "device.hide.limit": "Unaweza kuficha hadi viendeshi 64. Rejesha kimoja kwanza katika Mipangilio > Maeneo."
+  "device.hide.limit": "Unaweza kuficha hadi viendeshi 64. Rejesha kimoja kwanza katika Mipangilio > Maeneo.",
+  "dialogs.file.properties.kinds_folder": {
+    "one": "folda %1",
+    "other": "folda %1"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "one": "kiungo cha ishara %1",
+    "other": "viungo vya ishara %1"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "one": "faili la maandishi %1",
+    "other": "faili za maandishi %1"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "one": "picha %1",
+    "other": "picha %1"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "one": "video %1",
+    "other": "video %1"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "one": "faili la sauti %1",
+    "other": "faili za sauti %1"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "one": "faili %1",
+    "other": "faili %1"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "one": "faili maalum %1",
+    "other": "faili maalum %1"
+  },
+  "dialogs.file.properties.target_missing": " · haipo",
+  "dialogs.file.properties.err_not_responding": "%1: Rasilimali hiyo ya pamoja haiitikii."
 }

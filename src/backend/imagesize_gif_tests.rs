@@ -1,21 +1,12 @@
 use super::*;
+use crate::backend::imagesize::gif_fixture::{bytes_read, gif_of};
 use crate::backend::testdir::TestDir;
 
-// A GIF of `n` frames: header, a 4 colour global palette, then per frame a graphic control extension and an image block.
-fn gif_of(n: usize) -> Vec<u8> {
-    let mut g = b"GIF89a".to_vec();
-    g.extend_from_slice(&[4, 0, 4, 0, 0x81, 0, 0]);
-    g.extend_from_slice(&[0u8; 12]);
-    for _ in 0..n {
-        g.extend_from_slice(&[0x21, 0xF9, 4, 0, 10, 0, 0, 0]);
-        g.extend_from_slice(&[0x2C, 0, 0, 0, 0, 4, 0, 4, 0, 0, 2, 3, 1, 2, 3, 0]);
-    }
-    g.push(0x3B);
-    g
-}
-
 fn frames_of(bytes: &[u8]) -> Option<u32> {
-    gif_frame_count(&mut BufReader::new(std::io::Cursor::new(bytes)), bytes.len() as u64)
+    gif_frame_count(
+        &mut BufReader::new(std::io::Cursor::new(bytes)),
+        bytes.len() as u64,
+    )
 }
 
 #[test]
@@ -30,7 +21,9 @@ fn a_gif_with_a_local_palette_still_counts_its_frames() {
     let mut g = gif_of(0);
     g.pop();
     // A frame whose own 2 colour palette sits between its descriptor and its pixel data.
-    g.extend_from_slice(&[0x2C, 0, 0, 0, 0, 4, 0, 4, 0, 0x80, 0, 0, 0, 0xFF, 0xFF, 0xFF, 2, 3, 1, 2, 3, 0, 0x3B]);
+    g.extend_from_slice(&[
+        0x2C, 0, 0, 0, 0, 4, 0, 4, 0, 0x80, 0, 0, 0, 0xFF, 0xFF, 0xFF, 2, 3, 1, 2, 3, 0, 0x3B,
+    ]);
     assert_eq!(frames_of(&g), Some(1));
 }
 
@@ -83,12 +76,21 @@ fn many_small_sub_blocks_cost_about_one_read_per_buffer() {
     g.extend_from_slice(&[0, 0x3B]);
     let size = g.len() as u64;
     let reads = std::rc::Rc::new(std::cell::Cell::new(0));
-    let mut r = BufReader::new(Counting { inner: std::io::Cursor::new(g), reads: reads.clone() });
+    let mut r = BufReader::new(Counting {
+        inner: std::io::Cursor::new(g),
+        reads: reads.clone(),
+    });
     assert_eq!(gif_frame_count(&mut r, size), Some(1));
     // std's BufReader default capacity (sample: 8192 bytes).
     const CAPACITY: u64 = 8192;
     let buffers = size / CAPACITY + 1;
-    assert!(reads.get() as u64 <= buffers + 4, "{} source reads for {} bytes, about {} buffers", reads.get(), size, buffers);
+    assert!(
+        reads.get() as u64 <= buffers + 4,
+        "{} source reads for {} bytes, about {} buffers",
+        reads.get(),
+        size,
+        buffers
+    );
 }
 
 #[test]
@@ -103,9 +105,16 @@ fn a_sub_block_run_past_the_stated_size_stops_reading_at_the_bound() {
     g.extend_from_slice(&[0, 0x3B]);
     // The file is far longer than the size the walk is told, so the bound is the only thing that ends it.
     let reads = std::rc::Rc::new(std::cell::Cell::new(0));
-    let mut r = BufReader::new(Counting { inner: std::io::Cursor::new(g), reads: reads.clone() });
+    let mut r = BufReader::new(Counting {
+        inner: std::io::Cursor::new(g),
+        reads: reads.clone(),
+    });
     assert_eq!(gif_frame_count(&mut r, 1000), None);
-    assert!(reads.get() <= 2, "{} source reads for a walk bounded at 1000 bytes", reads.get());
+    assert!(
+        reads.get() <= 2,
+        "{} source reads for a walk bounded at 1000 bytes",
+        reads.get()
+    );
 }
 
 #[test]
@@ -137,35 +146,37 @@ fn a_gif_longer_than_the_walk_has_no_frame_count() {
     assert_eq!(gif_frames(&d.join("missing.gif")), 0);
 }
 
-// Runs one call and answers its result with the bytes this thread read from files meanwhile.
-// Sample input: "rchar: 2837" among the "name: count" rows of /proc/thread-self/io.
-fn bytes_read<T>(call: impl FnOnce() -> T) -> (T, u64) {
-    let sample = || {
-        let io = std::fs::read_to_string("/proc/thread-self/io").expect("per-thread io counters");
-        let count = io.lines().find_map(|l| l.strip_prefix("rchar: ")).expect("rchar line");
-        (count.trim().parse::<u64>().expect("a count"), io.len() as u64)
-    };
-    let (before, own) = sample();
-    let out = call();
-    // The first sample's own read lands in the second count.
-    (out, sample().0 - before - own)
-}
-
 #[test]
 fn a_header_probe_of_a_long_animated_gif_stays_inside_the_probe() {
     use crate::backend::imagesize::{header, header_from, Header, PROBE};
+
     const FRAMES: usize = 4000;
     let d = TestDir::new("imagesizegifprobe");
     let path = d.join("long.gif");
     let gif = gif_of(FRAMES);
-    assert!(gif.len() > 64 * 1024, "the fixture outgrows the probe: {} bytes", gif.len());
+    assert!(
+        gif.len() > 64 * 1024,
+        "the fixture outgrows the probe: {} bytes",
+        gif.len()
+    );
     std::fs::write(&path, &gif).unwrap();
 
     let (found, read) = bytes_read(|| header(&path));
-    assert_eq!(found, Some(Header { width: 4, height: 4, orientation: 1 }));
-    assert!(read > 0 && read <= PROBE as u64, "header() read {read} bytes of a {} byte GIF", gif.len());
+    assert_eq!(
+        found,
+        Some(Header {
+            width: 4,
+            height: 4,
+            orientation: 1
+        })
+    );
+    assert!(
+        read > 0 && read <= PROBE as u64,
+        "header() read {read} bytes of a {} byte GIF",
+        gif.len()
+    );
 
-    // The form metareq reads through still walks the whole file and names every frame.
+    // Callers that request a frame count still get every frame.
     let mut file = open_regular(&path).unwrap();
     let mut head = vec![0; PROBE];
     file.read_exact(&mut head).unwrap();

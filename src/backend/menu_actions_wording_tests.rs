@@ -85,13 +85,14 @@ fn retired_menu_wording_is_gone_from_the_live_source() {
         include_str!("menu_actions.rs"),
         include_str!("newfolder.rs"),
         include_str!("menuproperties.rs"),
+        include_str!("menuproperties_single.rs"),
     ].map(|source| source.split("\n#[cfg(test)]\nmod tests").next().unwrap()).join("\n");
     for retired in ["Menu selection expired", "review a fresh confirmation", "The menu service stopped", "survivor identities",
                     "This path was not in the menu selection", "captured menu selection", "is not a directory",
                     "Cursor source was not captured", "Could not read symlink", "record its identity"] {
         assert!(!live.contains(retired), "retired wording came back: {}", retired);
     }
-    for plain in ["Could not read the link: {}.", "but undo cannot remove it: {}.", "Opened it, but the default was not saved: {}."] {
+    for plain in ["but undo cannot remove it: {}.", "Opened it, but the default was not saved: {}."] {
         assert!(live.contains(plain), "plain wording is missing: {}", plain);
     }
 }

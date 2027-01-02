@@ -372,10 +372,10 @@
   "dialogs.file.permissions.write": "Ghi",
   "dialogs.file.properties.close": "Đóng",
   "dialogs.file.properties.combined": "Tổng cộng",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Chứa",
   "dialogs.file.properties.contains_floor": {
-    "other": "> %1 mục"
+    "other": "≥ %1 mục"
   },
   "dialogs.file.properties.counting": " · đang đếm…",
   "dialogs.file.properties.err_cancelled": "Đã hủy yêu cầu trình đơn.",
@@ -406,7 +406,7 @@
   "dialogs.file.properties.path": "Đường dẫn",
   "dialogs.file.properties.permissions": "Quyền",
   "dialogs.file.properties.size": "%1 (%2 byte)",
-  "dialogs.file.properties.size_floor": "> %1 (%2 byte)",
+  "dialogs.file.properties.size_floor": "≥ %1 (%2 byte)",
   "dialogs.file.properties.size_label": "Kích thước",
   "dialogs.file.properties.tags": "Nhãn",
   "dialogs.file.properties.title": "Thuộc tính",
@@ -2834,5 +2834,31 @@
   "device.menu.hide": "Ẩn",
   "settings.group.hidden_devices": "Ổ đĩa đã ẩn",
   "settings.places.show_device": "Hiện",
-  "device.hide.limit": "Bạn có thể ẩn tối đa 64 ổ đĩa. Hãy khôi phục một ổ đĩa trong Cài đặt > Vị trí trước."
+  "device.hide.limit": "Bạn có thể ẩn tối đa 64 ổ đĩa. Hãy khôi phục một ổ đĩa trong Cài đặt > Vị trí trước.",
+  "dialogs.file.properties.kinds_folder": {
+    "other": "%1 thư mục"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "other": "%1 liên kết tượng trưng"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "other": "%1 tệp văn bản"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "other": "%1 hình ảnh"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "other": "%1 video"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "other": "%1 tệp âm thanh"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "other": "%1 tệp"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "other": "%1 tệp đặc biệt"
+  },
+  "dialogs.file.properties.target_missing": " · thiếu",
+  "dialogs.file.properties.err_not_responding": "%1: Tài nguyên chia sẻ đó không phản hồi."
 }

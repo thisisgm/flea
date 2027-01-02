@@ -95,5 +95,8 @@ fn gif_frame_count<R: Read + Seek>(r: &mut BufReader<R>, size: u64) -> Option<u3
 }
 
 #[cfg(test)]
+#[path = "imagesize_gif_test_fixture.rs"]
+pub(crate) mod fixture;
+#[cfg(test)]
 #[path = "imagesize_gif_tests.rs"]
 mod tests;

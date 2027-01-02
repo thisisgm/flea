@@ -404,12 +404,12 @@
   "dialogs.file.permissions.write": "Упис",
   "dialogs.file.properties.close": "Затвори",
   "dialogs.file.properties.combined": "Укупно",
-  "dialogs.file.properties.combined_floor": "> %1",
+  "dialogs.file.properties.combined_floor": "≥ %1",
   "dialogs.file.properties.contains": "Садржи",
   "dialogs.file.properties.contains_floor": {
-    "few": "> %1 ставке",
-    "one": "> %1 ставка",
-    "other": "> %1 ставки"
+    "few": "≥ %1 ставке",
+    "one": "≥ %1 ставка",
+    "other": "≥ %1 ставки"
   },
   "dialogs.file.properties.counting": " · бројање…",
   "dialogs.file.properties.err_cancelled": "Захтев менија је отказан.",
@@ -440,7 +440,7 @@
   "dialogs.file.properties.path": "Путања",
   "dialogs.file.properties.permissions": "Дозволе",
   "dialogs.file.properties.size": "%1 (бајтова: %2)",
-  "dialogs.file.properties.size_floor": "> %1 (бајтова: %2)",
+  "dialogs.file.properties.size_floor": "≥ %1 (бајтова: %2)",
   "dialogs.file.properties.size_label": "Величина",
   "dialogs.file.properties.tags": "Ознаке",
   "dialogs.file.properties.title": "Својства",
@@ -3066,5 +3066,47 @@
   "device.menu.hide": "Сакриј",
   "settings.group.hidden_devices": "Сакривени уређаји",
   "settings.places.show_device": "Прикажи",
-  "device.hide.limit": "Можете сакрити највише 64 уређаја. Прво вратите један у Подешавања > Места."
+  "device.hide.limit": "Можете сакрити највише 64 уређаја. Прво вратите један у Подешавања > Места.",
+  "dialogs.file.properties.kinds_folder": {
+    "few": "%1 фасцикле",
+    "one": "%1 фасцикла",
+    "other": "%1 фасцикли"
+  },
+  "dialogs.file.properties.kinds_link": {
+    "few": "%1 симболичке везе",
+    "one": "%1 симболичка веза",
+    "other": "%1 симболичких веза"
+  },
+  "dialogs.file.properties.kinds_text": {
+    "few": "%1 текстуалне датотеке",
+    "one": "%1 текстуална датотека",
+    "other": "%1 текстуалних датотека"
+  },
+  "dialogs.file.properties.kinds_image": {
+    "few": "%1 слике",
+    "one": "%1 слика",
+    "other": "%1 слика"
+  },
+  "dialogs.file.properties.kinds_video": {
+    "few": "%1 видео-записа",
+    "one": "%1 видео-запис",
+    "other": "%1 видео-записа"
+  },
+  "dialogs.file.properties.kinds_audio": {
+    "few": "%1 аудио-датотеке",
+    "one": "%1 аудио-датотека",
+    "other": "%1 аудио-датотека"
+  },
+  "dialogs.file.properties.kinds_file": {
+    "few": "%1 датотеке",
+    "one": "%1 датотека",
+    "other": "%1 датотека"
+  },
+  "dialogs.file.properties.kinds_special": {
+    "few": "%1 посебне датотеке",
+    "one": "%1 посебна датотека",
+    "other": "%1 посебних датотека"
+  },
+  "dialogs.file.properties.target_missing": " · недостаје",
+  "dialogs.file.properties.err_not_responding": "%1: Тај дељени ресурс не одговара."
 }

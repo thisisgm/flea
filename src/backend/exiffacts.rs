@@ -1,6 +1,9 @@
 // The camera, lens, exposure and capture time the Properties card names for a photo, read from a bounded head of the file's own EXIF block.
+#[cfg(test)]
 use crate::backend::regfile::open_regular;
+use crate::backend::regfile::{open_if_regular_with_meta, RegularFile};
 use std::io::{Read, Seek, SeekFrom};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 // A string off a camera is data, so it is cut to a line a card can hold.
@@ -45,8 +48,26 @@ pub struct Photo {
     pub taken: String,
 }
 
+#[cfg(test)]
 pub fn read(path: &Path) -> Photo {
-    let Some(mut f) = open_regular(path) else { return Photo::default() };
+    let Some(f) = open_regular(path) else {
+        return Photo::default();
+    };
+    read_from_file(f)
+}
+
+/// Verified regular-file EXIF reader: O_NOFOLLOW + (dev, ino) match.
+pub(crate) fn read_verified(path: &Path, expected: (u64, u64)) -> Photo {
+    let Ok((f, meta)) = open_if_regular_with_meta(path, crate::oflags::O_NOFOLLOW) else {
+        return Photo::default();
+    };
+    if (meta.dev(), meta.ino()) != expected {
+        return Photo::default();
+    }
+    read_from_file(f)
+}
+
+fn read_from_file(mut f: RegularFile) -> Photo {
     let mut head = [0u8; 12];
     let mut got = 0;
     while got < head.len() {
