@@ -1,6 +1,7 @@
 use std::{borrow::Cow, sync::OnceLock};
 
 pub const BUNDLED_FAMILY: &str = "JetBrains Mono NL";
+pub(crate) const REGULAR: &[u8] = FACES[0];
 
 const FACES: [&[u8]; 4] = [
     include_bytes!("../../assets/fonts/JetBrainsMonoNL-Regular.ttf"),

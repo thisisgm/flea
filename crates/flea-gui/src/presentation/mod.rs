@@ -1,5 +1,5 @@
 //! Immutable presentation inputs, resolved off the UI thread and installed in one update.
-mod bundled_font;
+pub(crate) mod bundled_font;
 mod cache_file;
 mod diagnostics;
 pub mod epoch;

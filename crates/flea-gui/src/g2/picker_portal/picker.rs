@@ -256,6 +256,10 @@ impl Picker {
         if locale.revision != self.locale.revision {
             self.labels = Labels::new(&locale.catalog, &self.req);
             self.locale = locale;
+            self.browse.listing.update(cx, |view, cx| {
+                view.set_catalog(self.locale.catalog.clone());
+                cx.notify();
+            });
             self.rebuild_rail(cx);
             if let Some(network) = &self.rail.network {
                 network.shares.update(cx, |shares, cx| {

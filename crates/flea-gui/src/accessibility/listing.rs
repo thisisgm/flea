@@ -68,6 +68,21 @@ pub(crate) fn row_node(name: &str, selected: bool, cursor: bool, enabled: bool) 
     node
 }
 
+pub(crate) fn set_emblem_description(
+    node: &mut Node,
+    emblems: flea::ui_logic_plugin_settings::emblems::EmblemPair,
+    words: &crate::row::format::Words,
+) {
+    let badges: Vec<&str> = emblems
+        .into_iter()
+        .flatten()
+        .map(|emblem| words.emblem_label(emblem))
+        .collect();
+    if !badges.is_empty() {
+        node.set_description(badges.join(", "));
+    }
+}
+
 impl PaneOwner {
     pub(crate) fn handler<T: 'static>(
         &self,

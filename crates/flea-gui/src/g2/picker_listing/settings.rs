@@ -85,3 +85,35 @@ impl Listing {
         )
     }
 }
+
+impl super::view::ListingView {
+    /// Applies the active i18n catalog to both List and Grid picker views.
+    pub fn set_catalog(&mut self, catalog: std::sync::Arc<flea::i18n::I18n>) {
+        let _previous = std::mem::replace(&mut self.i18n, catalog);
+        self.sync_catalog();
+    }
+
+    pub(super) fn sync_catalog(&mut self) {
+        let words = crate::row::format::Words::from_catalog(&self.i18n);
+        self.state.borrow_mut().set_words(words);
+        self.surface.state.borrow_mut().set_catalog(&self.i18n);
+    }
+}
+
+#[cfg(test)]
+impl Listing {
+    pub(crate) fn set_test_emblems(
+        &mut self,
+        row: usize,
+        emblems: flea::ui_logic_plugin_settings::emblems::EmblemPair,
+    ) {
+        let mut rows = self.held.rows.clone();
+        rows[row].emblems = emblems;
+        self.held = std::rc::Rc::new(crate::list::pane::Held {
+            listing: self.held.listing,
+            total: self.held.total,
+            start: self.held.start,
+            rows,
+        });
+    }
+}

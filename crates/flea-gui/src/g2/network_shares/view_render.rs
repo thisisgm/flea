@@ -40,6 +40,7 @@ impl Render for NetworkView {
         if !self.model.opened {
             return root;
         }
+        self.sync_drawn(window);
         let description = self.dialog_description();
         let root = root.when(self.model.opened, |root| {
             crate::accessibility::dialog(root, self.dialog_title().to_owned(), description)
@@ -189,6 +190,25 @@ impl Render for NetworkView {
 }
 
 impl NetworkView {
+    /// Refreshes hit-test and control geometry before `accessible_controls` so tooltips and a11y nodes never lag a frame on open, scroll, or resize.
+    fn sync_drawn(&self, window: &Window) {
+        let mut drawn = self.drawn.borrow_mut();
+        if drawn.revision != self.revision
+            || drawn.card.is_none()
+            || drawn.built_size != self.dimensions
+        {
+            let bar = drawn.bar;
+            let offset = drawn.offset;
+            *drawn =
+                super::drawing::Drawn::build(self, self.dimensions.0, self.dimensions.1, window);
+            drawn.built_size = self.dimensions;
+            drawn.layout_bar(self, bar);
+            drawn.origin.0 += offset.0;
+            drawn.origin.1 += offset.1;
+            drawn.offset = offset;
+        }
+    }
+
     pub(super) fn dialog_title(&self) -> &str {
         if self.model.failed_connect {
             &self.words.failed_title
@@ -292,7 +312,7 @@ impl NetworkView {
                     }
                     return field;
                 }
-                let control = div().id(("network-action", index)).absolute().size_0();
+                let mut control = div().id(("network-action", index)).absolute().size_0();
                 let enabled = !d.saving && (!d.connecting || focus == Focus::Cancel);
                 let button = |control, label: &str, selected| {
                     crate::accessibility::button(control, label.to_owned(), selected, enabled)
@@ -303,7 +323,33 @@ impl NetworkView {
                         &w.protocols[index],
                         Some(index == d.form.protocol as usize),
                     ),
-                    Focus::Eye => button(control, &w.show_password, None),
+                    Focus::Eye => {
+                        let drawn = self.drawn.borrow();
+                        let rect = drawn
+                            .hits
+                            .iter()
+                            .find(|(key, _)| *key == Focus::Eye)
+                            .map(|(_, rect)| *rect)
+                            .filter(|rect| {
+                                drawn.body().is_none_or(|body| {
+                                    rect.y < body.y + body.h && rect.y + rect.h > body.y
+                                })
+                            });
+                        if let Some(rect) = rect {
+                            control = control
+                                .left(px(drawn.origin.0 - drawn.offset.0 + rect.x))
+                                .top(px(drawn.origin.1 - drawn.offset.1 + rect.y))
+                                .w(px(rect.w))
+                                .h(px(rect.h));
+                        }
+                        drop(drawn);
+                        let control = button(control, &w.show_password, None);
+                        if rect.is_some() && enabled {
+                            crate::controls::tooltip(control, w.show_password.clone())
+                        } else {
+                            control
+                        }
+                    }
                     Focus::Discover => button(control, &w.discover, None),
                     Focus::Cancel => button(control, &w.cancel, None),
                     Focus::Connect => button(control, self.action_label(), None),

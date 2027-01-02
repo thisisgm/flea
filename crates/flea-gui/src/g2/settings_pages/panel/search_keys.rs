@@ -41,7 +41,7 @@ impl Panel {
     pub(in crate::g2::settings_pages) fn query_changed(&mut self, query: String) {
         self.query = Some(query);
         self.hit = 0;
-        self.results_scroll = 0.;
+        self.reset_results_layout();
         self.rebuild();
     }
 
@@ -116,6 +116,9 @@ impl Panel {
         let Some(row) = self.everything_rows(section).get(index) else {
             return;
         };
+        if row.kind == Kind::Group {
+            return self.open_hit();
+        }
         if row.kind == Kind::TagName && target == Press::Row {
             self.open_hit();
             self.begin_tag_edit(self.cursor);
@@ -173,7 +176,7 @@ impl Panel {
             return;
         }
         self.hit = 0;
-        self.results_scroll = 0.;
+        self.reset_results_layout();
         self.rebuild();
     }
 }
@@ -209,11 +212,10 @@ impl Rows<'_> {
         let segment = row.kind == Kind::Choice && line.segment && row.labels.len() > 1;
         let steps = row.kind == Kind::Choice && !segment;
         let menu = steps && !row.labels.is_empty();
+        let section_heading = row.kind == Kind::Group && line.section.is_some();
         let clicks = steps
-            || matches!(
-                row.kind,
-                Kind::Action | Kind::Group | Kind::Favourite | Kind::TagName
-            );
+            || matches!(row.kind, Kind::Action | Kind::Favourite | Kind::TagName)
+            || (row.kind == Kind::Group && !section_heading);
         let row_label = self.accessible_row_label(line, steps);
         let base =
             crate::controls::hover_row(base, self.ink.controls, line.lifted, line.hoverable(cx));

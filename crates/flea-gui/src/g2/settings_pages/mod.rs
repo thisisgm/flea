@@ -83,6 +83,14 @@ mod overlay_tests;
 pub mod panel;
 #[cfg(test)]
 mod parity_fix_tests;
+#[cfg(test)]
+mod places_group_interaction_tests;
+#[cfg(test)]
+mod places_group_narrow_tests;
+#[cfg(test)]
+mod places_group_offscreen_tests;
+#[cfg(test)]
+mod places_group_polish_tests;
 mod plugins;
 pub mod probe;
 #[cfg(test)]
@@ -130,6 +138,8 @@ mod sheet_view;
 mod tag_name_click_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tiny_window_reveal_tests;
 #[cfg(test)]
 mod tiny_window_tests;
 #[cfg(test)]

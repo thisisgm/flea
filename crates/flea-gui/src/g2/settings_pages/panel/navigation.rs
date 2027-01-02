@@ -134,14 +134,20 @@ impl Panel {
             return true;
         }
         let heights = self.heights();
-        let Some(&height) = heights.get(index) else {
+        let (Some(row), Some(&height)) = (self.rows.get(index), heights.get(index)) else {
             return false;
         };
+        let group = self
+            .group_layouts
+            .get(index)
+            .copied()
+            .unwrap_or_else(|| super::geometry::GroupLayoutKind::default_for(row));
         let top: f32 = heights.iter().take(index).sum();
-        let bottom = top + height;
-        let visible_top = top.max(self.scroll);
-        let visible_bottom = bottom.min(self.scroll + self.pane.1);
-        (visible_bottom - visible_top) >= height.min(self.pane.1) - 0.5
+        let (band_top, band_bottom) =
+            super::geometry::actionable_band(row, top, height, group, self.scale);
+        let visible_top = band_top.max(self.scroll);
+        let visible_bottom = band_bottom.min(self.scroll + self.pane.1);
+        (visible_bottom - visible_top) >= (band_bottom - band_top).min(self.pane.1) - 0.5
     }
 
     pub(in crate::g2::settings_pages) fn open_search(&mut self) {
@@ -150,7 +156,7 @@ impl Panel {
         self.leave_tag_edit();
         self.query = Some(String::new());
         self.hit = 0;
-        self.results_scroll = 0.;
+        self.reset_results_layout();
         self.bump_generation();
     }
 
@@ -190,18 +196,41 @@ impl Panel {
         (key, fallback.unwrap_or(raw).to_owned())
     }
 
+    pub(in crate::g2::settings_pages) fn reveal_if_hidden(&mut self) -> bool {
+        if self.side == Side::Pane && !self.row_visible(self.cursor) {
+            self.reveal();
+            true
+        } else {
+            false
+        }
+    }
+
     fn activate_or_reveal(&mut self) {
         if self.side == Side::Pane
-            && self
-                .rows
-                .get(self.cursor)
-                .is_some_and(|row| row.kind == Kind::HiddenDevice)
-            && !self.row_visible(self.cursor)
+            && self.rows.get(self.cursor).is_some_and(|row| {
+                focusable(row)
+                    && (self.section == "places"
+                        || row.kind == Kind::HiddenDevice
+                        || (row.kind == Kind::Group && !row.action.is_empty()))
+            })
+            && self.reveal_if_hidden()
         {
-            self.reveal();
-        } else {
-            self.activate(self.cursor);
+            return;
         }
+        self.activate(self.cursor);
+    }
+
+    fn step_or_reveal(&mut self, direction: i32) {
+        if self.side == Side::Pane
+            && self.section == "places"
+            && self.rows.get(self.cursor).is_some_and(|row| {
+                focusable(row) && row.kind == Kind::Choice && !row.values.is_empty()
+            })
+            && self.reveal_if_hidden()
+        {
+            return;
+        }
+        self.step(self.cursor, direction);
     }
 
     /// One key press in GPUI's key names; every key stops here, so nothing reaches the listing behind the panel.
@@ -235,13 +264,22 @@ impl Panel {
         // Shift+J and Shift+K by key, since a layout or a synthetic press can hand over the unshifted "j" as the text.
         let letter = if matches!(text, "J" | "K") { text } else { key };
         if movable && shift && matches!(letter, "j" | "k" | "J" | "K") {
+            if favourite && self.reveal_if_hidden() {
+                return;
+            }
             let down = letter.eq_ignore_ascii_case("j");
             return self.press(self.cursor, Press::Drag(if down { 1 } else { -1 }));
         }
         if favourite && (text == "x" || key == "delete") {
+            if self.reveal_if_hidden() {
+                return;
+            }
             return self.press(self.cursor, Press::Remove);
         }
         if tag_row && key == "f2" {
+            if self.reveal_if_hidden() {
+                return;
+            }
             return self.begin_tag_edit(self.cursor);
         }
         if tag_row
@@ -249,6 +287,9 @@ impl Panel {
             && let Some(row) = &row
             && !row.value.is_empty()
         {
+            if self.reveal_if_hidden() {
+                return;
+            }
             return self.reset_tag_name(row.index);
         }
         match (key, text) {
@@ -270,8 +311,8 @@ impl Panel {
                     self.reveal();
                 }
             }
-            ("right", _) | (_, "l") if self.side == Side::Pane => self.step(self.cursor, 1),
-            ("left", _) | (_, "h") if self.side == Side::Pane => self.step(self.cursor, -1),
+            ("right", _) | (_, "l") if self.side == Side::Pane => self.step_or_reveal(1),
+            ("left", _) | (_, "h") if self.side == Side::Pane => self.step_or_reveal(-1),
             ("enter" | "space", _) if self.side == Side::Rail => self.enter_pane(),
             ("enter", _) => self.activate_or_reveal(),
             // Space toggles a check or a master, activates a hidden-drive Show row, and never walks a choice.

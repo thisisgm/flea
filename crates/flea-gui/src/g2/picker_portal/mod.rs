@@ -74,6 +74,8 @@ mod crumb_click_tests;
 #[cfg(test)]
 mod destination_tests;
 #[cfg(test)]
+mod emblem_a11y_tests;
+#[cfg(test)]
 mod ey200_chrome_tests;
 #[cfg(test)]
 mod ey263_field_tests;

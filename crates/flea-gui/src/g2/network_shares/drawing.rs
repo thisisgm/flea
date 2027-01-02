@@ -70,6 +70,7 @@ pub struct Drawn {
     pub(super) fields: Vec<(Focus, Rect)>,
     pub origin: (f32, f32),
     pub(super) offset: (f32, f32),
+    pub(super) built_size: (f32, f32),
     pub card: Option<Rect>,
     pub body_height: f32,
     pub(super) bar: crate::g2::quick_look_overlay::scroller::Scroll,
@@ -276,14 +277,13 @@ impl Element for NetworkElement {
     ) -> CardPalette {
         let view = self.0.read(cx);
         let mut drawn = view.drawn.borrow_mut();
-        if view.model.opened && (drawn.revision != view.revision || drawn.card.is_none()) {
+        let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        if view.model.opened
+            && (drawn.revision != view.revision || drawn.card.is_none() || drawn.built_size != size)
+        {
             let bar = drawn.bar;
-            *drawn = Drawn::build(
-                view,
-                f32::from(bounds.size.width),
-                f32::from(bounds.size.height),
-                window,
-            );
+            *drawn = Drawn::build(view, size.0, size.1, window);
+            drawn.built_size = size;
             drawn.layout_bar(view, bar);
         }
         let offset = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));

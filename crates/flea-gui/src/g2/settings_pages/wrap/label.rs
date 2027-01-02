@@ -22,66 +22,6 @@ impl SettingsView {
         wrapped_line_count(text, &self.typeface.font, self.typeface.caption, w, win)
     }
 
-    /// Measures already laid-out lines, reusing their precomputed room, label, summary, and hint layout.
-    pub(in crate::g2::settings_pages) fn measure_lines(
-        &self,
-        lines: &[super::super::draw::Line<'_>],
-        width: f32,
-        window: &Window,
-    ) -> Vec<usize> {
-        lines
-            .iter()
-            .map(|line| {
-                let row = line.row;
-                if row.kind == Kind::Group {
-                    return self.heading_lines(row, line.section.as_deref(), width, window);
-                }
-                if row.kind == Kind::KeyPreview {
-                    return row.items.len().div_ceil(line.key_columns);
-                }
-                if row.kind == Kind::HiddenDevice {
-                    return if line.hidden.as_ref().is_some_and(|h| h.two_line) {
-                        2
-                    } else {
-                        1
-                    };
-                }
-                if matches!(
-                    row.kind,
-                    Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
-                ) && !row.elide_right
-                {
-                    let room = line
-                        .room
-                        .unwrap_or_else(|| self.room(row, line.segment, width, window));
-                    let label = line.label_lines.max(1);
-                    if let Some(extra) = self.stacked_lines(row, room, window) {
-                        return label + extra;
-                    }
-                    let summary = if matches!(row.value, Text::List(_)) {
-                        line.summary
-                            .iter()
-                            .map(|text| self.body_lines(text, room.value, window))
-                            .sum::<usize>()
-                            .max(1)
-                    } else {
-                        1
-                    };
-                    return label.max(summary);
-                }
-                if row.kind != Kind::Hint || row.elide_right {
-                    return 1;
-                }
-                let widths: Vec<f32> = line
-                    .units
-                    .iter()
-                    .map(|unit| self.unit_width(unit, window))
-                    .collect();
-                super::super::geometry::hint_line_count(&widths, self.hint_room(row, width))
-            })
-            .collect()
-    }
-
     /// A control row's label lines: one, or as GPUI wraps it in the room its control leaves; a room narrower than its longest word, or a wrap past LABEL_LINES, keeps one elided line, since a wrap there stacks a word or a letter a line; `bold` is a search hit's run in characters, shaped in the bold the lifted hit draws.
     #[cfg(test)]
     pub(in crate::g2::settings_pages) fn label_lines(
