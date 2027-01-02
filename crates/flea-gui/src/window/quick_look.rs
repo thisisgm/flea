@@ -97,7 +97,7 @@ pub(crate) struct Host {
     /// Preview.qml markdownSource lasts until the card closes, including moves through other kinds.
     markdown_view: crate::g2::doc_preview::markdown::View,
     /// The previewer plugin ask for the shown subject; once the card exists, a newer subject or a close drops it.
-    previewer: Option<Task<()>>,
+    previewer: mount::plugin::Asks,
     follow: keys::Follow,
     _events: Subscription,
     _drain: Task<()>,
@@ -106,7 +106,17 @@ pub(crate) struct Host {
 impl Host {
     #[cfg(test)]
     pub(in crate::window) fn previewer_stored(&self) -> bool {
-        self.previewer.is_some()
+        self.previewer.stored()
+    }
+
+    #[cfg(test)]
+    pub(in crate::window) fn previewer_has_paging(&self) -> bool {
+        self.previewer.has_paging()
+    }
+
+    #[cfg(test)]
+    pub(in crate::window) fn previewer_in_flight(&self) -> bool {
+        self.previewer.in_flight()
     }
 }
 
@@ -156,7 +166,7 @@ impl Shell {
                 meta: 0,
                 backend: None,
                 markdown_view: Default::default(),
-                previewer: None,
+                previewer: Default::default(),
                 follow: Default::default(),
                 _events: events,
                 _drain: drain,
@@ -251,7 +261,7 @@ impl Shell {
         let host = self.quick_look_host(side, window, cx);
         host.token = token;
         host.row = Some(index);
-        host.previewer = None;
+        host.previewer = Default::default();
         let (subject, revealed, line, ask) = match state {
             State::Text => {
                 let state = if kinds::is_code(&row.name) {
@@ -293,50 +303,6 @@ impl Shell {
         }
     }
 
-    /// Opens or replaces the card's subject and sends its one ask; the card takes the keyboard.
-    fn show(
-        &mut self,
-        subject: Subject,
-        revealed: bool,
-        line: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let start_expanded = open_expanded(&self.launch.settings.data);
-        let Some(host) = self.quick_look.as_mut() else {
-            return;
-        };
-        let opening = !host.view.read(cx).is_open();
-        if opening {
-            self.user_keys.goto.cancel();
-            host.follow = Default::default();
-            host.prior = self.keyboard.context;
-            for pane in self.panes.iter_mut().flatten() {
-                pane.cancel_pending_input();
-            }
-        }
-        let side = host.side;
-        let row = host
-            .row
-            .and_then(|i| self.panes[side].as_ref()?.pane.held.row(i));
-        let context = keys::context(&subject);
-        host.view.update(cx, |view, cx| {
-            if opening {
-                view.expanded = start_expanded;
-            }
-            view.set_info_facts(row.filter(|row| row.name == subject.name).map(Into::into));
-            view.open(subject, revealed, cx);
-        });
-        host.open = true;
-        self.keyboard.context = context;
-        self.keyboard.disarm();
-        window.focus(&self.focus, cx);
-        if let Some(line) = line {
-            self.quick_look_send(side, line);
-        }
-        cx.notify();
-    }
-
     /// A Compare snapshot still resolving is closed on its own side before its ask is replaced or the card closes.
     fn quick_look_release(&mut self) {
         let Some(host) = self.quick_look.as_mut().filter(|h| h.token != 0) else {
@@ -372,7 +338,7 @@ impl Shell {
         host.open = false;
         host.follow = Default::default();
         host.markdown_view = Default::default();
-        host.previewer = None;
+        host.previewer = Default::default();
         host.meta = 0;
         host.token = 0;
         host.ask = Ask::Nothing;

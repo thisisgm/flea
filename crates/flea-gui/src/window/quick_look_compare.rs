@@ -79,6 +79,7 @@ impl Shell {
         );
         let host = self.quick_look_host(side, window, cx);
         host.token = id;
+        host.previewer = Default::default();
         host.ask = Ask::Resolve {
             listing,
             rows,
@@ -193,6 +194,7 @@ impl Shell {
         );
         let host = self.quick_look_host(side, window, cx);
         host.token = token;
+        host.previewer = Default::default();
         host.row = None;
         host.answer.clear();
         host.patch.clear();

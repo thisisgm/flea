@@ -9,7 +9,7 @@ use super::{
 use crate::g2::media_preview::{self, ink::MediaInk};
 use flea::ui_logic_media_preview::player::Playback;
 use flea::ui_logic_preview_core::keys::Command;
-use gpui::{div, prelude::*, AnyElement, App, Context, Window};
+use gpui::{div, prelude::*, px, AnyElement, App, Context, Window};
 
 impl super::doc::Media {
     pub(super) fn ready(&self, cx: &App) -> bool {
@@ -154,6 +154,9 @@ impl QuickLook {
             }
             Outcome::Expand(on) => {
                 self.expanded = on;
+                if !on {
+                    self.clear_plugin_turn_failure();
+                }
                 Command::ToggleExpand
             }
             Outcome::Taken | Outcome::Ignored => Command::Nothing,
@@ -183,6 +186,7 @@ impl QuickLook {
         &self,
         subject: &Subject,
         doc: &Doc,
+        card: gpui::Bounds<gpui::Pixels>,
         look: &Look,
         is_held: bool,
         window: &mut Window,
@@ -195,9 +199,8 @@ impl QuickLook {
             } else {
                 0.
             };
-            let frame = self.card(window.viewport_size());
             let (w, h) = super::geometry::media_pixels(
-                frame,
+                card,
                 f64::from(window.scale_factor()),
                 self.expanded,
                 top,
@@ -313,12 +316,26 @@ impl QuickLook {
         if is_archive {
             return vec![body];
         }
-        let chrome = doc.chrome(&i18n, cx);
+        let mut chrome = doc.chrome(&i18n, cx);
+        let framed = doc.framed(cx);
+        if let Some(pager) = self.plugin_chrome() {
+            let counter = pager.counter.as_deref().unwrap_or_default();
+            let border = if framed && !self.expanded {
+                px((super::geometry::BORDER * 2.) as f32)
+            } else {
+                px(0.)
+            };
+            chrome.tail = chrome.tail.filter(|tail| {
+                self.plugin_tail_fits(counter, tail, card.size.width - border, window)
+            });
+            chrome.counter = pager.counter;
+            chrome.strip = pager.strip;
+        }
         let bar = chrome::bar(
             subject.mark_with_languages(self.languages),
             subject,
             &chrome,
-            !doc.framed(cx),
+            !framed,
             look,
             self,
             cx,

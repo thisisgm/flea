@@ -26,6 +26,7 @@ pub mod look;
 mod media_strip;
 pub(crate) mod observations;
 pub(crate) mod observed_frames;
+mod open;
 pub(crate) mod photo;
 pub(crate) mod photo_frames;
 mod photo_png;
@@ -38,6 +39,8 @@ mod photo_tests;
 mod picture;
 mod picture_fit;
 mod pinch;
+mod plugin_page;
+mod plugin_picture;
 mod pointer;
 mod prefetch;
 #[cfg(test)]
@@ -85,6 +88,8 @@ pub(crate) use body::MediaNameBar;
 pub use body::{Body, Control, Subject};
 pub use doc_keys::Outcome;
 pub use look::Look;
+pub(crate) use plugin_page::PluginPage;
+pub(crate) use plugin_picture::StagedPicture;
 
 /// An open vector picture rasterized for one request size: its path, scale and pixels (#336).
 struct SvgPicture {
@@ -116,6 +121,9 @@ pub struct QuickLook {
     pub(crate) band: Pixels,
     pub(crate) device_scale: f64,
     pub(crate) subject: Option<Subject>,
+    plugin_page: Option<PluginPage>,
+    plugin_bar_min: f64,
+    plugin_turn_failure: Option<gpui::Task<()>>,
     chrome_generation: u64,
     pub(super) close_chip_generation: u64,
     info: info::Overlay,
@@ -135,6 +143,8 @@ pub struct QuickLook {
     raster_in_flight: bool,
     #[cfg(test)]
     manual_raster: bool,
+    #[cfg(test)]
+    plugin_decode: Option<plugin_picture::ManualDecode>,
     raster_cache: cache::Cache,
     prefetch_latest: Arc<AtomicU64>,
     /// The window the card last drew in; a retired tile is freed there even after the host unmounts.
@@ -187,6 +197,9 @@ impl QuickLook {
             scale: Default::default(),
             device_scale: 1.,
             subject: None,
+            plugin_page: None,
+            plugin_bar_min: 0.,
+            plugin_turn_failure: None,
             chrome_generation: 0,
             close_chip_generation: 0,
             info: Default::default(),
@@ -202,6 +215,8 @@ impl QuickLook {
             raster_in_flight: false,
             #[cfg(test)]
             manual_raster: false,
+            #[cfg(test)]
+            plugin_decode: None,
             raster_cache: cache::Cache::default(),
             prefetch_latest: Arc::new(AtomicU64::new(0)),
             window: None,
@@ -301,6 +316,9 @@ impl QuickLook {
 
     pub fn set_expanded(&mut self, expanded: bool, cx: &mut Context<Self>) {
         self.expanded = expanded;
+        if !expanded {
+            self.clear_plugin_turn_failure();
+        }
         self.clear_hidden_close_focus(cx);
         self.sync_expanded(cx);
         cx.notify();
@@ -310,65 +328,6 @@ impl QuickLook {
         if let Some(doc) = self.subject.as_ref().and_then(|s| s.body.doc()).cloned() {
             doc.sync_expanded(self.expanded, cx);
         }
-    }
-
-    /// Opens on a subject; revealed is false while the swap still holds the card back.
-    pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
-        self.backdrop.cancel_pill();
-        self.cancel_prefetch();
-        self.chrome_generation = self.chrome_generation.wrapping_add(1);
-        self.close_chip_generation = self.close_chip_generation.wrapping_add(1);
-        // A move from a shown card stays shown; the old card draws until the new subject reveals.
-        let moving = self.held.is_some()
-            || self.subject.is_some() && self.revealed && self.content_ready(cx);
-        // A view drawn twice in one frame is not held: the same mounted view simply redraws.
-        let same_view = self
-            .subject
-            .as_ref()
-            .and_then(|old| old.body.doc())
-            .zip(subject.body.doc())
-            .is_some_and(|(old, new)| old.id() == new.id());
-        self.kept_shown = moving && same_view;
-        let card_drawn = !revealed && self.waiting_drawn(cx);
-        if moving && !revealed && self.held.is_none() && !same_view {
-            self.hold_card(cx);
-        }
-        let now = self.observation_time(cx);
-        self.observations.borrow_mut().opened(now, revealed);
-        // A held subject is gone from here; its view closes when the hold lets go.
-        let next_uses_code = subject.body.doc().is_some_and(doc::Doc::uses_code);
-        let moved = self
-            .subject
-            .as_ref()
-            .and_then(|s| s.body.doc())
-            .filter(|old| subject.body.doc().is_none_or(|new| new.id() != old.id()));
-        if let Some(old) = moved.cloned() {
-            old.close_with(!next_uses_code, cx);
-        }
-        self.doc_watch = subject.body.doc().map(|doc| doc.observe(cx));
-        self.trace = crate::preview_trace::Trace::begin("look", &subject.name);
-        self.subject = Some(subject);
-        self.sync_expanded(cx);
-        // Let go only after the new subject is in place, so a held view it reuses stays open.
-        if !moving || revealed || same_view {
-            self.release_held(cx);
-        }
-        self.strip_hide_task = None;
-        self.strip_shown = false;
-        self.reveal_strip(cx);
-        self.arm_waiting(card_drawn, cx);
-        self.retire_svg(cx);
-        self.zoom = 1.;
-        self.pinch = None;
-        self.revealed = revealed;
-        self.focused = None;
-        self.hovered = None;
-        self.pressed = None;
-        self.chrome_armed = false;
-        self.scroll = Scroll::default();
-        self.diff_widths = viewport::DiffWidths::default();
-        self.reopen_raster(cx);
-        cx.notify();
     }
 
     /// The swap's first whole frame: the card draws.

@@ -155,6 +155,12 @@ pub(super) fn validate(
                         if !matches!(text(value, "output")?, "png" | "text") {
                             return Err(Invalid::new("block", "output"));
                         }
+                        if value
+                            .get("pages")
+                            .is_some_and(|pages| pages.as_bool().is_none())
+                        {
+                            return Err(Invalid::new("block", "pages"));
+                        }
                     }
                     "shelf" => {
                         let name = text(value, "omarchyPlugin")?;

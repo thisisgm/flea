@@ -2,17 +2,22 @@ use super::pluginpreview::{argv, preview_with, Limits, INPUT, OUTPUT};
 use super::plugins_tests::{ask, code, env};
 use super::testdir::TestDir;
 use flea::jsondoc::{self, Json};
+use flea::ui_logic_plugin_settings::store::enable_patch;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 const TEXT: &str = "#!/bin/sh\nread hello\necho '{\"op\":\"ready\"}'\nread req\nprintf '{\"op\":\"preview\",\"text\":\"first line\\\\nsecond\\\\u0007line\"}\\n'\n";
 
 pub(super) fn previewer(dir: &TestDir, id: &str, output: &str, script: &str) {
+    install_previewer(dir, id, output, "", script);
+}
+
+fn install_previewer(dir: &TestDir, id: &str, output: &str, pages: &str, script: &str) {
     let folder = format!("config/flea/plugins/{id}");
     dir.dir(&format!("{folder}/bin"));
     dir.file(&format!("{folder}/manifest.json"), &format!(
         r#"{{"schemaVersion":1,"id":"{id}","name":"Peek","version":"1.0.0","author":"me","description":"A previewer.",
-"kinds":["previewer"],"entryPoints":{{"run":"bin/run"}},"previewer":{{"mime":["text/*"],"output":"{output}"}},"access":["selection"]}}"#));
+"kinds":["previewer"],"entryPoints":{{"run":"bin/run"}},"previewer":{{"mime":["text/*"],"output":"{output}"{pages}}},"access":["selection"]}}"#));
     dir.script(&format!("{folder}/bin/run"), script);
 }
 
@@ -176,7 +181,7 @@ fn plugin_preview_cannot_read_home_or_write_outside_its_output() {
         dir.path().display()
     );
     previewer(&dir, "example.jail", "text", &script);
-    super::plugins::write(&env, &flea::ui_logic_plugin_settings::store::enable_patch("example.jail", true)).unwrap();
+    super::plugins::write(&env, &enable_patch("example.jail", true)).unwrap();
     let found = super::plugins::find(&env, "example.jail").unwrap();
     let file = dir.file("a.txt", "hello\n");
     let reply = preview_with(&env, &found, &request(&file), &limits(&dir)).unwrap();
@@ -230,7 +235,7 @@ fn plugin_preview_png_header_is_checked_and_the_picture_moves_out_of_the_jail() 
     // A complete 1x1 PNG with CRC-checked IHDR, IDAT and IEND.
     let script = "#!/bin/sh\nread hello\necho '{\"op\":\"ready\"}'\nread req\nprintf '\\211\\120\\116\\107\\015\\012\\032\\012\\000\\000\\000\\015\\111\\110\\104\\122\\000\\000\\000\\001\\000\\000\\000\\001\\010\\000\\000\\000\\000\\072\\176\\233\\125\\000\\000\\000\\012\\111\\104\\101\\124\\170\\332\\143\\140\\000\\000\\000\\002\\000\\001\\345\\047\\336\\374\\000\\000\\000\\000\\111\\105\\116\\104\\256\\102\\140\\202' > /out/preview.png\necho '{\"op\":\"preview\",\"png\":\"/out/preview.png\"}'\n";
     previewer(&dir, "example.pic", "png", script);
-    super::plugins::write(&env, &flea::ui_logic_plugin_settings::store::enable_patch("example.pic", true)).unwrap();
+    super::plugins::write(&env, &enable_patch("example.pic", true)).unwrap();
     let found = super::plugins::find(&env, "example.pic").unwrap();
     let file = dir.file("a.txt", "hello\n");
     let reply = preview_with(&env, &found, &request(&file), &limits(&dir)).unwrap();
@@ -248,3 +253,6 @@ fn plugin_preview_png_header_is_checked_and_the_picture_moves_out_of_the_jail() 
         .count();
     assert_eq!(work, 0, "the request's work folder was left behind");
 }
+
+#[path = "pluginpreview_pages_tests.rs"]
+mod pages;

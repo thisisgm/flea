@@ -174,7 +174,7 @@
   ],
   "source_index": {
     "path": "i18n/source-index.json",
-    "sha256": "7b99751d003a28a6b79ad851d434b49e214dcd8927e2f767045894649bc9ef21",
+    "sha256": "76f6c79d831e36d83d6562e83116172e61c9c50a2042ced9880d70715a3df1f0",
     "source": "COMPOSE-I50 stage index, refrozen from the whole joined source after each join; I50-01 merged at 020e19dac, I50-02 at 476301de2"
   },
   "rtl_policy": {
@@ -224,5 +224,5 @@
       "missing": "ci/visual/schema.json registers no i50 language scene, or scene settings cannot carry a language, surface or state; a registered language scene draws only the list at rest until each surface owner adds a drawn-state readback"
     }
   ],
-  "i18n_source_index_sha256": "7b99751d003a28a6b79ad851d434b49e214dcd8927e2f767045894649bc9ef21"
+  "i18n_source_index_sha256": "76f6c79d831e36d83d6562e83116172e61c9c50a2042ced9880d70715a3df1f0"
 }

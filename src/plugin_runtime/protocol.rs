@@ -18,6 +18,40 @@ pub const TRANSFER_TIMEOUT_SECONDS: u64 = 3600;
 pub const MAX_PROGRESS: usize = 8192;
 pub const MAX_PROGRESS_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_SELECTION: usize = 512;
+pub const MAX_PREVIEW_PAGES: u32 = 10_000;
+
+// Parse the number's original spelling so fractional or exponent forms cannot round to an integer.
+fn preview_number(value: &Json) -> Option<u32> {
+    let Json::Num(number) = value else {
+        return None;
+    };
+    number.parse().ok()
+}
+
+pub fn preview_page(manifest: &Manifest, request: &Json) -> Result<Option<u32>, String> {
+    if !manifest.preview_pages() {
+        return Ok(None);
+    }
+    match request.get("page") {
+        Some(page) => preview_number(page)
+            .filter(|page| *page < MAX_PREVIEW_PAGES)
+            .map(Some)
+            .ok_or_else(|| "invalid plugin preview page".into()),
+        None => Ok(Some(0)),
+    }
+}
+
+pub fn preview_total(reply: &Json) -> Result<Option<u32>, String> {
+    reply
+        .get("pages")
+        .map(|value| {
+            preview_number(value)
+                .filter(|pages| (1..=MAX_PREVIEW_PAGES).contains(pages))
+                .ok_or_else(|| "invalid plugin preview page count".into())
+        })
+        .transpose()
+}
+
 // The one start failure plugins.invalid.start's sentence describes, so the owner names the plugin for it.
 pub const HELLO_TIMEOUT: &str = "plugin did not answer hello in time";
 pub const CONTRACT: &str = include_str!("../../docs/plugin-protocol.json");

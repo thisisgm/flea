@@ -25,6 +25,8 @@ impl QuickLook {
         self.chrome_armed = false;
         self.motion
             .sample(false, cx.background_executor().now(), cx.reduce_motion());
+        self.plugin_page = None;
+        self.clear_plugin_turn_failure();
         self.finish_close(subject, cx);
         cx.emit(Event::Closed);
         cx.notify();

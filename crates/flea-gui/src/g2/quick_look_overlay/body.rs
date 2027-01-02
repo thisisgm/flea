@@ -211,6 +211,7 @@ impl Subject {
 impl super::QuickLook {
     pub(super) fn picture_has_bar(&self, body: &Body) -> bool {
         matches!(body, Body::Link { .. })
+            || (self.plugin_pager().is_some() && matches!(body, Body::Image { .. }))
             || (self.name_bar.is_shown() && matches!(body, Body::Image { .. } | Body::Raw { .. }))
     }
 
@@ -230,37 +231,34 @@ impl super::QuickLook {
         refusal: Option<super::raster::RasterRefusal>,
         cx: &gpui::App,
     ) -> std::borrow::Cow<'a, Body> {
-        use super::raster::RasterRefusal;
         use std::borrow::Cow;
         match (&subject.body, refusal) {
-            // With no sandbox nothing was decoded, and the card says so rather than calling the file unreadable.
-            (
-                Body::Image { .. } | Body::Link { .. } | Body::Raw { .. },
-                Some(RasterRefusal::NoSandbox),
-            ) => Cow::Owned(Body::CannotShow {
-                sentence: self.i18n.tr("actions.preview.no_sandbox"),
-                error: true,
-                controls: Vec::new(),
-            }),
-            (Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }, Some(refusal)) => {
-                let too_large = refusal == RasterRefusal::TooLarge;
-                match Body::cannot_show(
-                    &self.i18n,
-                    subject.state,
-                    too_large,
-                    !too_large,
-                    Vec::new(),
-                ) {
-                    Some(body) => Cow::Owned(body),
-                    None => Cow::Borrowed(&subject.body),
-                }
-            }
+            (Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }, Some(refusal)) => self
+                .raster_refusal_body(subject.state, refusal)
+                .map_or(Cow::Borrowed(&subject.body), Cow::Owned),
             // A refused code read draws the calm card in the view's place, as a refused picture does.
             _ => match self.calm_body(cx) {
                 Some(body) => Cow::Owned(body),
                 None => Cow::Borrowed(&subject.body),
             },
         }
+    }
+
+    pub(crate) fn raster_refusal_body(
+        &self,
+        state: State,
+        refusal: super::RasterRefusal,
+    ) -> Option<Body> {
+        use super::RasterRefusal;
+        if refusal == RasterRefusal::NoSandbox {
+            return Some(Body::CannotShow {
+                sentence: self.i18n.tr("actions.preview.no_sandbox"),
+                error: true,
+                controls: Vec::new(),
+            });
+        }
+        let too_large = refusal == RasterRefusal::TooLarge;
+        Body::cannot_show(&self.i18n, state, too_large, !too_large, Vec::new())
     }
 
     pub(super) fn clear_hidden_close_focus(&mut self, cx: &gpui::App) {

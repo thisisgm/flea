@@ -241,8 +241,10 @@ impl Shell {
         ) {
             return;
         }
+        host.previewer = Default::default();
         let catalog = self.locale.catalog.clone();
         host.view.update(cx, |view, cx| {
+            view.clear_plugin_paging();
             if let Some(subject) = view.subject.as_mut()
                 && let Some(body) =
                     Body::cannot_show(&catalog, State::Error, false, true, Vec::new())

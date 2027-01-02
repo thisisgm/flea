@@ -7,7 +7,7 @@ use super::{
 };
 use gpui::{
     canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, Hsla, MouseButton,
-    MouseDownEvent, SharedString,
+    MouseDownEvent, Pixels, SharedString,
 };
 
 mod accessibility;
@@ -84,6 +84,12 @@ fn name_label(name: &Name, look: &Look, observations: &super::observations::Shar
     crate::row::filename::caption(label, text)
 }
 
+pub(super) fn tail_text(tail: &str) -> SharedString {
+    crate::row::filename::display_path(&crate::row::shown_name(tail))
+        .into_owned()
+        .into()
+}
+
 pub(super) fn name_parts(
     name: &Name,
     look: &Look,
@@ -96,9 +102,7 @@ pub(super) fn name_parts(
                 .flex_none()
                 .whitespace_nowrap()
                 .text_color(ink)
-                .child(SharedString::from(
-                    crate::row::filename::display_path(&crate::row::shown_name(tail)).into_owned(),
-                ))
+                .child(tail_text(tail))
                 .into_any_element(),
         );
     }
@@ -226,6 +230,10 @@ fn slot(
     focus_slot((glyph, None), hit, focused, look, state, cx)
 }
 
+pub(super) fn slot_width(scale: crate::g2::type_scale::TypeScale) -> Pixels {
+    scale.px(look::SLOT_W).max(px(crate::controls::HIT_MIN))
+}
+
 /// The caller supplies focus for a strip whose view keeps its own focus.
 pub(super) fn focus_slot(
     (glyph, document): (Glyph, Option<(&str, &Chrome)>),
@@ -253,10 +261,7 @@ pub(super) fn focus_slot(
         .id(SharedString::from(id.clone()))
         .debug_selector(move || selector.clone())
         .relative()
-        .w(state
-            .scale
-            .px(look::SLOT_W)
-            .max(px(crate::controls::HIT_MIN)))
+        .w(slot_width(state.scale))
         .h(px(super::look::bar_height(state.scale) - 1.))
         .flex_none()
         .flex()

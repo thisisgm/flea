@@ -148,29 +148,6 @@ impl QuickLook {
         self.svg.as_ref().map(SvgPicture::state).unwrap_or_default()
     }
 
-    fn refine_picture(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
-        if self.raster_in_flight || self.raster.is_some() {
-            return;
-        }
-        let Some(picture) = self.svg.as_mut().filter(|picture| picture.image.is_some()) else {
-            return;
-        };
-        if picture.quality.ready {
-            return;
-        }
-        let size = picture.size;
-        let version = (self.raster_latest.load(Ordering::SeqCst), 0);
-        let path = picture.path.clone();
-        if let Some(Ok(image)) = picture.quality.poll(path, size, version, window, cx) {
-            let key = picture
-                .quality
-                .identity
-                .map(|id| cache::Key::new(&picture.path, size, id));
-            picture.quality.ready = false;
-            self.land_refinement(image, key, cx);
-        }
-    }
-
     fn start_raster(&mut self, cx: &mut Context<Self>) {
         let Some(svg) = self.svg.as_ref() else {
             return;
@@ -226,10 +203,15 @@ impl QuickLook {
     ) {
         let epoch = job.epoch;
         let prior = self.svg.as_ref().and_then(SvgPicture::profile_source);
+        let pinned = self
+            .plugin_page
+            .as_ref()
+            .and_then(|page| page.picture.clone());
         let work = cx.background_executor().spawn(async move {
             let identity = key.or_else(|| cache::Key::read(&job.path, job.size));
             let (landed, final_quality) = raster::decode_for_card(&job, interim);
             let identity = identity.filter(cache::Key::still_matches);
+            drop(pinned);
             let profile = match &landed {
                 raster::RasterOutcome::Raster(image) => Some(
                     prior

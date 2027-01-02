@@ -8,6 +8,7 @@ pub enum Event {
     OpenWith,
     CopyPatch,
     PictureReady,
+    PluginPage(i32),
     Follow(i32),
 }
 
@@ -45,6 +46,9 @@ impl QuickLook {
                 }
             }
             Hit::Strip(index) => {
+                if self.plugin_control(index, cx) {
+                    return;
+                }
                 if let Some(doc) = self.subject.as_ref().and_then(|s| s.body.doc()).cloned() {
                     let outcome = doc.press(index, cx);
                     self.follow_outcome(outcome, cx);
@@ -126,6 +130,7 @@ impl QuickLook {
             return Command::Nothing;
         }
         if matches!(action, "lookPrevious" | "lookNext")
+            && self.plugin_pager().is_none()
             && self.subject.as_ref().is_some_and(|subject| {
                 !subject.body.is_compare()
                     && !subject.body.doc().is_some_and(|doc| {
@@ -143,6 +148,11 @@ impl QuickLook {
             "lookNext" => "seekForward",
             _ => action,
         };
+        if self.is_revealed()
+            && let Some(command) = self.plugin_page_action(action, cx)
+        {
+            return command;
+        }
         // A refused read draws the calm card, which takes the keys of a card with no document.
         let calm = self.calm_body(cx);
         if calm.is_none()
@@ -174,6 +184,9 @@ impl QuickLook {
             close_focused: self.focused == Some(Hit::Close),
         };
         let open_with = body.is_some_and(|b| b.offers_open_with());
+        if open_with && has_bar && matches!(action, "focusNext" | "focusPrevious" | "open") {
+            return self.strip_action(&[(Hit::OpenWith, true), (Hit::Close, true)], action, cx);
+        }
         let command = keys::act(action, surface);
         if let (Command::ScrollDocument(rows), Some(doc)) = (command, doc) {
             doc.scroll(rows.into(), cx);

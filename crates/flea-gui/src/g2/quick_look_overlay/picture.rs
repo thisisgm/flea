@@ -22,7 +22,7 @@ impl QuickLook {
             ((w - inset).max(1.), (h - inset).max(1.)),
             self.device_scale,
             f64::from(super::look::bar_height(self.scale)),
-            self.name_bar.is_shown(),
+            self.name_bar.is_shown() || self.plugin_pager().is_some(),
         )
     }
 
@@ -187,15 +187,12 @@ impl QuickLook {
                 tail,
             };
             let mark = subject.mark_with_languages(self.languages);
-            parts.push(bar::bar(
-                mark,
-                name,
-                None,
-                !self.name_bar.is_shown(),
-                look,
-                self,
-                cx,
-            ));
+            let bar = if let Some(chrome) = self.plugin_chrome() {
+                super::chrome::bar(mark, subject, &chrome, true, look, self, cx)
+            } else {
+                bar::bar(mark, name, None, !self.name_bar.is_shown(), look, self, cx)
+            };
+            parts.push(bar);
             f64::from(super::look::bar_height(self.scale))
         } else {
             0.
