@@ -117,23 +117,42 @@ fn wipe_slice(bytes: &mut [u8]) {
 }
 
 // A newline-terminated secret buffer whose bytes are zeroed before deallocation.
-struct SecretLine(Vec<u8>);
+struct SecretLine {
+    bytes: Vec<u8>,
+    #[cfg(test)]
+    wipe_sink: Option<std::sync::Arc<std::sync::Mutex<Vec<u8>>>>,
+}
 
 impl SecretLine {
     fn from_secret(secret: &str) -> Self {
         let mut bytes = Vec::with_capacity(secret.len() + 1);
         bytes.extend_from_slice(secret.as_bytes());
         bytes.push(b'\n');
-        Self(bytes)
+        Self {
+            bytes,
+            #[cfg(test)]
+            wipe_sink: None,
+        }
     }
 
     fn as_bytes(&self) -> &[u8] {
-        &self.0
+        &self.bytes
+    }
+
+    #[cfg(test)]
+    fn observe_wipe(&mut self, sink: std::sync::Arc<std::sync::Mutex<Vec<u8>>>) {
+        self.wipe_sink = Some(sink);
     }
 
     fn wipe(&mut self) {
-        wipe_slice(&mut self.0);
-        self.0.clear();
+        wipe_slice(&mut self.bytes);
+        #[cfg(test)]
+        if let Some(sink) = self.wipe_sink.as_ref() {
+            sink.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend_from_slice(&self.bytes);
+        }
+        self.bytes.clear();
     }
 }
 
