@@ -322,6 +322,38 @@ def has_default_mark(raw):
         return False
     return text.partition("\n")[0] in (DEFAULT_MARK, LEGACY_ICON_MARK)
 
+def clean_no_parent_dir(path_str):
+    raw = os.fspath(path_str)
+    if not raw:
+        return None
+    is_abs = raw.startswith("/")
+    parts = []
+    for part in raw.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            return None
+        parts.append(part)
+    if is_abs:
+        return "/" + "/".join(parts)
+    return "/".join(parts)
+
+def link_matches_omarchy_icon(target, raw_link):
+    expected = clean_no_parent_dir(
+        os.path.join(Path.home(), ".local/state/omarchy/current/icons", target.name)
+    )
+    clean_link = clean_no_parent_dir(raw_link)
+    if expected is None or clean_link is None:
+        return False
+    if clean_link.startswith("/"):
+        resolved = clean_link
+    else:
+        parent_clean = clean_no_parent_dir(target.parent)
+        if parent_clean is None:
+            return False
+        resolved = parent_clean if not clean_link else (parent_clean.rstrip("/") + "/" + clean_link)
+    return resolved == expected
+
 def is_omarchy_icon_symlink(target, name):
     return omarchy_icon_symlink_identity(target, name) is not None
 
@@ -338,13 +370,7 @@ def omarchy_icon_symlink_identity(target, name):
         raw_link = os.readlink(target)
     except OSError:
         return None
-    resolved = os.path.normpath(
-        raw_link if os.path.isabs(raw_link) else os.path.join(target.parent, raw_link)
-    )
-    omarchy_icon = os.path.normpath(
-        os.path.join(Path.home(), ".local/state/omarchy/current/icons", target.name)
-    )
-    if resolved != omarchy_icon:
+    if not link_matches_omarchy_icon(target, raw_link):
         return None
     return (file_identity(st), raw_link)
 
@@ -360,13 +386,10 @@ def unlink_omarchy_icon_symlink(target, name, expected_ident):
         if not stat.S_ISLNK(st.st_mode):
             return False
         raw_link = os.readlink(target.name, dir_fd=dir_fd)
-        resolved = os.path.normpath(
-            raw_link if os.path.isabs(raw_link) else os.path.join(target.parent, raw_link)
-        )
-        omarchy_icon = os.path.normpath(
-            os.path.join(Path.home(), ".local/state/omarchy/current/icons", target.name)
-        )
-        if resolved != omarchy_icon or (file_identity(st), raw_link) != expected_ident:
+        if (
+            not link_matches_omarchy_icon(target, raw_link)
+            or (file_identity(st), raw_link) != expected_ident
+        ):
             return False
         os.unlink(target.name, dir_fd=dir_fd)
         return True
@@ -426,7 +449,8 @@ def read_regular_follow(path, limit):
 
 def desktop_entry_icon(text):
     section = ""
-    for line in text.splitlines():
+    for raw_line in split_lines_lf(text):
+        line, _ = split_line_ending(raw_line)
         trimmed = line.strip(" \t")
         header = section_header(trimmed)
         if header is not None:
@@ -441,13 +465,36 @@ def desktop_entry_icon(text):
                 return icon if valid_icon(icon) else None
     return None
 
+def effective_user_data_home():
+    xdg_data_home = os.environ.get("XDG_DATA_HOME") or ""
+    if xdg_data_home:
+        return Path(xdg_data_home) if os.path.isabs(xdg_data_home) else None
+    home = os.environ.get("HOME") or ""
+    return (Path(home) / ".local/share") if os.path.isabs(home) else None
+
+def same_user_data_root(root):
+    user_data = effective_user_data_home()
+    if user_data is None:
+        return False
+    try:
+        st_root = os.stat(root)
+        st_user = os.stat(user_data)
+    except OSError:
+        return False
+    return (
+        stat.S_ISDIR(st_root.st_mode)
+        and stat.S_ISDIR(st_user.st_mode)
+        and os.path.samestat(st_root, st_user)
+    )
+
 def resolve_replaced_icon(app_id):
     if not app_id:
         return None
-    xdg_data_home = os.environ.get("XDG_DATA_HOME") or ""
-    data_home = Path(xdg_data_home) if os.path.isabs(xdg_data_home) else (Path.home() / ".local/share")
+    data_home = effective_user_data_home()
+    if data_home is None:
+        return None
     xdg_data_dirs = [d for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
-    roots = [data_home, *(Path(d) for d in xdg_data_dirs)]
+    roots = [data_home] + [Path(d) for d in xdg_data_dirs]
     for root in roots:
         candidate = root / "applications" / f"{app_id}.desktop"
         try:
@@ -685,6 +732,16 @@ def build_desktop_bases(packaged_path, launcher_q, current_bin_q):
             bases.add(rewritten)
     return bases
 
+def bundled_packaged_desktop(packaged_path):
+    raw = read_regular_follow(packaged_path, DESKTOP_BASE_MAX)
+    if raw is None or has_default_mark(raw):
+        return set()
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return set()
+    return {raw}
+
 def system_packaged_desktops():
     bases = set()
     xdg_data_dirs = [d for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
@@ -699,7 +756,7 @@ parent_installed_desktop = (
     read_regular_bounded(parent / DESKTOP_REL, DESKTOP_BASE_MAX) if mode == "remove" else None
 )
 install_desktop_bases = (
-    build_desktop_bases(Path(source) / "com.thisisgm.flea.desktop", launcher, quoted(f"{current}/bin/flea"))
+    bundled_packaged_desktop(Path(source) / "com.thisisgm.flea.desktop")
     | system_packaged_desktops()
     if mode == "install"
     else set()
@@ -748,7 +805,15 @@ for name, data in wanted.items():
             continue
         if name == DESKTOP_REL:
             stripped_a = strip_route_a_override(raw)
-            if stripped_a is not None and stripped_a[0] in install_desktop_bases:
+            verified_a = (
+                stripped_a is not None
+                and same_user_data_root(parent)
+                and (
+                    stripped_a[0] in install_desktop_bases
+                    or (prev_desktop_digest is not None and digest(stripped_a[0]) == prev_desktop_digest)
+                )
+            )
+            if verified_a:
                 print(
                     f"flea installer: left {target} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
                     file=sys.stderr,
@@ -773,7 +838,12 @@ for name, data in wanted.items():
     save()
 # A flea --default FileManager1 or desktop icon override that points into this install would dangle after uninstall.
 if mode == "remove":
-    user_data = Path(os.path.realpath(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share")))
+    effective_data = effective_user_data_home()
+    remove_roots = [parent]
+    if effective_data is not None and not same_user_data_root(parent):
+        user_data = Path(os.path.realpath(effective_data))
+        if user_data != parent:
+            remove_roots.append(user_data)
     launcher_path = Path(bin_dir) / "flea"
     launcher_ours = False
     if launcher_path.is_symlink():
@@ -805,7 +875,7 @@ if mode == "remove":
                 return rest.split(None, 1)[0] if rest else ""
         return ""
 
-    for root in dict.fromkeys((parent, user_data)):
+    for root in remove_roots:
         service = root / "dbus-1/services" / "org.freedesktop.FileManager1.service"
         service_snap = read_regular_snapshot(service, SERVICE_MAX)
         if service_snap is not None:

@@ -217,20 +217,16 @@ pub(super) fn read_manifest_icon_digests(data_home: &Path) -> ManifestState {
     ManifestState::Present(map)
 }
 
-fn normalize_path(path: &Path) -> PathBuf {
+fn clean_no_parent_dir(path: &Path) -> Option<PathBuf> {
     let mut out = PathBuf::new();
     for comp in path.components() {
         match comp {
             Component::CurDir => {}
-            Component::ParentDir => {
-                if !out.pop() {
-                    out.push(comp);
-                }
-            }
+            Component::ParentDir => return None,
             other => out.push(other),
         }
     }
-    out
+    Some(out)
 }
 
 pub(super) fn is_omarchy_icon_symlink(target: &Path, expected_target: &Path) -> bool {
@@ -243,14 +239,21 @@ pub(super) fn is_omarchy_icon_symlink(target: &Path, expected_target: &Path) -> 
     let Ok(raw_link) = fs::read_link(target) else {
         return false;
     };
-    let resolved = if raw_link.is_absolute() {
-        normalize_path(&raw_link)
-    } else if let Some(parent) = target.parent() {
-        normalize_path(&parent.join(raw_link))
-    } else {
+    let Some(expected) = clean_no_parent_dir(expected_target) else {
         return false;
     };
-    resolved == normalize_path(expected_target)
+    let Some(clean_link) = clean_no_parent_dir(&raw_link) else {
+        return false;
+    };
+    let resolved = if clean_link.is_absolute() {
+        clean_link
+    } else {
+        let Some(parent) = target.parent().and_then(clean_no_parent_dir) else {
+            return false;
+        };
+        parent.join(clean_link)
+    };
+    resolved == expected
 }
 
 pub(super) fn unlink_omarchy_icon_symlink(

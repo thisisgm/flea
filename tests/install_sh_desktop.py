@@ -27,12 +27,13 @@ SHIPPED = {
 }
 
 
-def packaged(version, omit=()):
+def packaged(version, omit=(), overrides=None):
+    overrides = overrides or {}
     members = []
     for name in SHIPPED:
         if name == "com.thisisgm.flea.desktop" or name in omit:
             continue
-        payload = (PACKAGING / name).read_bytes()
+        payload = overrides.get(name, (PACKAGING / name).read_bytes())
         member = tarfile.TarInfo(f"flea-{version}-linux-{ARCH}/packaging/{name}")
         member.size = len(payload)
         member.mode = 0o644
@@ -41,9 +42,27 @@ def packaged(version, omit=()):
 
 
 class DesktopFilesTest(InstallerTestCase):
-    def release(self, version=STABLE, omit=()):
+    def setUp(self):
+        super().setUp()
+        sys_data = self.temp / "default-sys-data"
+        apps = sys_data / "applications"
+        apps.mkdir(parents=True, exist_ok=True)
+        (apps / "folio.desktop").write_text(
+            "[Desktop Entry]\nName=Folio\nIcon=folio\n", encoding="utf-8"
+        )
+        (apps / "org.gnome.Nautilus.desktop").write_text(
+            "[Desktop Entry]\nName=Files\nIcon=org.gnome.Nautilus\n", encoding="utf-8"
+        )
+        self.env["XDG_DATA_DIRS"] = str(sys_data)
+
+    def release(self, version=STABLE, omit=(), overrides=None):
         desktop = (PACKAGING / "com.thisisgm.flea.desktop").read_bytes()
-        self.server.release(version, latest=True, extras=packaged(version, omit), desktop=desktop)
+        self.server.release(
+            version,
+            latest=True,
+            extras=packaged(version, omit, overrides=overrides),
+            desktop=desktop,
+        )
 
     def placed(self, share):
         return {name: share / folder / name for name, folder in SHIPPED.items()}
@@ -295,6 +314,381 @@ class DesktopFilesTest(InstallerTestCase):
         for_res = self.install("--stable")
         self.assertIn(f"left {desktop} in place, Flea did not write it", for_res.stderr)
         self.assertEqual(desktop.read_text(encoding="utf-8"), foreign)
+
+    def test_unmanifested_rewritten_exec_route_a_does_not_advertise_default_off(self):
+        mark = "# Written by `flea --default`; `flea --default off` removes it."
+        self.release(STABLE)
+        self.seed_dock_record("folio")
+        share = Path(self.env["XDG_DATA_HOME"])
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        desktop.parent.mkdir(parents=True, exist_ok=True)
+        packaged_text = (PACKAGING / "com.thisisgm.flea.desktop").read_text(encoding="utf-8")
+        rewritten_base = packaged_text.replace("Exec=flea ", f"Exec={self.bin}/flea ", 1)
+        rewritten_route_a = f"{mark}\n" + rewritten_base.replace(
+            "\nIcon=com.thisisgm.flea\n", "\nIcon=folio\n", 1
+        )
+        desktop.write_text(rewritten_route_a, encoding="utf-8")
+
+        # Without a matching system desktop file or desktop-files.json digest, Rust cannot remove it.
+        res = self.install("--stable")
+        self.assertIn(f"left {desktop} in place, Flea did not write it", res.stderr)
+        self.assertNotIn("run `flea --default off`", res.stderr)
+        self.assertEqual(desktop.read_text(encoding="utf-8"), rewritten_route_a)
+
+        # When desktop-files.json DOES record the rewritten base digest, Rust can remove it so hint applies.
+        manifest_path = self.data / "desktop-files.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["applications/com.thisisgm.flea.desktop"] = hashlib.sha256(
+            rewritten_base.encode("utf-8")
+        ).hexdigest()
+        manifest_path.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
+        res_manifested = self.install("--stable")
+        self.assertIn(
+            f"left {desktop} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
+            res_manifested.stderr,
+        )
+
+    def test_route_a_undo_hint_gates_on_same_user_data_root(self):
+        mark = "# Written by `flea --default`; `flea --default off` removes it."
+        self.release(STABLE)
+        self.seed_dock_record("folio")
+        packaged_text = (PACKAGING / "com.thisisgm.flea.desktop").read_text(encoding="utf-8")
+
+        # 1a. Distinct roots with a manifest-backed Route A override (XDG_DATA_HOME=D != P/share).
+        prefix = self.temp / "prefix-manifest"
+        p_share = prefix / "share"
+        other_bin = self.temp / "other-bin"
+        self.install("--stable", XDG_DATA_HOME=str(p_share), FLEA_BIN_DIR=str(other_bin))
+        desktop = p_share / "applications/com.thisisgm.flea.desktop"
+        manifest_path = p_share / "flea/desktop-files.json"
+        orig_desktop = desktop.read_text(encoding="utf-8")
+        self.assertIn(f"Exec={other_bin}/flea --gui %u\n", orig_desktop)
+        orig_digest = json.loads(manifest_path.read_text(encoding="utf-8"))[
+            "applications/com.thisisgm.flea.desktop"
+        ]
+        self.assertEqual(orig_digest, hashlib.sha256(orig_desktop.encode("utf-8")).hexdigest())
+
+        route_a = f"{mark}\n" + orig_desktop.replace(
+            "\nIcon=com.thisisgm.flea\n", "\nIcon=folio\n", 1
+        )
+        desktop.write_text(route_a, encoding="utf-8")
+
+        distinct_dir = self.temp / "distinct-xdg-data"
+        distinct_dir.mkdir()
+        res_distinct = self.install(
+            "--stable", "--prefix", str(prefix), XDG_DATA_HOME=str(distinct_dir)
+        )
+        self.assertIn(f"left {desktop} in place, Flea did not write it", res_distinct.stderr)
+        self.assertNotIn("run `flea --default off`", res_distinct.stderr)
+        self.assertEqual(desktop.read_text(encoding="utf-8"), route_a)
+        self.assertEqual(
+            json.loads(manifest_path.read_text(encoding="utf-8"))[
+                "applications/com.thisisgm.flea.desktop"
+            ],
+            orig_digest,
+        )
+
+        # Missing distinct XDG_DATA_HOME also suppresses the undo hint.
+        missing_dir = self.temp / "missing-xdg-data"
+        res_missing = self.install(
+            "--stable", "--prefix", str(prefix), XDG_DATA_HOME=str(missing_dir)
+        )
+        self.assertIn(f"left {desktop} in place, Flea did not write it", res_missing.stderr)
+        self.assertNotIn("run `flea --default off`", res_missing.stderr)
+        self.assertEqual(desktop.read_text(encoding="utf-8"), route_a)
+
+        # 1b. Distinct roots with a bundled-base-only Route A override (no prior manifest).
+        prefix_bundled = self.temp / "prefix-bundled"
+        bundled_share = prefix_bundled / "share"
+        bundled_desktop = bundled_share / "applications/com.thisisgm.flea.desktop"
+        bundled_desktop.parent.mkdir(parents=True, exist_ok=True)
+        bundled_route_a = f"{mark}\n" + packaged_text.replace(
+            "\nIcon=com.thisisgm.flea\n", "\nIcon=folio\n", 1
+        )
+        bundled_desktop.write_text(bundled_route_a, encoding="utf-8")
+
+        res_bundled_distinct = self.install(
+            "--stable", "--prefix", str(prefix_bundled), XDG_DATA_HOME=str(distinct_dir)
+        )
+        self.assertIn(
+            f"left {bundled_desktop} in place, Flea did not write it",
+            res_bundled_distinct.stderr,
+        )
+        self.assertNotIn("run `flea --default off`", res_bundled_distinct.stderr)
+        self.assertEqual(bundled_desktop.read_text(encoding="utf-8"), bundled_route_a)
+
+        # 1c. Distinct roots with a system-packaged base Route A override (no prior manifest).
+        sys_pkg = self.temp / "sys-pkg-base"
+        sys_apps = sys_pkg / "applications"
+        sys_apps.mkdir(parents=True, exist_ok=True)
+        (sys_apps / "folio.desktop").write_text(
+            "[Desktop Entry]\nName=Folio\nIcon=folio\n", encoding="utf-8"
+        )
+        sys_base_text = packaged_text.replace("Exec=flea ", "Exec=/usr/bin/flea ", 1)
+        (sys_apps / "com.thisisgm.flea.desktop").write_text(sys_base_text, encoding="utf-8")
+        prefix_sys = self.temp / "prefix-sys"
+        sys_desktop = prefix_sys / "share/applications/com.thisisgm.flea.desktop"
+        sys_desktop.parent.mkdir(parents=True, exist_ok=True)
+        sys_route_a = f"{mark}\n" + sys_base_text.replace(
+            "\nIcon=com.thisisgm.flea\n", "\nIcon=folio\n", 1
+        )
+        sys_desktop.write_text(sys_route_a, encoding="utf-8")
+
+        res_sys_distinct = self.install(
+            "--stable",
+            "--prefix",
+            str(prefix_sys),
+            XDG_DATA_HOME=str(distinct_dir),
+            XDG_DATA_DIRS=str(sys_pkg),
+        )
+        self.assertIn(
+            f"left {sys_desktop} in place, Flea did not write it", res_sys_distinct.stderr
+        )
+        self.assertNotIn("run `flea --default off`", res_sys_distinct.stderr)
+        self.assertEqual(sys_desktop.read_text(encoding="utf-8"), sys_route_a)
+
+        # 1d. Uncertain roots (relative XDG_DATA_HOME or empty HOME + empty XDG_DATA_HOME) omit the hint.
+        state_dir = self.temp / "explicit-state"
+        state_rec = state_dir / "flea/default-dock.txt"
+        state_rec.parent.mkdir(parents=True, exist_ok=True)
+        state_rec.write_text(f"{mark}\nfolio\n", encoding="utf-8")
+        for label, extra_env in (
+            ("relative-xdg-data-home", {"XDG_DATA_HOME": "relative/data"}),
+            ("missing-home", {"XDG_DATA_HOME": "", "HOME": "", "XDG_STATE_HOME": str(state_dir)}),
+        ):
+            res_uncertain = self.install("--stable", "--prefix", str(prefix), **extra_env)
+            self.assertIn(
+                f"left {desktop} in place, Flea did not write it", res_uncertain.stderr, label
+            )
+            self.assertNotIn("run `flea --default off`", res_uncertain.stderr, label)
+            self.assertEqual(desktop.read_text(encoding="utf-8"), route_a, label)
+
+        # 2. Shared root (XDG_DATA_HOME=P/share) emits the undo hint for all three base sources.
+        for label, pref, target_desktop, expected_text, extra_env in (
+            ("manifest", prefix, desktop, route_a, {"XDG_DATA_HOME": str(p_share)}),
+            (
+                "bundled",
+                prefix_bundled,
+                bundled_desktop,
+                bundled_route_a,
+                {"XDG_DATA_HOME": str(bundled_share)},
+            ),
+            (
+                "system",
+                prefix_sys,
+                sys_desktop,
+                sys_route_a,
+                {"XDG_DATA_HOME": str(prefix_sys / "share"), "XDG_DATA_DIRS": str(sys_pkg)},
+            ),
+        ):
+            res_shared = self.install("--stable", "--prefix", str(pref), **extra_env)
+            self.assertIn(
+                f"left {target_desktop} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
+                res_shared.stderr,
+                label,
+            )
+            self.assertNotIn("Flea did not write it", res_shared.stderr, label)
+            self.assertEqual(target_desktop.read_text(encoding="utf-8"), expected_text, label)
+
+        # 3a. Symlink-equivalent root: XDG_DATA_HOME symlinked to P/share.
+        xdg_link = self.temp / "xdg-data-symlink"
+        xdg_link.symlink_to(p_share)
+        res_xdg_sym = self.install(
+            "--stable", "--prefix", str(prefix), XDG_DATA_HOME=str(xdg_link)
+        )
+        self.assertIn(
+            f"left {desktop} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
+            res_xdg_sym.stderr,
+        )
+        self.assertNotIn("Flea did not write it", res_xdg_sym.stderr)
+        self.assertEqual(desktop.read_text(encoding="utf-8"), route_a)
+
+        # 3b. Symlink-equivalent root: P/share symlinked to XDG_DATA_HOME.
+        real_xdg = self.temp / "real-xdg-share"
+        real_desktop = real_xdg / "applications/com.thisisgm.flea.desktop"
+        real_desktop.parent.mkdir(parents=True, exist_ok=True)
+        real_desktop.write_text(bundled_route_a, encoding="utf-8")
+        prefix_sym = self.temp / "prefix-share-symlink"
+        prefix_sym.mkdir()
+        (prefix_sym / "share").symlink_to(real_xdg)
+        res_prefix_sym = self.install(
+            "--stable", "--prefix", str(prefix_sym), XDG_DATA_HOME=str(real_xdg)
+        )
+        self.assertIn(
+            f"left {real_desktop} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
+            res_prefix_sym.stderr,
+        )
+        self.assertNotIn("Flea did not write it", res_prefix_sym.stderr)
+        self.assertEqual(real_desktop.read_text(encoding="utf-8"), bundled_route_a)
+
+        # 3c. Empty XDG_DATA_HOME falls back to HOME/.local/share (symlinked to P/share).
+        home_local_share = Path(self.env["HOME"]) / ".local/share"
+        home_local_share.parent.mkdir(parents=True, exist_ok=True)
+        home_local_share.symlink_to(p_share)
+        res_home_fallback = self.install(
+            "--stable", "--prefix", str(prefix), XDG_DATA_HOME=""
+        )
+        self.assertIn(
+            f"left {desktop} in place, written by `flea --default`; run `flea --default off` and rerun the installer",
+            res_home_fallback.stderr,
+        )
+        self.assertNotIn("Flea did not write it", res_home_fallback.stderr)
+        self.assertEqual(desktop.read_text(encoding="utf-8"), route_a)
+
+    def _run_install_in_dir(self, cwd, *args, **env):
+        result = subprocess.run(
+            [str(PACKAGING / "install.sh"), *args],
+            cwd=cwd,
+            env=self.env | env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        self.assertNotIn("DeprecationWarning", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list(self.temp.rglob(".flea-install.*")), [])
+        self.assertEqual(list(Path(self.env["TMPDIR"]).iterdir()), [])
+        return result
+
+    def _seed_relative_xdg_desktop(self, route, *, local_folio_override=True):
+        default_mark = "# Written by `flea --default`; `flea --default off` removes it."
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        home = Path(self.env["HOME"])
+        home.mkdir(parents=True, exist_ok=True)
+        prefix = home / ".local"
+        data_home = prefix / "share"
+        self.release(STABLE)
+        self.seed_dock_record("folio")
+        self._run_install_in_dir(
+            home, "--stable", "--prefix", str(prefix), XDG_DATA_HOME=str(data_home)
+        )
+        if local_folio_override:
+            local_folio = data_home / "applications/folio.desktop"
+            local_folio.write_text(
+                "[Desktop Entry]\nName=Folio\nIcon=local-folio\n", encoding="utf-8"
+            )
+        desktop = data_home / "applications/com.thisisgm.flea.desktop"
+        original = desktop.read_text(encoding="utf-8")
+        self.assertIn("\nIcon=com.thisisgm.flea\n", original)
+        if route == "route_b":
+            edited = original.replace(
+                "\nIcon=com.thisisgm.flea\n", f"\n{icon_mark}\nIcon=folio\n", 1
+            )
+        elif route == "route_a":
+            edited = f"{default_mark}\n" + original.replace(
+                "\nIcon=com.thisisgm.flea\n", "\nIcon=folio\n", 1
+            )
+        else:
+            raise ValueError(route)
+        edited_bytes = edited.encode("utf-8")
+        desktop.write_bytes(edited_bytes)
+        return home, prefix, data_home, desktop, edited_bytes
+
+    def test_relative_xdg_data_home_preserves_route_b_edit_on_upgrade(self):
+        home, prefix, _data_home, desktop, edited = self._seed_relative_xdg_desktop(
+            "route_b", local_folio_override=True
+        )
+        res = self._run_install_in_dir(
+            home, "--stable", "--prefix", str(prefix), XDG_DATA_HOME=".local/share"
+        )
+        self.assertIn(f"left {desktop} in place, Flea did not write it", res.stderr)
+        self.assertTrue(desktop.is_file())
+        self.assertEqual(desktop.read_bytes(), edited)
+
+    def test_relative_xdg_data_home_preserves_route_b_edit_on_uninstall(self):
+        home, prefix, _data_home, desktop, edited = self._seed_relative_xdg_desktop(
+            "route_b", local_folio_override=True
+        )
+        res = self._run_install_in_dir(
+            home, "--uninstall", "--prefix", str(prefix), XDG_DATA_HOME=".local/share"
+        )
+        self.assertIn(f"left {desktop} in place, Flea did not write it", res.stderr)
+        self.assertTrue(desktop.is_file())
+        self.assertEqual(desktop.read_bytes(), edited)
+
+    def test_relative_xdg_data_home_preserves_route_a_edit_on_uninstall(self):
+        home, prefix, _data_home, desktop, edited = self._seed_relative_xdg_desktop(
+            "route_a", local_folio_override=True
+        )
+        res = self._run_install_in_dir(
+            home, "--uninstall", "--prefix", str(prefix), XDG_DATA_HOME=".local/share"
+        )
+        self.assertIn(f"left {desktop} in place, Flea did not write it", res.stderr)
+        self.assertTrue(desktop.is_file())
+        self.assertEqual(desktop.read_bytes(), edited)
+
+    def test_absolute_xdg_data_home_without_local_override_migrates_and_cleans_up(self):
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        home, prefix, data_home, desktop, _edited = self._seed_relative_xdg_desktop(
+            "route_b", local_folio_override=False
+        )
+        res_up = self._run_install_in_dir(
+            home, "--stable", "--prefix", str(prefix), XDG_DATA_HOME=str(data_home)
+        )
+        self.assertNotIn("left ", res_up.stderr)
+        migrated = desktop.read_text(encoding="utf-8")
+        self.assertNotIn(icon_mark, migrated)
+        self.assertIn("\nIcon=com.thisisgm.flea\n", migrated)
+
+        desktop.write_text(
+            migrated.replace("\nIcon=com.thisisgm.flea\n", f"\n{icon_mark}\nIcon=folio\n", 1),
+            encoding="utf-8",
+        )
+        res_un_b = self._run_install_in_dir(
+            home, "--uninstall", "--prefix", str(prefix), XDG_DATA_HOME=str(data_home)
+        )
+        self.assertNotIn("left ", res_un_b.stderr)
+        self.assertFalse(os.path.lexists(desktop))
+
+        home, prefix, data_home, desktop, _edited = self._seed_relative_xdg_desktop(
+            "route_a", local_folio_override=False
+        )
+        res_un_a = self._run_install_in_dir(
+            home, "--uninstall", "--prefix", str(prefix), XDG_DATA_HOME=str(data_home)
+        )
+        self.assertEqual(res_un_a.returncode, 0)
+        self.assertFalse(os.path.lexists(desktop))
+
+    def test_manager_icon_with_nel_or_ls_matches_rust_lf_splitting(self):
+        icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
+        share = Path(self.env["XDG_DATA_HOME"])
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        for label, sep in [("nel", "\u0085"), ("line-sep", "\u2028")]:
+            sys_data = self.temp / f"sys-{label}"
+            (sys_data / "applications").mkdir(parents=True, exist_ok=True)
+            (sys_data / "applications/folio.desktop").write_text(
+                f"[Desktop Entry]\nName=Folio\nIcon=custom-folder{sep}trailing\n",
+                encoding="utf-8",
+            )
+            self.release(STABLE)
+            self.seed_dock_record("folio")
+            self.install("--stable", XDG_DATA_DIRS=str(sys_data))
+            base = desktop.read_text(encoding="utf-8")
+
+            # Rust rejects Icon=custom-folder<sep>trailing and falls back to folio; user edit custom-folder stays!
+            edited = base.replace(
+                "\nIcon=com.thisisgm.flea\n",
+                f"\n{icon_mark}\nIcon=custom-folder\n",
+                1,
+            )
+            desktop.write_text(edited, encoding="utf-8")
+            self.release("0.4.5")
+            up = self.install("--stable", XDG_DATA_DIRS=str(sys_data))
+            self.assertIn(f"left {desktop} in place", up.stderr, f"{label} custom-folder")
+            self.assertEqual(desktop.read_text(encoding="utf-8"), edited, f"{label} custom-folder")
+
+            # Fallback Icon=folio migrates cleanly, matching Rust's resolve_replaced_icon fallback.
+            fallback_override = base.replace(
+                "\nIcon=com.thisisgm.flea\n",
+                f"\n{icon_mark}\nIcon=folio\n",
+                1,
+            )
+            desktop.write_text(fallback_override, encoding="utf-8")
+            up_fb = self.install("--stable", XDG_DATA_DIRS=str(sys_data))
+            self.assertNotIn("left ", up_fb.stderr, f"{label} fallback folio")
+            self.assertIn("\nIcon=com.thisisgm.flea\n", desktop.read_text(encoding="utf-8"), f"{label} fallback folio")
+            self.install("--uninstall", XDG_DATA_DIRS=str(sys_data))
+            self.assertFalse(os.path.lexists(desktop), label)
 
     def test_unicode_line_separators_controls_and_utf8_byte_cap_match_rust(self):
         icon_mark = "# Icon set by `flea --default`; `flea --default off` restores it."
@@ -1018,17 +1412,32 @@ class DesktopFilesTest(InstallerTestCase):
             path.unlink()
             path.symlink_to(rendered)
 
-        # Upgrade preserves Omarchy's active symlinks without clobbering or warning, and updates manifest digests.
-        self.release("0.4.5")
+        # Upgrade preserves Omarchy's active symlinks without clobbering or warning, and updates both manifest digests.
+        upgraded_icon = (PACKAGING / "com.thisisgm.flea.svg").read_bytes() + b"<!-- 0.4.5 icon -->\n"
+        upgraded_logo = (PACKAGING / "com.thisisgm.flea-logo.svg").read_bytes() + b"<!-- 0.4.5 logo -->\n"
+        self.assertNotEqual(upgraded_icon, (PACKAGING / "com.thisisgm.flea.svg").read_bytes())
+        self.assertNotEqual(upgraded_logo, (PACKAGING / "com.thisisgm.flea-logo.svg").read_bytes())
+        self.release(
+            "0.4.5",
+            overrides={
+                "com.thisisgm.flea.svg": upgraded_icon,
+                "com.thisisgm.flea-logo.svg": upgraded_logo,
+            },
+        )
         up = self.install("--stable")
         self.assertNotIn("left ", up.stderr)
         self.assertTrue(icon_link.is_symlink())
         self.assertTrue(logo_link.is_symlink())
         self.assertEqual(os.readlink(icon_link), str(omarchy_current / "com.thisisgm.flea.svg"))
+        self.assertEqual(os.readlink(logo_link), str(omarchy_current / "com.thisisgm.flea-logo.svg"))
         manifest = json.loads((self.data / "desktop-files.json").read_text(encoding="utf-8"))
         self.assertEqual(
             manifest["icons/hicolor/scalable/apps/com.thisisgm.flea.svg"],
-            hashlib.sha256((PACKAGING / "com.thisisgm.flea.svg").read_bytes()).hexdigest(),
+            hashlib.sha256(upgraded_icon).hexdigest(),
+        )
+        self.assertEqual(
+            manifest["icons/hicolor/scalable/apps/com.thisisgm.flea-logo.svg"],
+            hashlib.sha256(upgraded_logo).hexdigest(),
         )
 
         # Foreign symlink pointing elsewhere is NOT removed by uninstall, while Omarchy symlink IS cleaned up.
@@ -1041,6 +1450,38 @@ class DesktopFilesTest(InstallerTestCase):
         self.assertTrue(logo_link.is_symlink(), "foreign icon symlink preserved on uninstall")
         self.assertIn(f"left {logo_link} in place", un.stderr)
         self.assertFalse(os.path.lexists(self.data / "desktop-files.json"))
+
+    def test_parent_dir_traversal_symlink_treated_as_foreign_on_upgrade_and_uninstall(self):
+        self.release(STABLE)
+        share = Path(self.env["XDG_DATA_HOME"])
+        self.install("--stable")
+        hicolor = share / "icons/hicolor/scalable/apps"
+        icon_link = hicolor / "com.thisisgm.flea.svg"
+        current_dir = Path(self.env["HOME"]) / ".local/state/omarchy/current"
+        current_dir.mkdir(parents=True, exist_ok=True)
+        outside = self.temp / "outside"
+        (outside / "subdir").mkdir(parents=True)
+        (outside / "icons").mkdir(parents=True)
+        outside_svg = outside / "icons/com.thisisgm.flea.svg"
+        outside_svg.write_text("<svg><!-- outside --></svg>\n", encoding="utf-8")
+        (current_dir / "alias").symlink_to(outside / "subdir")
+        tricky_target = str(current_dir / "alias/../icons/com.thisisgm.flea.svg")
+        icon_link.unlink()
+        icon_link.symlink_to(tricky_target)
+
+        # Upgrade must treat current/alias/../icons/... as foreign and leave it alone (not adopt/update).
+        upgraded_icon = (PACKAGING / "com.thisisgm.flea.svg").read_bytes() + b"<!-- 0.4.5 -->\n"
+        self.release("0.4.5", overrides={"com.thisisgm.flea.svg": upgraded_icon})
+        up = self.install("--stable")
+        self.assertIn(f"left {icon_link} in place, Flea did not write it", up.stderr)
+        self.assertTrue(icon_link.is_symlink())
+        self.assertEqual(os.readlink(icon_link), tricky_target)
+
+        # Uninstall must also treat it as foreign and leave it in place.
+        un = self.install("--uninstall")
+        self.assertIn(f"left {icon_link} in place, Flea did not write it", un.stderr)
+        self.assertTrue(icon_link.is_symlink())
+        self.assertEqual(os.readlink(icon_link), tricky_target)
 
     def test_first_install_does_not_adopt_preexisting_omarchy_icon_symlink(self):
         self.release(STABLE)

@@ -274,57 +274,48 @@ fn legacy_route_b_standalone_override_is_migrated_back_to_flea_icon_on_claim_and
 
 #[test]
 fn edited_legacy_route_a_and_route_b_desktop_files_are_preserved_on_claim_and_release() {
+    let check = |label: &str, content: &str, with_manifest: bool| {
+        let seed = |f: &IconFixture| {
+            f.write_rel("state/flea/default-dock.txt", &format!("{MARK}\nfolio\n"));
+            if with_manifest {
+                f.seed_standalone_with_base(content, STANDALONE_FLEA);
+            } else {
+                f.write_rel("data-home/applications/com.thisisgm.flea.desktop", content);
+            }
+        };
+        let f_claim = IconFixture::new("com.thisisgm.flea\nchrome\n");
+        seed(&f_claim);
+        assert_eq!(f_claim.claim().unwrap(), ALREADY_PINNED, "{label} claim");
+        assert_eq!(f_claim.read_target(), content, "{label} after claim");
+        let f_rel = IconFixture::new("com.thisisgm.flea\nchrome\n");
+        seed(&f_rel);
+        assert_eq!(
+            f_rel.release().unwrap(),
+            "dock: restored folio in place of com.thisisgm.flea",
+            "{label} release"
+        );
+        assert_eq!(f_rel.read_target(), content, "{label} after release");
+    };
     for mark in [MARK, LEGACY_ICON_MARK] {
         let base_a = legacy_route_a(mark, "folio");
-        for (label, content) in [
-            (
-                "route-a Name",
-                base_a.replace("Name=Flea\n", "Name=My Flea\n"),
-            ),
-            (
-                "route-a Exec",
-                base_a.replace("Exec=flea --gui %u\n", "Exec=/opt/flea --gui %u\n"),
-            ),
-            ("route-a Icon", legacy_route_a(mark, "my-custom-icon")),
-        ] {
-            let f = IconFixture::new("com.thisisgm.flea\nchrome\n");
-            f.write_rel("data-home/applications/com.thisisgm.flea.desktop", &content);
-            assert_eq!(f.claim().unwrap(), ALREADY_PINNED, "{label} claim");
-            assert_eq!(f.read_target(), content, "{label} after claim");
-            assert_eq!(f.release().unwrap(), NO_RECORD, "{label} release");
-            assert_eq!(f.read_target(), content, "{label} after release");
-        }
+        let name_a = base_a.replace("Name=Flea\n", "Name=My Flea\n");
+        let exec_a = base_a.replace("Exec=flea --gui %u\n", "Exec=/opt/flea --gui %u\n");
+        check("route-a Name", &name_a, false);
+        check("route-a Exec", &exec_a, false);
+        check(
+            "route-a Icon",
+            &legacy_route_a(mark, "my-custom-icon"),
+            false,
+        );
     }
     let base_b = legacy_route_b(STANDALONE_FLEA, "folio");
-    for (label, content, with_manifest) in [
-        (
-            "route-b Icon",
-            legacy_route_b(STANDALONE_FLEA, "my-custom-icon"),
-            true,
-        ),
-        (
-            "route-b Name",
-            base_b.replace("Name=Flea\n", "Name=My Flea\n"),
-            true,
-        ),
-        (
-            "route-b Exec",
-            base_b.replace("/home/user/.local/bin/flea", "/opt/my-flea"),
-            true,
-        ),
-        ("route-b no manifest", base_b, false),
-    ] {
-        let f = IconFixture::new("com.thisisgm.flea\nchrome\n");
-        if with_manifest {
-            f.seed_standalone_with_base(&content, STANDALONE_FLEA);
-        } else {
-            f.write_rel("data-home/applications/com.thisisgm.flea.desktop", &content);
-        }
-        assert_eq!(f.claim().unwrap(), ALREADY_PINNED, "{label} claim");
-        assert_eq!(f.read_target(), content, "{label} after claim");
-        assert_eq!(f.release().unwrap(), NO_RECORD, "{label} release");
-        assert_eq!(f.read_target(), content, "{label} after release");
-    }
+    let icon_b = legacy_route_b(STANDALONE_FLEA, "my-custom-icon");
+    let name_b = base_b.replace("Name=Flea\n", "Name=My Flea\n");
+    let exec_b = base_b.replace("/home/user/.local/bin/flea", "/opt/my-flea");
+    check("route-b Icon", &icon_b, true);
+    check("route-b Name", &name_b, true);
+    check("route-b Exec", &exec_b, true);
+    check("route-b no manifest", &base_b, false);
 }
 
 #[test]

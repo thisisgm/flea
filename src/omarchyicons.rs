@@ -268,6 +268,7 @@ fn claim_with_before(site: &Site, mode: Mode, deadline: Instant) -> Result<Strin
                 clear_standalone_shadows(
                     site,
                     &lock,
+                    (!has_writes && !interrupted).then_some(&pending),
                     deadline,
                     set,
                     explicit && has_new_work,

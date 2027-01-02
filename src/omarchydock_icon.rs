@@ -23,6 +23,7 @@ use std::time::Instant;
 mod fmt;
 
 const DESKTOP_REL: &str = "applications/com.thisisgm.flea.desktop";
+const PACKAGED_DESKTOP: &str = include_str!("../packaging/com.thisisgm.flea.desktop");
 pub(super) const DESKTOP_BASE_MAX: u64 = 64 * 1024;
 const DESKTOP_MARKED_MAX: u64 = DESKTOP_BASE_MAX + 512;
 const MANIFEST_MAX: u64 = 256 * 1024;
@@ -175,19 +176,23 @@ fn load_target_regular(path: &Path) -> Result<LoadedRegular, String> {
     }
 }
 
-fn manifest_desktop_digest(site: &IconSite) -> Option<String> {
+fn manifest_desktop_digest(site: &IconSite) -> Result<Option<String>, String> {
     let ReadRegular::Regular(text, _) =
-        read_regular_with_meta(&site.manifest_path(), MANIFEST_MAX, false).ok()?
+        read_regular_with_meta(&site.manifest_path(), MANIFEST_MAX, false)?
     else {
-        return None;
+        return Ok(None);
     };
-    let doc = jsondoc::parse(&text).ok()?;
-    let digest = doc.get(DESKTOP_REL)?.as_str()?;
-    (digest.len() == 64
+    let Ok(doc) = jsondoc::parse(&text) else {
+        return Ok(None);
+    };
+    let Some(digest) = doc.get(DESKTOP_REL).and_then(|v| v.as_str()) else {
+        return Ok(None);
+    };
+    Ok((digest.len() == 64
         && digest
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
-    .then(|| digest.to_string())
+    .then(|| digest.to_string()))
 }
 
 fn resolve_replaced_icon(site: &IconSite, replaced: &str) -> Option<String> {
@@ -208,9 +213,12 @@ fn resolve_replaced_icon(site: &IconSite, replaced: &str) -> Option<String> {
     Some(id.to_string())
 }
 
-fn matches_packaged_base(site: &IconSite, target: &Path, restored: &str) -> bool {
+fn matches_packaged_base(site: &IconSite, target: &Path, restored: &str) -> Result<bool, String> {
     if restored.len() as u64 > DESKTOP_BASE_MAX {
-        return false;
+        return Ok(false);
+    }
+    if restored == PACKAGED_DESKTOP {
+        return Ok(true);
     }
     let target_id = fs::symlink_metadata(target)
         .ok()
@@ -227,12 +235,12 @@ fn matches_packaged_base(site: &IconSite, target: &Path, restored: &str) -> bool
                 continue;
             }
             if text == restored {
-                return true;
+                return Ok(true);
             }
         }
     }
-    manifest_desktop_digest(site)
-        .is_some_and(|expected| sha256_hex(restored.as_bytes()) == expected)
+    Ok(manifest_desktop_digest(site)?
+        .is_some_and(|expected| sha256_hex(restored.as_bytes()) == expected))
 }
 
 fn map_version_err(path: &Path, action: &str, err: VersionError) -> String {
@@ -261,7 +269,7 @@ pub(super) fn release_icon_override(
             let Some((restored, icon)) = strip_route_a(&text) else {
                 return Ok(IconRelease::None);
             };
-            if icon != expected_icon || !matches_packaged_base(site, &target, &restored) {
+            if icon != expected_icon || !matches_packaged_base(site, &target, &restored)? {
                 return Ok(IconRelease::None);
             }
             remove_file_versioned(&target, &version)
@@ -279,7 +287,7 @@ pub(super) fn release_icon_override(
             };
             if restored.len() as u64 > DESKTOP_BASE_MAX
                 || icon != expected_icon
-                || !manifest_desktop_digest(site)
+                || !manifest_desktop_digest(site)?
                     .is_some_and(|expected| sha256_hex(restored.as_bytes()) == expected)
             {
                 return Ok(IconRelease::None);

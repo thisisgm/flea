@@ -7,7 +7,7 @@ use super::shadow_state::{
     read_manifest_icon_digests, read_regular_capped, read_unrendered, store_unrendered,
     unlink_omarchy_icon_symlink, write_stash, ManifestState, HICOLOR_ICONS, SHADOW_DIR, UNRENDERED,
 };
-use super::store::{icon_err, state_file};
+use super::store::{icon_err, state_file, store_intent, StatePath};
 use super::templates::{
     change_owned, inspect_regular_hash, template_hash, write_new, OwnedChange, TemplateHash,
 };
@@ -156,6 +156,7 @@ pub(super) fn has_shadow_work(site: &Site, active_set: &str) -> bool {
 pub(super) fn clear_standalone_shadows(
     site: &Site,
     lock: &File,
+    mut pending_to_mark: Option<&StatePath>,
     deadline: Instant,
     active_set: &str,
     retry_settled: bool,
@@ -188,8 +189,17 @@ pub(super) fn clear_standalone_shadows(
             continue;
         }
         let had_prior_stash = stash_dir.anchored.join(name).symlink_metadata().is_ok();
-        // Persist recoverable backup bytes BEFORE unlinking the standalone static SVG.
+        // Persist recoverable backup bytes and pending intent BEFORE unlinking the standalone static SVG.
         let stash_path = write_stash(&stash_dir, name, &bytes)?;
+        if let Some(pending) = pending_to_mark.take()
+            && let Err(err) = store_intent(pending, &BTreeMap::new(), false)
+        {
+            if !had_prior_stash {
+                let _ = fs::remove_file(&stash_path);
+                let _ = fs::remove_dir(&stash_dir.anchored);
+            }
+            return Err(err);
+        }
         match change_owned(&target, expected, None) {
             Ok(OwnedChange::Applied(removed_bytes)) => {
                 cleared.removed.push(ClearedIcon {
@@ -215,7 +225,29 @@ pub(super) fn clear_standalone_shadows(
             }
         }
     }
+    #[cfg(test)]
+    run_after_shadow_clear();
     Ok(())
+}
+
+#[cfg(test)]
+thread_local! {
+    static AFTER_SHADOW_CLEAR: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) fn set_after_shadow_clear(hook: impl FnOnce() + 'static) {
+    AFTER_SHADOW_CLEAR.with_borrow_mut(|slot| {
+        assert!(slot.replace(Box::new(hook)).is_none());
+    });
+}
+
+#[cfg(test)]
+fn run_after_shadow_clear() {
+    if let Some(hook) = AFTER_SHADOW_CLEAR.with_borrow_mut(Option::take) {
+        hook();
+    }
 }
 
 fn restore_cleared_item(item: &ClearedIcon) -> Result<(), String> {

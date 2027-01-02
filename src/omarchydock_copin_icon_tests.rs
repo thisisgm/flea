@@ -145,3 +145,108 @@ fn pending_copin_fallback_never_grants_legacy_icon_ownership_across_claim_swap_a
         assert_eq!(f_off.read_target(), *content, "direct off desktop {label}");
     }
 }
+
+#[test]
+fn bundled_packaged_route_a_override_releases_without_system_desktop_or_manifest() {
+    let bundled = include_str!("../packaging/com.thisisgm.flea.desktop");
+    let make_route_a = |mark: &str, body: &str| {
+        format!(
+            "{mark}\n{}",
+            body.replacen("\nIcon=com.thisisgm.flea\n", "\nIcon=folio\n", 1)
+        )
+    };
+    for mark in [MARK, LEGACY_ICON_MARK] {
+        // Unmodified Route A override built from bundled desktop removes cleanly with empty system_data_dirs.
+        let mut f = IconFixture::new("com.thisisgm.flea\nchrome\n");
+        f.site.system_data_dirs.clear();
+        f.write_rel("state/flea/default-dock.txt", &format!("{MARK}\nfolio\n"));
+        f.write_rel(
+            "data-home/applications/com.thisisgm.flea.desktop",
+            &make_route_a(mark, bundled),
+        );
+        assert_eq!(
+            f.release().unwrap(),
+            "dock: restored folio in place of com.thisisgm.flea; removed desktop icon override"
+        );
+        assert!(!f.target().exists());
+
+        // Edited Route A override (changed Name= or Exec=) is preserved without system desktop or manifest.
+        for (label, body) in [
+            (
+                "edited-name",
+                bundled.replace("Name=Flea\n", "Name=My Flea\n"),
+            ),
+            (
+                "edited-exec",
+                bundled.replace("Exec=flea --gui %u\n", "Exec=/opt/flea --gui %u\n"),
+            ),
+        ] {
+            let mut fe = IconFixture::new("com.thisisgm.flea\nchrome\n");
+            fe.site.system_data_dirs.clear();
+            fe.write_rel("state/flea/default-dock.txt", &format!("{MARK}\nfolio\n"));
+            let edited = make_route_a(mark, &body);
+            fe.write_rel("data-home/applications/com.thisisgm.flea.desktop", &edited);
+            assert_eq!(
+                fe.release().unwrap(),
+                "dock: restored folio in place of com.thisisgm.flea",
+                "{label}"
+            );
+            assert_eq!(fe.read_target(), edited, "{label}");
+        }
+    }
+}
+
+#[test]
+fn unreadable_manifest_propagates_error_and_preserves_legacy_record_until_repaired() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // SAFETY: geteuid takes no arguments and cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let rec_text = format!("{MARK}\nfolio\n");
+    let route_b = legacy_route_b(STANDALONE_FLEA, "folio");
+
+    // 1. claim() with unreadable desktop-files.json returns Err, preserves 2-line record, succeeds after chmod 644.
+    let fc = IconFixture::new("com.thisisgm.flea\nchrome\n");
+    fc.write_rel("state/flea/default-dock.txt", &rec_text);
+    fc.seed_standalone_with_base(&route_b, STANDALONE_FLEA);
+    let manifest_c = fc.root.join("data-home/flea/desktop-files.json");
+    fs::set_permissions(&manifest_c, fs::Permissions::from_mode(0o000)).unwrap();
+    let claim_err = fc.claim().unwrap_err();
+    assert!(claim_err.contains("desktop-files.json"), "{claim_err}");
+    assert_eq!(
+        fs::read_to_string(fc.state_dir().join(RECORD)).unwrap(),
+        rec_text
+    );
+    assert_eq!(fc.read_target(), route_b);
+    fs::set_permissions(&manifest_c, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(
+        fc.claim().unwrap(),
+        "dock: already pinned; restored desktop icon"
+    );
+    assert_eq!(fc.read_target(), STANDALONE_FLEA);
+
+    // 2. release() with unreadable desktop-files.json returns Err, preserves 2-line record, and retry restores icon.
+    let fr = IconFixture::new("com.thisisgm.flea\nchrome\n");
+    fr.write_rel("state/flea/default-dock.txt", &rec_text);
+    fr.seed_standalone_with_base(&route_b, STANDALONE_FLEA);
+    let manifest_r = fr.root.join("data-home/flea/desktop-files.json");
+    fs::set_permissions(&manifest_r, fs::Permissions::from_mode(0o000)).unwrap();
+    let rel_err = fr.release().unwrap_err();
+    assert!(rel_err.contains("desktop-files.json"), "{rel_err}");
+    assert_eq!(
+        fs::read_to_string(fr.state_dir().join(RECORD)).unwrap(),
+        rec_text,
+        "2-line legacy record must remain on disk so user can retry after fixing permissions"
+    );
+    assert_eq!(fr.read_target(), route_b);
+    fs::set_permissions(&manifest_r, fs::Permissions::from_mode(0o644)).unwrap();
+    let retry_out = fr.release().unwrap();
+    assert!(
+        retry_out.contains("no longer pinned") && retry_out.contains("restored desktop icon"),
+        "retry release: {retry_out}"
+    );
+    assert_eq!(fr.read_target(), STANDALONE_FLEA);
+    assert!(!fr.state_dir().join(RECORD).exists());
+}

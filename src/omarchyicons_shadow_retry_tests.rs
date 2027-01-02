@@ -191,3 +191,133 @@ fn blocked_recorded_off_retry_skips_redundant_redraw_and_restores_once_clear() {
     assert_eq!(fx.release().unwrap(), NO_RECORD);
     assert_eq!(fx.calls(), 2);
 }
+
+#[test]
+fn parent_dir_traversal_symlink_is_never_adopted_as_omarchy_icon_symlink() {
+    let mut fx = Fixture::new(&["papercraft"]);
+    fx.program = fx.root.script("omarchy-theme-set-icons", RETRY_HELPER);
+    seed_standalone(&fx, STATIC_ICON, STATIC_LOGO);
+    fx.claim().unwrap();
+    assert_eq!(fx.calls(), 1);
+
+    let site = fx.site();
+    let icon_path = fx.data().join(ICON_REL);
+    let expected = site.omarchy_icons_dir.join("com.thisisgm.flea.svg");
+    let current_dir = site.omarchy_icons_dir.parent().unwrap();
+    let outside = fx.root.join("outside");
+    fs::create_dir_all(outside.join("subdir")).unwrap();
+    fs::create_dir_all(outside.join("icons")).unwrap();
+    let outside_svg = outside.join("icons/com.thisisgm.flea.svg");
+    fs::write(&outside_svg, b"<svg><!-- outside --></svg>\n").unwrap();
+    symlink(outside.join("subdir"), current_dir.join("alias")).unwrap();
+
+    // Existing symlink pointing via current/alias/../icons/com.thisisgm.flea.svg must NOT match Omarchy.
+    let tricky_target = current_dir.join("alias/../icons/com.thisisgm.flea.svg");
+    fs::remove_file(&icon_path).unwrap();
+    symlink(&tricky_target, &icon_path).unwrap();
+    assert!(!shadow_state::is_omarchy_icon_symlink(
+        &icon_path, &expected
+    ));
+
+    // Release must treat it as foreign (occupied) and never unlink it.
+    let off_err = fx.release().unwrap_err();
+    assert!(
+        off_err.contains("occupied") && !off_err.contains("still links to Omarchy"),
+        "release existing tricky symlink: {off_err}"
+    );
+    assert_eq!(fs::read_link(&icon_path).unwrap(), tricky_target);
+
+    // Dangling tricky symlink must also be rejected as foreign (so dangling foreign guard protects it).
+    let mut fx2 = Fixture::new(&["papercraft"]);
+    fx2.program = fx2.root.script("omarchy-theme-set-icons", RETRY_HELPER);
+    seed_standalone(&fx2, STATIC_ICON, STATIC_LOGO);
+    let site2 = fx2.site();
+    let icon2 = fx2.data().join(ICON_REL);
+    let expected2 = site2.omarchy_icons_dir.join("com.thisisgm.flea.svg");
+    let current2 = site2.omarchy_icons_dir.parent().unwrap();
+    let outside2 = fx2.root.join("outside");
+    fs::create_dir_all(outside2.join("subdir")).unwrap();
+    fs::create_dir_all(current2).unwrap();
+    symlink(outside2.join("subdir"), current2.join("alias")).unwrap();
+    let tricky_dangling = current2.join("alias/../icons/com.thisisgm.flea.svg");
+    fs::remove_file(&icon2).unwrap();
+    symlink(&tricky_dangling, &icon2).unwrap();
+    fs::create_dir_all(fx2.user().join("papercraft")).unwrap();
+    fs::write(
+        fx2.user().join("papercraft/com.thisisgm.flea.svg"),
+        "<svg><!-- custom --></svg>\n",
+    )
+    .unwrap();
+    assert!(!shadow_state::is_omarchy_icon_symlink(&icon2, &expected2));
+    let guard_err = fx2.claim().unwrap_err();
+    assert!(
+        guard_err.contains("refused to run") && guard_err.contains("dangling"),
+        "dangling tricky symlink must trigger foreign redraw guard: {guard_err}"
+    );
+    assert_eq!(fx2.calls(), 0);
+    assert_eq!(fs::read_link(&icon2).unwrap(), tricky_dangling);
+
+    // Positive control: genuine dangling Omarchy symlink is still recognized as Omarchy's.
+    fs::remove_file(&icon2).unwrap();
+    let _ = fs::remove_file(&expected2);
+    symlink(&expected2, &icon2).unwrap();
+    assert!(shadow_state::is_omarchy_icon_symlink(&icon2, &expected2));
+}
+
+#[test]
+fn interrupted_standalone_shadow_clear_on_set_switch_recovers_on_next_sync() {
+    use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+
+    let mut fx = Fixture::new(&["papercraft"]);
+    fx.program = fx.root.script("omarchy-theme-set-icons", RETRY_HELPER);
+    seed_standalone(&fx, STATIC_ICON, STATIC_LOGO);
+    let icon_path = fx.data().join(ICON_REL);
+    let logo_path = fx.data().join(LOGO_REL);
+
+    // Claim on non-built-in `original`: templates installed, static icons remain untouched.
+    fx.root.file("icons.name", "original\n");
+    fx.claim().unwrap();
+    assert_eq!(fx.calls(), 1);
+    assert!(icon_path.is_file() && !icon_path.is_symlink());
+    assert!(logo_path.is_file() && !logo_path.is_symlink());
+    assert!(!fx.state().join(PENDING).exists());
+
+    // Switch to `papercraft`, then crash right after clear_standalone_shadows unlinks static icons
+    // and before run_helper_before runs.
+    fx.root.file("icons.name", "papercraft\n");
+    super::super::shadow::set_after_shadow_clear(|| {
+        resume_unwind(Box::new("cut off after shadow clear"))
+    });
+    let crashed = catch_unwind(AssertUnwindSafe(|| fx.sync()));
+    assert!(
+        crashed.is_err(),
+        "sync must unwind right after shadow clear"
+    );
+    assert_eq!(fx.calls(), 1, "crashed sync must stop before helper");
+    assert!(
+        !icon_path.exists() && !icon_path.is_symlink(),
+        "static icon was unlinked before crash"
+    );
+    assert!(
+        fx.state()
+            .join("shadowed-icons/com.thisisgm.flea.svg")
+            .is_file(),
+        "stash backup exists"
+    );
+    assert!(
+        fx.state().join(PENDING).is_file(),
+        "PENDING marker must be persisted before unlinking standalone icons"
+    );
+
+    // Next non-explicit sync must recover: run helper once for papercraft, draw themed symlinks, clear PENDING.
+    let recovered = fx.sync().unwrap();
+    assert!(recovered.contains("synced 2 templates"), "{recovered}");
+    assert_eq!(fx.calls(), 2, "recovery sync must invoke helper once");
+    assert!(icon_path.is_symlink() && logo_path.is_symlink());
+    assert!(!fx.state().join(PENDING).exists());
+
+    // Subsequent no-op sync must return UP_TO_DATE, not write PENDING, and not run helper.
+    assert_eq!(fx.sync().unwrap(), UP_TO_DATE);
+    assert_eq!(fx.calls(), 2);
+    assert!(!fx.state().join(PENDING).exists());
+}
