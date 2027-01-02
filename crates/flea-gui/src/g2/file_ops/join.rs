@@ -230,7 +230,7 @@ impl Shell {
                 view.update(cx, |overlay, cx| {
                     overlay.model.failed(place, input);
                     if place == "backend" {
-                        disconnect(overlay, cx);
+                        chosen::disconnect(overlay, cx);
                     }
                     overlay.model.said.extend(notice);
                     cx.notify();
@@ -256,6 +256,15 @@ impl Shell {
     }
 
     pub(crate) fn flush_operations(&mut self, side: usize, cx: &mut Context<Self>) {
+        self.flush_operations_step(side, true, cx);
+    }
+
+    /// Flush inside `Shell::render`: `prepare_lists` paints the live header next, so never re-notify for it.
+    pub(crate) fn flush_operations_in_render(&mut self, side: usize, cx: &mut Context<Self>) {
+        self.flush_operations_step(side, false, cx);
+    }
+
+    fn flush_operations_step(&mut self, side: usize, check_header: bool, cx: &mut Context<Self>) {
         let Some(view) = self.operations.views[side].clone() else {
             return;
         };
@@ -275,7 +284,8 @@ impl Shell {
             model.collide.pending.is_none() && !model.open()
         };
         let Some((outbox, mut said, mut sticky, spent_cut)) = pending else {
-            let changed = self.settle_overlay_mount(cx);
+            let changed =
+                self.settle_overlay_mount(cx) || (check_header && self.header_block_stale(cx));
             self.sync_transfer_status(side, cx);
             self.clipboard_operations(side, false, idle, cx);
             if changed {
@@ -302,7 +312,7 @@ impl Shell {
                 sent = false;
                 changed = true;
                 said = view.update(cx, |overlay, cx| {
-                    disconnect(overlay, cx);
+                    chosen::disconnect(overlay, cx);
                     std::mem::take(&mut overlay.model.said)
                 });
                 host.record_error(error, &self.locale);
@@ -320,7 +330,7 @@ impl Shell {
         changed |= host.status != before;
         let spent_cut = spent_cut && sent;
         // A queued modal takes over before a transfer can publish through the footer.
-        changed |= self.settle_overlay_mount(cx);
+        changed |= self.settle_overlay_mount(cx) || (check_header && self.header_block_stale(cx));
         self.sync_transfer_status(side, cx);
         self.clipboard_operations(side, spent_cut, idle, cx);
         // An empty frame publishes nothing, so the shell's cached view stays untouched.
@@ -362,37 +372,4 @@ impl Shell {
         self.overlay = Some(next.clone());
         true
     }
-}
-
-fn disconnect(overlay: &mut Overlay, cx: &mut Context<Overlay>) {
-    overlay.model.failed("backend", "");
-    overlay.model.dialog = None;
-    overlay.model.confirm = None;
-    overlay.model.trash_held = None;
-    overlay.model.menu_held = None;
-    overlay.model.wire.transfer.running = false;
-    overlay.model.wire.queued.clear();
-    overlay.model.writing_jobs.clear();
-    overlay.model.pending_transfer_job = None;
-    overlay.model.transfer_cancelling = false;
-    overlay.model.wire.held.clear();
-    overlay.model.wire.held_since = None;
-    overlay.model.emptying.running = false;
-    overlay.model.sticky.clear();
-    overlay.model.said.clear();
-    overlay.model.said.push(super::model::Said {
-        text: overlay.catalog.tr("window.backend_stopped"),
-        error: true,
-        detail: String::new(),
-        behind: false,
-    });
-    overlay.model.outbox.clear();
-    for job in &mut overlay.model.jobs.rows {
-        job.undo = false;
-        if flea::ui_logic_file_ops::jobs::unfinished(job) {
-            job.state = "failed".into();
-            job.reason = overlay.catalog.tr("window.backend_stopped");
-        }
-    }
-    overlay.schedule(cx);
 }

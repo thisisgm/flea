@@ -42,7 +42,7 @@ impl Render for Shell {
         self.sync_rail(window, cx);
         self.settle_rail(window, cx);
         for side in 0..2 {
-            self.flush_operations(side, cx);
+            self.flush_operations_in_render(side, cx);
             let shown = self.panes[side]
                 .as_ref()
                 .is_some_and(|host| self.tag_slot(side, host.pane.held.listing));

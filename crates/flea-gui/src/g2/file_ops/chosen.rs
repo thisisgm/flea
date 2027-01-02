@@ -147,3 +147,36 @@ pub(super) fn take_outbox(overlay: &mut Overlay) -> Vec<String> {
     }
     outbox
 }
+
+pub(super) fn disconnect(overlay: &mut Overlay, cx: &mut Context<Overlay>) {
+    overlay.model.failed("backend", "");
+    overlay.model.dialog = None;
+    overlay.model.confirm = None;
+    overlay.model.trash_held = None;
+    overlay.model.menu_held = None;
+    overlay.model.wire.transfer.running = false;
+    overlay.model.wire.queued.clear();
+    overlay.model.writing_jobs.clear();
+    overlay.model.pending_transfer_job = None;
+    overlay.model.transfer_cancelling = false;
+    overlay.model.wire.held.clear();
+    overlay.model.wire.held_since = None;
+    overlay.model.emptying.running = false;
+    overlay.model.sticky.clear();
+    overlay.model.said.clear();
+    overlay.model.said.push(super::super::model::Said {
+        text: overlay.catalog.tr("window.backend_stopped"),
+        error: true,
+        detail: String::new(),
+        behind: false,
+    });
+    overlay.model.outbox.clear();
+    for job in &mut overlay.model.jobs.rows {
+        job.undo = false;
+        if flea::ui_logic_file_ops::jobs::unfinished(job) {
+            job.state = "failed".into();
+            job.reason = overlay.catalog.tr("window.backend_stopped");
+        }
+    }
+    overlay.schedule(cx);
+}

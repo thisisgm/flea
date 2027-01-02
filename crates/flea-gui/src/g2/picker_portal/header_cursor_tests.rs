@@ -7,14 +7,23 @@ fn cursor_style(cx: &VisualTestContext) -> Option<String> {
     let want = cx.window_handle().window_id().as_u64();
     let raw = cx.read(|app| app.debug_state().to_string());
     let doc = parse(&raw).expect("valid debug_state JSON");
-    let windows = doc.get("windows").and_then(Json::as_array)?;
-    let window = windows.iter().find(|window| {
-        window
-            .get("id")
-            .and_then(Json::as_f64)
-            .is_some_and(|id| id as u64 == want)
-    })?;
-    match window.get("cursor_style")? {
+    let windows = doc
+        .get("windows")
+        .and_then(Json::as_array)
+        .expect("debug_state has windows array");
+    let window = windows
+        .iter()
+        .find(|window| {
+            window
+                .get("id")
+                .and_then(Json::as_f64)
+                .is_some_and(|id| id as u64 == want)
+        })
+        .expect("debug_state contains mounted window");
+    match window
+        .get("cursor_style")
+        .expect("window has cursor_style key")
+    {
         Json::Str(name) => Some(name.clone()),
         Json::Null => None,
         other => panic!("unexpected cursor_style JSON value: {other:?}"),

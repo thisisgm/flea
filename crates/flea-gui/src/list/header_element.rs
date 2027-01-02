@@ -125,11 +125,12 @@ impl Element for HeaderElement {
             layout,
             frames: header.drawn.frames + 1,
             shaped: header.drawn.shaped,
+            blocked: self.blocked,
         };
         let active = !view.dual
             && !view.searching
             && !self.name_only
-            && !self.stopped
+            && !self.blocked
             && view.picker.is_none();
         let frame = HeaderFrame {
             palette,
