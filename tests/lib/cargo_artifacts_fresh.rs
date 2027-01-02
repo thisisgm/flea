@@ -310,7 +310,7 @@ fn required_inputs_fresh(workspace: &Path, bound: SystemTime) -> bool {
 }
 
 // Sample input, rustc's .d file: "/t/out/flea.d: src/main.rs src/a\ b.rs\n\n# env-dep:CARGO_PKG_VERSION=0.6.1"
-pub(super) fn is_fresh(workspace: &Path, built: &Path, list: &str) -> bool {
+pub(crate) fn is_fresh(workspace: &Path, built: &Path, list: &str) -> bool {
     let Some(built_at) = modified(built) else {
         return false;
     };
