@@ -53,8 +53,8 @@ pub fn finish(job: Running) {
             _ => FAILED,
         }
     };
-    // corner: a caller that gave up on this job has closed its end, and there is no one left to tell.
-    let _ = fdpass::send_byte(&job.reply, verdict);
+    // A closed or full reply socket is dropped so the worker can finish other jobs.
+    let _ = fdpass::send_final_byte(job.reply, verdict);
 }
 
 // Sample request: the caller's payload with descriptors [input, output, reply]; the plan judges the payload.
@@ -76,7 +76,7 @@ fn start<'a>(
         work,
     }) = plan(&message.payload)
     else {
-        let _ = fdpass::send_byte(&reply, NOT_STARTED);
+        let _ = fdpass::send_final_byte(reply, NOT_STARTED);
         return;
     };
     // SAFETY: The forked child immediately enters the job path and exits there.
@@ -85,7 +85,7 @@ fn start<'a>(
         child(input.as_raw_fd(), output.as_raw_fd(), abi, limits, work);
     }
     if pid < 0 {
-        let _ = fdpass::send_byte(&reply, NOT_STARTED);
+        let _ = fdpass::send_final_byte(reply, NOT_STARTED);
         return;
     }
     drop(input);
@@ -98,7 +98,7 @@ fn start<'a>(
         let mut status: c_int = 0;
         // SAFETY: pid names our child and status points to writable storage.
         unsafe { waitpid(pid, &mut status, 0) };
-        let _ = fdpass::send_byte(&reply, NOT_STARTED);
+        let _ = fdpass::send_final_byte(reply, NOT_STARTED);
         return;
     }
     // SAFETY: A nonnegative result is a new descriptor owned by this process.

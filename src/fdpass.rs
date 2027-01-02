@@ -95,7 +95,12 @@ fn rights_msg<'a>(iov: &'a mut IoVec, control: &'a mut Control, fds: &[RawFd]) -
 }
 
 // One recvmsg with room for descriptors: the payload length, the descriptors taken, and whether any were dropped for want of control room.
-fn recv_one(sock: RawFd, base: *mut c_void, len: usize) -> std::io::Result<(usize, Vec<OwnedFd>, bool)> {
+fn recv_one(
+    sock: RawFd,
+    base: *mut c_void,
+    len: usize,
+    flags: c_int,
+) -> std::io::Result<(usize, Vec<OwnedFd>, bool)> {
     let mut iov = IoVec { base, len };
     let mut control = Control([0; CMSG_SPACE]);
     let mut msg = MsgHdr {
@@ -107,12 +112,9 @@ fn recv_one(sock: RawFd, base: *mut c_void, len: usize) -> std::io::Result<(usiz
         controllen: CMSG_SPACE,
         flags: 0,
     };
-    let got = unsafe { recvmsg(sock, &mut msg, MSG_CMSG_CLOEXEC) };
+    let got = unsafe { recvmsg(sock, &mut msg, MSG_CMSG_CLOEXEC | flags) };
     if got < 0 {
         return Err(std::io::Error::last_os_error());
-    }
-    if got == 0 {
-        return Ok((0, Vec::new(), false));
     }
     let fds = descriptors(&control.0, msg.controllen);
     Ok((got as usize, fds, msg.flags & MSG_CTRUNC != 0))
@@ -120,16 +122,31 @@ fn recv_one(sock: RawFd, base: *mut c_void, len: usize) -> std::io::Result<(usiz
 
 // One message: the payload bytes and up to MAX_FDS descriptors, which the kernel duplicates into the receiver.
 pub fn send(sock: RawFd, payload: &[u8], fds: &[RawFd]) -> std::io::Result<()> {
+    send_with_flags(sock, payload, fds, 0)
+}
+
+fn send_with_flags(
+    sock: RawFd,
+    payload: &[u8],
+    fds: &[RawFd],
+    flags: c_int,
+) -> std::io::Result<()> {
     assert!(fds.len() <= MAX_FDS && !payload.is_empty() && payload.len() <= MAX_PAYLOAD);
-    let mut iov = IoVec { base: payload.as_ptr() as *mut c_void, len: payload.len() };
+    let mut iov = IoVec {
+        base: payload.as_ptr() as *mut c_void,
+        len: payload.len(),
+    };
     let mut control = Control([0; CMSG_SPACE]);
     let msg = rights_msg(&mut iov, &mut control, fds);
-    let sent = unsafe { sendmsg(sock, &msg, MSG_NOSIGNAL) };
+    let sent = unsafe { sendmsg(sock, &msg, MSG_NOSIGNAL | flags) };
     if sent < 0 {
         return Err(std::io::Error::last_os_error());
     }
     if sent as usize != payload.len() {
-        return Err(std::io::Error::new(std::io::ErrorKind::WriteZero, "a short send on a packet socket"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::WriteZero,
+            "a short send on a packet socket",
+        ));
     }
     Ok(())
 }
@@ -143,15 +160,21 @@ pub struct Received {
 // Ok(None) is an orderly end: the peer closed its side.
 pub fn recv(sock: RawFd) -> std::io::Result<Option<Received>> {
     let mut bytes = [0u8; MAX_PAYLOAD];
-    let (got, fds, truncated) = recv_one(sock, bytes.as_mut_ptr() as *mut c_void, bytes.len())?;
+    let (got, fds, truncated) = recv_one(sock, bytes.as_mut_ptr().cast(), bytes.len(), 0)?;
     if got == 0 {
         return Ok(None);
     }
     // Descriptors that did not fit were closed by the kernel, so the message is not the one that was sent.
     if truncated {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "the descriptors did not fit"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "the descriptors did not fit",
+        ));
     }
-    Ok(Some(Received { payload: bytes[..got].to_vec(), fds }))
+    Ok(Some(Received {
+        payload: bytes[..got].to_vec(),
+        fds,
+    }))
 }
 
 // A stream socket moves an arbitrary payload with up to STREAM_MAX_FDS descriptors, on the cmsg layout above.
@@ -159,7 +182,10 @@ pub fn send_stream(sock: RawFd, mut payload: &[u8], fds: &[RawFd]) -> std::io::R
     assert!(fds.len() <= STREAM_MAX_FDS && !payload.is_empty());
     let mut first = true;
     while !payload.is_empty() {
-        let mut iov = IoVec { base: payload.as_ptr() as *mut c_void, len: payload.len() };
+        let mut iov = IoVec {
+            base: payload.as_ptr() as *mut c_void,
+            len: payload.len(),
+        };
         let mut control = Control([0; CMSG_SPACE]);
         // Only the first chunk carries the descriptors; the rest carry data alone.
         let msg = rights_msg(&mut iov, &mut control, if first { fds } else { &[] });
@@ -168,7 +194,10 @@ pub fn send_stream(sock: RawFd, mut payload: &[u8], fds: &[RawFd]) -> std::io::R
             return Err(std::io::Error::last_os_error());
         }
         if sent == 0 {
-            return Err(std::io::Error::new(std::io::ErrorKind::WriteZero, "a short send on a stream socket"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::WriteZero,
+                "a short send on a stream socket",
+            ));
         }
         payload = &payload[sent as usize..];
         first = false;
@@ -179,12 +208,15 @@ pub fn send_stream(sock: RawFd, mut payload: &[u8], fds: &[RawFd]) -> std::io::R
 // One recvmsg off a stream socket: its bytes and owned descriptors; Ok(None) is an orderly end.
 pub fn recv_stream(sock: RawFd) -> std::io::Result<Option<(Vec<u8>, Vec<OwnedFd>)>> {
     let mut bytes = [0u8; STREAM_READ_BYTES];
-    let (got, fds, truncated) = recv_one(sock, bytes.as_mut_ptr() as *mut c_void, bytes.len())?;
+    let (got, fds, truncated) = recv_one(sock, bytes.as_mut_ptr().cast(), bytes.len(), 0)?;
     if got == 0 {
         return Ok(None);
     }
     if truncated {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "the descriptors did not fit; the connection must close"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "the descriptors did not fit; the connection must close",
+        ));
     }
     Ok(Some((bytes[..got].to_vec(), fds)))
 }
@@ -218,120 +250,38 @@ pub fn send_byte(sock: &OwnedFd, byte: u8) -> std::io::Result<()> {
     send(sock.as_raw_fd(), &[byte], &[])
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backend::testdir::TestDir;
-    use std::os::unix::fs::MetadataExt;
-
-    const CHILD_ENV: &str = "FLEA_FD_TRUNC_CHILD";
-    const TEST_NAME: &str = "fdpass::tests::truncated_stream_descriptors_are_closed";
-    const ONE_TEST_PASSED: &str = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured;";
-
-    fn assert_truncation_child_passed(test_name: &str) {
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([test_name, "--exact", "--nocapture"])
-            .env(CHILD_ENV, "1")
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        // Sample stdout: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
-        let passed = stdout.lines().any(|line| line.starts_with(ONE_TEST_PASSED));
-        assert!(output.status.success() && passed, "{}{}", stdout, String::from_utf8_lossy(&output.stderr));
+fn shutdown_and_drain(sock: RawFd) -> std::io::Result<()> {
+    // SAFETY: The caller holds the socket open and SHUT_RD is a valid direction.
+    if unsafe { libc::shutdown(sock, libc::SHUT_RD) } != 0 {
+        return Err(std::io::Error::last_os_error());
     }
-
-    #[test]
-    fn a_missing_truncation_child_test_is_rejected() {
-        const MISSING_TEST: &str = concat!("fdpass::tests::truncated_stream_descriptors_are_closed", "_missing");
-        let rejected = std::panic::catch_unwind(|| assert_truncation_child_passed(MISSING_TEST));
-        assert!(rejected.is_err(), "a child that ran no tests must not pass");
-    }
-
-    fn inode(fd: &OwnedFd) -> (u64, u64) {
-        let file = std::fs::File::from(fd.try_clone().unwrap());
-        let m = file.metadata().unwrap();
-        (m.dev(), m.ino())
-    }
-
-    #[test]
-    fn three_descriptors_arrive_as_the_same_files() {
-        let dir = TestDir::new("fdpass-three");
-        let names = ["a", "b", "c"];
-        let files: Vec<OwnedFd> = names
-            .iter()
-            .map(|n| {
-                std::fs::write(dir.join(n), n.as_bytes()).unwrap();
-                OwnedFd::from(std::fs::File::open(dir.join(n)).unwrap())
-            })
-            .collect();
-        let (left, right) = pair().unwrap();
-        let raw: Vec<RawFd> = files.iter().map(|f| f.as_raw_fd()).collect();
-        send(left.as_raw_fd(), &[1, 2, 3], &raw).unwrap();
-        let got = recv(right.as_raw_fd()).unwrap().expect("a message");
-        assert_eq!(got.payload, vec![1, 2, 3]);
-        assert_eq!(got.fds.len(), 3);
-        for (sent, arrived) in files.iter().zip(got.fds.iter()) {
-            assert_eq!(inode(sent), inode(arrived), "a descriptor arrived pointing at another file");
-            assert_ne!(sent.as_raw_fd(), arrived.as_raw_fd(), "the kernel hands back new numbers");
+    // Shutdown prevents new packets from extending the queue while we discard pending cancels.
+    let mut byte = 0u8;
+    loop {
+        match recv_one(sock, (&mut byte as *mut u8).cast(), 1, libc::MSG_DONTWAIT) {
+            Ok((0, _, _)) => break,
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
         }
     }
+    Ok(())
+}
 
-    #[test]
-    fn a_closed_peer_reads_as_an_orderly_end() {
-        let (left, right) = pair().unwrap();
-        drop(left);
-        assert!(recv(right.as_raw_fd()).unwrap().is_none());
-    }
-
-    #[test]
-    fn a_plain_byte_carries_no_descriptors() {
-        let (left, right) = pair().unwrap();
-        send_byte(&left, b'S').unwrap();
-        let got = recv(right.as_raw_fd()).unwrap().unwrap();
-        assert_eq!(got.payload, b"S");
-        assert!(got.fds.is_empty());
-    }
-
-    #[test]
-    fn truncated_stream_descriptors_are_closed() {
-        // A child owns the fd count, so parallel tests cannot open or close descriptors beside it.
-        if std::env::var_os(CHILD_ENV).is_none() {
-            assert_truncation_child_passed(TEST_NAME);
-            return;
+// Closing a packet socket with an unread cancel would reset its peer before the peer reads the verdict.
+#[allow(dead_code, reason = "the binary uses forkjail from the library")]
+pub(crate) fn send_final_byte(sock: OwnedFd, byte: u8) -> std::io::Result<()> {
+    let raw = sock.as_raw_fd();
+    shutdown_and_drain(raw)?;
+    // Quick Look shares the outgoing queue with the child, whose packets can fill it.
+    loop {
+        match send_with_flags(raw, &[byte], &[], libc::MSG_DONTWAIT) {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            result => return result,
         }
-        const TRUNCATED_FDS: usize = STREAM_MAX_FDS + 1;
-        #[repr(C)]
-        struct OversizedControl {
-            len: usize,
-            level: c_int,
-            kind: c_int,
-            fds: [RawFd; TRUNCATED_FDS],
-        }
-        let (left, right) = std::os::unix::net::UnixStream::pair().unwrap();
-        let file = std::fs::File::open("/dev/null").unwrap();
-        let mut control = OversizedControl {
-            len: CMSG_HEADER + TRUNCATED_FDS * std::mem::size_of::<RawFd>(),
-            level: SOL_SOCKET,
-            kind: SCM_RIGHTS,
-            fds: [file.as_raw_fd(); TRUNCATED_FDS],
-        };
-        let mut byte = b'x';
-        let mut iov = IoVec { base: &mut byte as *mut u8 as *mut c_void, len: std::mem::size_of_val(&byte) };
-        let msg = MsgHdr {
-            name: std::ptr::null_mut(),
-            namelen: 0,
-            iov: &mut iov,
-            iovlen: 1,
-            control: &mut control as *mut OversizedControl as *mut c_void,
-            controllen: std::mem::size_of_val(&control),
-            flags: 0,
-        };
-        let before = std::fs::read_dir("/proc/self/fd").unwrap().count();
-        assert_eq!(unsafe { sendmsg(left.as_raw_fd(), &msg, MSG_NOSIGNAL) }, iov.len as isize);
-        let error = recv_stream(right.as_raw_fd()).expect_err("a truncated control buffer");
-        let after = std::fs::read_dir("/proc/self/fd").unwrap().count();
-        assert_eq!(after, before, "truncated descriptors must not leak");
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
-        assert!(error.to_string().contains("connection must close"), "{}", error);
     }
 }
+
+#[cfg(test)]
+#[path = "fdpass_tests.rs"]
+mod tests;

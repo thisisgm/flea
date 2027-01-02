@@ -128,6 +128,7 @@ fn idle_steps_run_between_requests_and_stop_when_none_remain() {
     // During step 1: a packet without descriptors, then a real job; step 2 must see the job planned.
     let (reply, theirs) = fdpass::pair().unwrap();
     let fds = [theirs.as_raw_fd(), theirs.as_raw_fd(), theirs.as_raw_fd()];
+    fdpass::send_byte(&reply, CANCEL).unwrap();
     fdpass::send(requests.as_raw_fd(), &[0], &[]).unwrap();
     fdpass::send(requests.as_raw_fd(), &[1], &fds).unwrap();
     drop(theirs);
@@ -148,7 +149,7 @@ fn idle_steps_run_between_requests_and_stop_when_none_remain() {
 }
 
 #[test]
-fn finish_reports_no_space_for_a_child_that_exits_with_output_exhausted() {
+fn finish_reports_no_space_even_with_a_cancel_queued() {
     let (reply, worker_reply) = fdpass::pair().unwrap();
     // SAFETY: The child immediately calls _exit without touching inherited state.
     let pid = unsafe { fork() };
@@ -162,6 +163,7 @@ fn finish_reports_no_space_for_a_child_that_exits_with_output_exhausted() {
     assert!(raw >= 0);
     // SAFETY: A successful pidfd_open returned a descriptor owned by the parent.
     let pidfd = unsafe { OwnedFd::from_raw_fd(raw) };
+    fdpass::send_byte(&reply, CANCEL).unwrap();
     jobs::finish(jobs::Running {
         pid,
         pidfd,
@@ -173,6 +175,95 @@ fn finish_reports_no_space_for_a_child_that_exits_with_output_exhausted() {
         fdpass::recv(reply.as_raw_fd()).unwrap().unwrap().payload,
         [NO_SPACE]
     );
+}
+
+#[test]
+fn a_full_reply_queue_does_not_block_the_next_job() {
+    let Some(abi) = landlock_abi() else {
+        eprintln!("SKIP a_full_reply_queue_does_not_block_the_next_job: no usable Landlock ABI");
+        return;
+    };
+    let (requests, worker_end) = fdpass::pair().unwrap();
+    let (unread, shared) = fdpass::pair().unwrap();
+    let (reply, dedicated) = fdpass::pair().unwrap();
+    let packet = [42u8];
+    let mut queued = 0;
+    loop {
+        // SAFETY: shared is an open packet socket and packet holds one readable byte.
+        let sent = unsafe {
+            libc::send(
+                shared.as_raw_fd(),
+                packet.as_ptr().cast(),
+                packet.len(),
+                libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL,
+            )
+        };
+        if sent == -1 {
+            assert_eq!(
+                std::io::Error::last_os_error().raw_os_error(),
+                Some(libc::EAGAIN)
+            );
+            break;
+        }
+        assert_eq!(sent, 1);
+        queued += 1;
+    }
+    assert!(queued > 0);
+
+    let serving = std::thread::spawn(move || {
+        serve(&worker_end, abi, &|_| {
+            Some(Plan {
+                limits: LIMITS,
+                deadline: DEADLINE,
+                work: Box::new(|| CHILD_OK),
+            })
+        })
+    });
+    let input = File::open("/dev/null").unwrap();
+    let submit = |output: &OwnedFd, reply: &OwnedFd| {
+        let job = [input.as_raw_fd(), output.as_raw_fd(), reply.as_raw_fd()];
+        fdpass::send(requests.as_raw_fd(), &[0], &job).unwrap();
+    };
+    let ready = |socket: &OwnedFd, events| {
+        let mut polled = PollFd {
+            fd: socket.as_raw_fd(),
+            events,
+            revents: 0,
+        };
+        // SAFETY: polled is one writable PollFd entry.
+        let count = unsafe { poll(&mut polled, 1, CHILD_WAIT_MS) };
+        count == 1 && polled.revents & events != 0
+    };
+    submit(&shared, &shared);
+    // The worker shuts down its receive side as it starts finalizing the first reply.
+    assert!(ready(&shared, libc::POLLRDHUP));
+    drop(shared);
+    submit(&dedicated, &dedicated);
+    drop(dedicated);
+
+    let verdict =
+        ready(&reply, POLLIN).then(|| fdpass::recv(reply.as_raw_fd()).unwrap().unwrap().payload);
+    // Drain only after observing the second reply (or timing out), so a blocking worker can exit.
+    for _ in 0..queued {
+        assert_eq!(
+            fdpass::recv(unread.as_raw_fd()).unwrap().unwrap().payload,
+            packet
+        );
+    }
+    if verdict.is_none() {
+        assert!(
+            ready(&reply, POLLIN),
+            "the second job never finished after draining"
+        );
+    }
+    drop(requests);
+    assert_eq!(serving.join().unwrap(), 0);
+    assert_eq!(
+        verdict.as_deref(),
+        Some([SUCCEEDED].as_slice()),
+        "the second verdict must arrive before the first peer drains or closes"
+    );
+    assert!(fdpass::recv(unread.as_raw_fd()).unwrap().is_none());
 }
 
 // Loop 5: a child that writes without end is stopped at its limit, so its output never fills the disk.

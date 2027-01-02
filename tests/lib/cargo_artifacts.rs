@@ -8,7 +8,7 @@ use std::{
 
 #[allow(dead_code)]
 #[path = "cargo_artifacts_fresh.rs"]
-mod freshness;
+pub(crate) mod freshness;
 
 /// A verified backend binary pinned to a test-owned path, removed on drop.
 #[allow(dead_code)]
